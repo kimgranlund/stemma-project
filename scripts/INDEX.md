@@ -26,6 +26,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `check-fonts.py` | Check exported fonts with the tools browsers and font builders use: - OTS (opentype-sanitizer), the sanitiser Chrome and Firefox run on every web font; - fontTools: every table … |
 | `check-marks.mjs` | Shapes a base and combining marks with HarfBuzz (harfbuzzjs, test/support/harfbuzz.js) and prints where each mark lands relative to the base, to check the mark and mkmk features … |
 | `closed-stroke-fuzz.mjs` | Fuzz two-master closed strokes and compare them with another commit, in one process (#488). |
+| `collection-hosts-smoke.mjs` | #830 offline host parity. |
 | `controls-smoke.cjs` | The chrome's controls in the browser (docs/design/ui-components.md). |
 | `drawing-smoke.cjs` | Drawing tools smoke test (docs/design/bezier-editor-spec.md, Decisions of 12 December 2026). |
 | `export-fonts.mjs` | Build OTF, TTF or variable TTF files from a designspace on disk, for checking by hand: node scripts/export-fonts.mjs path/to/Font.designspace --format otf\|ttf\|variable --out … |

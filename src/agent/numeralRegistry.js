@@ -1,5 +1,6 @@
 // Session access to pinned numeral collections (#794). Only the host can supply trusted release
 // records. A project carries requests for those releases and never grants itself access.
+import { ulid } from '../core/ids.js';
 import { COLLECTION_LIMITS, validateCollection, extractNumerals } from '../reference/index.js';
 
 /**
@@ -7,8 +8,8 @@ import { COLLECTION_LIMITS, validateCollection, extractNumerals } from '../refer
  * @typedef {Parameters<typeof validateCollection>[2]} Context
  * @typedef {Awaited<ReturnType<typeof validateCollection>>} Package
  * @typedef {{ observations: any[], sources: any[] }} Manifest
- * @typedef {Package & { manifest: Manifest }} Release
- * @typedef {(pin: Pin) => Context | null | undefined} Provider
+ * @typedef {Package & { manifest: Manifest, assertCurrent?: () => void }} Release
+ * @typedef {(pin: Pin) => (Context & { assertCurrent?: () => void }) | null | undefined} Provider
  */
 
 const decode = new TextDecoder();
@@ -18,7 +19,9 @@ function read(pkg, path) {
 }
 
 /** @param {Pin} pin */
-function checkedPin({ id, version, digest }) {
+function checkedPin(pin) {
+  if (!pin || Object.keys(pin).length !== 3) throw new Error('Expected only a collection id, version and digest');
+  const { id, version, digest } = pin;
   if (![id, version].every(s => typeof s === 'string' && s.trim()) || typeof digest !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(digest)) {
     throw new Error('Expected a collection id, version and SHA-256 digest');
   }
@@ -56,6 +59,15 @@ export function createNumeralRegistry(state, emit) {
   let pins = new Map();
   /** @type {Map<string, Release>} */
   let active = new Map();
+  const session = ulid();
+  // Replacing the private records resets their revision to zero. Give each map its own generation
+  // without keeping a prior project's records alive.
+  const generations = new WeakMap();
+  function cursorScope() {
+    const records = state.references ?? state;
+    if (!generations.has(records)) generations.set(records, ulid());
+    return [session, project, request, revision, generations.get(records), state.referencesRev].join('/');
+  }
   let project = 0, request = 0, revision = 0, saved = 0;
 
   /** @param {Pin} pin */
@@ -68,12 +80,16 @@ export function createNumeralRegistry(state, emit) {
   /** @param {Pin} pin */
   async function load(pin) {
     try {
+      const context = approvals(pin);
       const files = await store.readCollection({ digest: pin.digest, limits: COLLECTION_LIMITS });
       if (!files.size) throw new Error('Missing installation');
-      const pkg = await validateCollection(files, pin, approvals(pin));
-      return { ...pkg, pin, manifest: /** @type {Manifest} */ (read(pkg, 'manifest.json')) };
+      const pkg = await validateCollection(files, pin, context).catch(() => {
+        throw new Error('Changed or invalid collection. Reinstall the exact approved release.');
+      });
+      context.assertCurrent?.();
+      return { ...pkg, pin, assertCurrent: context.assertCurrent, manifest: /** @type {Manifest} */ (read(pkg, 'manifest.json')) };
     } catch (err) {
-      throw new Error(`${pin.id} ${pin.version} (${pin.digest}): ${String(err)}`);
+      throw new Error(`Collection ${pin.digest}: ${String(err)}`);
     }
   }
 
@@ -81,6 +97,7 @@ export function createNumeralRegistry(state, emit) {
   function resolve(pin) {
     const pkg = active.get(pin.id);
     if (!pkg || pkg.pin.digest !== pin.digest || pkg.pin.version !== pin.version) throw new Error('Collection pin is unavailable or stale');
+    pkg.assertCurrent?.();
     return pkg;
   }
 
@@ -93,6 +110,12 @@ export function createNumeralRegistry(state, emit) {
       active.clear();
       pins.clear();
       saved = ++revision;
+    },
+    get cursorScope() { return cursorScope(); },
+    /** @param {string} scope */
+    assertCursor(scope) {
+      if (scope !== cursorScope()) throw new Error('Stale reference cursor. Repeat the query.');
+      for (const pkg of active.values()) pkg.assertCurrent?.();
     },
     get project() { return project; },
     get dirty() { return revision !== saved; },
@@ -110,19 +133,23 @@ export function createNumeralRegistry(state, emit) {
       if (next.size !== wanted.length) throw new Error('Duplicate collection id');
       pins = next;
       const ready = new Map();
+      const problems = [];
       for (const pin of pins.values()) {
-        const pkg = await load(pin);
+        try { ready.set(pin.id, await load(pin)); }
+        catch (error) { problems.push(String(error)); }
         if (ticket !== request) return;
-        ready.set(pin.id, pkg);
       }
       active = ready;
+      if (problems.length) throw new Error(problems.join('\n'));
     },
 
     /** A failed update leaves the previous release and its project pin intact. @param {Package} input */
     async install(input) {
       const ticket = ++request;
       const pin = checkedPin(input.pin);
-      const pkg = await validateCollection(input.files, pin, approvals(pin));
+      const context = approvals(pin);
+      const pkg = await validateCollection(input.files, pin, context);
+      context.assertCurrent?.();
       if (ticket !== request) throw new Error('Superseded collection install');
       await store.writeCollection({ digest: pin.digest, files: pkg.files });
       const verified = await load(pin);
