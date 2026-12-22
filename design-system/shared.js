@@ -69,7 +69,7 @@ function card(glyph, current, initial, weight, box, guides) {
   const grid = isSource ? 'M-120 0H170 M0 -20V325' : `M-20 0H${width + 20} M0 -20V870 M${width} -20V870`;
   return `<div data-sh-glyph="${glyph}" data-linked="${linked}">
     <div class="sh-line sh-label"><h3>${names[glyph]}</h3><span>${label}</span></div>
-    <svg role="img" aria-label="${weight} ${names[glyph]} · ${isSource ? 'Tip Y ' + tip.y : label + ' · Peak ' + peak}" viewBox="${box}">
+    <svg role="img" aria-label="${weight} ${names[glyph]} · ${isSource ? 'Tip Y ' + tip.y : label + ' · Accent peak ' + peak}" viewBox="${box}">
       <g transform="scale(1 -1)">
         ${guides ? `<path class="sh-grid" d="${grid}"/>` : ''}
         ${isSource ? `<path data-sh-source d="${mark}"/>` : `<path data-sh-base d="${base}"/><path data-sh-mark d="${mark}"/>`}
@@ -79,7 +79,7 @@ function card(glyph, current, initial, weight, box, guides) {
       </g>
     </svg>
     <dl class="sh-line">
-      <div><dt>${isSource ? 'Tip Y' : 'Peak'}</dt><dd data-sh-peak>${isSource ? tip.y : peak}</dd></div>
+      <div><dt>${isSource ? 'Tip Y' : 'Accent peak'}</dt><dd data-sh-peak>${isSource ? tip.y : peak}</dd></div>
       <div><dt>${isSource ? 'Change' : 'Components'}</dt><dd>${isSource ? (delta > 0 ? '+' : '') + delta : count}</dd></div>
     </dl></div>`;
 }
@@ -106,7 +106,7 @@ export function mountShared(root) {
     undo.disabled = !count;
     const links = o.linked && n.linked ? 'Both letters use the source.'
       : o.linked ? 'Only ó uses the source.' : n.linked ? 'Only ń uses the source.' : 'Both accents are local outlines.';
-    get('.sh-result').textContent = `${links} In ${proof}, ó reaches ${o.peak} and ń reaches ${n.peak} font units.`;
+    get('.sh-result').textContent = `${links} In ${proof}, the accent peaks at ${o.peak} units on ó and ${n.peak} on ń.`;
   }
   function load(preset, view) {
     dispose?.();
