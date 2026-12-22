@@ -24,7 +24,7 @@
 // finished (all temp files written) or rolled back (not all written) on the
 // next open.
 
-import { readSourcesSteps, writeSources } from './ufo.js';
+import { readSourcesSteps, ufoDirsOf, writeSources } from './ufo.js';
 import { smartProblems } from '../core/smart.js';
 import { exportNameProblems } from '../export/compile.js';
 import { mergeQueues } from '../vocab/queue.js';
@@ -34,6 +34,7 @@ import { ensureGlyphIds, ulid } from '../core/ids.js';
 import { storedId, codeName, mapTreatmentKeys } from './storedIds.js';
 import { writeGlifBytes } from './glif.js';
 import { eachFile } from './fs.js';
+import { glyphFilesOnDisk } from './glyphFiles.js';
 import { drain } from '../core/slices.js';
 import { shortPaths } from '../core/shortPaths.js';
 
@@ -319,7 +320,9 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
       return made.bytes;
     }
     : writeGlifBytes;
-  const { files, designspace, ufoDirs } = writeSources(font, sourcesDir, { glif });
+  const left = unfinished ? await readJournal(fs, root) : null;
+  const onDisk = await glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs: ufoDirsOf(font).values(), disk, journaled: [...(left?.begin?.files ?? []), ...(left?.begin?.remove ?? [])] });
+  const { files, designspace, ufoDirs } = writeSources(font, sourcesDir, { glif, takenIn: onDisk.takenIn, mayKeepName: onDisk.mayKeepName });
   // A duplicated master (addMaster) gets the files Stemma does not model (kerning, groups, features,
   // background layers) from its donor's folder, once: a file already in its own folder is never overwritten.
   for (const m of font.masters) {
@@ -383,15 +386,8 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   }
   for (const [p, data] of Object.entries(extraFiles ?? {})) files.set(join(root, p), data);
   for (const p of removeFiles ?? []) if (existing.has(join(root, p)) && !files.has(join(root, p))) removals.push(join(root, p));
-  // Glyph files that are no longer in a UFO's contents, and smart layers (com.stemma.smart.N) no longer used.
-  // The UFO folders written to are collected once, so this stays linear in the file count.
-  const ufoOf = (p) => p.slice(0, p.indexOf('.ufo/') + 4);
-  const writtenUfos = new Set([...files.keys()].filter((f) => f.includes('.ufo/')).map(ufoOf));
-  for (const p of existing) {
-    if (p.startsWith(sourcesDir + '/') && (/\.ufo\/glyphs\/[^/]+\.glif$/.test(p) || /\.ufo\/glyphs\.com\.stemma\.smart\.\d+\/[^/]+\.(glif|plist)$/.test(p)) && !files.has(p)) {
-      if (writtenUfos.has(ufoOf(p))) removals.push(p);
-    }
-  }
+  // Glyph files Stemma wrote or read that no glyph uses now; a file no contents.plist listed stays (glyphFiles.js).
+  for (const p of onDisk.unused(files)) removals.push(p);
 
   // Skip files whose bytes did not change: compared with what this store last saw there, or read.
   const bytes = new Map([...files].map(([p, d]) => [p, toBytes(d)]));
@@ -466,14 +462,20 @@ async function writeBatch(fs, root, changes, removals, { first = null } = {}) {
   await fs.remove(journal);
 }
 
+/** The batch a save journal names, and whether its files were all written; null with no journal. */
+async function readJournal(fs, root) {
+  const text = toText(await fs.read(join(root, JOURNAL)));
+  if (text == null) return null;
+  const lines = text.trim().split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } });
+  return { begin: lines.find((l) => l?.begin), ready: lines.some((l) => l?.ready) };
+}
+
 /** Finish or roll back a save that was interrupted. Returns 'finished', 'rolled back' or null. */
 export async function recoverJournal(fs, root) {
   const journal = join(root, JOURNAL);
-  const text = toText(await fs.read(journal));
-  if (text == null) return null;
-  const lines = text.trim().split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } });
-  const begin = lines.find((l) => l?.begin);
-  const ready = lines.some((l) => l?.ready);
+  const left = await readJournal(fs, root);
+  if (!left) return null;
+  const { begin, ready } = left;
   if (!begin) { await fs.remove(journal); return null; }
   for (const p of begin.files) {
     const tmp = await fs.read(p + TMP);

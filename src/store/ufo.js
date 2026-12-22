@@ -38,6 +38,7 @@ import { fromElement, toPlistLines } from '../formats/plist.js';
 import { readInstance } from '../formats/designspace.js';
 import { drain } from '../core/slices.js';
 import { soundEntries, unreadableProblem } from './unreadable.js';
+import { unlistedGlyphFiles } from './glyphFiles.js';
 
 export const MASTER_ID_KEY = 'com.stemma.masterId';
 /** UFO layer names that hold smart layers: com.stemma.smart.1, .2 ... */
@@ -50,18 +51,9 @@ const INSTANCES_SLOT = '<!-- stemma:instances -->';
 
 // ---------------------------------------------------------------- write
 
-/**
- * Files for the designspace and its UFOs. `dir` is the sources folder; the
- * designspace keeps the file name it was read with, or gets Family.designspace.
- * glif writes one layer's .glif (writeGlif's signature); a save passes one that remembers what it
- * wrote for a layer it has seen before (project.js, savedState).
- */
-export function writeSources(font, dir, { glif = writeGlif } = {}) {
-  const files = new Map();
+/** The UFO folder of each master, by id: the one it was read from, or one named after it. @param {any} font @returns {Map<string, string>} */
+export function ufoDirsOf(font) {
   const family = safeName(font.familyName, 'Font');
-  const dsFile = font.designspace?.file ?? `${family}.designspace`;
-  const def = defaultMasterOf(font);
-  const masterIds = font.masters.map((m) => m.id);
   const takenDirs = new Set();
   const ufoDirs = new Map();
   for (const m of font.masters) {
@@ -70,6 +62,26 @@ export function writeSources(font, dir, { glif = writeGlif } = {}) {
     takenDirs.add(d.toLowerCase());
     ufoDirs.set(m.id, d);
   }
+  return ufoDirs;
+}
+
+/**
+ * Files for the designspace and its UFOs. `dir` is the sources folder; the
+ * designspace keeps the file name it was read with, or gets Family.designspace.
+ * glif writes one layer's .glif (writeGlif's signature); a save passes one that remembers what it
+ * wrote for a layer it has seen before (project.js, savedState). takenIn gives the lower-case file names a
+ * folder holds that are not Stemma's to write over (glyphFiles.js); a new glyph file gets another name.
+ * mayKeepName says whether a glyph's file may have the name it was read with.
+ * @param {any} font @param {string} dir
+ * @param {{ glif?: typeof writeGlif, takenIn?: (folder: string) => Iterable<string>, mayKeepName?: (folder: string, file: string) => boolean }} [opts]
+ */
+export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], mayKeepName = () => true } = {}) {
+  const files = new Map();
+  const family = safeName(font.familyName, 'Font');
+  const dsFile = font.designspace?.file ?? `${family}.designspace`;
+  const def = defaultMasterOf(font);
+  const masterIds = font.masters.map((m) => m.id);
+  const ufoDirs = ufoDirsOf(font);
 
   files.set(join(dir, dsFile), writeDesignspace(font, ufoDirs));
   const order = Object.keys(font.glyphs);
@@ -102,7 +114,7 @@ export function writeSources(font, dir, { glif = writeGlif } = {}) {
     files.set(join(ufo, 'layercontents.plist'), writePlist(layers));
     ims.forEach((im, i) => {
       const folder = imLayers[i][1];
-      const used = new Set();
+      const used = new Set(takenIn(join(ufo, folder)));
       const c = {};
       for (const name of order) {
         const l = font.glyphs[name].intermediates?.[im.id];
@@ -113,7 +125,7 @@ export function writeSources(font, dir, { glif = writeGlif } = {}) {
       files.set(join(ufo, folder, 'contents.plist'), writePlist(sortKeys(c)));
     });
     smartLayers.forEach(([, folder], i) => {
-      const used = new Set();
+      const used = new Set(takenIn(join(ufo, folder)));
       const c = {};
       for (const name of order) {
         const sl = font.glyphs[name].smartLayers?.[m.id]?.[i];
@@ -126,9 +138,9 @@ export function writeSources(font, dir, { glif = writeGlif } = {}) {
 
     // Keep the file names a glyph was read with, so a save does not rename files.
     const known = m.ufo?.contents ?? {};
-    const taken = new Set();
+    const taken = new Set(takenIn(join(ufo, 'glyphs')));
     const contents = {};
-    for (const name of order) if (font.glyphs[name].layers[m.id] && Object.hasOwn(known, name)) { contents[name] = known[name]; taken.add(known[name].toLowerCase()); }
+    for (const name of order) if (font.glyphs[name].layers[m.id] && Object.hasOwn(known, name) && mayKeepName(join(ufo, 'glyphs'), known[name])) { contents[name] = known[name]; taken.add(known[name].toLowerCase()); }
     for (const name of order) if (font.glyphs[name].layers[m.id] && !Object.hasOwn(contents, name)) contents[name] = glyphFileName(name, taken);
     files.set(join(ufo, 'glyphs/contents.plist'), writePlist(sortKeys(contents)));
     for (const name of order) {
@@ -415,6 +427,8 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
     yield;
   }
   yield* reportIncompatibleLayers(font, report);
+  const layerDirs = intermediates.map((im) => join(dsDir, font.masters.find((m) => m.id === im.master).ufo.dir, im.layer));
+  for (const p of unlistedGlyphFiles(tree, { masters: perMaster.map((p) => p.ufo), layers: layerDirs })) report.problems.push(p);
   return { font, report };
 }
 

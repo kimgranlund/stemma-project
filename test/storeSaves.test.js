@@ -435,7 +435,10 @@ test('a full save finds a file put in the folder by hand, which a save that trus
   assert.equal(trusting.listed, false);
   const full = await store.save({ font, full: true });
   assert.equal(full.listed, true);
-  assert.ok(full.removed.some((p) => p.endsWith('stray.glif')), `the stray glif is found and removed (removed: ${JSON.stringify(full.removed)})`);
+  assert.deepEqual(full.removed, [], 'no contents.plist lists it, so it is not Stemma\'s to remove (#872)');
+  // Found: a glyph that would take its name gets another once the folder is listed.
+  await store.save({ font: { ...font, glyphs: { ...font.glyphs, stray: { ...structuredClone(font.glyphs.n), name: 'stray', id: undefined, unicodes: [] } } } });
+  assert.ok(await fs.read(`${glifDir}stray000000000000001.glif`));
 });
 
 test('a font with an id filled on opening takes its digest on the page; a store that has none falls back to the page', async () => {
