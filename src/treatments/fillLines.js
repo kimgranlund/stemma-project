@@ -218,7 +218,8 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
     // Strands that would run between other ends than the first master's, or blend into the far side, are refused (#727).
     const single = !!one && 'caps' in one;
     const turned = refLayer ? own.map((path, k) => pairedElsewhere(ref[k], path, single)) : [];
-    if (turned.some(Boolean) && (single || !readsAlike(ref, own, turned, shape))) {
+    const sk = single ? null : skeletonOf(own, shape);
+    if (turned.some(Boolean) && (!sk || !readsAlike(ref, own, turned, sk, shape))) {
       return { ok: false, reason: `the points of ${where} pair with the first master's ${turned.includes('reversed') ? 'the other way round' : turned.includes('start') ? 'from another start node' : 'by place but not by id'} in ${layerName(layer, env)}, so its strands may run between other ends; ${mendStart(layer, env, turned)}` };
     }
     if (one && 'caps' in one) {
@@ -228,7 +229,7 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
       pieces.push({ stroke, caps: one.caps, stem: stem.stem, sign: part.sign, own: own[0], ref: ref[0] });
       continue;
     }
-    const sk = skeletonOf(own, shape);
+    if (!sk) continue;
     // A stroke with no counter that is neither one stroke nor a skeleton: its ends say more.
     if ('reason' in sk) return { ok: false, reason: `${one && 'reason' in one ? one.reason : sk.reason} in ${where}` };
     if (refLayer) {
@@ -311,18 +312,20 @@ const startedAt = (path, k) => ({ ...path, points: [...path.points.slice(k), ...
 /**
  * Whether a part's skeleton reads the same strokes, in the same order and direction, from the starts that pair with the
  * first master's as from the ones its paths have: then the start changes nothing the strands follow, and they match.
- * @param {any[]} ref @param {any[]} own @param {Turned[]} turned @param {{ spacing: number, reach: number }} shape
+ * A counter's start counts too: it says which end of a wall a stroke's lines begin at where the wall goes round the counter (a P's bowl).
+ * @param {any[]} ref @param {any[]} own @param {Turned[]} turned
+ * @param {ReturnType<typeof skeletonOf>} now the part as it is read from its own starts @param {{ spacing: number, reach: number }} shape
  */
-function readsAlike(ref, own, turned, shape) {
-  if (turned.includes('reversed')) return false;
+function readsAlike(ref, own, turned, now, shape) {
+  if ('reason' in now || turned.includes('reversed')) return false;
   const right = own.map((path, k) => {
     if (!turned[k]) return path;
     const at = path.points.findIndex((/** @type {any} */ p, /** @type {number} */ i) => p.kind === 'node' && !pairing(ref[k], startedAt(path, i)));
     return at < 0 ? null : startedAt(path, at);
   });
   if (right.some((path) => !path)) return false;
-  const now = skeletonOf(own, shape), then = skeletonOf(right, shape);
-  if ('reason' in now || 'reason' in then || signature(now) !== signature(then)) return false;
+  const then = skeletonOf(right, shape);
+  if ('reason' in then || signature(now) !== signature(then)) return false;
   const near = (/** @type {Vec} */ p, /** @type {Vec} */ q) => Math.hypot(p.x - q.x, p.y - q.y) <= shape.reach;
   return now.branches.every((/** @type {any} */ b, /** @type {number} */ i) => {
     const c = then.branches[i];

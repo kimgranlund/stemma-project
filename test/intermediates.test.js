@@ -882,6 +882,12 @@ test('intermediates: flow strands are refused where a layer\'s path starts at an
   const draws = tees.flatMap((t, k) => (why(t) ? [] : [k]));
   assert.deepEqual(draws, [0, 1]);
   assert.deepEqual(lines(tees[1]), lines(tees[0]));
+  // A counter's start can change them too: a P's bowl runs round its counter, and begins at another corner of it.
+  const pee = (/** @type {number} */ w, k = 0) => [[[0, 0], [w, 0], [w, 280], [290, 280], [360, 350], [360, 530], [290, 600], [0, 600]], from([[w, 300], [w, 580], [270, 580], [360 - w, 520], [360 - w, 360], [270, 300]], k)];
+  const pees = [0, 1, 2, 3, 4, 5].map((k) => start(drawn('Light', pee(70)), drawn('Bold', pee(80, k))));
+  const flat = (/** @type {any} */ s) => lines(s).flat(2), far = (/** @type {number[]} */ a, /** @type {number[]} */ b) => (a.length === b.length ? Math.max(...a.map((v, i) => Math.abs(v - b[i]))) : Infinity);
+  assert.equal(why(pees[0]), null);
+  for (const [k, t] of pees.entries()) if (why(t)) assert.match(why(t), /from another start node in Bold/, `pee ${k}`); else assert.ok(far(flat(t), flat(pees[0])) < 10, `pee ${k} is ${far(flat(t), flat(pees[0]))} away`);
   // Changes a design makes draw as before: wider, narrower, slanted, and wider than tall where the first is nearly square.
   for (const to of [box(300, 600), box(20, 600), [[0, 0], [120, 0], [320, 600], [200, 600]]]) assert.equal(why(start(light(), drawn('Bold', [to]))), null);
   assert.equal(why(start(drawn('Light', [box(200, 220)]), drawn('Bold', [box(220, 200)]))), null);
