@@ -2,6 +2,7 @@
 import '../src/ui/controls.js';
 import { mountCoordinates } from './coordinates.js';
 import { mountInventory } from './inventory.js';
+import { mountEvidence } from './evidence.js';
 import { mountTrace } from './trace.js';
 import { mountInspector } from './inspect.js';
 import { mountTheme } from '../src/ui/theme.js';
@@ -71,6 +72,7 @@ const target = el(':target');
 [showInventory, drawTrace] = await Promise.all([
   loadSource('#inventory-guide', mountInventory), loadSource('#trace', mountTrace),
 ]);
+await mountEvidence();
 refresh();
 // The new samples above the destination change its position after the initial fragment scroll.
 if (target && target === el(':target') && document.activeElement === document.body) target.scrollIntoView();

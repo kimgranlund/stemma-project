@@ -95,6 +95,7 @@ function choose(key, variant = controls[key].states[0][0], { keep = false, save 
   for (const b of byId('matches').children) b.setAttribute('aria-pressed', String(b.dataset.control === id));
   for (const b of byId('variants').children) b.setAttribute('aria-pressed', String(b.dataset.state === state));
   byId('part-name').textContent = c.name;
+  byId('ring-decision').hidden = id !== 'ring';
   byId('host').textContent = c.host;
   byId('purpose').textContent = c.purpose;
   byId('keys').textContent = c.keys;
