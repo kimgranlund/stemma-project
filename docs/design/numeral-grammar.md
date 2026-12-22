@@ -1,6 +1,6 @@
 # Verbal concept mapping for numerals
 
-Status: request and answer validators implemented. Parser and runtime integration proposed.
+Status: spec.
 Purpose: Translate a designer’s words into a small, inspectable request for evidence on the right numeral and the right part.
 
 [Track implementation in #814](https://github.com/kimgranlund/stemma-project/issues/814). This extends [ornamental numeral lookup](ornamental-numerals.md) with an optional English input. Typed requests remain available. The examples below specify proposed behaviour.
