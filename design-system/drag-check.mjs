@@ -49,6 +49,8 @@ export async function checkDrag(page, base) {
   await page.goto(url + '#drag');
   const root = page.locator('#drag');
   const get = q => root.locator(q);
+  const ready = () => get('[data-dg-grab]').first().waitFor();
+  await ready();
   const amount = get('[data-dg-amount]');
   const status = async (state, edits) => {
     assert.equal(await get('[data-dg-status]').textContent(), state);
@@ -65,6 +67,7 @@ export async function checkDrag(page, base) {
   await get('.dg-notice:not(:empty)').waitFor();
   assert.equal(await get('[data-dg-all]').isChecked(), false);
   await page.goto(link);
+  await ready();
   await status('Released', 1);
   assert.equal(await get('[data-dg-command]').inputValue(), 'scale');
   assert.equal(await get('[data-dg-all]').isChecked(), true);

@@ -78,6 +78,7 @@ async function compareDrags(guide, editor) {
     return stemma.session.state.undoStack.length;
   });
   const root = guide.locator('#drag');
+  await root.locator('[data-dg-grab]').first().waitFor();
   const stage = id => root.locator('[data-dg-stage=' + id + ']').click();
   const original = await readEditor(editor, initial);
   // Resume at 1 px per font unit after the editor has fitted the new glyph.
