@@ -106,7 +106,7 @@ Use [buildCollection and validateCollection](../../src/reference/collection.js) 
 
 ## Agent tools
 
-Use the read-only `lookupReference` tool and its `lookup-reference` command from the [CLI plan](cli-ideas.md#reference-lookup-across-the-cli). The existing `reference` tool retains its editing actions. A proposed structured search follows.
+Use the read-only `lookupReference` tool and command from the [CLI plan](cli-ideas.md#reference-lookup-across-the-cli). The existing `reference` tool retains its editing actions. A proposed structured search follows.
 
 ```json
 {"action":"search","characters":["2"],"all":["specimen:ball-terminal"],"limit":3}

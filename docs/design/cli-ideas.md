@@ -264,11 +264,11 @@ Every new agent-facing piece (pipes, `--plan`, `run`, `explain`) needs a geometr
 Proposed delivery for [numeral evidence](ornamental-numerals.md#agent-tools) and [verbal concept mapping](numeral-grammar.md). These examples are acceptance cases for future commands. The first searches structured evidence in #796. The second supplies language in #824.
 
 ```sh
-stemma Font.stemma --json -e 'lookup-reference {"action":"search","characters":["2"],"all":["specimen:ball-terminal"],"limit":3}'
-stemma Font.stemma --json -e 'lookup-reference {"action":"interpret","phrase":"Find a 2 with a ball terminal curling inward"}'
+stemma Font.stemma --json -e 'lookupReference {"action":"search","characters":["2"],"all":["specimen:ball-terminal"],"limit":3}'
+stemma Font.stemma --json -e 'lookupReference {"action":"interpret","phrase":"Find a 2 with a ball terminal curling inward"}'
 ```
 
-**One read path.** Keep the seven existing `reference` actions and their scripts intact. The [command table](../../src/agent/commandSpecs.js) classifies that command as an edit and the [model tool](../../src/tools/modelTools.js) can change the font. The [outside doors](agent-tool-api.md#doors-the-binary-mcp-and-webmcp) derive safety hints for an entire tool. Register `lookup-reference` as a read and `lookupReference` as its read-only tool. Declare its input once. Both the CLI handler and model dispatch call the same validated session method. The shell, chat, MCP and WebMCP only adapt inputs and outputs. Apply existing caller policy, including CI, and surface checks before access.
+**One read path.** Keep the seven existing `reference` actions and their scripts intact. The [command table](../../src/agent/commandSpecs.js) classifies that command as an edit and the [model tool](../../src/tools/modelTools.js) can change the font. The [outside doors](agent-tool-api.md#doors-the-binary-mcp-and-webmcp) derive safety hints for an entire tool. Register `lookupReference` as both a read command and a read-only tool. Use the lowercase table key `lookupreference` and regenerate the command registry as for `writeSkill`. Declare its input once. Both the CLI handler and model dispatch call the same validated session method. The shell, chat, MCP and WebMCP only adapt inputs and outputs. Apply existing caller policy, including CI, and surface checks before access.
 
 | Delivery | Responsibility | Proof before the next step |
 |---|---|---|
