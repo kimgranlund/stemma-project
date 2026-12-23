@@ -440,3 +440,17 @@ test('newDesignspaceFaults: a repeated id counts every fault while it is there, 
   assert.deepEqual(added(twice, mended), []);
   assert.deepEqual(added(twice, { ...mended, designspace: { ...mended.designspace, axes: [{ ...mended.designspace.axes[0], maximum: NaN }] } }), ['axis wght: maximum is NaN, not a number']);
 });
+
+test('newDesignspaceFaults: every kind is counted, and an instance\'s coordinate is known by its tag, with an axis or without (#930)', () => {
+  const points = (/** @type {number} */ n) => placed([L], [{ inner: map(...Array.from({ length: n }, () => [0, 0])) }]);
+  assert.deepEqual(added(points(2), points(3)), ['axis wght: two map points have the user value 0'], 'a third point at one place');
+  assert.deepEqual(added(points(3), points(2)), []);
+  const X = (/** @type {any} */ location, /** @type {any[]} */ axes = [{}]) => placed([['L', {}]], axes, [{ id: 'i', styleName: 'X', location }]);
+  const stray = { opsz: { user: NaN } }, both = [{}, { tag: 'opsz' }];
+  assert.deepEqual(added(X(stray), X(stray, both)), [], 'the axis is added');
+  assert.deepEqual(added(X(stray, both), X(stray)), ['instance X sits on opsz, which is not an axis'], 'and taken away');
+  assert.deepEqual(added(X({ wght: { user: NaN } }), X({ HGHT: { user: NaN } }, [{ tag: 'HGHT' }])), [], 'a retag');
+  assert.deepEqual(added(X(stray), X(stray, [{ tag: 'opsz' }])), [], 'an axis retagged onto the stray tag');
+  assert.deepEqual(added(X({ wght: { user: NaN } }, both), X(stray, both)), ['instance X: opsz is not a number'], 'another axis is another fault');
+  assert.deepEqual(added(X(stray, both), X({ ...stray, wght: { user: NaN } }, both)), ['instance X: wght is not a number']);
+});

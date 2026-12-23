@@ -696,6 +696,263 @@ test('#922: a refusal names the pair the edit made, not one that was there or on
   assert.equal(designspacePreview(empty, moved, 'i')?.proofs[0].glyph, 'n');
 });
 
+// #930: a step is refused for the faults it makes, never for one that was there, so each can be mended apart.
+
+/** Light at 0 and the others where they are put, all drawing n. @param {[string, number][]} list @param {any} [axis] what the axis has instead */
+function placedFont(list, axis = {}) {
+  const font = twinFont(200);
+  font.designspace.axes[0] = { ...font.designspace.axes[0], ...axis };
+  font.masters = [['Light', 0], ...list].map(([name, wght]) => ({ id: name, name, location: { wght }, metrics: { ...metrics } }));
+  font.glyphs.n.layers = Object.fromEntries(font.masters.map((m, k) => [m.id, makeLayer('n', m.id, 300 + k, [rect(50, 0, 100 + k, 500)])]));
+  return font;
+}
+const move = (master, wght) => ({ op: 'setMaster', args: { master, location: { wght } } });
+const editOf = (font, steps, opts = {}) => { const s = createSession({ font, glyph: 'n' }); return { s, r: s.tools.edit(steps, { why: 'Test', ...opts }) }; };
+const SAT = 'sit at the same location';
+
+/** A way to break twinFont(200) for each kind of fault, and what a refusal says of it. @type {Record<string, [(f: any) => void, RegExp]>} */
+const BREAK = {
+  'axis tag': [(f) => { f.designspace.axes.push({ ...f.designspace.axes[0], id: 'axis2', tag: 'weight', name: 'Bad' }); }, /axis tag "weight" is not/],
+  'axis tag twice': [(f) => { f.designspace.axes.push({ ...f.designspace.axes[0], id: 'axis2' }); }, /two axes have the tag wght/],
+  'axis number': [(f) => { f.designspace.axes[0].maximum = NaN; }, /maximum is NaN/],
+  'axis order': [(f) => { f.designspace.axes[0].minimum = 300; }, /minimum 300, default 0 and maximum 200 are not in order/],
+  'axis map': [(f) => { f.designspace.axes[0].inner = '<map input="0" output="0"/><map input="100" output="60"/><map input="200" output="50"/>'; }, /the map is not increasing at user 200/],
+  'master name': [(f) => { f.masters[2].name = 'Medium'; }, /two masters are called Medium/],
+  'master place': [(f) => { f.masters[2].location.wght = NaN; }, /master Bold: wght is NaN/],
+  'master metric': [(f) => { f.masters[2].metrics.xHeight = NaN; }, /master Bold: xHeight is NaN/],
+  'masters at one place': [(f) => { f.masters[2].location.wght = 100; }, /masters Medium and Bold sit at the same location/],
+  'default master': [(f) => { f.defaultMaster = 'gone'; }, /the default master gone does not exist/],
+  'axis default': [(f) => { f.designspace.axes[0].default = 10; }, /the default master Light sits at wght 0 \(design\), but the axis default is user 10/],
+  'instance link': [(f) => { f.designspace.instances[0].linkedMaster = 'gone'; }, /instance Mid follows master gone/],
+  'instance axis': [(f) => { f.designspace.instances[0].location.HGHT = { user: 5 }; }, /instance Mid sits on HGHT, which is not an axis/],
+  'instance place': [(f) => { f.designspace.instances[0].location.wght = { user: NaN }; }, /instance Mid: wght is not a number/],
+};
+const broken = (kind) => { const f = twinFont(200); BREAK[kind][0](f); return f; };
+const restoreTo = ({ masters, designspace, defaultMaster }) => [{ op: 'restoreProject', args: structuredClone({ masters, designspace, defaultMaster }) }];
+
+test('#930: a step that leaves a fault alone goes through, and one that makes it is refused, for each kind', () => {
+  for (const [kind, [, says]] of Object.entries(BREAK)) {
+    const { s, r } = editOf(broken(kind), [{ op: 'setMaster', args: { master: 'Light', name: 'Thin' } }]);
+    assert.ok(r.applied, `${kind}: ${JSON.stringify(r)}`);
+    assert.equal(s.font.masters[0].name, 'Thin');
+    assert.match(designspaceProblems(s.font).join('; '), kind === 'axis default' ? /the default master Thin sits/ : says, `${kind} is still there`);
+    // A checkpoint can hold any of them. One the font does not have is refused, and one it has is not. NaN and
+    // Infinity are refused as arguments, before any fault is looked for.
+    const number = /NaN|not a number/.test(says.source);
+    const fine = createSession({ font: twinFont(200), glyph: 'n' });
+    const font = fine.font;
+    assert.throws(() => fine.tools.edit(restoreTo(broken(kind)), { why: 'Restore' }), number ? /must be a finite number, got NaN/ : says, kind);
+    assert.equal(fine.font, font, 'nothing changed');
+    if (number) continue;
+    const had = broken(kind);
+    const back = editOf(had, restoreTo({ ...had, masters: had.masters.map((m) => ({ ...m, metrics: { ...m.metrics, capHeight: 690 } })) }));
+    if (!back.r.applied) back.s.tools.commit(back.r.proposal);
+    assert.equal(back.s.font.masters[1].metrics.capHeight, 690, kind);
+  }
+});
+
+test('#930: every operation leaves the masters that were together alone, and is refused for what it makes itself', () => {
+  const together = () => { const f = placedFont([['A', 100], ['B', 100], ['C', 100], ['D', 200]]); f.designspace.axes.push({ id: 'axis2', tag: 'wdth', name: 'Width', minimum: 50, default: 100, maximum: 100, inner: '' }); return f; };
+  /** Each operation with arguments that make no fault, and with ones that do (null: none here). @type {[string, any, any, RegExp?][]} */
+  const rows = [
+    ['addMaster', { name: 'E', location: { wght: 150 } }, { name: 'E', location: { wght: 200 } }, /masters D and E sit/],
+    ['deleteMaster', { master: 'C' }, null],
+    ['setMaster', { master: 'C', location: { wght: 150 } }, { master: 'C', location: { wght: 200 } }, /masters C and D sit/],
+    ['setDefaultMaster', { master: 'D' }, null],
+    ['setLocations', { masters: { C: { wght: 120 }, D: { wght: 140 } } }, { masters: { A: { wght: 150 }, B: { wght: 150 } } }, /masters A and B sit/],
+    ['addAxis', { tag: 'opsz', minimum: 8, default: 12, maximum: 72 }, { tag: 'opsz', minimum: 80, default: 12, maximum: 72 }, /axis opsz: minimum 80, default 12/],
+    ['setAxis', { axis: 'wght', tag: 'HGHT' }, { axis: 'wght', maximum: -5 }, /default 0 and maximum -5 are not in order/],
+    ['deleteAxis', { axis: 'wdth' }, null],
+    ['addInstance', { styleName: 'Half', location: { wght: 60 } }, null],
+    ['setInstance', { instance: 'Mid', location: { wght: 60 } }, null],
+  ];
+  for (const [op, args, bad, says] of rows) {
+    const { s, r } = editOf(together(), [{ op, args }]);
+    assert.ok(r.applied || r.proposal, `${op}: ${JSON.stringify(r)}`);
+    if (!r.applied) s.tools.commit(r.proposal);
+    assert.match(designspaceProblems(s.font).join('; '), /masters A and B sit/, op);
+    if (!bad) continue;
+    assert.throws(() => editOf(together(), [{ op, args: bad }]), (/** @type {Error} */ e) => {
+      assert.match(e.message, /** @type {RegExp} */ (says), op);
+      if (op !== 'setLocations') assert.doesNotMatch(e.message, /masters A and B sit/, `${op}: what was there is not in the refusal`);
+      return true;
+    });
+  }
+});
+
+test('#930: three masters at one place, and two pairs, are mended one at a time, in one edit or several, by a proposal and from the pane', () => {
+  const three = () => placedFont([['A', 100], ['B', 100], ['C', 100]]), pairs = () => placedFont([['A', 50], ['B', 50], ['C', 150], ['D', 150]]);
+  /** @type {[() => any, any[]][]} */
+  const mends = [
+    [three, [move('B', 60), move('C', 140)]],
+    [three, [{ op: 'deleteMaster', args: { master: 'A' } }, { op: 'deleteMaster', args: { master: 'C' } }]],
+    [pairs, [move('B', 80), move('D', 200)]],
+    [pairs, [{ op: 'deleteMaster', args: { master: 'D' } }, move('A', 20)]],
+  ];
+  for (const [font, steps] of mends) {
+    const s = createSession({ font: font(), glyph: 'n' });
+    for (const [k, step] of steps.entries()) {
+      assert.ok(s.tools.edit([step], { why: 'Mend' }).applied);
+      assert.equal(designspaceProblems(s.font).length, steps.length - 1 - k);
+    }
+    const one = editOf(font(), steps);
+    assert.ok(one.r.applied);
+    assert.deepEqual(designspaceProblems(one.s.font), []);
+    const pane = createSession({ font: font(), glyph: 'n' });
+    assert.ok(pane.act('edit', { steps: [steps[0]], why: 'Change a master' }).applied);
+    const p = editOf(font(), [steps[0]], { propose: true });
+    p.s.tools.commit(p.r.proposal);
+    assert.equal(designspaceProblems(p.s.font).length, steps.length - 1);
+  }
+  // The refusal names each pair the step made, once, and not the pair that was there.
+  assert.throws(() => editOf(placedFont([['A', 100], ['B', 100], ['C', 50]]), [move('C', 100)]), (/** @type {Error} */ e) => {
+    assert.deepEqual(e.message.match(/masters \w and \w sit/g), ['masters A and C sit', 'masters B and C sit']);
+    return true;
+  });
+  // Two limits out of order share a sentence, which is said once.
+  assert.throws(() => editOf(twinFont(200), [{ op: 'setAxis', args: { axis: 'wght', minimum: 50, maximum: -5 } }]), (/** @type {Error} */ e) => e.message.split('are not in order').length === 2);
+  // A map that stops short of a master cannot give the axis its place as the default.
+  assert.throws(() => editOf(placedFont([['A', 200]], { inner: '<map input="0" output="0"/><map input="200" output="100"/>' }), [{ op: 'setDefaultMaster', args: { master: 'A' } }]), /the default master A sits at wght 200 \(design\)/);
+});
+
+test('#930: deleting a master or an axis, and an instance\'s place, are refused for what they make', () => {
+  // A has no opsz, so it sits at the default. No axis record gives one, so that is the first master's that has it: D's 12,
+  // and without D it is B's 14.
+  const bare = placedFont([['D', 50], ['A', 100], ['B', 100]]);
+  bare.masters[1].location.opsz = 12;
+  bare.masters[3].location.opsz = 14;
+  // A and B are apart only by a place on wdth that is not a number, and go together without that axis.
+  const two = placedFont([['A', 100], ['B', 100]]);
+  two.designspace.axes.push({ id: 'axis2', tag: 'wdth', name: 'Width', minimum: 50, default: 100, maximum: 100, inner: '' });
+  two.masters[2].location.wdth = NaN;
+  const inst = { location: { wght: 'x' } }, none = { location: { wght: null } };
+  /** @type {[any, string, any, RegExp][]} */
+  const rows = [
+    [bare, 'deleteMaster', { master: 'D' }, /masters A and B sit at the same location/],
+    [two, 'deleteAxis', { axis: 'wdth' }, /masters A and B sit at the same location/],
+    ...[inst, none].flatMap((at) => /** @type {[any, string, any, RegExp][]} */ ([
+      [twinFont(200), 'addInstance', { styleName: 'Half', ...at }, /instance Half: wght is not a number/],
+      [twinFont(200), 'setInstance', { instance: 'Mid', ...at }, /instance Mid: wght is not a number/],
+    ])),
+  ];
+  for (const [font, op, args, says] of rows) {
+    const s = createSession({ font, glyph: 'n' });
+    assert.throws(() => s.tools.edit([{ op, args }], { why: 'Test' }), (/** @type {Error} */ e) => /the designspace would be invalid: /.test(e.message) && says.test(e.message), op);
+    assert.equal(s.font, font, 'nothing changed');
+  }
+  // An instance with no number on a tag that is no axis yet does not stop the axis (it was there).
+  const stray = twinFont(200);
+  stray.designspace.instances[0].location.opsz = { user: NaN };
+  assert.ok(editOf(stray, [{ op: 'addAxis', args: { tag: 'opsz', minimum: 8, default: 12, maximum: 72 } }]).r.applied);
+});
+
+test('#930: a repeated id is refused until a step mends it, and what is left is then compared as ever', () => {
+  const font = placedFont([['A', 100], ['B', 100]]);
+  font.designspace.instances.push({ ...font.designspace.instances[0], styleName: 'Other' });
+  assert.throws(() => editOf(font, [move('Light', 0)]), (/** @type {Error} */ e) => /two instances have the id inst1/.test(e.message) && e.message.includes(SAT));
+  const { s, r } = editOf(font, [{ op: 'restoreProject', args: { masters: font.masters, designspace: { ...font.designspace, instances: [] } } }]);
+  if (!r.applied) s.tools.commit(r.proposal);
+  assert.deepEqual([s.font.designspace.instances.length, designspaceProblems(s.font).length], [0, 1]);
+});
+
+test('#930: a value that is not a number is said, not measured, and names no masters as together', () => {
+  const nan = placedFont([['A', NaN], ['B', 100]]), limit = placedFont([['A', 100], ['B', 200]], { maximum: NaN, inner: '<map input="0" output="0"/><map input="200" output="200"/>' });
+  for (const [font, says] of /** @type {[any, string][]} */ ([[nan, 'the place of A on wght'], [limit, 'a limit of the axis wght']])) {
+    const { s, r } = editOf(font, [move('B', 150)]);
+    assert.ok(r.applied, JSON.stringify(r));
+    assert.deepEqual([r.designspace.proofs, r.designspace.notProofed], [[], [
+      `${says} was not a number before this edit, so what n measured then could not be compared`, `${says} is not a number after this edit, so there is no proof of n`]]);
+    const mend = s.tools.edit([font === nan ? move('A', 100) : { op: 'setAxis', args: { axis: 'wght', maximum: 200 } }], { why: 'Mend' });
+    assert.ok(mend.applied && mend.designspace.proofs.every((p) => p.height === 500));
+    assert.deepEqual(mend.designspace.notProofed, [`${says} was not a number before this edit, so what n measured then could not be compared`]);
+    assert.deepEqual(designspaceProblems(s.font), []);
+  }
+  // An instance's own place: a line that says so, also where a map would give its last point, and the rest are measured.
+  const inst = placedFont([['B', 200]], { inner: '<map input="0" output="0"/><map input="200" output="200"/>' });
+  inst.designspace.instances[0].location.wght = { user: NaN };
+  const { r } = editOf(inst, [move('B', 150)]);
+  assert.ok(r.applied);
+  assert.deepEqual(r.designspace.proofs.map((p) => p.height ?? p.problem), [500, 500, 'wght is not a number']);
+  assert.ok(!r.designspace.notProofed);
+  assert.ok(Number.isNaN(r.designspace.places.find((p) => p.name === 'Mid').after.wght));
+  // While nothing can be measured, an edit that puts a master on an intermediate layer is still refused.
+  const brace = createSession({ font: placedFont([['A', 100], ['B', 200]]), glyph: 'n' });
+  brace.tools.edit([{ op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght: 150 } } }], { why: 'Brace' });
+  const lost = structuredClone(brace.font);
+  lost.designspace.axes[0].maximum = NaN;
+  lost.masters[1].location.wght = NaN;
+  assert.throws(() => editOf(lost, [move('B', 150)]), /would put B and the intermediate layer \{150\} of Light at the same location/);
+});
+
+test('#930: a value at Infinity puts no masters together that are apart, on either side of the default', () => {
+  for (const sign of [1, -1]) {
+    const far = sign * Infinity;
+    /** @type {[string, any][]} */
+    const fonts = [
+      ['a place', placedFont([['Low', -100 * sign], ['A', 100 * sign], ['B', far]], { minimum: -200, maximum: 200 })],
+      ['a limit', placedFont([['Low', -100 * sign], ['A', 100 * sign], ['B', 200 * sign]], { minimum: -200, maximum: 200, [sign > 0 ? 'maximum' : 'minimum']: far })],
+    ];
+    for (const [what, font] of fonts) {
+      const steps = [{ op: 'addMaster', args: { name: 'D', location: { wght: 50 * sign } } }, move('Low', 50 * sign), move('A', 150 * sign)];
+      for (const step of steps) {
+        const { r } = editOf(font, [step]);
+        assert.ok(r.applied, `${what} at ${far}, ${step.op}: ${JSON.stringify(r)}`);
+        assert.ok(!r.designspace.notProofed.some((/** @type {string} */ x) => x.includes('at the same location')), what);
+      }
+      // Two that are together are still refused.
+      assert.throws(() => editOf(font, [move('Low', 100 * sign)]), /same location/, what);
+    }
+  }
+  // With limits that are numbers, two layers past the end of the axis both count as its end, as when they are drawn.
+  const brace = createSession({ font: placedFont([['A', 100]]), glyph: 'n' });
+  for (const wght of [50, 60]) brace.tools.edit([{ op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght } } }], { why: 'Brace' });
+  const past = structuredClone(brace.font);
+  for (const [k, x] of past.designspace.intermediates.entries()) x.location.wght = 250 + 50 * k;
+  assert.match(editOf(past, [move('A', 120)]).r.designspace.notProofed.join(), /the intermediate layer \{50\} of Light and the intermediate layer \{60\} of Light sit at the same location/);
+});
+
+test('#930: ranked names wait for review when a limit is not a number after the edit; when it was only before, what is measured decides', () => {
+  /** @param {number} high the height of the master called Tall */
+  const ranked = (high) => {
+    const font = placedFont([['Tall', 100]], { tag: 'HGHT', name: 'Height', maximum: NaN });
+    font.designspace.instances = [];
+    font.masters = font.masters.map((m) => ({ ...m, name: m.id === 'Light' ? 'Low' : 'Tall', location: { HGHT: m.location.wght } }));
+    font.glyphs.n.layers.Tall = makeLayer('n', 'Tall', 301, [rect(50, 0, 101, high)]);
+    return font;
+  };
+  const step = [{ op: 'setMaster', args: { master: 'Tall', location: { HGHT: 90 } } }], mend = [{ op: 'setAxis', args: { axis: 'HGHT', maximum: 100 } }];
+  assert.match(editOf(ranked(900), step).r.reason, /^review: the names Tall and Low rank those places by height, and no glyph could be measured to check them: a limit of the axis HGHT is not a number$/);
+  assert.ok(editOf(ranked(900), mend).r.applied);
+  // Another axis, whose default is what is not a number, does not hide that the two differ in height alone.
+  const wide = ranked(900);
+  wide.designspace.axes[0].maximum = 100;
+  wide.designspace.axes.push({ id: 'axis2', tag: 'wdth', name: 'Width', minimum: 50, default: NaN, maximum: 100, inner: '' });
+  assert.match(editOf(wide, step).r.reason, /rank those places by height, .*: a limit of the axis wdth is not a number$/);
+  assert.match(editOf(ranked(120), mend).r.reason, /^review: Tall \(HGHT 100\) measures 120 on n, shorter than Low/);
+});
+
+test('#922: the glyph in view refuses for its own layers, though another could stand in, and one that blends on both sides is taken first', async () => {
+  const { designspacePreview } = await import('../src/agent/designspacePreview.js');
+  const { font } = layersMeet(true);
+  // One layer at 60 on i, and Medium's master moved onto it: n would blend, and i is refused.
+  const one = { ...font, glyphs: { ...font.glyphs, i: { ...font.glyphs.i, intermediates: { i2: font.glyphs.i.intermediates.i2 } } } };
+  const onto = { ...one, masters: one.masters.map((m) => (m.id === 'Condensed' ? { ...m, location: { HGHT: 60 } } : m)) };
+  assert.throws(() => designspacePreview(one, onto, 'i'), /would put Condensed and the intermediate layer \{60\} of Wide at the same location, so i could not be drawn/);
+  // i's layers met before and are apart now: it blends only after, so n, which blends on both sides, is measured, and the two are compared.
+  const apart = { ...font, designspace: { ...font.designspace, intermediates: font.designspace.intermediates.map((x) => (x.id === 'i2' ? { ...x, location: { HGHT: 70 } } : x)), instances: [] } };
+  const d = designspacePreview(font, apart, 'i');
+  assert.equal(d?.proofs[0].glyph, 'n');
+  assert.equal(d.notProofed?.length, 1);
+  // n has its ink only after the edit. Before it x comes first, and its layers meet, so i is measured.
+  const { i, n } = font.glyphs;
+  const named = { ...font, glyphs: { n, x: { ...i, name: 'x' }, i: { ...n, name: 'i' } }, designspace: { ...font.designspace, instances: font.designspace.instances.map((x, k) => (k ? { ...x, styleName: 'Short' } : x)) } };
+  const blank = { ...named, glyphs: { ...named.glyphs, n: { ...n, layers: Object.fromEntries(Object.entries(n.layers).map(([m, l]) => [m, { ...l, paths: [] }])) } } };
+  const label = { ...named, designspace: { ...named.designspace, axes: named.designspace.axes.map((a) => ({ ...a, name: 'Height (draft)' })) } };
+  const e = designspacePreview(blank, label, 'n');
+  assert.equal(e?.warnings.length, 1);
+  assert.deepEqual(e.held, [], 'the mismatch was there before, measured on i');
+});
+
 /** Light at wght 300 and Bold at 700, with one compatible glyph, one that is not, kerning and anchors. */
 function weightFont() {
   const light = makeLayer('n', 'Light', 560, [rect(80, 0, 40, 500)]);

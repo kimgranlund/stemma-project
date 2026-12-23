@@ -376,6 +376,7 @@ export function register(registry) {
     masters: 'all',
     example: { masters: [{ id: 'm-light', name: 'Light', location: { wght: 300 }, metrics: { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 } }], familyName: 'Stemma Sans' },
     run(font, args, ctx) {
+      const was = { ...font };
       for (const m of args.masters) if (!m || typeof m.id !== 'string' || typeof m.name !== 'string') ctx.fail('restoreProject: every master needs an id and a name, such as { id: "m-light", name: "Light", location: { wght: 300 }, metrics: { xHeight: 500 } }; the restore command reads them from a checkpoint');
       const keep = new Set(args.masters.map((/** @type {Master} */ m) => m.id));
       const had = new Set(font.masters.map((m) => m.id));
@@ -398,7 +399,7 @@ export function register(registry) {
       for (const k of ['familyName', 'defaultMaster', 'designspace', 'derivedStyles', 'system']) if (k in args) fields[k] = args[k] ?? undefined;
       Object.assign(font, applyFields(font, fields));
       for (const k of Object.keys(fields)) if (fields[k] === undefined) delete /** @type {Record<string, any>} */ (font)[k];
-      mustBeValid(font, ctx);
+      mustBeValid(font, ctx, was);
       return { masters: args.masters.map((/** @type {Master} */ m) => m.id), added: [...keep].filter((id) => !had.has(id)), removed: [...had].filter((id) => !keep.has(id)), exact: true };
     },
   });
