@@ -54,18 +54,91 @@ const INSTANCES_SLOT = '<!-- stemma:instances -->';
 
 // ---------------------------------------------------------------- write
 
-/** The UFO folder of each master, by id: the one it was read from, or one named after it. @param {any} font @returns {Map<string, string>} */
-export function ufoDirsOf(font) {
-  const family = safeName(font.familyName, 'Font');
-  const takenDirs = new Set();
-  const ufoDirs = new Map();
-  for (const m of font.masters) {
-    let d = m.ufo?.dir ?? `${family}-${safeName(m.name, m.id)}.ufo`;
-    while (takenDirs.has(d.toLowerCase())) d = d.replace(/(-\d+)?\.ufo$/, (_, k) => `-${k ? Number(k.slice(1)) + 1 : 2}.ufo`);
-    takenDirs.add(d.toLowerCase());
-    ufoDirs.set(m.id, d);
+/** A UFO folder named after a master. @param {any} font @param {any} m @returns {string} */
+const namedDir = (font, m) => `${safeName(font.familyName, 'Font')}-${safeName(m.name, m.id)}.ufo`;
+
+/** The UFO folder a master asks for: the one it was read from or made with, or one named after it. @param {any} font @param {any} m @returns {string} */
+const wishedDir = (font, m) => m.ufo?.dir ?? namedDir(font, m);
+
+/**
+ * The folder that is this master's already, or null. font.project.ufoDirs, { master id: { the folder it asked for, in lower
+ * case: the folder it has } }, holds the folders the font was read from and those it has been saved to, so a folder that
+ * is not in it is somebody else's (#883). A master a checkpoint brings back asks for the name it was made with, and
+ * finds the numbered folder it has since been read from: one that namesFor could have given it, whatever it is called
+ * now. A master with no folder read or made asks by its name, so a rename moves it. With no record, a folder a master
+ * names is its own.
+ * @param {any} font @param {any} m @returns {string | null}
+ */
+export function ownUfoDir(font, m) {
+  const all = font.project?.ufoDirs, wish = wishedDir(font, m).toLowerCase();
+  if (!all) return m.ufo?.dir ?? null;
+  const mine = Object.hasOwn(all, m.id) ? all[m.id] : {}, stem = wish.replace(/\.ufo$/, '');
+  const numbered = (/** @type {string} */ from) => Object.values(mine).find((dir) => dir.toLowerCase().startsWith(from) && /^-\d+\.ufo$/i.test(dir.slice(from.length)));
+  return mine[wish] ?? numbered(stem) ?? (m.ufo?.dir && /-\d+$/.test(stem) ? numbered(stem.replace(/-\d+$/, '')) : null) ?? null;
+}
+
+/**
+ * The names a master's folder may have, in turn: the one it asks for, then numbered ones. A number at the end of the name
+ * asked for goes on counting only when it is not the master's own: Font-Black-2 is followed by Font-Black-3, and the
+ * folder of a master called 55, Font-55, by Font-55-2.
+ * @param {any} font @param {any} m @returns {Generator<string, never, unknown>}
+ */
+function* namesFor(font, m) {
+  const wish = wishedDir(font, m);
+  yield wish;
+  let stem = wish.replace(/\.ufo$/i, ''), k = 2;
+  const numbered = /^(.*)-(\d+)$/.exec(stem);
+  if (numbered && numbered[1].toLowerCase() === namedDir(font, m).slice(0, -'.ufo'.length).toLowerCase()) { stem = numbered[1]; k = Number(numbered[2]) + 1; }
+  for (;;) yield `${stem}-${k++}.ufo`;
+}
+
+/**
+ * The UFO folder of each master, by id: its own (ownUfoDir), else the first of its names (namesFor) that no other master
+ * has and that is not taken. Names are compared without case.
+ * @param {any} font @param {(dir: string) => boolean} [taken] whether something is on disk under that name
+ * @returns {Map<string, string>}
+ */
+export function ufoDirsOf(font, taken = () => false) {
+  const used = new Set(), found = new Map();
+  if (font.project?.ufoDirs) for (const m of font.masters) {
+    const own = ownUfoDir(font, m);
+    if (own == null || used.has(own.toLowerCase())) continue; // a designspace can name one UFO for two masters
+    used.add(own.toLowerCase());
+    found.set(m.id, own);
   }
-  return ufoDirs;
+  return new Map(font.masters.map((m) => {
+    let d = found.get(m.id);
+    if (d == null) {
+      const own = ownUfoDir(font, m)?.toLowerCase();
+      for (d of namesFor(font, m)) if (!used.has(d.toLowerCase()) && (d.toLowerCase() === own || !taken(d))) break;
+      used.add(d.toLowerCase());
+    }
+    return [m.id, d];
+  }));
+}
+
+/**
+ * The folder of the master this one was made from (ufo.copyFrom, which names the folder that one asked for), or null
+ * when it is not known to be this font's. A master of the font comes before one that is gone.
+ * @param {any} font @param {any} m @param {Map<string, string>} ufoDirs @returns {string | null}
+ */
+export function donorDir(font, m, ufoDirs) {
+  const asked = m.ufo?.copyFrom?.toLowerCase();
+  if (!asked) return null;
+  const donor = font.masters.find((/** @type {any} */ x) => x !== m && wishedDir(font, x).toLowerCase() === asked);
+  if (donor) return ufoDirs.get(donor.id) ?? null;
+  const all = font.project?.ufoDirs;
+  return all ? Object.values(all).map((had) => had[asked]).find(Boolean) ?? null : m.ufo.copyFrom;
+}
+
+/** font.project.ufoDirs once the masters have these folders. @param {any} font @param {Map<string, string>} ufoDirs @returns {Record<string, Record<string, string>>} */
+export function withUfoDirs(font, ufoDirs) {
+  const out = { ...(font.project?.ufoDirs ?? {}) };
+  for (const m of font.masters) {
+    const dir = /** @type {string} */ (ufoDirs.get(m.id));
+    out[m.id] = { ...out[m.id], [wishedDir(font, m).toLowerCase()]: dir };
+  }
+  return out;
 }
 
 /**
@@ -84,17 +157,16 @@ function styleNameOf(m) {
  * glif writes one layer's .glif (writeGlif's signature); a save passes one that remembers what it
  * wrote for a layer it has seen before (project.js, savedState). takenIn gives the lower-case file names a
  * folder holds that are not Stemma's to write over (glyphFiles.js); a new glyph file gets another name.
- * mayKeepName says whether a glyph's file may have the name it was read with.
+ * mayKeepName says whether a glyph's file may have the name it was read with. ufoDirs: each master's folder.
  * @param {any} font @param {string} dir
- * @param {{ glif?: typeof writeGlif, takenIn?: (folder: string) => Iterable<string>, mayKeepName?: (folder: string, file: string) => boolean }} [opts]
+ * @param {{ glif?: typeof writeGlif, takenIn?: (folder: string) => Iterable<string>, mayKeepName?: (folder: string, file: string) => boolean, ufoDirs?: Map<string, string> }} [opts]
  */
-export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], mayKeepName = () => true } = {}) {
+export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], mayKeepName = () => true, ufoDirs = ufoDirsOf(font) } = {}) {
   const files = new Map();
   const family = safeName(font.familyName, 'Font');
   const dsFile = font.designspace?.file ?? `${family}.designspace`;
   const def = defaultMasterOf(font);
   const masterIds = font.masters.map((m) => m.id);
-  const ufoDirs = ufoDirsOf(font);
 
   files.set(join(dir, dsFile), writeDesignspace(font, ufoDirs));
   const order = Object.keys(font.glyphs);
@@ -149,11 +221,12 @@ export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], 
       files.set(join(ufo, folder, 'contents.plist'), writePlist(sortKeys(c)));
     });
 
-    // Keep the file names a glyph was read with, so a save does not rename files.
+    // Keep the file names a glyph was read with, so a save does not rename files. Of glyphs that were listed with one
+    // file, the first keeps it (#883).
     const known = m.ufo?.contents ?? {};
     const taken = new Set(takenIn(join(ufo, 'glyphs')));
-    const contents = {};
-    for (const name of order) if (font.glyphs[name].layers[m.id] && Object.hasOwn(known, name) && mayKeepName(join(ufo, 'glyphs'), known[name])) { contents[name] = known[name]; taken.add(known[name].toLowerCase()); }
+    const contents = {}, kept = new Set();
+    for (const name of order) if (font.glyphs[name].layers[m.id] && Object.hasOwn(known, name) && !kept.has(known[name]) && mayKeepName(join(ufo, 'glyphs'), known[name])) { contents[name] = known[name]; kept.add(known[name]); taken.add(known[name].toLowerCase()); }
     for (const name of order) if (font.glyphs[name].layers[m.id] && !Object.hasOwn(contents, name)) contents[name] = glyphFileName(name, taken);
     files.set(join(ufo, 'glyphs/contents.plist'), writePlist(sortKeys(contents)));
     for (const name of order) {
@@ -310,7 +383,7 @@ function bluesToZones(info, metrics) {
  * parsed gives the plist's value in place of its text (a compiled font's glyph order and contents).
  * @param {Map<string, any>} tree @param {string} designspacePath
  * @param {{ parsed?: Map<string, any> | null }} [opts]
- * @returns {{ font: any, report: { assignedIds: number, problems: any[] } }}
+ * @returns {{ font: any, report: { assignedIds: number, problems: any[], sharing: Set<string> } }} sharing: the glyphs listed with another's file, which it keeps
  */
 export function readSources(tree, designspacePath, { parsed = null } = {}) {
   return drain(readSourcesSteps(tree, designspacePath, { parsed }));
@@ -321,10 +394,10 @@ export function readSources(tree, designspacePath, { parsed = null } = {}) {
  * a font in slices (a compiled font's open, src/store/fontFile.js) with the code every reader runs.
  * @param {Map<string, any>} tree @param {string} designspacePath
  * @param {{ parsed?: Map<string, any> | null }} [opts]
- * @returns {Generator<void, { font: any, report: { assignedIds: number, problems: any[] } }, unknown>}
+ * @returns {Generator<void, { font: any, report: { assignedIds: number, problems: any[], sharing: Set<string> } }, unknown>}
  */
 export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {}) {
-  const report = { assignedIds: 0, problems: [] };
+  const report = { assignedIds: 0, problems: [], sharing: new Set() };
   const text = toText(tree.get(designspacePath));
   if (text == null) throw new Error(`The designspace ${designspacePath} is missing.`);
   const root = parseXML(text);
@@ -444,6 +517,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
     font.glyphs[name] = glyph;
     yield;
   }
+  reportSharedFiles(font, report, perMaster.map((p) => p.ufo));
   yield* reportIncompatibleLayers(font, report);
   const layerDirs = intermediates.map((im) => join(dsDir, font.masters.find((m) => m.id === im.master).ufo.dir, im.layer));
   for (const p of unlistedGlyphFiles(tree, { masters: perMaster.map((p) => p.ufo), layers: layerDirs })) report.problems.push(p);
@@ -585,6 +659,38 @@ function* readUFO(tree, ufo, report, parsed, styleName) {
   const rawKerning = plist('kerning.plist', undefined, true);
   const kerning = rawKerning && Object.fromEntries(Object.entries(rawKerning).map(([l, row]) => [l, sound(Object.fromEntries(Object.entries(row ?? {}).map(([r, v]) => [r, num(v)])), `the kerning of ${l} and `)]));
   return { info, unitsPerEm, lib, layers, contents, glyphs, smart, groups, kerning };
+}
+
+/**
+ * Glyphs that a contents.plist lists with one file (#883): one line for the glyphs, however many UFOs list them so.
+ * @param {any} font @param {{ problems: any[], sharing: Set<string> }} report @param {string[]} ufos the masters' UFOs
+ */
+function reportSharedFiles(font, report, ufos) {
+  /** @type {Map<string, { file: string, glif: string, names: string[], more: number }>} */
+  const found = new Map();
+  font.masters.forEach((/** @type {any} */ m, /** @type {number} */ i) => {
+    /** @type {Map<string, string[]>} */
+    const byFile = new Map();
+    for (const name of Object.keys(font.glyphs)) {
+      if (!font.glyphs[name].layers[m.id] || !Object.hasOwn(m.ufo.contents, name)) continue;
+      const file = m.ufo.contents[name];
+      (byFile.get(file) ?? byFile.set(file, []).get(file))?.push(name);
+    }
+    for (const [glif, names] of byFile) {
+      if (names.length < 2) continue;
+      const seen = found.get(names.join('\n'));
+      if (seen) seen.more++;
+      else found.set(names.join('\n'), { file: join(ufos[i], 'glyphs/contents.plist'), glif, names, more: 0 });
+    }
+  });
+  for (const { file, glif, names: [first, ...others], more } of found.values()) {
+    for (const name of others) report.sharing.add(name);
+    const rest = others.length > 1 ? `${others.slice(0, -1).join(', ')} and ${others.at(-1)}` : others[0];
+    report.problems.push({
+      file, problem: `lists one file, ${glif}, for ${others.length > 1 ? `${first}, ${rest}` : `${first} and ${rest}`}${more ? `, as ${more === 1 ? 'one other UFO does' : `${more} other UFOs do`}` : ''}. ${first} keeps it, and ${rest} ${others.length > 1 ? 'each get' : 'gets'} a copy with a file and a glyph id of its own`,
+      fix: `The next save writes the ${others.length > 1 ? 'copies. Look at all of these glyphs' : 'copy. Look at both glyphs'}, since one of them may have had another drawing once.`, altered: true,
+    });
+  }
 }
 
 /** Compatible masters must carry the same path and point ids in the same order. */

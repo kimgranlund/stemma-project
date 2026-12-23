@@ -24,7 +24,7 @@
 // finished (all temp files written) or rolled back (not all written) on the
 // next open.
 
-import { readSourcesSteps, ufoDirsOf, writeSources } from './ufo.js';
+import { readSourcesSteps, donorDir, ownUfoDir, ufoDirsOf, withUfoDirs, writeSources } from './ufo.js';
 import { smartProblems } from '../core/smart.js';
 import { exportNameProblems } from '../export/compile.js';
 import { mergeQueues } from '../vocab/queue.js';
@@ -33,7 +33,7 @@ import { join, dirname, basename, normalize, relative, safeName, toText, toBytes
 import { ensureGlyphIds, ulid } from '../core/ids.js';
 import { storedId, codeName, mapTreatmentKeys } from './storedIds.js';
 import { writeGlifBytes } from './glif.js';
-import { eachFile } from './fs.js';
+import { eachFile, holdsFile } from './fs.js';
 import { glyphFilesOnDisk } from './glyphFiles.js';
 import { drain } from '../core/slices.js';
 import { shortPaths } from '../core/shortPaths.js';
@@ -170,14 +170,15 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
     for (const p of paths.filter((x) => x.startsWith(join(root, 'skills') + '/') && /^[^/]+\.md$/i.test(x.slice(join(root, 'skills').length + 1))).sort()) {
       skills.push({ path: p.slice(root ? root.length + 1 : 0), text: toText(await fs.read(p)) ?? '' });
     }
-    font.project = { dir: root, manifest, readOnly: report.readOnly };
+    font.project = { dir: root, manifest, readOnly: report.readOnly, ufoDirs: withUfoDirs(font, new Map(font.masters.map((/** @type {any} */ m) => [m.id, m.ufo.dir]))) };
     if (!manifest.name) font.project.manifest = { ...manifest, name: font.familyName };
   } else {
     const dsDir = dirname(dsPath);
     font.project = { dir: null, sourcesDir: dsPath === '__stemma__.designspace' ? '' : dsDir, imported: true };
   }
 
-  const { missing, repeated } = await (drive ?? drain)(assignGlyphIds(font, mint ?? (() => ulid())));
+  const { missing, repeated: all } = await (drive ?? drain)(assignGlyphIds(font, mint ?? (() => ulid())));
+  const repeated = all.filter(([name]) => !r.sharing.has(name)); // the line about the file they share says it
   if (missing) {
     report.problems.push({ problem: `${missing} glyph${missing === 1 ? '' : 's'} had no Stemma glyph id`, fix: 'Ids were assigned and are written on the next save.' });
   }
@@ -232,7 +233,7 @@ export function importedProject(font, { projectId, now }) {
     ...font,
     designspace: { ...font.designspace, file },
     settings: { font: { ...asRead(fontSettings), ...(Object.keys(defaults).length ? { treatments: defaults } : {}) }, agent: asRead(agentSettings) },
-    project: { dir: root, manifest: asRead(manifest), readOnly: false },
+    project: { dir: root, manifest: asRead(manifest), readOnly: false, ufoDirs: withUfoDirs(font, ufoDirsOf(font)) },
   };
 }
 
@@ -280,8 +281,9 @@ function settingsFiles(font) {
  *   and the journal, read by path, say no other save wrote the folder since, the folder is not listed
  *   either. Without it, or when the token on disk says another save wrote the folder since, the
  *   folder is listed and every file is read and compared.
- * opts.batch: an object whose `landed` is set once this save's journal is ready: from then on whoever recovers it finishes it
- * Returns { root, written: [path], unchanged, removed: [path], manifest, unknownWords, glyphIds, compared, full, listed }:
+ * opts.batch: an object whose `landed` is set once this save's journal is ready: from then on whoever recovers it finishes it.
+ *   Its `ufoDirs` is the font.project.ufoDirs that is true from then on; so is the result's.
+ * Returns { root, written: [path], unchanged, removed: [path], manifest, unknownWords, glyphIds, compared, full, listed, ufoDirs }:
  * compared counts the files read back from disk to compare, full is true when `known` was not
  * trusted (or not given), so every file that exists was read, and listed is true when the folder was
  * listed. SAVE_TOKEN is never in written.
@@ -302,7 +304,10 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
     // A save stopped part way, whoever made it: finish or undo it before anything of the folder is used, so this
     // save's journal never takes the place of one still needed (#886). Then look again, trusting nothing.
     if (known) { known.disk = null; known.listing = null; }
-    await recoverJournal(fs, root);
+    try { await recoverJournal(fs, root); } catch (err) {
+      const why = String(/** @type {any} */ (err)?.message ?? err);
+      throw new Error(`an earlier save that was cut short could not be finished (${why}), so nothing of this one was written. Your changes are still open here. Save again; if it fails again, make room where the project is kept first (in the browser, Browser storage in the Stemma menu)`, { cause: err });
+    }
     seen = await look();
   }
   const { tokenOnDisk, trusted, existing } = seen;
@@ -331,21 +336,35 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
       return made.bytes;
     }
     : writeGlifBytes;
-  const onDisk = await glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs: ufoDirsOf(font).values(), disk });
-  const { files, designspace, ufoDirs } = writeSources(font, sourcesDir, { glif, takenIn: onDisk.takenIn, mayKeepName: onDisk.mayKeepName });
+  // A master with no folder yet gets a free one. The disk is asked, since a save that trusts what it remembers lists nothing.
+  const settled = new Set(font.masters.map((m) => ownUfoDir(font, m)?.toLowerCase()).filter(Boolean)).size === font.masters.length;
+  /** @type {Set<string>} */
+  const inSources = new Set();
+  // A folder with no file in it is nobody's: a save undone before its journal was ready leaves its new folders empty.
+  if (!settled) for (const p of await fs.children(sourcesDir)) if (!p.endsWith('/') || await holdsFile(fs, join(sourcesDir, p.slice(0, -1)))) inSources.add(p.replace(/\/$/, '').toLowerCase());
+  const ufoDirs = ufoDirsOf(font, (dir) => inSources.has(dir.toLowerCase()));
+  const nextDirs = withUfoDirs(font, ufoDirs);
+  if (batch) batch.ufoDirs = nextDirs;
+  const onDisk = await glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs: ufoDirs.values(), disk });
+  const { files, designspace } = writeSources(font, sourcesDir, { ufoDirs, glif, takenIn: onDisk.takenIn, mayKeepName: onDisk.mayKeepName });
   // A duplicated master (addMaster) gets the files Stemma does not model (kerning, groups, features,
   // background layers) from its donor's folder, once: a file already in its own folder is never overwritten.
-  for (const m of font.masters) {
-    const from = m.ufo?.copyFrom;
-    if (!from || from === ufoDirs.get(m.id)) continue;
-    const src = join(sourcesDir, from) + '/', dst = join(sourcesDir, ufoDirs.get(m.id)) + '/';
-    for (const p of existing) {
+  // The donor goes first, since one not saved yet gets its own from its donor in this same save.
+  const copied = new Map(), byDir = new Map(font.masters.map((/** @type {any} */ m) => [ufoDirs.get(m.id), m]));
+  const copyFromDonor = async (/** @type {any} */ m) => {
+    const dir = ufoDirs.get(m.id), from = donorDir(font, m, ufoDirs);
+    if (!byDir.delete(dir) || !from || from === dir) return; // each master once
+    if (byDir.has(from)) await copyFromDonor(byDir.get(from));
+    const src = join(sourcesDir, from) + '/', dst = join(sourcesDir, dir) + '/';
+    for (const p of [...existing, ...copied.keys()]) {
       if (!p.startsWith(src)) continue;
       const rel = p.slice(src.length);
       if (/^glyphs(\.com\.stemma\.smart\.\d+)?\//.test(rel) || files.has(dst + rel) || existing.has(dst + rel)) continue;
-      files.set(dst + rel, await fs.read(p));
+      copied.set(dst + rel, copied.get(p) ?? await fs.read(p));
+      files.set(dst + rel, copied.get(dst + rel));
     }
-  }
+  };
+  for (const m of font.masters) await copyFromDonor(m);
   const manifest = manifestOf(prev, font, relative(root, designspace), now);
   files.set(join(root, 'stemma.json'), json(manifest));
 
@@ -445,7 +464,7 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
     for (const p of removals) listing.delete(p);
     known.listing = listing;
   }
-  return { root, written, unchanged, removed: removals, manifest, unknownWords: mergedWords, glyphIds: Object.fromEntries(Object.values(font.glyphs).map((g) => [g.name, g.id])), compared, full: !disk, listed: !trusted };
+  return { root, written, unchanged, removed: removals, manifest, unknownWords: mergedWords, glyphIds: Object.fromEntries(Object.values(font.glyphs).map((g) => [g.name, g.id])), compared, full: !disk, listed: !trusted, ufoDirs: nextDirs };
 }
 
 /** The folder a save writes a font's designspace and UFOs into, under the project folder root. */

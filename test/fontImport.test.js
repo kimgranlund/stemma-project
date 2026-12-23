@@ -66,10 +66,11 @@ async function fonts() {
   ];
 }
 
-/** A store's whole file system, with the project id, glyph ids, the created time and the save token named, not given. */
+/** A store's whole file system, with the project id, glyph ids, the opening's mark, the created time and the save token named, not given. */
 async function snapshot(fs, r) {
   const names = new Map(Object.values(r.font.glyphs).map((g) => [g.id, `<id ${g.name}>`]));
   names.set(r.projectId, '<project>');
+  names.set(r.font.project.opening, '<opening>');
   const ids = new RegExp([...names.keys()].join('|'), 'g');
   const plain = (/** @type {string} */ t) => t.replace(ids, (m) => names.get(m)).replace(/"created": "[^"]*"/, '"created": "<time>"');
   const files = {};
@@ -180,7 +181,10 @@ test('the store worker answers a compiled font with no glyph record and under 64
     assert.equal(digest, await modelDigest({ ...r.font, project: null }), `${what}: the page's font is the worker's`);
     // The digest leaves the project record out (Fable's review of PR #480, note 5): the page's must be the one saved.
     const saved = await store.request('load', { projectId: r.projectId });
-    assert.deepEqual(r.font.project, saved.font.project, `${what}: the page's project record is the saved one`);
+    // Each load marks the font it answers with, for the store's own record of the folders (store.js, ufoDirs).
+    const { opening, ...project } = saved.font.project;
+    assert.ok(opening);
+    assert.deepEqual(r.font.project, project, `${what}: the page's project record is the saved one`);
     assert.equal(r.font.project.manifest.id, r.projectId);
     const alone = await createProjectStore(createMemoryFS(), { locks: null, remember: true }).importFont({ bytes });
     assert.deepEqual(r.report, alone.report, `${what}: the report the store gives, assignedIds included`);

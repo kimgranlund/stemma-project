@@ -38,6 +38,14 @@ export async function eachFile(items, fn, limit = 32) {
   if (errors.length) throw errors[0];
 }
 
+/** Whether a folder holds a file at any depth: the first one found ends the look, so a large folder is not listed. @param {any} fs @param {string} dir @returns {Promise<boolean>} */
+export async function holdsFile(fs, dir) {
+  const names = await fs.children(dir);
+  if (names.some((/** @type {string} */ n) => !n.endsWith('/'))) return true;
+  for (const n of names) if (await holdsFile(fs, `${dir}/${n.slice(0, -1)}`)) return true;
+  return false;
+}
+
 /**
  * Files in memory. copies: false keeps the bytes written and hands out the same bytes on read, with no
  * copy either way, for a tree no caller changes in place (an import's project, put together before it

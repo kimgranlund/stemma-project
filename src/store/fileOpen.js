@@ -6,7 +6,7 @@
 import { defaultMasterOf } from '../core/model.js';
 import { feaDefinesCalt } from '../core/alternates.js';
 import { ensureGlyphIds } from './project.js';
-import { writeSources } from './ufo.js';
+import { donorDir, ownUfoDir, writeSources } from './ufo.js';
 import { runStepsOnFont } from '../core/compose.js';
 import { join, dirname } from '../formats/filePaths.js';
 import { backgroundImageHashes, attachmentCandidates } from '../core/backgroundImage.js';
@@ -45,9 +45,11 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     // The copy keeps the source file names the original uses, so its sources folder holds one set:
     // a font never reloaded from disk has no file names yet and would get new ones from the new family.
     const { designspace, ufoDirs } = writeSources(session.font, '');
+    // Its folders are in the copy too; a master not saved yet has none.
+    const own = Object.fromEntries(session.font.masters.filter((/** @type {any} */ m) => ownUfoDir(session.font, m)).map((/** @type {any} */ m) => { const dir = /** @type {string} */ (ufoDirs.get(m.id)); return [m.id, { [dir.toLowerCase()]: dir }]; }));
     const pinned = {
       ...session.font,
-      masters: session.font.masters.map((m) => ({ ...m, ufo: { ...(m.ufo ?? {}), dir: ufoDirs.get(m.id) } })),
+      masters: session.font.masters.map((m) => ({ ...m, ufo: { ...(m.ufo ?? {}), dir: ufoDirs.get(m.id), ...(m.ufo?.copyFrom ? { copyFrom: donorDir(session.font, m, ufoDirs) } : {}) } })),
       designspace: { ...(session.font.designspace ?? {}), file: designspace },
     };
     // The rename runs on the copy only, outside the undo history and never as a proposal.
@@ -57,7 +59,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     try {
       if (from) copy = await store.copy({ projectId: from, familyName: name, now: now() });
       requireLatest(ticket);
-      const font = { ...renamed, project: copy ? { dir: copy.root, manifest: copy.manifest } : null };
+      const font = { ...renamed, project: copy ? { dir: copy.root, manifest: copy.manifest, ufoDirs: own } : null };
       const extra = { extraFiles: {}, removeFiles: [], newProject: true };
       for (const fn of hooks.beforeSave) await fn(extra);
       requireLatest(ticket);
