@@ -174,15 +174,16 @@ export default {
         return true;
       }, field, value);
       // A value typed for one cut is not for the next one picked: like a preview, it goes when the pick, the glyph or the
-      // font does (#951). Its field may be taken down by then, and the change that fires comes after the pick.
-      /** @type {{ history: any[], cuts: string } | null} */
+      // font does (#951). Its field may be taken down by then, and the change that fires comes after the pick. Nor is a value
+      // an edit put over it: Chromium fires a change for that one too.
+      /** @type {{ history: any[], cuts: string, text: string } | null} */
       let typedFor = null;
       const picks = () => ({ history: session.state.undoStack, cuts: [ui.glyph(), ...ids()].join(' ') });
       const changeTyped = (/** @type {string} */ name, /** @type {HTMLInputElement} */ field, /** @type {string} */ value) => {
         const at = typedFor, now = picks();
         typedFor = null;
-        if (!at || (at.history === now.history && at.cuts === now.cuts)) change(name, field.value, field, value);
-        else field.value = value; // still here for the next cut: show its own
+        if (!at || (at.text === field.value && at.history === now.history && at.cuts === now.cuts)) change(name, field.value, field, value);
+        else field.value = value; // still here: show what holds
       };
       const settle = (reject) => run(() => {
         const p = preview();
@@ -257,7 +258,7 @@ export default {
                   <tr>
                     <th scope="row">${() => p().name}<span class="visually-hidden">${() => (p().description ? `: ${p().description}` : '')}</span></th>
                     <td>
-                      <Show when=${() => p().choices} fallback=${tpl`<input type="text" aria-label=${() => p().name} title=${() => p().description} value=${() => p().value} placeholder=${() => (p().mixed ? 'mixed' : p().inherited || 'auto')} onInput=${() => { typedFor = picks(); }} onChange=${(e) => changeTyped(p().name, e.currentTarget, p().value)} />`}>
+                      <Show when=${() => p().choices} fallback=${tpl`<input type="text" aria-label=${() => p().name} title=${() => p().description} value=${() => p().value} placeholder=${() => (p().mixed ? 'mixed' : p().inherited || 'auto')} onInput=${(e) => { typedFor = { ...picks(), text: e.currentTarget.value }; }} onChange=${(e) => changeTyped(p().name, e.currentTarget, p().value)} />`}>
                         <select aria-label=${() => p().name} title=${() => p().description} onChange=${(e) => change(p().name, e.currentTarget.value, e.currentTarget, p().value)}>
                           <Show when=${() => p().mixed}><option value="" selected disabled>mixed</option></Show>
                           <For each=${() => p().choices}>${(c) => tpl`<option value=${c} selected=${() => c === p().value}>${c}</option>`}</For>

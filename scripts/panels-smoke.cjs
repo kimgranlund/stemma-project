@@ -202,11 +202,13 @@ async function typedElsewhere(browser) {
     s.canvas.setSelection([]);
   };
   const toV = (s) => s.canvas.setGlyph('v'), unplace = (s) => s.tools.edit([{ op: 'deleteComponent', args: { id: s.layer.components[0].id } }], { why: 'Delete', allMasters: true });
+  const angle = (s) => s.tools.edit([{ op: 'setTreatmentParams', args: { id: s.layer.treatments[0].id, set: { angle: 10 } } }], { why: 'The agent turns the hatch' });
   const stay = () => {}, next = (s) => s.canvas.setSelection(['n4']);
   /** @type {[string, string | null, Function, string, (string | Function)[], Record<string, unknown>, string?][]} */
   const again = [
     ['kerning put back, then another master', 'kerning', kern, K, ['-77', '-10', '[blur]', bold, '-50', '[Enter]'], { 'm-bold n o': -50 }],
     ['kerning reset by another master', 'kerning', kern, K, ['-77', bold, '-50', '[Enter]'], { 'm-bold n o': -50 }],
+    ['kerning reset by another master, then left', 'kerning', kern, K, ['-77', bold, '[Tab]'], {}],
     ['kerning put back, then another font', 'kerning', kern, K, ['-77', '-10', '[blur]', font, '-50', '[Enter]'], { 'm-light n o': -50 }],
     ['kerning of a row that went, then another pair', 'kerning', lone, K, ['-77', bold, '-33', '[Enter]'], { 'm-light n o': -77, 'm-bold n v': -33 }, P],
     ['Info put back, then another node', null, point, X, ['777', '80', '[blur]', next, '555', '[Enter]'], { 'n/m-light/n4': 555 }],
@@ -214,6 +216,10 @@ async function typedElsewhere(browser) {
     ['width put back, then another master', null, two, W, ['333', '200', '[blur]', bold, '300', '[Enter]'], { 'n/m-bold/n2': 'moved', 'n/m-bold/n7': 'moved' }],
     ['width typed over in another master', null, two, W, ['333', bold, '300', '[Enter]'], { 'n/m-bold/n2': 'moved', 'n/m-bold/n7': 'moved' }],
     ['width as it was before an undo', null, wider, W, ['300', undo, '250', '[Enter]'], { 'n/m-light/n2': 'moved', 'n/m-light/n7': 'moved' }],
+    ['Info, the same coordinate moved meanwhile', null, point, X, ['777', move, '[Tab]'], { 'n/m-light/n2': 'moved' }],
+    ['cut, its parameter edited meanwhile', 'treatments', fills, A, ['33', angle, '[Tab]'], { proposal: 0 }],
+    ...[['Info', null, point, X, '80.4', '80'], ['Info', null, point, X, '79.6', '80'], ['kerning', 'kerning', kern, K, '-10.0', '-10'], ['width', null, two, W, '200.4', '200'], ['cut', 'treatments', fills, A, '999', '0']]
+      .map(([w, pane, first, field, text, shows]) => [`${w}, ${text} entered shows what holds`, pane, first, field, [text, '[Enter]'], { shows }]),
     ['cut put back, then another cut', 'treatments', fills, A, ['33', '0', '[blur]', nextCut, '8', '[Enter]'], { proposal: 1 }, A.replace('angle', 'weight')],
     ...[['let go', stay, 1], ['another glyph', toV, 0], ['another master', bold, 0], ['another font', font, 0], ['the component deleted', unplace, 0]].map(([w, leave, n]) => [`slider, ${w}`, null, smart, S, ['[down]', leave, '[up]'], { sliders: n }]),
   ];
@@ -229,7 +235,7 @@ async function typedElsewhere(browser) {
     for (const step of steps) {
       if (typeof step === 'function') { await act(step); if (then) into = then; }
       else if (step === '[blur]') await page.evaluate(() => document.activeElement?.blur());
-      else if (step === '[Enter]') await page.keyboard.press('Enter');
+      else if (step === '[Enter]' || step === '[Tab]') await page.keyboard.press(step.slice(1, -1));
       else if (step === '[up]') await page.mouse.up();
       else if (step === '[down]') { const b = await page.locator(field).boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.mouse.move(b.x + b.width / 4, b.y + b.height / 2, { steps: 3 }); }
       else { await page.locator(into).click(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type(step); }
@@ -237,7 +243,7 @@ async function typedElsewhere(browser) {
     }
     const after = await now();
     const keys = Object.keys(after.at).filter((k) => before.at[k] !== after.at[k]);
-    const got = 'sliders' in want ? { sliders: await sets() } : 'proposal' in want ? { proposal: keys.length } : Object.fromEntries(keys.map((k) => [k, want[k] === 'moved' ? 'moved' : after.at[k]]));
+    const got = 'shows' in want ? { shows: await page.locator(field).inputValue() } : 'sliders' in want ? { sliders: await sets() } : 'proposal' in want ? { proposal: keys.length } : Object.fromEntries(keys.map((k) => [k, want[k] === 'moved' ? 'moved' : after.at[k]]));
     const same = (o) => JSON.stringify(Object.entries(o).sort());
     check(same(got) === same(want) && !errors.length, `a value typed again: ${what}`, JSON.stringify({ got, want, errors }));
     errors.length = 0;

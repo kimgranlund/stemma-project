@@ -159,14 +159,14 @@ function Pane({ ui, session, head }) {
     } catch (err) { setNote({ text: err instanceof Error ? err.message : String(err), warn: true }); return false; }
   };
   // What the last text typed is for: a change can come after another master or font is in view (#951). Taken anew at each
-  // input, since a value put back or reset ends with no change to say so.
-  /** @type {{ history: any[], master: string } | null} */
+  // input, with its text: Chromium also fires a change for a value the field was reset to, which nobody typed.
+  /** @type {{ history: any[], master: string, text: string } | null} */
   let typedFor = null;
-  /** The master to write a typed value in, or null when its font was closed or its pair is gone. @param {KernRow} r */
-  const typedIn = (r) => {
-    const at = typedFor ?? { history: session.state.undoStack, master: list().id };
+  /** The master to write a typed value in, or null when its font was closed, its pair is gone or the field was reset. @param {KernRow} r @param {string} text */
+  const typedIn = (r, text) => {
+    const at = typedFor ?? { history: session.state.undoStack, master: list().id, text };
     typedFor = null;
-    const kerning = at.history === session.state.undoStack ? session.font.masters.find((/** @type {any} */ m) => m.id === at.master)?.kerning : null;
+    const kerning = at.text === text && at.history === session.state.undoStack ? session.font.masters.find((/** @type {any} */ m) => m.id === at.master)?.kerning : null;
     return kerning?.[r.first]?.[r.second] === undefined ? null : at.master;
   };
   // Rows are keyed by pair, so an edited row keeps its elements and focus, also when the value sort moves it: the
@@ -251,10 +251,11 @@ function Pane({ ui, session, head }) {
             const stored = () => byKey().get(key)?.value ?? r.value;
             return tpl`<tr data-kern-key=${key} data-kern-pair=${pair}><td><code>${r.left}</code></td><td><code>${r.right}</code></td>
               <td class="num"><input type="number" step="any" size="5" data-act="value" aria-label=${`Kerning of ${pair}`} value=${stored}
-                onInput=${() => { typedFor = { history: session.state.undoStack, master: list().id }; }}
+                onInput=${(e) => { typedFor = { history: session.state.undoStack, master: list().id, text: e.currentTarget.value }; }}
                 onChange=${(e) => {
-                  const field = e.currentTarget, value = parseKernValue(field.value), master = typedIn(r);
-                  if (value === null || master === null || !commit(kernPairSteps(r, master, value), `Kern ${pair}`)) field.value = String(stored());
+                  const field = e.currentTarget, value = parseKernValue(field.value), master = typedIn(r, field.value);
+                  if (value !== null && master !== null) commit(kernPairSteps(r, master, value), `Kern ${pair}`);
+                  field.value = String(stored());
                 }} /></td>
               <td><button type="button" class="icon-btn" data-act="delete" title=${`Delete ${pair}`} aria-label=${`Delete ${pair}`} onClick=${(e) => {
                 const at = keys().indexOf(key);

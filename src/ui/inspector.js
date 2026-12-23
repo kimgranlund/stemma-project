@@ -55,21 +55,27 @@ export function sectionKey(session, m) {
 /**
  * The handlers of a field in a section that is taken down when something else is selected. Chromium fires a change
  * for the value typed in a field it removes; WebKit fires none (Playwright's WebKit, tried 23 December 2026), so there
- * the value is written once the section is down, unless it is blank or the one shown. Called while the section is built.
+ * the value is written once the section is down, unless it is blank or the one shown. Chromium also fires one for a text
+ * the program put over a typed one, which is not written. After a change the field shows the value that holds. Called
+ * while the section is built.
  * @param {(input: HTMLInputElement) => void} write
  * @param {() => any} shown the value the field shows when nothing is typed
  */
 export function typedField(write, shown) {
-  /** @type {{ input: HTMLInputElement, text: string } | null} */
+  /** @type {{ input: HTMLInputElement, text: string, waits: boolean } | null} */
   let typed = null;
   // Not in the clean-up itself, which runs inside the redraw. A value put back by an edit meanwhile is not the typed one.
-  onCleanup(() => queueMicrotask(() => { if (typed && typed.input.value === typed.text) write(typed.input); }));
+  onCleanup(() => queueMicrotask(() => { if (typed?.waits && typed.input.value === typed.text) write(typed.input); }));
   return {
     input: (/** @type {any} */ e) => {
       const input = e.currentTarget, text = input.value;
-      typed = text.trim() === '' || text === String(shown()) ? null : { input, text };
+      typed = { input, text, waits: text.trim() !== '' && text !== String(shown()) };
     },
-    change: (/** @type {any} */ e) => { typed = null; write(e.currentTarget); },
+    change: (/** @type {any} */ e) => {
+      const input = e.currentTarget, own = !typed || typed.text === input.value;
+      typed = null;
+      try { if (own) write(input); } finally { input.value = String(shown()); }
+    },
     // Left with no change: nothing waits. Still the active element, it is the window that lost the focus.
     blur: (/** @type {any} */ e) => { if (e.currentTarget.isConnected && document.activeElement !== e.currentTarget) typed = null; },
   };
@@ -158,7 +164,6 @@ export function mountInspector({ ui, session, root, measure }) {
     const on = typedField((input) => {
       const v = input.value.trim() === '' ? NaN : Number(input.value);
       if (Number.isFinite(v)) set(v);
-      input.value = String(value());
     }, value);
     return tpl`<label class="field-in"><span class="field-label">${label}</span><input type="number" step="1" data-axis=${axis} aria-label=${`${label} position`} value=${value} onInput=${on.input} onChange=${on.change} onBlur=${on.blur} /></label>`;
   };
