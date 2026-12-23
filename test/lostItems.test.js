@@ -432,6 +432,13 @@ const FOUND = {
     'Light glyphs/n.glif | unread: lib x.y=',
     'Light kerning.plist | unread: n o=',
   ],
+  'a default another program moved off the master a save named': ['sources/StemmaTest.designspace | unread: axes axis default=700; lib com.stemma.designspace defaultMaster=m-light'],
+  'a default master that is not there': ['sources/StemmaTest.designspace | unread: lib com.stemma.designspace defaultMaster=m-gone'],
+  'the place of an instance that follows a master': ['sources/StemmaTest.designspace | unread: instances instance location dimension xvalue=wide'],
+  'an axis with no number for its maximum': ['sources/StemmaTest.designspace | unread: axes axis maximum=7OO'],
+  'a master\'s place that is no number': ['sources/StemmaTest.designspace | unread: sources source place 2 location dimension xvalue=7OO'],
+  'a designspace as Stemma wrote one with no place for Bold': ['sources/StemmaTest.designspace | unread: axes axis minimum=NaN; axes axis maximum=Infinity; sources source place 3 location dimension xvalue=NaN'],
+  'a layer\'s place, and axis limits that are empty or missing': ['sources/StemmaTest.designspace | unread: axes axis maximum=; sources source place 4 location dimension xvalue=5OO'],
   'a glyph that differs in two masters': [
     'Medium glyphs/o.glif | dropped: point id n2 type=curve',
     'Bold glyphs/o.glif | dropped: point id n2 type=curve',

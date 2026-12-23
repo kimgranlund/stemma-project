@@ -34,7 +34,7 @@ import { defaultMasterOf } from './model.js';
  */
 /**
  * An instance record; each coordinate stays in the space it was written in.
- * @typedef {{ id: string, name?: string, familyName?: string, styleName?: string, location?: Record<string, { user?: number, design?: number }>, linkedMaster?: string, unsupported?: boolean, [key: string]: any }} InstanceRecord
+ * @typedef {{ id: string, name?: string, familyName?: string, styleName?: string, location?: Record<string, { user?: number, design?: number, text?: string }>, linkedMaster?: string, unsupported?: boolean, [key: string]: any }} InstanceRecord
  */
 
 /** Axes registered in the OpenType axis registry, with their names. */

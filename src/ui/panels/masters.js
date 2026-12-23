@@ -173,7 +173,8 @@ export function parseAxisMap(text) {
  */
 export function axisFormArgs(values, axis) {
   const num = (/** @type {string | undefined} */ v) => (v == null || String(v).trim() === '' ? null : Number(v));
-  const parsed = parseAxisMap(values.map ?? '');
+  // A field nobody typed in changes nothing, also where the file's map has a value that is not a number (#917).
+  const parsed = axis && values.map === axisMapText(axis.map) ? { map: axis.map } : parseAxisMap(values.map ?? '');
   if ('error' in parsed) return parsed;
   const name = (values.name ?? '').trim();
   if (axis) {
