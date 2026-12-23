@@ -8,6 +8,7 @@ import { createSession } from '../src/agent/session.js';
 import { runCommand, COMMAND_TABLE } from '../src/agent/cli.js';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import * as nodeModule from 'node:module';
 import { COMMAND_SPECS, commandSpec, unknownFlags } from '../src/agent/commandSpecs.js';
 import { createModelTools, MAX_RESULT_CHARS } from '../src/tools/modelTools.js';
 import { registry } from '../src/kernel/index.js';
@@ -87,6 +88,7 @@ function namesCommands(def) {
 
 /** The tool definitions of a fresh process, with or without a command added to the sources before any module loads. @param {boolean} added */
 function definitionsAtLoad(added) {
+  assert.ok('registerHooks' in nodeModule, 'this test needs Node 22.15 or later, for module.registerHooks');
   const url = (/** @type {string} */ path) => JSON.stringify(new URL(path, import.meta.url).href);
   const code = `import { registerHooks } from 'node:module';
     const ADD = { 'src/agent/commandSpecs.js': [/COMMAND_SPECS = \\{/, '$& zzcommand: { summary: "Do a thing no command does.", whose: "anyone", effect: "read" },'], 'src/tools/commands.generated.js': [/COMMANDS = \\[/, "$& 'zzcommand',"] };

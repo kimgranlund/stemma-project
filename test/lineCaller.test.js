@@ -179,7 +179,7 @@ test('the command table says what is the designer\'s step for an MCP client and 
     [[], TREATED], [[], 'cuts n'], [[TREATED], 'tune t1 --depth 30 -- u'], [[], 'recipes n=ntilde --build -- r'], [[], 'draw K -- k'], [[], 'system set stem=90 --case upper -- s'],
     [[], 'project list'], [[], 'project save'], [['save'], 'project copy Spare', true], [TWO, 'project open @first', true], [[], 'save'], [[], 'save --as Spare', true], [[], 'projects'], [[], 'new Zed', true], [TWO, 'open @first', true],
     [[], 'storage'], [[], 'checkpoint A'], [[], 'checkpoints'], [['checkpoint A', EDIT], 'restore A'], [[], 'export otf'], [[], 'words'], [[], 'skill ink-traps'], [[], 'skills'],
-    [[], `writeSkill ${SKILL}`], [[], 'ask {"question":"Which?","choices":["a","b"]}'], [[], 'sample save EVE EVE'], [[], 'derive set Light --angle 9'], [[], 'gap off'],
+    [[], `writeSkill ${SKILL}`], [[], 'ask {"question":"Which?","choices":["a","b"]}'], [[WIDER, 'propose setWidth width=650 -- v'], 'ask {"question":"Which?","variants":["$p1","$p2"]}', true], [[], 'sample save EVE EVE'], [[], 'derive set Light --angle 9'], [[], 'gap off'],
     [[], 'ticket {"kind":"feature","title":"Tx","fields":{"problem":"p","proposal":"q"}}'], [[], 'view --glyph o'], [[], 'scene proof'],
   ];
   /** By command: whether each of its lines is refused to them. @type {Record<string, { line: string, refused: boolean }[]>} */
@@ -192,7 +192,7 @@ test('the command table says what is the designer\'s step for an MCP client and 
       if (own) for (const l of before.slice(1)) await runCommand(session, l, { by });
       const said = await errorOf(() => runCommand(session, spelt, { by }));
       if (by === 'web' && line.startsWith('export')) assert.match(String(said), /a web page may not write a font file/); // the policy's row, which the page's note names
-      else if (refused && by !== 'agent') assert.match(String(said), /designer|may reject only its own/, `${by}: ${line}`);
+      else if (refused && by !== 'agent') assert.match(String(said), /designer|may reject only its own|offer only your own as variants/, `${by}: ${line}`);
       else assert.equal(said, null, `${by}: ${line}`);
     }
   }
@@ -202,7 +202,10 @@ test('the command table says what is the designer\'s step for an MCP client and 
     assert.ok(lines.length, `${cmd}: add a line of it here`);
     assert.equal(!!spec.guests, no.length > 0, `${cmd}: say what an MCP client and a web page are refused (guests)`);
     assert.equal(spec.guests === 'every form', no.length > 0 && no.length === lines.length, `${cmd}: every form, or a part`);
-    for (const word of cmd === 'reject' ? [] : no.map((l) => l.line)) assert.ok(spec.guests === 'every form' || spec.guests?.split(', ').some((p) => word.includes(p)), `${word}: named in guests`);
+    if (!spec.guests || spec.guests === 'every form' || cmd === 'reject' || cmd === 'ask') continue; // those two name whose proposal it is, not a word of the line
+    const parts = spec.guests.split(', ');
+    for (const { line } of no) assert.ok(parts.some((p) => line.includes(p)), `${line}: named in guests`);
+    for (const p of parts) assert.ok(no.some((l) => l.line.includes(p)), `${cmd}: nothing here refuses ${p}, which guests names`);
   }
 });
 
@@ -359,7 +362,7 @@ test('a pipeline that fails takes its own step back, and never the designer\'s',
   await assert.rejects(runCommand(n, "find 'n / Light >> corner' | edit nudgeNodes ids=$_ dx=0 dy=0 | measure nonsense -- Nothing"));
   assert.deepEqual(n.state.undoStack.map((/** @type {any} */ e) => e.label), ['Mine']);
   // The designer accepted or closed its proposal: decided, so nothing is taken back, and the error says what became of the edit.
-  for (const [reject, says, steps] of /** @type {const} */ ([[false, /Unknown measure[^]* Its edit, \$p1, was accepted while the line ran, so this line did not take it back/, ['Traps']], [true, /Unknown measure[^]* Its edit, \$p1, was closed while the line ran, so it is not in the font/, []]])) {
+  for (const [reject, says, steps] of /** @type {const} */ ([[false, /Unknown measure[^]* Its edit, \$p1, was accepted while the line ran, so this line took nothing back/, ['Traps']], [true, /Unknown measure[^]* Its edit, \$p1, was closed while the line ran, so it is not in the font/, []]])) {
     const p = fresh();
     const late = errorOf(() => runToolLine(p, `${TRAPS} --propose | measure nonsense -- Traps`, { by: 'agent' }));
     await drain(() => p.state.proposals.size > 0);

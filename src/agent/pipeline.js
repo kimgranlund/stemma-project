@@ -172,7 +172,7 @@ function laterSteps(later, by) {
 function decidedMeanwhile(session, id) {
   const last = session.state.log.findLast((/** @type {any} */ e) => e.tool === 'commit' && e.proposal === id);
   if (!last) return `Its edit, ${id}, is not waiting any more.`;
-  return last.rejected ? `Its edit, ${id}, was closed while the line ran, so it is not in the font.` : `Its edit, ${id}, was accepted while the line ran, so this line did not take it back.`;
+  return last.rejected ? `Its edit, ${id}, was closed while the line ran, so it is not in the font.` : `Its edit, ${id}, was accepted while the line ran, so this line took nothing back.`;
 }
 
 /**
