@@ -162,13 +162,16 @@ const RULES = [
   ['a comment inside a key that is still there', 'lib.plist', PLIST('<key>a<!--mine-->b</key><true/>'), PLIST('<key>ab<!--mine--></key><true/>'), []],
   ['a comment inside a key that is gone', 'lib.plist', PLIST('<key>a<!--mine--></key><true/>'), PLIST(''), ['a key comment=<!--mine-->', 'a=true']],
   ['a key with no value', 'lib.plist', PLIST('<key>k</key><true/><key>a</key>'), PLIST('<key>k</key><true/>'), ['key place 1=a']],
-  ['a comment inside the creator', 'a.ufo/metainfo.plist', `<!--a-->${PLIST('<key>creator<!--b--></key><string>x</string>')}`, `<!--a-->${PLIST('<key>creator</key><string>x</string>')}`, ['creator key comment=<!--b-->']],
+  ['a comment inside the creator', 'a.ufo/metainfo.plist', `<!--a-->${PLIST('<key>creator<!--b--></key><string>x</string>')}`, `<!--a-->${PLIST('<key>creator</key><string>y</string>')}`, ['creator key comment=<!--b-->']],
+  ...[['creator', 'string', 'x', '<key>creator</key><string>y</string>'], ['formatVersionMinor', 'integer', '0', '']].flatMap(([key, type, value, now]) => /** @type {[string, string, string, string, string[]][]} */ ([
+    ['an attribute on the key', ' z="1"', '', '', `${key} key z=1`], ['an attribute on the value', '', ' z="2"', '', `${key} z=2`], ['a comment in the value', '', '', '<!--b-->', `${key} comment=<!--b-->`],
+  ].map(([what, onKey, onValue, inside, item]) => [`${what} of ${key}`, 'a.ufo/metainfo.plist', PLIST(`<key${onKey}>${key}</key><${type}${onValue}>${value}${inside}</${type}>`), PLIST(now), [item]]))),
   ['the creator in a file that starts with a comment', 'a.ufo/metainfo.plist', `<!--a-->${PLIST('<key>creator</key><string>x</string>')}`, `<!--a-->${PLIST('<key>creator</key><string>y</string>')}`, []],
   ['a coordinate that rounding moves by a hair more than half', 'a.glif', swap(GLIF, '100.25', '9.0000635'), swap(GLIF, '100.25', '9.000064'), []],
   ['a note with nothing in it', 'a.glif', swap(GLIF, '<note>One  two</note>', '<note></note>'), swap(GLIF, '<note>One  two</note>', ''), []],
   ['a note that is one empty element', 'a.glif', swap(GLIF, '<note>One  two</note>', '<note/>'), swap(GLIF, '<note>One  two</note>', ''), []],
   ['a note of one space', 'a.glif', swap(GLIF, '<note>One  two</note>', '<note> </note>'), swap(GLIF, '<note>One  two</note>', ''), ['note= ']],
-  ...['input', 'output', 'userminimum', 'usermaximum', 'linkeduservalue'].flatMap((name) => /** @type {[string, string, string, string, string[]][]} */ ([
+  ...['input', 'output', 'userminimum', 'usermaximum', 'userdefault', 'linkeduservalue'].flatMap((name) => /** @type {[string, string, string, string, string[]][]} */ ([
     [`another spelling of ${name}`, 'a.designspace', `<designspace><axes><x ${name}="400.0"/></axes></designspace>`, `<designspace><axes><x ${name}="400"/></axes></designspace>`, []],
     [`another ${name}`, 'a.designspace', `<designspace><axes><x ${name}="400.0"/></axes></designspace>`, `<designspace><axes><x ${name}="401"/></axes></designspace>`, [`axes x ${name}=400.0`]]])),
   ['a list in a list that has more in it now, beside one that is gone', 'lib.plist', PLIST('<key>k</key><array><array><string>a</string><string>b</string></array><array><string>c</string></array></array>'), PLIST('<key>k</key><array><array><string>n</string></array><array><string>n</string><string>a</string><string>n</string><string>b</string><string>n</string></array></array>'), ['k place 2 place 1=c']],
@@ -264,6 +267,9 @@ test('a list that changed in more than 500 places names what is gone or out of i
     assert.equal(now.length, all.length - odd.length, what);
     assert.ok(now.every(({ at }) => (Number(at[2]) - 1) % 2 === 0), what);
   }
+  // A name that is there again and again keeps its order: the first is taken for the first.
+  const mixed = (/** @type {number} */ from) => list(all.slice(0, 600).flatMap((i) => (i % 30 ? [text(from + i)] : [text(from + i), '<string>r</string>'])));
+  assert.deepEqual(new Set(lostItems('lib.plist', mixed(0), mixed(10000)).map(({ was }) => was)), new Set(all.slice(0, 600).map((i) => `g${i}`)));
   // A space that is gone is not taken for layout.
   assert.ok(lostItems('lib.plist', list([...all.map((i) => text(i)), '<string> </string>']), list([...odd.map((i) => text(i)), '<string></string>', text(9999)])).some(({ was }) => was === ' '));
   // The second half before the first: one half or the other is out of its order.

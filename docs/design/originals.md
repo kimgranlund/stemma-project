@@ -55,7 +55,7 @@ A file is read into items, and each one the old file has must be in the new one.
 - **Format 1:** in [GLIF 1](https://unifiedfontobject.org/versions/ufo2/glyphs/glif/) (read 22 December 2026) more than two off-curve points before a curve are "a series of cubic bezier segments", by the Super Bezier algorithm. GLIF 2 allows "zero, one or two". Stemma writes the same points as format 2.
 - **What the shared parser cannot see,** so nothing is said (each tried): a declared encoding other than UTF-8 where the bytes are UTF-8 too; all but the last of an attribute written twice, which XML does not allow; and `&#13;`, which Stemma writes back as a bare carriage return, and another reader takes for a line feed.
 - **The parse:** `parseXML` in `src/formats/xml.js` skips comments and processing instructions. An option, off for every reader, keeps them. The comparison works on that XML, since a dictionary holds a key once.
-- **Lists** are matched in order, and exactly in two cases of any length: when the new list only has more in it, and when it is the old one with entries taken out. Any other list is matched exactly up to 500 changes, an entry gone and an entry added each being one. Past that, entries are matched by how they are spelled. A name that is still there and in its order is then not listed, if it is in the list once. An entry that is there twice, or a number now spelled another way, can be listed beside what is lost. It is never listed when nothing is.
+- **Lists** are matched in order, and exactly in two cases of any length: when the new list only has more in it, and when it is the old one with entries taken out. Any other list is matched exactly up to 500 changes, an entry gone and an entry added each being one. Past that, entries are matched by how they are spelled. A name that is still there and in its order is then not listed, if it is in the list once. An entry that is there twice, or one that is now spelled another way, such as a number, or a dictionary with one more key or its keys in another order, can be listed beside what is lost. It is never listed when nothing is.
 - **JSON** is compared by key and value, and a key written twice loses the first value here too.
 - **A file that is no UTF-8** is lost whole when it changes, since such a byte reads the same on both sides.
 - **Files a save removes** are compared as if they were empty, but only when Stemma would not write them with no edit either. A deleted glyph is an edit.
@@ -98,7 +98,7 @@ None of the 51,237 `.glif` files of format 1 in these and four sets of test data
 
   | Glyph order | One master | Fourteen |
   |---|---|---|
-  | 3,000 names, 60 gone | 17 ms | 0.24 s |
+  | 3,000 names, 60 gone | 17 to 31 ms | 0.24 s |
   | The same, and as many added elsewhere | | 0.28 s |
   | 3,000 names in quite another order | 40 to 47 ms | 0.6 to 0.8 s |
   | 5,000 names, 100 gone | 28 to 49 ms | |
@@ -184,8 +184,8 @@ originals/
 
 - **2026-12-23. The comparison after its review.** Each of these was silent, or listed what was not lost.
   - **A format number counts when it goes down,** since a newer format can hold what the older cannot. A `.glif`'s format 1 counts for a curve after more than two off-curve points too.
-  - **What a `<key>` holds beside its text counts,** and so does a key with no value.
-  - **An empty `<note>` is no loss,** nor is another spelling of `input`, `output`, `userminimum`, `usermaximum` or `linkeduservalue`.
+  - **What a `<key>` holds beside its text counts,** and so does a key with no value. An attribute or a comment on the `creator` counts, though the `creator` does not.
+  - **An empty `<note>` is no loss,** nor is another spelling of `input`, `output`, `userminimum`, `usermaximum`, `userdefault` or `linkeduservalue`.
   - **A list is matched by its fewest changes, up to 500.** The table of every pair took 0.9 s for 3,000 names and gave up at 5,000, where it listed 4,951 items for 100 gone.
 - **2026-12-22. Kim took the recommended answer to all four questions of this plan** (in chat: "go with all your recommendations").
   - **Originals stay until the person empties the folder.** They do not go after 90 days, when the text could be gone just as it is missed, nor once their problems are settled, since a dropped comment never is.

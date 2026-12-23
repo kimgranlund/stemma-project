@@ -42,7 +42,7 @@ const DEFAULTS = {
   component: Object.fromEntries(TRANSFORM_KEYS.map((k, i) => [k, String(TRANSFORM_DEFAULTS[i])])),
 };
 /** Attributes that hold a number; values, a list of them. */
-const NUMBERS = new Set([...TRANSFORM_KEYS, 'x', 'y', 'angle', 'width', 'height', 'xvalue', 'yvalue', 'uservalue', 'minimum', 'maximum', 'default', 'values', 'format', 'formatMinor', 'hidden', 'input', 'output', 'userminimum', 'usermaximum', 'linkeduservalue']);
+const NUMBERS = new Set([...TRANSFORM_KEYS, 'x', 'y', 'angle', 'width', 'height', 'xvalue', 'yvalue', 'uservalue', 'minimum', 'maximum', 'default', 'values', 'format', 'formatMinor', 'hidden', 'input', 'output', 'userminimum', 'usermaximum', 'userdefault', 'linkeduservalue']);
 /** Elements whose text is content to its last space; around any other element's text, space is layout. */
 const TEXTS = new Set(['string', 'key', 'note', 'familyname', 'stylename', 'stylemapfamilyname', 'stylemapstylename', 'labelname', 'description', '#comment', '#instruction', '#doctype', '#text']);
 /** Elements that say nothing when they are empty. */
@@ -80,7 +80,7 @@ export function lostItems(path, before, after) {
   let was;
   try { was = read(text); } catch { return all; } // no reader could take anything from it either
   const is = now ? read(new TextDecoder('utf-8', { fatal: true }).decode(now)) : undefined;
-  dropNotContent(path, was);
+  dropNotContent(path, was, is);
   const walk = createWalk(was);
   const scheme = /(^|\/)settings\/treatments\.json$/.test(path) ? KEYS : '';
   if (walk.lose(was, is, null, null, scheme)) return [];
@@ -95,14 +95,27 @@ function textOrNull(bytes) {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return null; } // not UTF-8: the caller takes it whole
 }
 
-/** @param {string} path @param {Element} root */
-function dropNotContent(path, root) {
-  const not = NOT_CONTENT[basename(path)];
-  const dict = root.name === 'dict' ? root : elements(root).flatMap((el) => elements(el)).find((el) => el.name === 'dict');
+/** The dict or object at the top of a file. @param {Element} root @returns {Element | undefined} */
+const topDict = (root) => (root.name === 'dict' ? root : elements(root).flatMap((el) => elements(el)).find((el) => el.name === 'dict'));
+
+/**
+ * Take what is Stemma's to set out of the comparison. An entry that holds more than its text, an attribute or a
+ * comment, stays for that alone: the new file's gets the old text.
+ * @param {string} path @param {Element} was changed in place, as is @param {Element | undefined} is
+ */
+function dropNotContent(path, was, is) {
+  const not = NOT_CONTENT[basename(path)], dict = topDict(was), theirs = is && topDict(is);
   if (!not || !dict) return;
-  const kids = elements(dict).filter((el) => el.name[0] !== '#');
   const drop = new Set();
-  for (let i = 0; i + 1 < kids.length; i += 2) if (not(textIn(kids[i]), kids[i + 1]) && ![kids[i], kids[i + 1]].some((el) => elements(el).length)) drop.add(kids[i]).add(kids[i + 1]);
+  for (const [key, value, name] of entriesOf(dict).entries) {
+    if (!not(key, value)) continue;
+    if (![name, value].some((el) => elements(el).length || Object.keys(el.attrs).length)) { drop.add(name).add(value); continue; }
+    if (!theirs) continue;
+    const now = entriesOf(theirs).entries.find(([k]) => k === key)?.[1] ?? { name: value.name, attrs: {}, children: [] };
+    if (!theirs.children.includes(now)) theirs.children.push({ name: 'key', attrs: {}, children: [key] }, now);
+    now.name = value.name;
+    now.children = [textIn(value), ...elements(now)];
+  }
   dict.children = dict.children.filter((el) => !drop.has(el));
 }
 
