@@ -386,9 +386,10 @@ test('the Info panel counts points and components apart when several are selecte
 // ------------------------------------------------------------------ Select all, Copy and Paste with another tool in hand
 
 test('with another tool in hand Select all, Copy and Paste work on the outline as with Select, in one undo step', () => {
-  const run = (/** @type {any} */ options) => {
+  const run = (/** @type {any} */ options, picked = false) => {
     const s = createSession({ font: createSampleFont(), glyph: 'n' });
     const h = harness(s, options);
+    if (picked) s.canvas.setSelection(s.layer.paths.flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.id)));
     /** @type {string[]} */
     const taken = [];
     const key = (/** @type {string} */ k) => h.key(k, { metaKey: IS_MAC, ctrlKey: !IS_MAC, preventDefault() { taken.push(k); } });
@@ -400,8 +401,8 @@ test('with another tool in hand Select all, Copy and Paste work on the outline a
   const select = run({}), other = run({ isActive: () => false });
   assert.deepEqual([select.taken, select.grew, select.picked, select.steps.length], ['acv', 2, 1, 1]);
   assert.deepEqual(other, select);
-  const proof = run({ shown: () => false });
-  assert.deepEqual([proof.taken, proof.grew, proof.picked, proof.steps.length], ['', 1, 0, 0], 'no outline shows');
+  assert.equal(run({ shown: () => false }).picked, 0, 'no outline shows, so Select all picks no point out of sight');
+  assert.equal(run({ shown: () => false }, true).taken, 'cv', 'Copy and Paste keep to the outline that is selected');
   const drag = run({ held: () => true });
   assert.deepEqual([drag.taken, drag.grew, drag.steps.length], ['a', 1, 0], 'a press is in progress');
 });

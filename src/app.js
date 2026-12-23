@@ -107,7 +107,7 @@ let activeTool = 'select';
 // the split half session.state.split, each on its own stage with its own zoom and tools. Both read and
 // edit the one session, so they share the font, the history, the glyph, the master and the selection.
 const editingScene = (id) => (sceneById(id)?.canvas ? sceneById(id).id : null);
-const halfOptions = { session, tool: () => activeTool, requestRender, onStatus, onEmptyClick: switchInScene, onFit: (half) => fit(half), onRelease: released };
+const halfOptions = { session, tool: () => activeTool, clipboard: { copied: null }, requestRender, onStatus, onEmptyClick: switchInScene, onFit: (half) => fit(half), onRelease: released };
 const halves = {
   main: createStageHalf({ ...halfOptions, name: 'main', svg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('stage'))), scene: () => editingScene(session.state.scene), focused: () => workHalf() === halves.main }),
   split: createStageHalf({ ...halfOptions, name: 'split', svg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('stage-split'))), scene: () => editingScene(session.state.split), focused: () => workHalf() === halves.split }),

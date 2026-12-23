@@ -31,7 +31,8 @@
 // waits for its end, with every tool in both halves; a Zoom box let go through a resize shows what was drawn; a release over
 // a pane is heard, and one never reported ends at the next move with no button down or with the next press; with both halves
 // pressed the pane waits for the last; text selected across the canvas ends no drag in
-// either half, Select all, Copy and Paste work on the outline with any tool, Copy takes what was selected last, and the chat's text stays the browser's; and Components' Back brings a zoomed view back as it was left, in its own half and
+// either half, Select all, Copy and Paste work on the outline with any tool, Copy takes what was selected last, Select all is the browser's after a
+// press on the text of a pane or the chat and all three stay with the outline after one in a scene view beside it; and Components' Back brings a zoomed view back as it was left, in its own half and
 // scene, and fits where that is gone.
 // The one-row tool bar check prints "skipped" where the interface font is too wide for it to prove anything.
 
@@ -1318,6 +1319,21 @@ async function textAndCanvas(browser) {
     check(now.text === 0, `${half}: a press on the canvas should let go of the page's text`, now.text);
     await page.evaluate(() => stemma.run('undo'));
     check(await page.evaluate((id) => { const e = new Event('dragstart', { bubbles: true, cancelable: true }); document.getElementById(id).dispatchEvent(e); return e.defaultPrevented; }, half === 'main' ? 'input' : 'split-input'), `${half}: the stage should refuse the browser's drag and drop`, false);
+    // A pan with Space keeps the text, so there the stage's refusal alone saves the drag.
+    await none(half);
+    await selectAcross();
+    const panned = await state(half);
+    await page.waitForTimeout(400);
+    await page.mouse.move(panned.x, panned.y);
+    await page.keyboard.down('Space');
+    await page.mouse.down();
+    await page.waitForTimeout(300);
+    await page.mouse.move(panned.x + 40, panned.y, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.up('Space');
+    await settle();
+    now = await state(half);
+    check(panned.across && now.text > 0 && now.cancels === panned.cancels && Math.abs(now.x - panned.x - 40) <= 1, `${half}: a pan with Space over selected text should move the view its whole way and keep the text`, { panned, now });
     for (const tool of ['select', 'lasso', 'pen', 'measure', 'hand', 'zoom']) {
       await none(half);
       await page.evaluate((t) => stemma.run(`view --tool ${t}`), tool);
@@ -1388,18 +1404,98 @@ async function textAndCanvas(browser) {
   await settle();
   check(pressed === startSteps && pasted.points === 2 * start.points && drawing && await paths() === 2 * hadPaths + 1 && await steps() === startSteps + 2 && await label() === 'Draw path', 'a paste beside a contour half drawn should leave it to be finished', { start, pressed: pressed - startSteps, pasted, drawing, paths: await paths(), steps: await steps() - startSteps, label: await label() });
   await page.evaluate(async () => { await stemma.run('undo'); await stemma.run('undo'); await stemma.run('view --tool pen'); });
-  // Where Select all is the browser's, so are they: after a press on the chat's text, and in Proof.
-  await none('main');
-  await page.keyboard.press('ControlOrMeta+a');
-  await page.keyboard.press('ControlOrMeta+c');
-  for (const where of ['chat', 'proof']) {
-    if (where === 'chat') await page.mouse.click(said.x, said.y);
-    else { await none('main'); await page.evaluate(() => stemma.run('scene proof')); await settle(); }
+  await page.evaluate(() => stemma.run('view --tool select'));
+
+  // Whose a key is, by where the last press landed. Each case starts with n copied and nothing selected on the page.
+  const key = async (k) => { await page.keyboard.press(`ControlOrMeta+${k}`); await settle(); };
+  const boxed = () => page.evaluate(() => String(getSelection()).length);
+  const middle = async (selector, at = 0) => { const b = await page.locator(selector).nth(at).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  const press = async (at) => { await page.waitForTimeout(400); await page.mouse.click(at.x, at.y); await settle(); };
+  const copied = async (split = 'off') => {
+    await page.evaluate(async (to) => { await stemma.run(`view --split ${to}`); await stemma.run('view --pane glyphs'); stemma.session.canvas.setGlyph('n'); }, split);
+    await settle();
+    await press(await middle('.left-pane .glyph-cell[data-glyph="n"]')); // a control of a pane: the keys stay with the canvas
+    await none('main');
+    await key('a');
+    await key('c');
+    await none('main');
+  };
+  const undoTo = async (at) => { while (await steps() > at) await page.evaluate(() => stemma.run('undo')); };
+
+  // Beside a Proof or a Table every key stays with the outline, press after press: a paste redraws the scene and focus
+  // falls to the page. The caret is put in the chat first, where such a press leaves it.
+  for (const [scene, selector] of [['proof', '.proof-gap'], ['proof', '.proof-glyph'], ['proof', '.proof'], ['table', 'tr[data-glyph="n"]']]) {
+    await copied(scene);
+    await press(said);
     const at = await steps();
-    await page.keyboard.press('ControlOrMeta+v');
-    check(await steps() === at, `Paste should change no outline ${where === 'chat' ? "after a press on the chat's text" : 'in Proof'}`, await steps() - at);
+    await press(selector === '.proof' ? await page.evaluate(() => { const r = document.querySelector('#split-view .proof').getBoundingClientRect(); return { x: r.right - 4, y: r.bottom - 4 }; }) : await middle(`#split-view ${selector}`, 1 * (scene === 'proof')));
+    await key('v');
+    await key('v');
+    const pasted = await steps() - at;
+    await key('a');
+    const all = await state('main'), text = await boxed();
+    check(pasted === 2 && all.picked === all.points && text === 0, `Letter beside ${scene}, ${selector} pressed: two pastes and Select all should be the outline's`, { pasted, all, text });
+    await undoTo(at);
   }
-  await page.evaluate(async () => { await stemma.run('scene letter'); await stemma.run('view --tool select'); });
+  // What one half copies the other pastes.
+  await copied('letter');
+  await page.evaluate(() => stemma.session.canvas.setFocus('split'));
+  const shared = await steps();
+  await key('v');
+  check(await steps() === shared + 1, 'an outline copied in one half should paste in the other', await steps() - shared);
+  await undoTo(shared);
+
+  // The text of a pane or the chat: Select all is the browser's, again and again, and while its text is selected Copy is
+  // too and Paste does nothing. A pane that opens or closes in between changes neither.
+  for (const [where, selector] of [['the chat', null], ['a pane', '#inspector .row-value']]) {
+    await copied();
+    await page.evaluate(async () => { await stemma.run('view --pane selection'); stemma.session.canvas.setSelection(stemma.session.layer.paths.flatMap((p) => p.points.map((q) => q.id))); });
+    await settle();
+    await page.evaluate(() => { document.getElementById('status').textContent = ''; });
+    await press(selector ? await middle(selector) : said);
+    const at = await steps(), heard = await page.evaluate(() => window.copies);
+    await key('c');
+    check(await page.evaluate(() => window.copies) === heard && /^Copied/.test(await page.textContent('#status')), `a press on the text of ${where} leaves a caret, and Copy should still take the outline`, await page.textContent('#status'));
+    await key('v');
+    check(await steps() === at + 1, `and Paste should add it (${where})`, await steps() - at);
+    await undoTo(at);
+    await page.evaluate(() => stemma.session.canvas.setSelection([]));
+    await key('a');
+    const first = await boxed();
+    await page.evaluate(() => stemma.run('view --pane closed'));
+    await settle();
+    await key('a');
+    const second = await boxed(), picked = (await state('main')).picked;
+    check(first > 0 && second > 0 && picked === 0, `Select all twice after a press on the text of ${where} should be the browser's both times`, { first, second, picked });
+    await key('c');
+    await key('v');
+    check(await page.evaluate(() => window.copies) === heard + 1 && await steps() === at, `with text selected (${where}) Copy should be the browser's and Paste add no outline`, { copies: await page.evaluate(() => window.copies) - heard, steps: await steps() - at });
+    await page.evaluate(() => stemma.run('view --pane glyphs'));
+  }
+  // A control reached by the keyboard, in a pane and in a scene view: Select all is the browser's there.
+  for (const [where, selector] of [['a pane', '.left-pane .glyph-cell[data-glyph="o"]'], ['a scene view', '#split-view tr[data-glyph]']]) {
+    await copied('table');
+    await page.keyboard.press('Shift');
+    await page.locator(selector).first().focus();
+    const by = await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).dataset.focusBy);
+    await key('a');
+    const picked = (await state('main')).picked, text = await boxed();
+    check(by === 'keyboard' && picked === 0 && text > 0, `Select all on a control of ${where} reached by the keyboard should be the browser's`, { by, picked, text });
+  }
+  await page.evaluate(() => stemma.run('view --split off'));
+  // Hand and Zoom only move the view: a word selected in the chat stays, and is what Copy takes. Select lets go of it.
+  for (const [tool, keeps] of [['hand', true], ['zoom', true], ['select', false], ['pen', false], ['measure', false]]) {
+    await none('main');
+    await page.evaluate((t) => stemma.run(`view --tool ${t}`), tool);
+    await page.waitForTimeout(400);
+    await page.mouse.dblclick(said.x, said.y);
+    const word = await boxed(), left = (await state('main')).left;
+    await press({ x: left + 60, y: 160 });
+    const after = await boxed();
+    check(word > 0 && (keeps ? after === word : after === 0), `a press with ${tool} should ${keeps ? 'keep' : 'let go of'} a word selected in the chat`, { word, after });
+    if (tool === 'pen') await page.keyboard.press('Escape');
+  }
+  await page.evaluate(() => stemma.run('view --tool select'));
 
   await none('main');
   await page.keyboard.press('ControlOrMeta+a');
@@ -1437,7 +1533,7 @@ async function textAndCanvas(browser) {
 
   check(!errors.length, 'page errors', errors);
   if (bad.length) fail(`text and the canvas:\n  ${bad.join('\n  ')}`);
-  else console.log("ok text and the canvas: text selected across it ends no drag in either half, Select all, Copy and Paste work on the outline with any tool and leave a Pen contour half drawn, Copy takes what was selected last, and the chat's text stays the browser's");
+  else console.log("ok text and the canvas: text selected across it ends no drag in either half, Select all, Copy and Paste work on the outline with any tool and leave a Pen contour half drawn, Copy takes what was selected last, each key goes where the last press says, and the two halves share what is copied");
   await context.close();
 }
 

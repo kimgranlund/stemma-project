@@ -7,6 +7,7 @@ import { canvasKey, yieldsToControl, onKeyboardControl, inPageText } from '../sr
 import { nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from '../src/canvas/selectionActions.js';
 import { pointsInPolygon } from '../src/canvas/hittest.js';
 import { zoomBox } from '../src/canvas/navTool.js';
+import { pressedIn } from '../src/ui/controls.js';
 import { TOOLS, uiManifest } from '../src/ui/uiManifest.js';
 import { createView } from '../src/canvas/view.js';
 import { createModelTools } from '../src/tools/modelTools.js';
@@ -201,15 +202,25 @@ test('a control reached by the keyboard keeps Enter, Delete and the bare arrows;
   assert.equal(onKeyboardControl(null), false);
 });
 
-test("Select all is a pane's or the chat's on a control reached by the keyboard, or where a press left the caret in its text", () => {
-  const inside = { closest: (/** @type {string} */ q) => (q.includes('.right-pane') ? {} : null) }, outside = { closest: () => null };
-  const page = (/** @type {any} */ caret) => { const doc = /** @type {any} */ ({ body: {}, getSelection: () => ({ anchorNode: caret }) }); doc.body.ownerDocument = doc; return doc; };
-  const button = (/** @type {string} */ focusBy, place = inside) => ({ ownerDocument: page(null), dataset: { focusBy }, ...place });
-  assert.equal(inPageText(button('keyboard')), true);
-  assert.equal(inPageText(button('pointer')), false, 'a glyph picked by a click');
-  assert.equal(inPageText(button('keyboard', outside)), false, 'the tool bar');
-  assert.equal(inPageText(page({ parentElement: inside }).body), true, 'a caret in text');
-  assert.equal(inPageText(page({ parentElement: outside }).body), false);
-  assert.equal(inPageText(page(null).body), false);
+test("Select all is a pane's or the chat's on a control reached by the keyboard, or after a press on its text", () => {
+  const within = (/** @type {string} */ scope) => ({ closest: (/** @type {string} */ q) => (q.split(', ').includes(scope) ? {} : null) });
+  const page = (/** @type {string | undefined} */ pointerIn) => { const doc = /** @type {any} */ ({ body: {}, documentElement: { dataset: { pointerIn } } }); doc.body.ownerDocument = doc; return doc; };
+  const button = (/** @type {string} */ focusBy, /** @type {string} */ scope, pointerIn = 'chrome') => ({ ownerDocument: page(pointerIn), dataset: { focusBy }, ...within(scope) });
+  for (const scope of ['.left-pane', '.right-pane', '.scene-view']) assert.equal(inPageText(button('keyboard', scope)), true, scope);
+  assert.equal(inPageText(button('pointer', '.left-pane')), false, 'a glyph picked by a click');
+  assert.equal(inPageText(button('keyboard', '.toolbar', 'text')), false, 'the tool bar');
+  assert.equal(inPageText(page('text').body), true, 'a press on text');
+  for (const at of ['chrome', 'canvas', undefined]) assert.equal(inPageText(page(at).body), false, String(at));
   assert.equal(inPageText(undefined), false);
+});
+
+test('a press is recorded as on text in a pane or the chat, off its controls and fields', () => {
+  const at = (/** @type {string[]} */ ...inside) => /** @type {any} */ ({ closest: (/** @type {string} */ q) => (q.split(', ').some((one) => inside.includes(one)) ? {} : null) });
+  for (const pane of ['.left-pane', '.right-pane']) {
+    assert.equal(pressedIn(at(pane)), 'text', pane);
+    for (const control of ['button', '[tabindex]', 'label', 'input']) assert.equal(pressedIn(at(pane, control)), 'chrome', `${control} in ${pane}`);
+  }
+  assert.equal(pressedIn(at('.scene-view')), 'chrome', 'beside an outline the keys stay with it');
+  assert.equal(pressedIn(at()), 'chrome');
+  assert.equal(pressedIn(at('.stage')), 'canvas');
 });

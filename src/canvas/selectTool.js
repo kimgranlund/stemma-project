@@ -17,6 +17,8 @@ import { canvasKey, yieldsToControl, inPageText, onKeyboardControl, ALT_NAME } f
 /**
  * shown: false while the half shows Proof, Grid or Table, where Select all is for their text;
  * held: a pointer pressed on this stage is still down;
+ * keepsText: true while a press only moves the view (Hand, Zoom), so text selected elsewhere stays selected;
+ * clipboard: what Cmd-C copied, one for both halves of a split;
  * isActive: false while another tool (Pen, Measure) has the pointer; panning,
  * zooming and undo work whatever the tool. hasKeys: false while this stage's
  * half of a split is not the focused one, so one key press acts once, in the
@@ -24,14 +26,13 @@ import { canvasKey, yieldsToControl, inPageText, onKeyboardControl, ALT_NAME } f
  * (Shift-V) is in hand, so a drag on empty canvas draws a free-form outline. onZoom:
  * a zoom key (in, out, fit, actual) for the half this tool's stage is in.
  */
-export function createSelectTool({ session, view, input, requestRender, onStatus, onEmptyClick, isActive = () => true, hasKeys = () => true, shown = () => true, held = () => false, lasso = () => false, onZoom = (/** @type {string} */ _to) => {} }) {
+export function createSelectTool({ session, view, input, requestRender, onStatus, onEmptyClick, isActive = () => true, hasKeys = () => true, shown = () => true, held = () => false, keepsText = () => false, clipboard = { copied: null }, lasso = () => false, onZoom = (/** @type {string} */ _to) => {} }) {
   const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
   const { signal } = ac;
   let drag = null; // { kind, start, startGlyph, hit, step, moved, ... }
   let spaceDown = false;
   let lastClick = { time: 0, id: null };
   const ui = { marquee: null, triangle: null };
-  let clipboard = null; // { steps, from } from Cmd-C: addPath steps with x and y per master
 
   const layer = () => session.layer;
   const sel = () => session.state.selection;
@@ -94,17 +95,17 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   }
 
   /**
-   * Let go of text selected on the page, once the person selects on the canvas: Copy is then the outline's, and a press
-   * does not start on a selection, which would be the browser's drag and drop. The stage takes no text (.stage in
-   * src/app.css), so a press on it leaves the page's selection where it is.
+   * Let go of text selected on the page, once the person selects, draws or drags on the canvas: Copy is then the
+   * outline's. The stage takes no text (.stage in src/app.css), so a press on it leaves the page's selection where it is.
    */
   const dropPageText = () => window.getSelection?.()?.removeAllRanges();
+  const pageText = () => String(window.getSelection?.() ?? '');
 
   function onPointerDown(e) {
-    dropPageText();
     input.setPointerCapture(e.pointerId);
     const p = modelPoint(e);
     if (spaceDown || e.button === 1) { drag = { kind: 'pan', last: { x: e.clientX, y: e.clientY } }; return; }
+    if (!keepsText()) dropPageText();
     if (!isActive()) return;
     // Treatment editing mode: a click picks a junction or a placed treatment; the outline stays put.
     if (session.state.cutMode) { pickCut(p); return; }
@@ -320,7 +321,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (e.defaultPrevented) return;
     // Tab steps through points once the person works on the canvas, as in Glyphs: after a press on the canvas, or on a
     // control focused by a click. Otherwise it moves focus, so a keyboard user reaches the controls (src/ui/controls.js
-    // records data-focus-by on the control and data-pointer-in, canvas or chrome, on the page).
+    // records data-focus-by on the control and data-pointer-in on the page).
     if (e.key === 'Tab') {
       const t = e.target;
       const onControl = t && t !== document.body && t !== document.documentElement && !t.closest?.('.stage');
@@ -340,16 +341,14 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       if (m) { e.preventDefault(); if (m.id !== session.state.master) session.canvas.setMaster(m.id); } // from an intermediate layer, its master's key goes back to the master
       return;
     }
-    // Select all, Copy and Paste are commands of the Edit menu in Glyphs, not of a tool (Handbook, Anchors and Duplicating
-    // Paths, read 22 December 2026), so they work on the outline with any tool in hand. The browser's own Select all would
-    // take the page's text, the stage with it. A Pen draft is not in the glyph yet: it is not copied, and a paste leaves it.
-    const edit = k.cmd === 'selectAll' || k.cmd === 'copy' || k.cmd === 'paste';
-    if (edit && (!shown() || inPageText(e.target))) return;
-    // Text selected on the page (a question on the canvas, the log) copies as text, not as outline. A press in progress
-    // keeps the glyph it began on.
-    if (k.cmd === 'copy') { if (!held() && sel().size && !String(window.getSelection?.() ?? '')) { e.preventDefault(); copy(); } return; }
-    if (k.cmd === 'paste') { if (!held() && clipboard) { e.preventDefault(); paste(); } return; }
+    // Select all, Copy and Paste are commands of the Edit menu in Glyphs (Handbook, Anchors and Duplicating Paths, read
+    // 22 December 2026), so they work on the outline with any tool in hand. A Pen draft is not in the glyph yet: it is not
+    // copied, and a paste leaves it. While text on the page is selected (a caret is none), Copy is the browser's and Paste
+    // does nothing. A press in progress keeps the glyph it began on.
+    if (k.cmd === 'copy') { if (!held() && sel().size && !pageText()) { e.preventDefault(); copy(); } return; }
+    if (k.cmd === 'paste') { if (!held() && clipboard.copied && !pageText()) { e.preventDefault(); paste(); } return; }
     if (k.cmd === 'selectAll') {
+      if (!shown() || inPageText(e.target)) return;
       e.preventDefault();
       dropPageText();
       session.canvas.setSelection(layer().paths.flatMap((p) => p.points.map((q) => q.id)));
@@ -424,16 +423,16 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   function copy() {
     const r = runsAsSteps(session.font, session.glyph, sel());
     if ('error' in r) { onStatus?.({ error: `Copy: ${r.error}` }); return; }
-    clipboard = { steps: r.steps, from: session.state.glyph };
+    clipboard.copied = { steps: r.steps, from: session.state.glyph };
     const closed = r.steps.filter((st) => st.args.closed).length;
-    onStatus?.({ error: `Copied ${r.steps.length} ${r.steps.length > 1 ? 'runs' : 'run'} from ${clipboard.from} (${closed} closed, ${r.steps.length - closed} open)` });
+    onStatus?.({ error: `Copied ${r.steps.length} ${r.steps.length > 1 ? 'runs' : 'run'} from ${session.state.glyph} (${closed} closed, ${r.steps.length - closed} open)` });
   }
 
   /** Cmd-V: the copied runs as new paths with fresh ids, in every master, as one undo step; the paste is selected. */
   function paste() {
     const before = new Set(layer().paths.map((p) => p.id));
     try {
-      const r = session.canvas.commitSteps(clipboard.steps, `Paste from ${clipboard.from}`);
+      const r = session.canvas.commitSteps(clipboard.copied.steps, `Paste from ${clipboard.copied.from}`);
       const added = layer().paths.filter((p) => !before.has(p.id));
       session.canvas.setSelection(added.flatMap((p) => p.points.map((q) => q.id)));
       onStatus?.({ warnings: r.warnings, error: r.warnings?.length ? undefined : `Pasted ${added.length} ${added.length > 1 ? 'paths' : 'path'} into ${session.state.glyph}` });

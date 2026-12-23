@@ -101,15 +101,15 @@ export function yieldsToControl(k, e) {
 }
 
 /**
- * Whether a key is for the text of a pane, the chat or a scene view, and not for the canvas: on a control there reached
- * by the keyboard, or with no control in focus after a press on its text, which leaves the caret there. A control focused
- * by a click leaves the key to the canvas, so a glyph picked in the Glyphs pane can be selected whole at once.
+ * Whether Select all is for the text of a pane, the chat or a scene view, and not for the canvas: on a control there
+ * reached by the keyboard, or else when the last press of the pointer was on the text of a pane or the chat
+ * (data-pointer-in, which src/ui/controls.js sets). The page's selection does not say where that press was: a redraw, a
+ * pane that closes or the browser's own Select all moves it.
  * @param {any} t the key event's target
  */
 export function inPageText(t) {
-  const doc = t?.ownerDocument;
-  const at = onKeyboardControl(t) ? t : t === doc?.body ? doc?.getSelection?.()?.anchorNode : null;
-  return Boolean((at?.closest ? at : at?.parentElement)?.closest?.('.left-pane, .right-pane, .scene-view'));
+  if (onKeyboardControl(t)) return Boolean(t.closest('.left-pane, .right-pane, .scene-view'));
+  return t?.ownerDocument?.documentElement?.dataset?.pointerIn === 'text';
 }
 
 /**
