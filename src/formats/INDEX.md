@@ -9,6 +9,7 @@ File syntaxes with no model and no I/O: XML, plist (OpenStep and XML), designspa
 | `designspace.js` | Designspace details shared by the UFO reader (src/store/ufo.js), the exporter and the agent: axis mapping between user and design coordinates, the axes, the named instances and … |
 | `fea.js` | The OpenType feature file (features.fea) as a syntax tree: a lexer that follows include() and a parser for the statements feaLib compiles into GSUB, GPOS and GDEF. |
 | `filePaths.js` | Path helpers for the in-memory file trees. |
+| `jsonElements.js` | A JSON file as the elements parseXML gives for a plist (xml.js), so one comparison reads both: dict with key and value children, array, string, real, true, false and null. |
 | `module.json` | The folder's manifest: tier foundation, may import nothing in src; runs in page, worker, node. |
 | `plist.js` | XML property lists, as UFO uses them (metainfo, fontinfo, lib, contents, layercontents and the <lib> of a .glif). |
 | `xml.js` | A small XML reader and writer for the UFO and designspace files. |

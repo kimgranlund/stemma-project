@@ -39,6 +39,64 @@ export const KINDS = [
   ['a manifest of another format', false, { 'stemma.json': (t) => t.replace(/"format": "[^"]*"/, '"format": "other"') }],
 ];
 
+export const BOLD = LIGHT.replace('Light', 'Bold'), MEDIUM = LIGHT.replace('Light', 'Medium'), N = `${LIGHT}glyphs/n.glif`;
+const NN = `${LIGHT}glyphs/nn.glif`;
+export const width = (/** @type {string} */ t) => t.replace(/<advance width="[^"]*"/, '<advance width="1e999"');
+export const units = (/** @type {string} */ to) => (/** @type {string} */ t) => t.replace('<integer>1000<', `<integer>${to}<`);
+const noId = (/** @type {string} */ t) => t.replace(/<key>com\.stemma\.glyphId<\/key>\s*<string>[^<]*<\/string>/, '');
+const unlist = (/** @type {string} */ t) => t.replace(/<key>o<\/key>\s*<string>o\.glif<\/string>/, '');
+export const noLastPoint = (/** @type {string} */ t) => t.replace(/<point[^>]*\/>\s*(?=<\/contour>)/, '');
+export const instance = (/** @type {string} */ name, file = '') => `<instance name="${name}" familyname="Stemma Test" stylename="${name}"${file && ` filename="${file}"`}><location><dimension name="Weight" xvalue="500"/></location></instance>`;
+export const skill = (/** @type {string} */ name, /** @type {string[]} */ ...lines) => `---\nname: ${name}\ndescription: What it does\n${lines.join('\n')}\n---\n\nSteps.\n`;
+export const bad = '<key>params</key><dict><key>depth</key><real>1e999</real></dict>';
+
+const GLYPH_ID = /(<key>com\.stemma\.glyphId<\/key>\s*<string>)([^<]*)(<\/string>)/;
+const idOfN = (/** @type {string} */ t, /** @type {(p: string) => string} */ all) => t.replace(GLYPH_ID, `$1${GLYPH_ID.exec(all(N))?.[2]}$3`);
+
+/** More kinds, on richFont. @type {[string, Edits][]} */
+export const MORE = [
+  ['a component by its id and one with none, and an anchor', { [NN]: (t) => t.replaceAll('base="n"', 'base="n" xScale="1OO"').replace(' identifier="c2"', '').replace(/(<anchor[^>]*) y="[^"]*"/, '$1 y=""') }],
+  ['two components with one id', { [NN]: (t) => t.replaceAll('base="n"', 'base="n" xScale="1OO"').replace('"c2"', '"c1"') }],
+  ['points, a height and a code point', { [N]: (t) => { let k = 0; return t.replace(/<point x="[^"]*"/g, (m) => (k++ < 4 ? '<point x="1e999"' : m)).replace('identifier="n3"', '').replace('hex="006E"', 'hex="00G1"').replace('<advance ', '<advance height="tall" '); } }],
+  ['treatments and a lib entry in a glyph', { [N]: (t) => t.replace(/<lib>\s*<dict>/, `$&<key>x.y</key><real>1e999</real><key>com.stemma.treatments</key><array><dict><key>id</key><string>t1</string>${bad}</dict><dict>${bad}</dict></array>`) }],
+  ['a group', { [`${LIGHT}groups.plist`]: () => PLIST('<key>public.kern1.x</key><array><real>1OO</real></array>') }],
+  ['units per em no font can have', { [`${LIGHT}fontinfo.plist`]: units('0') }],
+  ['two masters of other units per em', { [`${MEDIUM}fontinfo.plist`]: units('500'), [`${BOLD}fontinfo.plist`]: units('2048') }],
+  ['one file for two glyphs in two masters', { [`${LIGHT}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>v.glif<'), [`${BOLD}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>v.glif<') }],
+  ['one file for three glyphs', { [`${LIGHT}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>nn.glif<').replace('>v.glif<', '>nn.glif<') }],
+  ['a glyph with no id that shares a file in another master only', { [`${LIGHT}glyphs/o.glif`]: noId, [`${BOLD}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>n.glif<') }],
+  ['a glyph with another\'s id in its own file that shares a file in another master only', { [`${LIGHT}glyphs/o.glif`]: idOfN, [`${BOLD}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>n.glif<') }],
+  ['a glyph with another\'s id whose file a third glyph shares', { [`${LIGHT}glyphs/o.glif`]: idOfN, [`${LIGHT}glyphs/contents.plist`]: (t) => t.replace('>v.glif<', '>o.glif<') }],
+  ['two glyphs of one file with no id', { [N]: noId, [`${LIGHT}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>n.glif<') }],
+  ['a glyph only one master has, listed with another\'s file', { [`${LIGHT}glyphs/contents.plist`]: unlist, [`${MEDIUM}glyphs/contents.plist`]: unlist, [`${BOLD}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>n.glif<') }],
+  ['a list and a dictionary for the units per em', { [`${LIGHT}fontinfo.plist`]: (t) => t.replace('<integer>1000</integer>', '<array><real>1OO</real></array>'), [`${BOLD}fontinfo.plist`]: (t) => t.replace('<integer>1000</integer>', '<dict><key>a</key><integer>1</integer></dict>') }],
+  ['two files nobody lists', { [`${LIGHT}glyphs/x1.glif`]: () => '<glyph/>', [`${LIGHT}glyphs/x2.glif`]: () => '<glyph/>' }],
+  ['a newer format', { 'stemma.json': (t) => t.replace(/"formatVersion": "[^"]*"/, '"formatVersion": "9.0"') }],
+  ['an intermediate layer\'s glyph with no file', { [`${LIGHT}glyphs.wght500/contents.plist`]: (t) => t.replace('<dict>', '<dict><key>o</key><string>gone.glif</string>') }],
+  ['a number in a smart layer and in an intermediate one', { [`${LIGHT}glyphs.${SMART}/n.glif`]: width, [`${LIGHT}glyphs.wght500/n.glif`]: width }],
+  ['smart layers of another shape in two masters', Object.fromEntries([LIGHT, MEDIUM].flatMap((ufo) => [
+    [`${ufo}glyphs.${SMART}/contents.plist`, () => PLIST('<key>n</key><string>n.glif</string>')],
+    [`${ufo}glyphs.${SMART}/n.glif`, (/** @type {string} */ t, /** @type {(p: string) => string} */ all) => `${noLastPoint(all(`${LIGHT}glyphs/n.glif`))}<!-- ${t.length} -->`],
+    ...(ufo === LIGHT ? [] : [[`${ufo}layercontents.plist`, (/** @type {string} */ t) => withLayer(t, SMART)]]),
+  ]))],
+  ['two glyphs that list one missing file', { [`${LIGHT}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>gone.glif<').replace('>v.glif<', '>gone.glif<') }],
+  ['numbers with no text, a word or only spaces', {
+    [`${LIGHT}fontinfo.plist`]: (t) => t.replace('<integer>1000<', '<integer><'),
+    [`${LIGHT}kerning.plist`]: () => PLIST('<key>n</key><dict><key>o</key><real></real></dict>'),
+    [`${LIGHT}lib.plist`]: (t) => t.replace('<dict>', '<dict><key>x.a</key><real></real><key>x.b</key><real>empty</real><key>x.c</key><real>  </real>'),
+    [N]: (t) => t.replace(/<lib>\s*<dict>/, '$&<key>x.y</key><real></real>'),
+  }],
+  ['a manifest whose format is an object', { 'stemma.json': (t) => t.replace(/"format": "[^"]*"/, '"format": {"name": "x"}') }],
+  ['a skill that is taken with its tags changed, and one with two bad tools', {
+    'skills/fine.md': () => skill('fine', 'tags: [inkTrap, blorptangle, zimwaddle]', 'tools: [describe]'),
+    'skills/wrong.md': () => skill('wrong', 'tags: [treatment:ink-trap]', 'tools: [hammer, saw]'),
+  }],
+  ['a smart layer of another shape', { [`${LIGHT}glyphs.${SMART}/n.glif`]: noLastPoint }],
+  ['a glyph that differs in two masters', { [`${MEDIUM}glyphs/o.glif`]: noLastPoint, [`${BOLD}glyphs/o.glif`]: noLastPoint }],
+  ['export names that clash, and one no disk can hold', { 'sources/StemmaTest.designspace': (t) => t.replace('</designspace>', `<instances>${instance('Book')}${instance('Book')}${instance('Text', 'con.ufo')}</instances></designspace>`) }],
+  ['a skill, a proposal, pins and a reference the app does not take', { 'references/abc.json': () => '{}', 'settings/collections.json': () => '{}', 'proposals/x.json': () => '{"steps":[{"op":"setWidth","args":{"glyph":"gone","width":1}}]}', 'skills/a.md': () => 'oops' }],
+];
+
 /** Files of a project changed to make problems: path -> how. @typedef {Record<string, (text: string, all: (path: string) => string) => string>} Edits */
 
 /** The sample font with what the kinds below need: a third master, a glyph of two components and an anchor, a smart layer, an intermediate layer. */

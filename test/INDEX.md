@@ -100,6 +100,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `liveCi.test.js` | The live re-run of a change's recorded runs (evals/live-ci.mjs, rule X10): which cases they claim, and the bar they are run against. |
 | `lookupCli.test.js` | CLI privacy and replay for reference reads, including failures before dispatch (#796). |
 | `lookupTools.test.js` | The read-only session tool over approved, synthetic observations (#796). |
+| `lostItems.test.js` | What a save loses of a file (src/store/lostItems.js, docs/design/originals.md "What counts as content"): each rule for what is no loss beside the nearest case that is one, nothing … |
 | `manyGlyphs.test.js` | A font with 65,535 glyphs opens, saves and reloads on a small stack (issue #481). |
 | `markdown.test.js` | Tests `src/agent/markdown.js`. |
 | `marks.test.js` | Mark and mkmk positioning in exported static fonts (src/export/marks.js, src/export/tables.js), with the fixture of issue #81 and no precomposed glyph, so only GPOS can stack the … |
@@ -219,6 +220,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `contracts.js` | Checkers for the invariant and effect kinds of the prototype's operation contracts (kimgranlund/stemma-prototype ontology/schemes/operation.json; the kinds are listed in its … |
 | `features.js` | The feature-compiler fixture fonts, built the same way by the tests and by scripts/make-features-fixture.py (which builds the same UFOs with fontmake and shapes both with … |
 | `files.js` | A session with a files service on a project store in memory, for the files and .glyphs tests. |
+| `firstSave.js` | What the first save after an open loses of the files on disk, by the problem that explains it: for the tests of src/store/lostItems.js, and for the table of a font's losses in a … |
 | `freeze.js` | Deep-freeze a font (or any record) for tests, so a test fails the moment code writes to a committed record (.claude/rules/state.md, P4). |
 | `gpos.js` | A small reader for the GPOS and GDEF tables the static writer emits, kept apart from src/export/tables.js so the tests do not read the bytes through the code that wrote them. |
 | `harfbuzz.js` | HarfBuzz in the tests: harfbuzzjs (dev dependency only, never shipped in src/), shaping the fonts Stemma exports so a test holds them to a real shaper rather than to Stemma's own … |

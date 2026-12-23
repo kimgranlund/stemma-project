@@ -30,6 +30,13 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 export const toBytes = (data) => (typeof data === 'string' ? enc.encode(data) : data);
 export const toText = (data) => (data == null ? null : typeof data === 'string' ? data : dec.decode(data));
 
+/** Whether two files hold the same bytes; one that is not there is like no other. @param {Uint8Array | null | undefined} a @param {Uint8Array} b */
+export function sameBytes(a, b) {
+  if (!a || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 /** 32-bit FNV-1a of a file's bytes, as 8 hex digits. Enough to tell changed files apart. */
 export function hashBytes(data) {
   const b = toBytes(data);
