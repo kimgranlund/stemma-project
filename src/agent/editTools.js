@@ -378,6 +378,11 @@ export function editTools(shared) {
         // Names that disagree with measured heights are the person's to review: never applied directly.
         warningText.push(...ds.warnings.map((w) => `sizeOrder: ${w}`));
         if (ds.held.length) { propose = true; proposeReason ??= `review: ${ds.held[0]}`; }
+        // What the preview could not measure, because masters or layers sat at one place (#922): no failure, so an edit that lands says so.
+        const landed = !propose && !held && !plan ? '; the edit was applied' : '';
+        const unproofed = ds.notProofed ?? [];
+        proposal.warnings.push(...unproofed.map((message) => ({ code: 'notProofed', message, ids: [] })));
+        warningText.push(...unproofed.map((w) => `notProofed: ${w}${landed}`));
       }
       const reason = tags ? 'anatomy tags are confirmed by the designer, once per glyph'
         : held && policy.column === 'listed' ? held

@@ -564,6 +564,138 @@ test('#88: a held retag goes stale when the places it previewed change before ac
   assert.equal(s.font.designspace.axes[0].tag, 'wdth', 'nothing landed');
 });
 
+/** Light at 0, Medium and Bold together at 100, as a file can arrive (#922). @param {number} [bold] */
+function twinFont(bold = 100) {
+  const masters = [['Light', 0], ['Medium', 100], ['Bold', bold]].map(([name, wght]) => ({ id: name, name, location: { wght }, metrics: { ...metrics } }));
+  return {
+    familyName: 'Twins', unitsPerEm: 1000, rev: 0, defaultMaster: 'Light', masters,
+    designspace: { axes: [{ id: 'axis1', tag: 'wght', name: 'Weight', minimum: 0, default: 0, maximum: 200, inner: '' }], instances: [{ id: 'inst1', name: 'Mid', familyName: 'Twins', styleName: 'Mid', location: { wght: { user: 50 } }, extra: [] }], extra: [], extraSources: [] },
+    glyphs: { n: { name: 'n', unicodes: [0x6e], layers: { Light: makeLayer('n', 'Light', 300, [rect(50, 0, 100, 500)]), Medium: makeLayer('n', 'Medium', 340, [rect(50, 0, 140, 500)]), Bold: makeLayer('n', 'Bold', 400, [rect(50, 0, 200, 500)]) } } },
+  };
+}
+const NOT_THEN = /^notProofed: Medium and Bold sat at the same location before this edit, so what n measured then could not be compared; the edit was applied$/;
+const apart = [{ op: 'setMaster', args: { master: 'Bold', location: { wght: 200 } } }];
+
+test('#922: an edit that moves two masters apart goes through from every door, and says what it could not work out', async () => {
+  for (const steps of [apart, [{ op: 'setLocations', args: { masters: { Bold: { wght: 200 } } } }], [{ op: 'deleteMaster', args: { master: 'Bold' } }]]) {
+    const s = createSession({ font: twinFont(), glyph: 'n' });
+    const r = await runCommand(s, `edit ${JSON.stringify(steps)} -- Apart`);
+    assert.ok(r.applied, JSON.stringify(r));
+    assert.deepEqual(designspaceProblems(s.font), []);
+    assert.equal(r.warnings.filter((w) => NOT_THEN.test(w)).length, 1, r.warnings.join(' | '));
+    assert.equal(r.designspace.notProofed.length, 1);
+    assert.ok(r.designspace.proofs.length && r.designspace.proofs.every((p) => p.height === 500), 'the font as it is now is proofed');
+    await runCommand(s, 'undo');
+    assert.equal(s.font.masters.find((m) => m.name === 'Bold').location.wght, 100);
+  }
+  // The Masters pane runs its edits through act, and shows the warnings.
+  const pane = createSession({ font: twinFont(), glyph: 'n' });
+  const p = pane.act('edit', { steps: apart, why: 'Change master Bold' });
+  assert.ok(p.applied && p.warnings.some((w) => NOT_THEN.test(w)));
+  const plan = await runCommand(createSession({ font: twinFont(), glyph: 'n' }), `edit ${JSON.stringify(apart)} --plan`);
+  assert.match(plan.text ?? JSON.stringify(plan), /notProofed/);
+  assert.doesNotMatch(JSON.stringify(plan), /was applied/);
+  // Masters that were apart say nothing.
+  const far = createSession({ font: twinFont(200), glyph: 'n' });
+  const q = await runCommand(far, `edit ${JSON.stringify([{ op: 'setMaster', args: { master: 'Bold', location: { wght: 180 } } }])} -- Move`);
+  assert.deepEqual([q.applied, q.warnings, q.designspace.notProofed], [true, [], undefined]);
+});
+
+test('#922: a proposal that moves two masters apart is accepted, also after another edit to the places', async () => {
+  const s = createSession({ font: twinFont(), glyph: 'n' });
+  const r = await runCommand(s, `edit ${JSON.stringify(apart)} --propose -- Apart`);
+  assert.ok(r.proposal);
+  assert.ok(s.state.proposals.get(r.proposal).warnings.some((w) => w.code === 'notProofed'), 'the decision card lists it');
+  assert.doesNotMatch(JSON.stringify(r), /was applied/);
+  // Deleting an instance neither joins nor parts the masters: it goes through, with no proof after it.
+  const d = await runCommand(s, `edit ${JSON.stringify([{ op: 'deleteInstance', args: { instance: 'Mid' } }])} -- Drop Mid`);
+  assert.ok(d.applied);
+  assert.deepEqual(d.designspace.proofs, []);
+  assert.match(d.designspace.notProofed[1], /^Medium and Bold sit at the same location after this edit, so there is no proof of n$/);
+  await runCommand(s, `accept ${r.proposal}`);
+  assert.equal(s.font.masters.find((m) => m.name === 'Bold').location.wght, 200);
+  assert.equal(s.font.designspace.instances.length, 0);
+});
+
+test('#922: an edit that puts two masters, or a master and an intermediate layer, together is still refused', async () => {
+  const s = createSession({ font: twinFont(200), glyph: 'n' });
+  await assert.rejects(runCommand(s, `edit ${JSON.stringify([{ op: 'setMaster', args: { master: 'Bold', location: { wght: 100 } } }])}`), /masters Medium and Bold sit at the same location/);
+  await runCommand(s, `edit ${JSON.stringify([{ op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght: 150 } } }])} -- Brace`);
+  const font = s.font;
+  await assert.rejects(runCommand(s, `edit ${JSON.stringify([{ op: 'setMaster', args: { master: 'Bold', location: { wght: 150 } } }])}`), /would put Bold and the intermediate layer \{150\} of Light at the same location, so n could not be drawn/);
+  assert.equal(s.font, font, 'nothing changed');
+});
+
+/** heightsFont with the glyph in view, i, given a layer of each master at 60, as a .glyphs file can hold; with n, a copy of i without them. @param {boolean} withN */
+function layersMeet(withN) {
+  const { font } = heightsFont([['Medium', 50], ['Semi', 75]]);
+  const { i } = font.glyphs;
+  font.designspace.axes[0] = { ...font.designspace.axes[0], tag: 'HGHT', name: 'Height' };
+  font.masters = font.masters.map((m, k) => ({ ...m, location: { HGHT: [100, 25][k] } }));
+  font.defaultMaster = 'Wide';
+  font.designspace.instances = font.designspace.instances.map((x) => ({ ...x, location: { HGHT: x.location.wdth } }));
+  font.designspace.intermediates = ['Condensed', 'Wide'].map((master, k) => ({ id: `i${k + 1}`, master, name: '{60}', location: { HGHT: 60 } }));
+  if (withN) font.glyphs.n = { name: 'n', unicodes: [0x6e], layers: Object.fromEntries(Object.entries(i.layers).map(([m, l]) => [m, { ...structuredClone(l), glyph: 'n' }])) };
+  font.glyphs.i = { ...i, intermediates: { i1: { ...structuredClone(i.layers.Condensed) }, i2: { ...structuredClone(i.layers.Wide) } } };
+  return createSession({ font, glyph: 'i' });
+}
+
+test('#922: where two layers of the glyph in view meet, the next glyph is measured, and with none a ranked name waits for review', async () => {
+  // Medium at 50 measures 246.67 and the instance at 75 measures 373.33, so calling that one Short is the wrong way round (#88).
+  const rename = `edit ${JSON.stringify([{ op: 'setInstance', args: { instance: 'Semi', styleName: 'Short' } }])} -- Rename`;
+  const s = layersMeet(true);
+  const r = await runCommand(s, rename);
+  assert.ok(r.proposal, JSON.stringify(r));
+  assert.match(r.reason, /^review: Medium \(HGHT 50\) measures 246\.67 on n, shorter than Short \(HGHT 75\) at 373\.33/);
+  assert.deepEqual(r.designspace.notProofed, ['the intermediate layer {60} of Condensed and the intermediate layer {60} of Wide sit at the same location after this edit, so n is measured in place of i']);
+  // The font was measured on n too, so a mismatch that was there does not hold the next edit.
+  await runCommand(s, `accept ${r.proposal}`);
+  assert.ok((await runCommand(s, `edit ${JSON.stringify([{ op: 'setAxis', args: { axis: 'HGHT', name: 'Height (draft)' } }])} -- Label`)).applied);
+
+  const alone = layersMeet(false);
+  const q = await runCommand(alone, rename);
+  assert.ok(q.proposal, JSON.stringify(q));
+  assert.match(q.reason, /^review: the names Medium and Short rank those places by height, and no glyph could be measured to check them: the intermediate layer \{60\} of Condensed and/);
+  assert.equal(alone.font.designspace.instances[1].styleName, 'Semi', 'nothing applied');
+  // Names that rank nothing have nothing to check.
+  assert.ok((await runCommand(layersMeet(false), `edit ${JSON.stringify([{ op: 'setInstance', args: { instance: 'Semi', styleName: 'Half' } }])} -- Rename`)).applied);
+});
+
+test('#922: a name that disagrees with its height is held as new when the font before could not be measured; three at one place are named as a list', async () => {
+  /** @param {[string, number, number][]} list name, place, ink height */
+  const tower = (list) => {
+    const font = twinFont();
+    font.designspace.axes[0] = { ...font.designspace.axes[0], tag: 'HGHT', name: 'Height', maximum: 100 };
+    font.designspace.instances = [];
+    font.masters = list.map(([name, HGHT]) => ({ id: name, name, location: { HGHT }, metrics: { ...metrics } }));
+    font.defaultMaster = list[0][0];
+    font.glyphs.n.layers = Object.fromEntries(list.map(([name, , h]) => [name, makeLayer('n', name, 300, [rect(50, 0, 100, h)])]));
+    return createSession({ font, glyph: 'n' });
+  };
+  const s = tower([['Low', 0, 500], ['Tall', 100, 120], ['High', 100, 120]]);
+  const r = await runCommand(s, `edit ${JSON.stringify([{ op: 'setMaster', args: { master: 'High', location: { HGHT: 50 } } }])} -- Apart`);
+  assert.ok(r.proposal, JSON.stringify(r));
+  assert.match(r.reason, /^review: (Tall|High) \(HGHT \d+\) measures 120 on n, shorter than Low/);
+  assert.match(r.designspace.notProofed[0], /^Tall and High sat at the same location before this edit/);
+  // The list order of the masters does not matter to which pair an edit makes, and three are named together.
+  const t = tower([['A', 0, 500], ['B', 100, 500], ['C', 100, 500], ['D', 100, 500]]);
+  const u = await runCommand(t, `edit ${JSON.stringify([{ op: 'setLocations', args: { masters: { C: { HGHT: 40 }, D: { HGHT: 70 } } } }])} -- Apart`);
+  assert.match(u.warnings[0], /^notProofed: B, C and D sat at the same location before this edit/);
+});
+
+test('#922: a refusal names the pair the edit made, not one that was there or one of another glyph', async () => {
+  const { designspacePreview } = await import('../src/agent/designspacePreview.js');
+  // Bold and Medium sit together already; the order the masters are listed in changes, and nothing is made.
+  const font = twinFont();
+  const turned = { ...font, masters: [...font.masters].reverse(), designspace: { ...font.designspace, instances: [] } };
+  assert.doesNotThrow(() => designspacePreview(font, turned, 'n'));
+  // i, with two layers at 60, gets its ink in this edit, so it is measured first after it and n was before it: its layers met already.
+  const inked = layersMeet(true).font;
+  const empty = { ...inked, glyphs: { ...inked.glyphs, i: { ...inked.glyphs.i, layers: Object.fromEntries(Object.entries(inked.glyphs.i.layers).map(([m, l]) => [m, { ...l, paths: [] }])) } } };
+  const moved = { ...inked, designspace: { ...inked.designspace, instances: [] } };
+  assert.equal(designspacePreview(empty, moved, 'i')?.proofs[0].glyph, 'n');
+});
+
 /** Light at wght 300 and Bold at 700, with one compatible glyph, one that is not, kerning and anchors. */
 function weightFont() {
   const light = makeLayer('n', 'Light', 560, [rect(80, 0, 40, 500)]);
