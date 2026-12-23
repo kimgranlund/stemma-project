@@ -16,7 +16,8 @@
 // the half you work in, a drag there moves the point in both and is one undo
 // step, a key acts once, a key that edits the outline does nothing where no
 // letter canvas shows (a plain one is the page's; Backspace and one with Cmd, Ctrl
-// or Alt are kept from the browser, so an unsaved edit stays), each half zooms on its own, and a two-stage drag frame
+// or Alt are kept from the browser, so an unsaved edit stays), a drag whose canvas
+// goes or moves stops where it was and follows again once it is back, each half zooms on its own, and a two-stage drag frame
 // fits the 4 ms budget; the scene and split are kept across a reload; every visible piece of text in each
 // scene has 4.5:1 contrast; no page errors.
 
@@ -355,6 +356,38 @@ async function run(browser, scheme) {
   if (field.some(Boolean)) fail(`${scheme}: the Proof text lost Backspace, Alt-Left or Cmd-Left ${field}`);
   else ok(`${scheme}: the Proof text keeps Backspace, Alt-Left and Cmd-Left`);
   await page.evaluate(() => { stemma.session.tools.history('undo'); const { canvas } = stemma.session; canvas.setSplit(null); canvas.setSelection([]); });
+
+  // A drag whose canvas goes off the screen or moves under it (issue #958): 20 px, the change, 20 px more, let go.
+  const midDrag = [];
+  for (const [change, back] of [['none'], ['proof'], ['proof', true], ['line'], ['split'], ['narrow']]) {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const from = await page.evaluate(() => {
+      const { canvas } = stemma.session;
+      canvas.setSplit(null); canvas.setScene('letter'); canvas.setGlyph('n'); canvas.setSelection([]); canvas.requestUi({ tool: 'select' });
+      return new Promise((done) => setTimeout(() => {
+        canvas.requestUi({ zoom: 'fit' });
+        const q = stemma.session.layer.paths[0].points.find((z) => z.id === 'n16'), { svg, view } = stemma.halves.main, r = svg.getBoundingClientRect(), at = view.toScreen(q.x, q.y);
+        done({ x: r.left + at.x, y: r.top + at.y, unit: 20 / view.zoom, px: q.x, py: q.y, undo: stemma.session.state.undoStack.length });
+      }, 400)); // past a double click's time since the last press
+    });
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 20, from.y, { steps: 4 });
+    if (change === 'narrow') await page.setViewportSize({ width: 1000, height: 800 });
+    else await page.evaluate((c) => { const { canvas } = stemma.session; if (c === 'split') canvas.setSplit('letter'); else if (c !== 'none') canvas.setScene(c); }, change);
+    await page.waitForTimeout(150);
+    await page.mouse.move(from.x + 40, from.y, { steps: 4 });
+    if (back) { await page.evaluate(() => stemma.session.canvas.setScene('letter')); await page.waitForTimeout(150); await page.mouse.move(from.x + 40, from.y + 1); await page.mouse.move(from.x + 40, from.y); }
+    await page.mouse.up();
+    const got = await page.evaluate(() => { const q = stemma.session.layer.paths[0].points.find((z) => z.id === 'n16'); return { x: q.x, y: q.y, undo: stemma.session.state.undoStack.length }; });
+    const want = { x: Math.round(from.px + from.unit * (change === 'none' || back ? 2 : 1)), y: from.py, undo: from.undo + 1 };
+    if (JSON.stringify(got) !== JSON.stringify(want)) midDrag.push({ change, back, got, want });
+    await page.evaluate(() => stemma.session.tools.history('undo'));
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.evaluate(() => { const { canvas } = stemma.session; canvas.setSplit(null); canvas.setScene('letter'); canvas.setSelection([]); });
+  if (midDrag.length) fail(`${scheme}: a drag whose canvas went or moved ${JSON.stringify(midDrag)}`);
+  else ok(`${scheme}: a drag whose canvas goes (Proof), changes (Line, Split) or moves (a narrower window) stops where it was, as one undo step, and follows again once it is back`);
 
   // The scene survives a reload.
   await scene('table');

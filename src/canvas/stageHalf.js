@@ -47,9 +47,10 @@ import { masterOfTarget } from '../core/model.js';
  */
 export function createStageHalf({ name, svg, session, scene, focused, tool, clipboard, requestRender, onStatus, onEmptyClick, onFit, onRelease }) {
   const ac = new AbortController(); // P7: dispose() takes the half's listeners and its tools' with it
-  const view = createView();
   const stage = createStage(svg, { idPrefix: name === 'main' ? '' : `${name}-` });
   const input = stage.input;
+  const place = pressPlace({ input, svg, shows: () => `${scene()}|${Boolean(session.state.split)}`, held: () => presses.held, signal: ac.signal });
+  const view = createView({ away: place.away });
   // Pointer presses reach only the half they land in; a key press goes to the focused half's tools alone.
   const select = createSelectTool({
     session, view, input, requestRender, onStatus,
@@ -83,6 +84,24 @@ export function createStageHalf({ name, svg, session, scene, focused, tool, clip
   /** @type {StageHalf} */
   const half = { name, svg, view, stage, select, pen, measure, nav, scene, kept: new Map(), fitted: null, get held() { return presses.held; }, lastScene: null, frameMs: 0, dispose: () => { ac.abort(); for (const t of [select, measure, nav]) t.dispose(); } };
   return half;
+}
+
+/**
+ * Where a press on the stage began: what the half showed and where the stage was on the page. While the press is held and
+ * either differs, the canvas under the drag is gone or has moved, and a point read against it would be somewhere else: a
+ * hidden stage says it is at (0, 0) (issue #958). A stage that only grows or shrinks keeps its drawing in place, since a
+ * fit waits for the release (refitHalf); turning Split on or off fits at once, so shows() names it.
+ * @param {{ input: EventTarget, svg: Element, shows: () => string, held: () => boolean, signal: AbortSignal }} o
+ */
+export function pressPlace({ input, svg, shows, held, signal }) {
+  let at = { shows: '', left: 0, top: 0 };
+  // Captured, so that it comes before the press counts as held. A second finger does not move the start.
+  input.addEventListener('pointerdown', () => {
+    if (held()) return;
+    const { left, top } = svg.getBoundingClientRect();
+    at = { shows: shows(), left, top };
+  }, { capture: true, signal });
+  return { away: (/** @type {{ left: number, top: number }} */ r) => held() && (shows() !== at.shows || r.left !== at.left || r.top !== at.top) };
 }
 
 /**

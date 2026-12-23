@@ -11,8 +11,10 @@ import { runCommand } from '../src/agent/cli.js';
 import { registry } from '../src/kernel/index.js';
 import { createView } from '../src/canvas/view.js';
 import { createStage } from '../src/canvas/render.js';
-import { drawHalf, fitHalf, followOrigin, holdPresses, refitHalf, stillFitted } from '../src/canvas/stageHalf.js';
+import { drawHalf, fitHalf, followOrigin, holdPresses, pressPlace, refitHalf, stillFitted } from '../src/canvas/stageHalf.js';
 import { sceneContext, sceneEntryAt, sceneFitBox } from '../src/canvas/sceneContext.js';
+import { createSelectTool } from '../src/canvas/selectTool.js';
+import { createPenTool } from '../src/canvas/penTool.js';
 import { masterById, findPoint } from '../src/core/model.js';
 import { readFileSync } from 'node:fs';
 import { editingInView, VIEW_PARTS } from '../src/core/scenes.js';
@@ -211,6 +213,61 @@ test('a press whose release was never heard ends with proof that the pointer is 
   assert.deepEqual(state(), [false, 2], 'the end of the new press ends the hold');
   send(page, 'pointerdown', 23, { pointerType: 'touch' });
   assert.equal(presses.held, false, 'with nothing held, a press elsewhere holds nothing');
+});
+
+test('a drag stops where it was while its canvas is hidden, moved or another scene, and follows again once that is back (issue #958)', () => {
+  const kept = { window: globalThis.window, document: globalThis.document };
+  const page = new EventTarget(), doc = { documentElement: { dataset: {} }, querySelector: () => null };
+  Object.assign(globalThis, { window: page, document: doc });
+  try {
+    const home = { left: 288, top: 44 };
+    const setups = {
+      'the same canvas': [home, 'letter', true], 'hidden': [{ left: 0, top: 0 }, 'null', false], 'hidden at the page\'s corner': [home, 'null', false],
+      'moved': [{ left: 48, top: 44 }, 'letter', false], 'moved down': [{ left: 288, top: 90 }, 'letter', false], 'another scene': [home, 'line', false],
+    };
+    for (const [name, [there, scene, follows]] of Object.entries(setups)) for (const back of [false, true]) {
+      const where = `${name}${back ? ', then back' : ''}`;
+      const ac = new AbortController();
+      const s = createSession({ font: createSampleFont(), glyph: 'n' });
+      let rect = home, shows = 'letter', tool = 'select';
+      const input = /** @type {any} */ (Object.assign(new EventTarget(), { ownerDocument: doc, setPointerCapture() {}, getBoundingClientRect: () => rect }));
+      const place = pressPlace({ input, svg: input, shows: () => shows, held: () => presses.held, signal: ac.signal });
+      const view = createView({ zoom: 0.5, tx: 100, ty: 500, away: place.away });
+      const shared = { session: s, view, input, requestRender() {} };
+      const select = createSelectTool({ ...shared, isActive: () => tool === 'select' });
+      const pen = createPenTool({ .../** @type {any} */ (shared), isActive: () => tool === 'pen' && shows !== 'null', signal: ac.signal });
+      const presses = holdPresses(input, page, () => {}, ac.signal);
+      const send = (/** @type {string} */ type, /** @type {number} */ x, /** @type {number} */ y) => {
+        const event = () => Object.assign(new Event(type), { pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 1, clientX: x, clientY: y });
+        input.dispatchEvent(event()); page.dispatchEvent(event());
+      };
+      /** Press at a font point, drag 20 px (40 units) right, change the canvas, drag 20 px more, let go. */
+      const drag = (/** @type {number} */ fx, /** @type {number} */ fy) => {
+        const at = view.toScreen(fx, fy), x = at.x + home.left, y = at.y + home.top;
+        send('pointerdown', x, y); send('pointermove', x + 20, y);
+        rect = there; shows = scene;
+        send('pointermove', x + 40, y);
+        if (back) { rect = home; shows = 'letter'; send('pointermove', x + 40, y); }
+        send('pointerup', x + 40, y);
+        rect = home; shows = 'letter';
+      };
+      const moved = follows || back ? 80 : 40;
+      drag(290, 505);
+      const p = /** @type {any} */ (findPoint(s.layer, 'n16')).point;
+      assert.deepEqual([p.x, p.y, s.state.undoStack.length], [290 + moved, 505, 1], `${where}: a point, as one undo step`);
+      drag(20, 620);
+      assert.deepEqual([...s.state.selection], [], `${where}: a marquee over nothing selects nothing`);
+      tool = 'pen';
+      drag(300, 250);
+      const ends = () => /** @type {any[]} */ (pen.overlay()).filter((o) => o.cls === 'pen-handle').map((o) => o.p.x).sort((a, b) => a - b);
+      const pulled = pen.pressing ? null : ends();
+      assert.deepEqual(pulled, scene === 'null' && !back ? [260, 340] : [300 - moved, 300 + moved], `${where}: the Pen's handle`);
+      send('pointermove', 900, 90);
+      assert.deepEqual(ends(), pulled, `${where}: the Pen lets go of its handle`);
+      pen.cancel();
+      select.dispose(); ac.abort();
+    }
+  } finally { Object.assign(globalThis, kept); }
 });
 
 test('a drag frame that redraws two editing halves stays inside the frame budget', () => {
