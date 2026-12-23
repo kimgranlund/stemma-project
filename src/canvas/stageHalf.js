@@ -41,11 +41,11 @@ import { masterOfTarget } from '../core/model.js';
 
 /**
  * @param {{ name: 'main' | 'split', svg: SVGSVGElement, session: any, scene: () => string | null, focused: () => boolean,
- *   tool: () => string, requestRender: () => void, onStatus: (s: any) => void, onEmptyClick: (half: StageHalf, p: { x: number, y: number }) => void,
+ *   tool: () => string, clipboard: { copied: any }, requestRender: () => void, onStatus: (s: any) => void, onEmptyClick: (half: StageHalf, p: { x: number, y: number }) => void,
  *   onFit: (half: StageHalf) => void, onRelease: (half: StageHalf) => void }} o  onRelease: the last pointer pressed on the stage was let go or cancelled
  * @returns {StageHalf}
  */
-export function createStageHalf({ name, svg, session, scene, focused, tool, requestRender, onStatus, onEmptyClick, onFit, onRelease }) {
+export function createStageHalf({ name, svg, session, scene, focused, tool, clipboard, requestRender, onStatus, onEmptyClick, onFit, onRelease }) {
   const ac = new AbortController(); // P7: dispose() takes the half's listeners and its tools' with it
   const view = createView();
   const stage = createStage(svg, { idPrefix: name === 'main' ? '' : `${name}-` });
@@ -56,6 +56,10 @@ export function createStageHalf({ name, svg, session, scene, focused, tool, requ
     onEmptyClick: (p) => onEmptyClick(half, p),
     isActive: () => focused() && (tool() === 'select' || tool() === 'lasso'),
     hasKeys: focused,
+    shown: () => Boolean(scene()),
+    held: () => presses.held,
+    keepsText: () => tool() === 'hand' || tool() === 'zoom',
+    clipboard,
     lasso: () => tool() === 'lasso',
     onZoom: (to) => zoomKey(to),
   });

@@ -8,6 +8,7 @@
 //   ALT_NAME               the Alt key's name here: Option on a Mac
 //   yieldsToControl(k, e)  whether a command leaves the key to a control reached by the keyboard
 //   onKeyboardControl(t)   whether a key's target is a chrome control focused by the keyboard
+//   inPageText(t)          whether a key is for the text of a pane, the chat or a scene view
 //
 // The letters follow Glyphs where its Handbook names them; the comparison,
 // the sources with dates and Stemma's own choices are in the Keyboard
@@ -97,6 +98,18 @@ export function yieldsToControl(k, e) {
   if (k.cmd === 'nodeType' || k.cmd === 'delete') return true;
   if (k.cmd === 'nudge') return !e.metaKey && !e.ctrlKey && !e.altKey;
   return false;
+}
+
+/**
+ * Whether Select all is for the text of a pane, the chat or a scene view, and not for the canvas: on a control there
+ * reached by the keyboard, or else when the last press of the pointer was on the text of a pane or the chat
+ * and the canvas took no key since (data-pointer-in, which src/ui/controls.js sets). The page's selection does not say
+ * where that press was: a redraw, a pane that closes or the browser's own Select all moves it.
+ * @param {any} t the key event's target
+ */
+export function inPageText(t) {
+  if (onKeyboardControl(t)) return Boolean(t.closest('.left-pane, .right-pane, .scene-view'));
+  return t?.ownerDocument?.documentElement?.dataset?.pointerIn === 'text';
 }
 
 /**

@@ -285,7 +285,7 @@ class UIMenuButton extends Base {
 }
 
 // How each control got focus, as `data-focus-by` ("pointer" or "keyboard") on the focused control, and where the last
-// press landed, as `data-pointer-in` ("canvas" or "chrome") on the page. The input that came last decides: a key press
+// press landed, as `data-pointer-in` (`pressedIn`) on the page. The input that came last decides: a key press
 // means the keyboard, a press of the pointer the pointer; Chromium matches :focus-visible on any key press, so it can't
 // tell a clicked tool from a tabbed-to one once a key is down. Focus coming back with the window keeps its mark. The
 // canvas reads both to keep the arrows, Space and Tab after a click (src/canvas/selectTool.js). Focus handed back by
@@ -304,6 +304,18 @@ let returnTo = null;
 let away = false;
 const CONTROLS = 'button, summary, a[href], [role="tab"], [role="menuitem"], [tabindex]';
 
+/**
+ * Where a press landed: `canvas`; `text`, on text of a pane or the chat that is no control's or field's, where Select all
+ * is then the browser's (`inPageText`, src/canvas/keymap.js); or `chrome`, anywhere else. A scene view is `chrome`:
+ * beside an outline it leaves every key with the outline.
+ * @param {Element} target
+ */
+export function pressedIn(target) {
+  if (target.closest?.('.stage')) return 'canvas';
+  const words = [...target.childNodes ?? []].some((n) => n.nodeType === 3 && n.textContent?.trim());
+  return words && target.closest('.left-pane, .right-pane') && !target.closest(`${CONTROLS}, label, input, select, textarea`) ? 'text' : 'chrome';
+}
+
 // Defined once, in a page; Node imports this file for `nextIndex` only.
 if (globalThis.customElements && !customElements.get('ui-segmented')) {
   // These watch the whole page for as long as it lives; the controller is the page's, never aborted.
@@ -315,7 +327,7 @@ if (globalThis.customElements && !customElements.get('ui-segmented')) {
   document.addEventListener('pointerdown', (e) => {
     lastInput = 'pointer';
     const target = /** @type {Element} */ (e.target);
-    document.documentElement.dataset.pointerIn = target.closest?.('.stage') ? 'canvas' : 'chrome';
+    document.documentElement.dataset.pointerIn = pressedIn(target);
     // A click on the control that already has focus moves no focus, so mark it here too.
     const el = /** @type {HTMLElement | null} */ (target.closest?.(CONTROLS));
     if (el && el === document.activeElement) el.dataset.focusBy = 'pointer';
