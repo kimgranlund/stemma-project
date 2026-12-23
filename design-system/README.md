@@ -2,6 +2,8 @@
 
 Run `npm start` and open [the guide](http://localhost:5173/design-system/). The local server serves the source links too. The static editor preview copies only the app and its replay, so it omits this guide. The guide is a development reference. Its editorial sizes and page layout apply here only.
 
+See the [design system handoff](HANDOFF.md) for the proposed handle comparison and reproducible measurements.
+
 ## Reopen a checked build
 
 The [review record](index.html#evidence) separates two checked examples from other live samples, gaps and proposals. A development checkout is unverified. To check a named revision, use a clean checkout of that commit with the repo dependencies installed. Run from its root.

@@ -1,6 +1,14 @@
 # Handoff
 
-Written 17 December 2026 at the end of the first Claude project ("STEMMA", three repos), so the work can continue in a new Claude Code project under a different Claude account with the same environment. The repo is the record; only the old project's shared folder (section 1, step 4) lives outside it. Delete this file once the new project is running.
+## Stemma design system · 22 December 2026
+
+Start with [the design system handoff](design-system/HANDOFF.md). Reproduce the proposed handle comparison in [#891](https://github.com/kimgranlund/stemma-project/issues/891) from the latest `origin/main`. Pass 12 is merged. Pass 13 awaits a decision.
+
+The remaining sections are a historical account migration record. Use [AGENTS.md](AGENTS.md) and GitHub for current workflow and status.
+
+## Archive · 17 December 2026
+
+Written 17 December 2026 at the end of the first Claude project ("STEMMA", three repos), so the work can continue in a new Claude Code project under a different Claude account with the same environment. The repo is the record; only the old project's shared folder (section 1, step 4) lives outside it. The migration notes below apply only to that transition.
 
 ## 1. Set up the new project (once)
 
