@@ -10,6 +10,8 @@ import { proofLines } from '../src/ui/sceneViews.js';
 import { lineEntries, masterEntries } from '../src/core/scenes.js';
 import { measureLayer } from '../src/measure/index.js';
 import { glyphAt, glyphSources } from '../src/core/interpolate.js';
+import { correspondence } from '../src/core/correspondence.js';
+import { pointInPolygon } from '../src/core/geometry.js';
 import { readSources, writeSources, designAxes } from '../src/store/ufo.js';
 import { resolveExportTarget } from '../src/export/sources.js';
 import { compileVariable } from '../src/export/variable.js';
@@ -752,6 +754,10 @@ test('intermediates: a flow end is judged at the corner within reach of its node
   };
   assert.equal(reason(square, rounded(400, 60, 13, 13), firstNodes, 2), null, 'rounded 13 against a square: it draws');
   assert.match(/** @type {string} */ (reason(square, rounded(400, 60, 13, 13), firstNodes, 40)), note, 'rounded 13 against a square: the weight leads');
+  // The arcs in two pieces, then in four: the run goes on from that node past more than one piece, and past more than two.
+  for (const split of [halves, (/** @type {any[]} */ points) => halves(halves(points))]) {
+    assert.match(/** @type {string} */ (reason(square, rounded(400, 60, 13, 13), (points) => firstNodes(split(points)), 40)), note, 'rounded 13 against a square, its arcs split: the weight leads');
+  }
   // The limit: corners 15 by 15 are too round to be read as corners, so against 6 by 6 the outline leads.
   assert.match(/** @type {string} */ (reason(masters, rounded(400, 60, 15, 15), moved, 40)), /are not neighbouring corners there/);
   // An end node 40 from the nearest corner is at no corner, though that corner neighbours its partner's: refused, the outline leads.
@@ -893,6 +899,19 @@ test('intermediates: flow strands are refused where a layer\'s path starts at an
   const flat = (/** @type {any} */ s) => lines(s).flat(2), far = (/** @type {number[]} */ a, /** @type {number[]} */ b) => (a.length === b.length ? Math.max(...a.map((v, i) => Math.abs(v - b[i]))) : Infinity);
   assert.equal(why(pees[0]), null);
   for (const [k, t] of pees.entries()) if (why(t)) assert.match(why(t), /from another start node in Bold/, `pee ${k}`); else assert.ok(far(flat(t), flat(pees[0])) < 10, `pee ${k} is ${far(flat(t), flat(pees[0]))} away`);
+  // Read again from the start that pairs, all of this must be as it was (each case fails with one of the four left out):
+  // the same strokes, or a start that gives them others is let through;
+  const flag = [[0, 0], [80, 0], [80, 350], [300, 350], [300, 430], [80, 430], [80, 600], [0, 600]];
+  assert.match(why(start(drawn('Light', [flag]), drawn('Bold', [[[40, 190], [160, 170], [140, 240], [20, 230], [40, 300], [-20, 320], [10, 10], [20, 0]]]))), /from another start node in Bold/, 'the strokes');
+  // each stroke's last line across, as well as its first;
+  const eyes = (/** @type {number} */ w, /** @type {number} */ t, out = 0) => [box(w, 600), from([[w - t, 260], [w - t, 80], [t, 80], [t, 260]], out), [[t, 340], [t, 520], [w - t, 520], [w - t, 340]]];
+  assert.match(why(start(drawn('Light', [box(400, 600), [[40, 40], [40, 280], [360, 280], [360, 40]], [[40, 320], [40, 560], [360, 560], [360, 320]]]), drawn('Bold', eyes(200, 40)))), /from another start node in Bold/, 'the last line across');
+  // both walls of it;
+  assert.match(why(start(drawn('Light', [[[0, 0], [60, 0], [60, 350], [300, 350], [300, 410], [60, 410], [60, 600], [0, 600]]]), drawn('Bold', [[[220, -30], [210, 320], [740, 350], [750, 420], [180, 430], [190, 580], [-10, 620], [-30, 20]]]))), /from another start node in Bold/, 'the second wall');
+  // and no path that runs backwards, though another start of it would pass.
+  assert.match(why(start(drawn('Light', [box(200, 600), [[35, 70], [35, 530], [165, 530], [165, 70]]]), drawn('Bold', [[[0, 300], [640, 300], [640, 0], [0, 0]], [[110, 270], [110, 40], [530, 40], [530, 270]]]))), /the other way round in Bold/, 'backwards');
+  // A first master too heavy to read, where this layer is not: it says whose skeleton it is, why, and which layer is left without.
+  assert.equal(why(start(drawn('Light', [tee(200)]), drawn('Bold', [tee(40)]))), 'the first master\'s skeleton of the glyph cannot be read (the shape has no two walls to run strands between), so the strands of Bold have nothing to match');
   // Changes a design makes draw as before: wider, narrower, slanted, and wider than tall where the first is nearly square.
   for (const to of [box(300, 600), box(20, 600), [[0, 0], [120, 0], [320, 600], [200, 600]]]) assert.equal(why(start(light(), drawn('Bold', [to]))), null);
   assert.equal(why(start(drawn('Light', [box(200, 220)]), drawn('Bold', [box(220, 200)]))), null);
@@ -1104,11 +1123,38 @@ test('fill lines: concentric lines are refused where the parts\' sizes say that 
   assert.equal(b.why('Light'), null);
   assert.equal(movedPaths(b.layer('Light').paths, b.layer('Bold').paths).size, 0, 'the places alone do not show it');
   // landmarks goes by place too, so it may not see such an order; here it does.
-  assert.equal(b.why('Bold'), 'the paths of the glyph come in another order in Bold than in the first master, so its lines would pair with another part\'s; give them the first master\'s order and ids, with setPathOrder and renamePoints on that layer alone (scope "this"); landmarks with Light as its reference may show the order');
+  assert.equal(b.why('Bold'), 'going by the sizes of its parts, the paths of the glyph seem to come in another order in Bold than in the first master, so its lines would pair with another part\'s; if they do, give them the first master\'s order and ids, with setPathOrder and renamePoints on that layer alone (scope "this"); landmarks with Light as its reference may show the order; if the parts are meant to trade sizes, keep them as they are and use pattern flow, which goes by place alone');
+  // The way out it names: flow strands do not go by size, so the very same paths draw.
+  assert.equal(flowSession([light, [stem, dot]]).why('Bold'), null);
+  // With the order put right and not the ids, only the sizes say so still, and landmarks says nothing of ids.
+  const ids = rings([light, [stem, dot]]);
+  ids.land([{ op: 'setPathOrder', glyph: 'b', master: 'Bold', scope: 'this', args: { order: ids.layer('Bold').paths.map((/** @type {any} */ p) => p.id).reverse() } }]);
+  assert.match(ids.why('Bold'), /^going by the sizes of its parts, the paths of the glyph seem to have other ids in Bold .*; if they do, give them the first master's ids, with renamePoints on that layer alone \(scope "this"\); if the parts are meant/);
+  // Flow is named only where it draws. One path filled alone takes another place among the paths there, which flow refuses too;
+  const reverse = (/** @type {any} */ g) => g.land([{ op: 'setPathOrder', glyph: 'b', master: 'Bold', scope: 'this', args: { order: g.layer('Bold').paths.map((/** @type {any} */ p) => p.id).reverse() } }]);
+  const [alone, aloneFlow] = ['concentric', 'flow'].map((pattern) => { const g = flowSession([light, [stem, dot]], [ids.layer('Light').paths[0].id], undefined, pattern); reverse(g); return g; });
+  assert.match(aloneFlow.why('Bold'), /^the paths of the glyph come in another order in Bold/);
+  assert.match(alone.why('Bold'), /^going by the sizes of its parts, .*with renamePoints on that layer alone \(scope "this"\)$/);
+  // and where the places say it of the paths as their ids pair them, it is a fact, which flow says too.
+  const three = [[boxAt(71, 0, 297, 132), boxAt(42, 183, 286, 134), boxAt(105, 417, 98, 292)], [boxAt(105, 409, 114, 282), boxAt(43, 198, 290, 137), boxAt(363, -325, 327, 137)]];
+  for (const pattern of ['concentric', 'flow']) {
+    const g = flowSession(three, ['*'], undefined, pattern), [p, q, r] = g.layer('Bold').paths.map((/** @type {any} */ x) => x.id);
+    g.land([{ op: 'setPathOrder', glyph: 'b', master: 'Bold', scope: 'this', args: { order: [p, r, q] } }]);
+    assert.match(g.why('Bold'), /^the paths of the glyph (come in another order|have other ids) in Bold (?!.*pattern flow)/, pattern);
+  }
+  // Where the order is another by place too, but the ids pair the paths where they lie, only the sizes refuse them still: flow, which follows the ids, draws.
+  const listed = [[boxAt(-28, 0, 251, 100), boxAt(19, 176, 174, 183), boxAt(36, 395, 146, 242)], [boxAt(22, 176, 194, 188), boxAt(-338, -312, 271, 105), boxAt(35, 395, 166, 247)]];
+  const [listedRings, listedFlow] = ['concentric', 'flow'].map((pattern) => {
+    const g = flowSession(listed, ['*'], undefined, pattern), [p, q, r] = g.layer('Bold').paths.map((/** @type {any} */ x) => x.id);
+    g.land([{ op: 'setPathOrder', glyph: 'b', master: 'Bold', scope: 'this', args: { order: [p, r, q] } }]);
+    return g.why('Bold');
+  });
+  assert.match(listedRings, /^going by the sizes of its parts, .* use pattern flow/);
+  assert.equal(listedFlow, null);
   b.land(/** @type {any} */ (await runCommand(b.s, 'landmarks b --reference Light')).masters[0].findings[0].repair);
   assert.deepEqual([b.why('Bold'), b.middles('Bold')], [null, [[410, 350], [410, 350], [100, 250], [100, 250]]]);
   // With two masters against the first, the first is named.
-  assert.match(rings([light, [stem, dot], [boxAt(30, 0, 140, 500), boxAt(340, 310, 170, 110)]]).why('Bold'), /^the paths of the glyph come in another order in Light, the first master, than in Bold and most other masters, /);
+  assert.match(rings([light, [stem, dot], [boxAt(30, 0, 140, 500), boxAt(340, 310, 170, 110)]]).why('Bold'), /^going by the sizes of its parts, the paths of the glyph seem to come in another order in Light, the first master, than in Bold and most other masters, .*; if they do, give the paths of Light the order and ids they have in Bold, .*use pattern flow/);
   // In step: the same with its paths in order; a small part over a large one that take each other's sizes where they
   // stand; two bars that differ by two units and trade that, one of them also moved past the other; and three parts that the
   // other order would put in others' places.
@@ -1119,6 +1165,43 @@ test('fill lines: concentric lines are refused where the parts\' sizes say that 
     [[boxAt(0, 0, 402, 60), boxAt(0, 100, 400, 60)], [boxAt(0, 60, 440, 100), boxAt(450, 0, 442, 100)]],
     [[boxAt(140, 240, 150, 390), boxAt(80, 230, 50, 60), boxAt(360, 270, 150, 370)], [boxAt(230, 570, 140, 200), boxAt(100, 360, 90, 500), boxAt(230, 230, 120, 180)]],
   ]) assert.equal(rings([first, bold]).why('Bold'), null, JSON.stringify(bold));
+});
+
+test('fill lines: two parts whose boxes nearly coincide are not refused for a few units where their ink says they are in step, and a real swap of them still is (#727)', () => {
+  // Two wedges either side of a diagonal, each a few units off: by place, then by size, their boxes alone say they are swapped.
+  const cases = {
+    place: [[[[30, 20], [420, -10], [152, 100], [-20, 240]], [[340, 290], [-40, 260], [228, 150], [380, 40]]], [[[-20, 10], [340, 20], [152, 100], [-20, 270]], [[360, 240], [10, 250], [228, 150], [400, -20]]]],
+    size: [[[[-40, 30], [210, 20], [96, 124], [-20, 300]], [[270, 300], [-10, 310], [144, 186], [230, -10]]], [[[20, -10], [260, 10], [96, 124], [-30, 300]], [[210, 340], [-10, 360], [144, 186], [240, 60]]]],
+  };
+  for (const [name, [light, bold]] of Object.entries(cases)) {
+    const b = flowSession([light, bold], ['*'], undefined, 'concentric');
+    assert.deepEqual([b.why('Light'), b.why('Bold')], [null, null], name);
+    // Half way too each ring, drawn as two edges, stays inside its own part.
+    const half = /** @type {any} */ (glyphAt(b.s.font, 'b', { wght: 500 }, { axes: designAxes(b.s.font), draw: (l, m) => b.s.live(l, m).layer })).layer;
+    assert.equal(half.paths.length, 4, name);
+    for (const [k, path] of half.paths.entries()) {
+      const part = light[k >> 1].map(([x, y], n) => ({ x: (x + bold[k >> 1][n][0]) / 2, y: (y + bold[k >> 1][n][1]) / 2 }));
+      assert.ok(path.points.every((/** @type {any} */ p) => pointInPolygon(p, part)), `${name}, edge ${k}`);
+    }
+  }
+  // A true swap of two such wedges is refused.
+  const wedges = (/** @type {number} */ w, /** @type {number} */ g) => [[[0, 0], [w - g, 0], [0, 400 - g]], [[w, 400], [g, 400], [w, g]]];
+  assert.match(flowSession([wedges(300, 40), wedges(320, 40).reverse()], ['*'], undefined, 'concentric').why('Bold'), /in another order in Bold/);
+  // A path and its counter lie round one middle, so the ink says nothing and the boxes stand: this swap was refused, and is.
+  const o = (/** @type {number} */ w, /** @type {number} */ x) => [boxAt(0, 0, w, 390), [...boxAt(x, 50, w - 100, 290)].reverse()];
+  assert.match(flowSession([o(480, 40), o(460, 55).reverse()]).why('Bold'), /in another order in Bold/);
+  // Two parts that stand apart and change sides are judged by their boxes, wherever their nodes crowd.
+  const crowd = (/** @type {number} */ l, /** @type {number} */ b, /** @type {number} */ w, /** @type {number} */ h, /** @type {number} */ d) => [[l, b], [l + d, b], [l + 2 * d, b], [l + 3 * d, b], [l + w, b], [l + w, b + h], [l, b + h]];
+  const top = (/** @type {number} */ l, /** @type {number} */ b, /** @type {number} */ w, /** @type {number} */ h) => [[l, b], [l + w, b], [l + w, b + h], [l + w - 10, b + h], [l + w - 20, b + h], [l + w - 30, b + h], [l, b + h]];
+  const paths = (/** @type {number[][][]} */ loops) => makeLayer('b', 'Light', 600, loops.map((points) => ({ closed: true, points }))).paths;
+  assert.equal(movedPaths(paths([crowd(150, 190, 60, 230, 10), top(0, 300, 70, 250)]), paths([crowd(120, 590, 72, 460, 12), top(230, 780, 70, 475)])).size, 2);
+  // So are two whose boxes lie apart in only one of the two layers, or share under half their ground in one, and three that go round.
+  const apart = {
+    'in the first': [[[[70, 100], [420, 100], [70, 380]], [[410, 270], [50, 270], [410, 60]]], [[[10, 0], [380, 0], [10, 200]], [[430, 240], [40, 240], [430, 20]]]],
+    'in the later': [[[[70, 40], [400, 40], [70, 380]], [[370, 350], [80, 350], [370, 110]]], [[[130, 120], [340, 120], [130, 330]], [[400, 330], [80, 330], [400, 0]]]],
+    'three': [[[[60, 70], [290, 70], [60, 340]], [[330, 300], [70, 300], [330, 60]], [[0, 30], [380, 30], [0, 390]]], [[[100, 40], [490, 40], [100, 310]], [[440, 410], [40, 410], [440, 60]], [[110, 110], [440, 110], [110, 370]]]],
+  };
+  for (const [what, [first, later]] of Object.entries(apart)) assert.equal(movedPaths(paths(first), paths(later)).size, first.length, what);
 });
 
 test('fill lines: a refusal for the order of the paths names the first master, says so first where the layers have other numbers of paths, and counts masters alone (#727)', async () => {
@@ -1183,4 +1266,14 @@ test('fill lines: concentric lines go by place where the first master lacks a pa
   i.land([{ op: 'addPath', glyph: 'b', master: 'Bold', scope: 'this', args: { points: [[300, 0], [300, 500]], closed: false } }]);
   assert.equal(i.layer('Bold').paths.length, 3);
   assert.match(i.why('Bold'), /in another order in Bold .* on that layer alone \(scope "this"\)$/);
+  // Two of four bars filled one at a time, whose ids tell that Bold's order is another: where they also pass each other a
+  // little, landmarks, which goes by place, finds nothing, so it is not said to show it.
+  const bars = (/** @type {number[]} */ xs) => xs.map((x) => boxAt(x, 0, 10, 500));
+  for (const [xs, word, found] of /** @type {const} */ ([[[0, 451, 449, 1000], 'may show', 0], [[0, 420, 480, 1000], 'shows', 1]])) for (const pattern of ['flow', 'concentric']) {
+    const id = i.layer('Light').paths[1].id, row = flowSession([bars([0, 400, 500, 1000]), bars([...xs])], [id], undefined, pattern);
+    const [p, q, r, s4] = row.layer('Bold').paths.map((/** @type {any} */ x) => x.id);
+    row.land([{ op: 'setPathOrder', glyph: 'b', master: 'Bold', scope: 'this', args: { order: [p, r, q, s4] } }]);
+    assert.match(row.why('Bold'), new RegExp(`^the paths of the glyph come in another order in Bold .*; landmarks with Light as its reference ${word} the order$`));
+    assert.equal(correspondence(row.s.font, 'b', { reference: 'Light' }).masters[0].findings.length, found);
+  }
 });

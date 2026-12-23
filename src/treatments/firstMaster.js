@@ -71,6 +71,36 @@ const sizesApart = (a, b) => (a[2] - a[0] - b[2] + b[0]) ** 2 + (a[3] - a[1] - b
 /** Whether one pairing is at least PAIRING_MARGIN times closer than another, both as squared distances, the margin `check` uses for a path's start. @param {number} than @param {number} asIs */
 const clearlyCloser = (than, asIs) => than * PAIRING_MARGIN ** 2 < asIs;
 
+/** Two boxes nearly coincide where they share at least this part of the ground they cover together; then neither their places nor their sizes tell the paths apart. */
+const ONE_PLACE = 0.5;
+/** And the middles of their nodes do where they lie at least this part of a box's longest side from each other. */
+const APART = 0.1;
+
+/** The part two boxes share of the ground they cover together. @param {number[]} a @param {number[]} b */
+function shared(a, b) {
+  const both = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+  return both / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - both || 1);
+}
+
+/** The way from the middle of one path's nodes to another's, as a part of the longest side of the first one's box; null where that is too short to tell. @param {any} p @param {any} q @param {number[]} box */
+function wayBetween(p, q, box) {
+  const [a, b] = [p, q].map((path) => { let x = 0, y = 0, n = 0; for (const o of path.points) if (o.kind === 'node') { x += o.x; y += o.y; n++; } return [x / n, y / n]; });
+  const side = Math.max(box[2] - box[0], box[3] - box[1]) || 1, way = [(b[0] - a[0]) / side, (b[1] - a[1]) / side];
+  return Math.hypot(way[0], way[1]) < APART ? null : way;
+}
+
+/**
+ * Whether two paths whose boxes nearly coincide in both lists, as two wedges either side of a diagonal, are in step after
+ * all: a few units decide which box is nearer which, but the ink lies the same way from the one to the other in both (#727).
+ * Asked only of two that their boxes say are swapped.
+ * @param {any[]} ref @param {any[]} own @param {number[][]} A the boxes of ref @param {number[][]} B of own @param {number} i @param {number} j
+ */
+function sameWay(ref, own, A, B, i, j) {
+  if (shared(A[i], A[j]) < ONE_PLACE || shared(B[i], B[j]) < ONE_PLACE) return false;
+  const a = wayBetween(ref[i], ref[j], A[i]), b = wayBetween(own[i], own[j], B[i]);
+  return !!a && !!b && clearlyCloser((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2, (a[0] + b[0]) ** 2 + (a[1] + b[1]) ** 2);
+}
+
 /**
  * The paths, by their place in the lists, that change places among themselves between two lists paired by place, each with
  * the place of the path it lies where: each lies nearest to where another of the first list does, and following them from
@@ -86,6 +116,8 @@ const clearlyCloser = (than, asIs) => than * PAIRING_MARGIN ** 2 < asIs;
  *    the other is of that size too: then only the places tell, and it can be refused. In a round of three or more, a pair
  *    that keeps a side can be refused with one that passes.
  *
+ * Two whose boxes nearly coincide are left where their ink says they are in step (sameWay).
+ *
  * Many swaps are still not seen, mostly where a part moves both ways: swappedBySize finds some of those.
  *
  * Lists of one length.
@@ -96,7 +128,7 @@ export function movedPaths(ref, own) {
   const moved = new Map();
   if (own.length < 2) return moved;
   const A = boxesOf(ref), B = boxesOf(own);
-  for (const { round, asIs, swapped } of roundsOf(inOwnBox(A), inOwnBox(B))) if (clearlyCloser(swapped, asIs)) for (const [j, at] of round) moved.set(j, at);
+  for (const { round, asIs, swapped } of roundsOf(inOwnBox(A), inOwnBox(B))) if (clearlyCloser(swapped, asIs) && !(round.length === 2 && sameWay(ref, own, A, B, round[0][0], round[1][0]))) for (const [j, at] of round) moved.set(j, at);
   const [P, Q] = atOneScale(A, B);
   for (const { round, asIs, swapped } of roundsOf(P, Q)) {
     if (moved.has(round[0][0]) || !passing(A, B, round.map(([j]) => j))) continue;
@@ -113,7 +145,8 @@ export function movedPaths(ref, own) {
  * that movedPaths does not see, as where a part also moves both ways and lies nearest to neither place. Size alone is no
  * sign: a design may make the larger of two parts the smaller one where it stands. Nothing where the paths put so would be
  * refused by their places, since then no order would do. Parts of about one size are not told apart, and of three parts that
- * go round only a pair that shows so is found. Lists of one length.
+ * go round only a pair that shows so is found. Two whose boxes nearly coincide are left where their ink says they are in
+ * step (sameWay). Lists of one length.
  * @param {any[]} ref @param {any[]} own @returns {Map<number, number>}
  */
 export function swappedBySize(ref, own) {
@@ -123,7 +156,7 @@ export function swappedBySize(ref, own) {
   const middlesApart = (/** @type {number[]} */ a, /** @type {number[]} */ b) => (a[0] + a[2] - b[0] - b[2]) ** 2 + (a[1] + a[3] - b[1] - b[3]) ** 2;
   for (let i = 0; i < own.length; i++) for (let j = i + 1; j < own.length && !swapped.has(i); j++) {
     if (swapped.has(j) || !clearlyCloser(sizesApart(A[i], B[j]) + sizesApart(A[j], B[i]), sizesApart(A[i], B[i]) + sizesApart(A[j], B[j]))) continue;
-    if (middlesApart(P[i], Q[j]) + middlesApart(P[j], Q[i]) >= middlesApart(P[i], Q[i]) + middlesApart(P[j], Q[j])) continue;
+    if (middlesApart(P[i], Q[j]) + middlesApart(P[j], Q[i]) >= middlesApart(P[i], Q[i]) + middlesApart(P[j], Q[j]) || sameWay(ref, own, A, B, i, j)) continue;
     swapped.set(i, j).set(j, i);
   }
   if (swapped.size && movedPaths(ref, own.map((path, k) => own[swapped.get(k) ?? k])).size) swapped.clear();

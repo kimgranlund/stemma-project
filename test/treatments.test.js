@@ -1556,9 +1556,37 @@ test('an arm too short to have a stroke is refused, named; a thin stub, a shallo
   assert.match(read([ring, [[100, 100], [100, 210], [128, 210], [128, 290], [100, 290], [100, 400], [400, 400], [400, 100]]]), /^the arm of g near 128, 250/);
   // A heavy t as Impact's: its left stub is half a stem thick and leaves 0.6 of its depth bare. Without that stub it draws: the
   // right one, which a stroke leans toward, leaves 0.2 bare, as the nearest arms in the Mac's fonts do (Kim's choice, #683).
-  const t = (/** @type {number} */ left) => [[45, 60], [105, 0], [305, 0], [305, 104], [243, 104], [243, 532], [293, 532], [293, 632], [243, 632], [243, 734], [45, 734], ...(left ? [[45, 632], [45 - left, 632], [45 - left, 532], [45, 532]] : [])];
+  const t = (/** @type {number} */ left, right = 50) => [[45, 60], [105, 0], [305, 0], [305, 104], [243, 104], [243, 532], [243 + right, 532], [243 + right, 632], [243, 632], [243, 734], [45, 734], ...(left ? [[45, 632], [45 - left, 632], [45 - left, 532], [45, 532]] : [])];
   assert.match(read([t(42)]), /^the arm of g near 3, 582 is too short to have a stroke of its own/);
   assert.equal(read([t(0)]), 'drew', 'the t without its left stub');
+  // The arm across the stem is short too, and named with it (#727): with only the left one made longer the t is still refused, in
+  // other words, and with both as long as it says it draws, its channel out to both.
+  assert.match(read([t(42)]), /; the arm across from it, near 293, 582, is short too: make both at least 0\.7 times as long as they are thick$/);
+  assert.match(read([t(70)]), /^the strokes? /);
+  assert.match(read([t(70, 65)]), /^the strokes? /);
+  const both = /** @type {any} */ (inline.plan(makeLayer('g', 'm', 500, [{ closed: true, points: t(70, 70) }]), 'shape:*', { width: 16 }, { unitsPerEm: 1000 }));
+  assert.ok(both.ok && Math.min(...both.loops[0].map((/** @type {any} */ p) => p.x)) < 45 && Math.max(...both.loops[0].map((/** @type {any} */ p) => p.x)) > 260, both.reason);
+  // On a plain t, named too where the first arm is long enough by itself, and where the other is only a bump; not where the
+  // other has 0.6. As long as each says, it draws, and with the first alone it does not.
+  const plain = (/** @type {number} */ s, /** @type {number} */ top, /** @type {number} */ h) => (/** @type {number} */ l, /** @type {number} */ r) => read([[[0, 0], [s, 0], [s, 300], [s + r, 300], [s + r, 300 + h], [s, 300 + h], [s, 300 + h + top], [0, 300 + h + top], [0, 300 + h], [-l, 300 + h], [-l, 300], [0, 300]]]);
+  const past = plain(180, 100, 90), bump = plain(130, 150, 70), enough = plain(210, 130, 110);
+  assert.match(past(63, 18), /^the arm of g near -63, 345 has no stroke of its own, so the inline would miss it; the arm across from it, near 198, 345, is too short: make both at least 0\.7 times as long as they are thick$/);
+  assert.deepEqual([past(63, 63), past(180, 18) === 'drew'], ['drew', false]);
+  assert.match(bump(35, 7), /^the arm of g near -35, 335 is too short .* near 137, 335, is short too: make both at least 0\.7 times/);
+  assert.deepEqual([bump(49, 49), bump(49, 7) === 'drew'], ['drew', false]);
+  assert.match(enough(55, 66), /^the arm of g near -55, 355 is too short .* miss it; make the arm at least 0\.6 times as long as it is thick$/);
+  assert.equal(enough(66, 66), 'drew');
+  // One long enough and alone, just under the end of its stem: no length helps it, and 10 lower it draws.
+  const lone = (/** @type {number} */ y) => [[0, 0], [103, 0], [103, 275], [0, 275], [0, y + 54], [-47, y + 54], [-47, y], [0, y]];
+  assert.match(read([lone(171)]), /^the arm of g near -47, 198 has no stroke of its own, .*; a longer arm may not help, but one farther from the end of its stem may$/);
+  assert.equal(read([lone(161)]), 'drew');
+  // Nor one that points the same way, from the next stem.
+  assert.match(read([[[0, 0], [298, 0], [298, 323], [343, 323], [343, 415], [298, 415], [298, 564], [146, 564], [146, 86], [125, 86], [125, 321], [136, 321], [136, 452], [125, 452], [125, 564], [0, 564]]]), /^the arm of g near 343, 369 .*; make the arm at least 0\.6 times/);
+  // Not named: an arm at another height, one of another stem, and one that faces it across a gap; an arm that is long enough is not, above.
+  const low = [[0, 0], [160, 0], [160, 100], [200, 100], [200, 200], [160, 200], [160, 600], [0, 600], [0, 290], [-36, 290], [-36, 210], [0, 210], [0, 200], [-200, 200], [-200, 100], [0, 100]];
+  const h = [[0, 0], [160, 0], [160, 300], [500, 300], [500, 0], [660, 0], [660, 300], [716, 300], [716, 435], [660, 435], [660, 900], [500, 900], [500, 435], [160, 435], [160, 900], [0, 900], [0, 435], [-56, 435], [-56, 300], [0, 300]];
+  const tabs = [[[0, 0], [360, 0], [360, 500], [0, 500]], [[100, 100], [100, 210], [128, 210], [128, 290], [100, 290], [100, 400], [260, 400], [260, 290], [232, 290], [232, 210], [260, 210], [260, 100]]];
+  for (const [what, loops] of /** @type {[string, number[][][]][]} */ ([['another height', [low]], ['another stem', [h]], ['across a gap', tabs]])) assert.match(read(loops), /it; make the arm at least 0\.6 times as long as it is thick$/, what);
   // The mouth of a U has an outside corner on either side, so it is no arm's end, level or not.
   const half = (/** @type {number} */ r) => Array.from({ length: 17 }, (_, i) => [200 - r * Math.cos((i * Math.PI) / 16), 200 - r * Math.sin((i * Math.PI) / 16)]);
   for (const [left, right] of [[0, 0], [20, 0], [0, 20]]) {
@@ -2212,6 +2240,10 @@ test('#737: a stroke that meets itself beside its other end, or on its first pie
   const why = (/** @type {number[][][]} */ loops) => { const { layer, env } = alone737(loops); return /** @type {any} */ (inline.plan(layer, 'shape:*', { width: 12 }, env)).reason; };
   assert.match(why([[[0, 0], [270, 30], [270, 400], [120, 380], [130, 430], [230, 390], [230, 540], [0, 540]], [[110, 110], [130, 300], [180, 320], [190, 120]]]), /^the stroke near 229, 465 in g is too short/);
   assert.match(why([[[0, 0], [360, 30], [370, 440], [140, 430], [150, 490], [190, 530], [190, 600], [0, 600]], [[110, 110], [70, 350], [240, 360], [280, 90]]]), /^the stroke near 55, 55 in g is too short/);
+  // And beside the end that meets, up to where the stretch left out begins: read a segment short there, each of these two is
+  // refused in the other's words.
+  assert.match(why([[[0, 20], [290, 0], [290, 560], [170, 560], [50, 440], [150, 410], [150, 330], [0, 350]], [[220, 270], [180, 110], [80, 90], [110, 270]]]), /^two joins or corners on the stroke near 247, 301 in g are too close/);
+  assert.match(why([[[150, 400], [150, 450], [250, 560], [0, 560], [0, 0], [290, 20], [280, 360], [110, 340]], [[110, 110], [100, 280], [180, 250], [210, 90]]]), /^two joins or corners on the stroke near 60, 315 in g are too close/);
 });
 
 test('#737: an offset edge is trimmed where a piece runs at right angles to its centre line, and where only the last piece of a ring runs back', () => {
