@@ -8,6 +8,7 @@
 // finished path. A change of glyph or master while drawing drops the draft.
 
 import { findPoint } from '../core/model.js';
+import { editingInView } from '../core/scenes.js';
 import { startDraft, addNode, dragNode, closeTarget, lastNode, toStep, previewRows } from './penDraft.js';
 import { cmdKey, onKeyboardControl } from './keymap.js';
 
@@ -126,8 +127,9 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
     // (src/ui/samplesPopover.js, src/ui/shortcuts.js); the draft stays.
     if (e.key === 'Escape' && input.ownerDocument.querySelector(':popover-open, dialog[open]')) return;
     if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); cancel('Pen: draft cancelled'); }
-    // Enter on a control reached by the keyboard presses the control (issue #396); the draft waits.
-    else if (e.key === 'Enter' && !onKeyboardControl(e.target)) { e.stopImmediatePropagation(); e.preventDefault(); finish(false); }
+    // Enter on a control reached by the keyboard presses the control (issue #396), and with no letter canvas in view it
+    // draws nothing (canvasKey, issue #950; the Select tool keeps a refused one from the browser); the draft waits.
+    else if (e.key === 'Enter' && !onKeyboardControl(e.target) && editingInView(s())) { e.stopImmediatePropagation(); e.preventDefault(); finish(false); }
   }
 
   input.addEventListener('pointerdown', onPointerDown, { signal });
