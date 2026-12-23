@@ -11,13 +11,16 @@ import { syncBuiltinESMExports } from 'node:module';
  */
 export async function withStops(folder, { at = Infinity, once = false, refuse = () => null }, fn) {
   const { writeFile, rename, rm } = fsp;
+  // The host writes to the resolved path, and macOS's temporary folder is a link.
+  const roots = [await fsp.realpath(folder), folder];
   /** @type {string[]} */
   const steps = [];
   const fails = (/** @type {string} */ what, /** @type {any} */ path) => {
-    if (!String(path).startsWith(folder)) return null;
+    const root = roots.find((r) => String(path).startsWith(r));
+    if (!root) return null;
     const code = refuse(what, String(path));
     if (code) return Object.assign(new Error(`${code}: ${what}`), { code });
-    const n = steps.push(`${what} ${String(path).slice(folder.length + 1)}`) - 1;
+    const n = steps.push(`${what} ${String(path).slice(root.length + 1)}`) - 1;
     return n === at || (!once && n > at) ? Object.assign(new Error(`stopped at ${what}`), { code: 'ENOSPC' }) : null;
   };
   /** @type {any} */ (fsp).writeFile = async (/** @type {any} */ p, /** @type {any} */ d, /** @type {any} */ o) => {

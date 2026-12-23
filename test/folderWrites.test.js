@@ -1,6 +1,7 @@
 // A save to a .stemma folder on disk that stops part way (#900, docs/design/stemma-project-folder.md, decision of 22
 // December 2026): every file is the old one or the new one, the session keeps its changes, and the next save writes
 // the rest. Judged by the files on disk.
+import { writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmod, lstat, readFile, readdir, stat, symlink, rename, utimes, writeFile } from 'node:fs/promises';
@@ -129,8 +130,8 @@ test('a file written keeps its permissions and its link, one that may not be wri
 test('where a folder takes no new file or no rename, a file is written in place, and is put back when that stops', async () => {
   const dir = await tempDir('stemma-writes-'), file = join(dir, 'a.txt'), fs = createNodeFS(dir);
   await fs.write('a.txt', 'one one one');
-  for (const [what, code] of [['rename', 'EPERM'], ['rename', 'EXDEV'], ['write', 'EACCES']]) {
-    const refuse = (/** @type {string} */ w, /** @type {string} */ p) => (w === what && (what === 'rename' || p !== file) ? code : null);
+  for (const [what, code] of [['rename', 'EPERM'], ['rename', 'EXDEV'], ['write', 'EACCES'], ['write', 'ENAMETOOLONG']]) {
+    const refuse = (/** @type {string} */ w, /** @type {string} */ p) => (w === what && (what === 'rename' || !p.endsWith('/a.txt')) ? code : null);
     assert.equal((await withStops(dir, { refuse }, () => fs.write('a.txt', `${what} ${code}`))).error, null);
     assert.equal(await readFile(file, 'utf8'), `${what} ${code}`);
     const { error } = await withStops(dir, { refuse, at: what === 'rename' ? 1 : 0, once: true }, () => fs.write('a.txt', 'not this one'));
@@ -143,6 +144,11 @@ test('where a folder takes no new file or no rename, a file is written in place,
   assert.deepEqual(await readdir(dir), ['a.txt'], 'no part of a new file');
   assert.equal((await withStops(dir, { refuse: noRename }, () => fs.write('new.txt', 'a new one'))).error, null);
   assert.equal(await readFile(join(dir, 'new.txt'), 'utf8'), 'a new one');
+  // A name that is taken after all is another write's file: it stays, and this write is refused.
+  let taken = '';
+  const isTaken = (/** @type {string} */ w, /** @type {string} */ p) => { if (w !== 'write') return null; taken = p; writeFileSync(p, 'theirs'); return 'EEXIST'; };
+  assert.equal((await withStops(dir, { refuse: isTaken }, () => fs.write('new.txt', 'another'))).error.code, 'EEXIST');
+  assert.deepEqual([await readFile(taken, 'utf8'), await readFile(join(dir, 'new.txt'), 'utf8')], ['theirs', 'a new one']);
 });
 
 test('what a killed process left unfinished is passed over, and the next save takes it away; a young one is another process\'s', async () => {

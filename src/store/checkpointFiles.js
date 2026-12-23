@@ -51,7 +51,7 @@ export function checkpointTools({ session, store, now, save, projectId, forceFul
   /** The project's checkpoints, oldest first, then each file that should be one and is not whole: { file, problem }. */
   async function checkpoints() {
     const { all, broken } = await readCheckpoints();
-    return [...all.map((c) => ({ id: c.id, name: c.name, t: c.t, why: c.why, glyphs: Object.keys(c.glyphs).length, scope: checkpointScope(c) })), ...broken.map((file) => ({ file, problem: 'This checkpoint is not whole, so it cannot be restored. Put the file back from a copy of the project, or delete it.' }))];
+    return [...all.map((c) => ({ id: c.id, name: c.name, t: c.t, why: c.why, glyphs: Object.keys(c.glyphs).length, scope: checkpointScope(c) })), ...broken.map((file) => ({ file, problem: 'This checkpoint is not whole, so it cannot be restored. Put the file back from a copy of the project, or open it with the Stemma that made it.' }))];
   }
 
   /**

@@ -28,8 +28,8 @@ import { findProjectRoot } from '../src/store/project.js';
 
 /** A file replaceFile was writing, by its path: a dot, eight digits and the ending a save's own unfinished files have (src/store/project.js, TMP). */
 const UNFINISHED = /(^|\/)\.[0-9a-f]{8}\.stemma-tmp$/;
-/** Refusals of a new file or a rename beside a file that may itself be written: the folder's permissions, another program's lock, a mount. */
-const NO_RENAME = new Set(['EACCES', 'EPERM', 'EBUSY', 'EXDEV']);
+/** Refusals of a new file or a rename beside a file that may itself be written: the folder's permissions, another program's lock, a mount, a path with no room for the new file's name. */
+const NO_RENAME = new Set(['EACCES', 'EPERM', 'EBUSY', 'EXDEV', 'ENAMETOOLONG']);
 
 /**
  * Write a file so that a stop at any point leaves the old one or the new one, never a part (#900): the bytes go to a new
@@ -49,8 +49,9 @@ async function replaceFile(path, data) {
     if (was) await chmod(tmp, was.mode & 0o777);
     await rename(tmp, abs);
   } catch (err) {
-    await rm(tmp, { force: true }).catch(() => {}); // the write's own error is the one to report
-    if (!NO_RENAME.has(/** @type {any} */ (err).code)) throw err;
+    const { code } = /** @type {any} */ (err);
+    if (code !== 'EEXIST') await rm(tmp, { force: true }).catch(() => {}); // one that was there is not this write's; the write's own error is the one to report
+    if (!NO_RENAME.has(code)) throw err;
     const old = was && await readFile(abs);
     try { await writeFile(abs, data); } catch (e) { await (old ? writeFile(abs, old) : rm(abs, { force: true })).catch(() => {}); throw e; }
   }
