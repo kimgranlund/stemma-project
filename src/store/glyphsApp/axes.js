@@ -118,7 +118,7 @@ function trimToMasters(mapping, masterLocs) {
 const sameMapping = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([u, d]) => b[u] === d);
 
 /** Is an instance built? Glyphs reads both exports = 0 and active = 0 as off; variable-font settings are not instances. */
-function instanceActive(inst) {
+export function instanceActive(inst) {
   return String(inst.exports ?? '1') !== '0' && String(inst.active ?? '1') !== '0' && inst.type !== 'variable';
 }
 
@@ -129,12 +129,13 @@ function instanceActive(inst) {
  */
 export function designspaceAxes(src, axes, masters, def) {
   const custom = param(src.customParameters, 'Axis Mappings');
-  const instances = (src.instances ?? []).filter(instanceActive).map((i) => ({ ...i, isInstance: true }));
+  const active = (src.instances ?? []).filter(instanceActive).map((i) => ({ ...i, isInstance: true }));
   const usesAxisLocation = axes.length > 0 && masters.every((m) => Array.isArray(param(m.customParameters, 'Axis Location')));
   const out = [];
   const unmapped = new Set();
   axes.forEach((a, index) => {
     const axis = { ...a, index };
+    const instances = active.filter((i) => !i._replaced?.includes(index)); // a value put in for one that cannot be read maps nothing
     const masterLocs = masters.map((m) => designLoc(m, axis));
     const regularDesign = designLoc(def, axis);
     let mapping, regularUser, wanted = false;

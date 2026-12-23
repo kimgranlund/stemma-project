@@ -329,6 +329,39 @@ glyphs = ({ glyphname = A; unicode = "0041,6S "; layers = ({ layerId = m1; width
   ]);
 });
 
+for (const [format, source] of /** @type {[string, (m: string, a: string, b: string) => string][]} */ ([
+  ['3', (m, a, b) => `{ .formatVersion = 3; familyName = T; unitsPerEm = 1000; axes = ({ name = Weight; tag = wght; }); fontMaster = ({ id = m1; name = Light; axesValues = (0); }, { id = m2; name = Bold; axesValues = (${m}); });
+instances = ({ name = L; weightClass = 300; axesValues = (0); }, { name = Mid; weightClass = 500; axesValues = (${a}); }, { name = Mid; weightClass = 600; axesValues = (${b}); }, { name = Off; exports = 0; axesValues = (x); }, { name = B; weightClass = 700; axesValues = (100); });
+glyphs = ({ glyphname = A; unicode = 65; layers = ({ layerId = m1; width = 1; }, { layerId = m2; width = 500; }); }); }`],
+  ['2', (m, a, b) => `{ familyName = T; unitsPerEm = 1000; fontMaster = ({ id = m1; weight = Light; weightValue = 0; }, { id = m2; weight = Bold; weightValue = ${m}; });
+instances = ({ name = L; weightClass = Light; interpolationWeight = 0; }, { name = Mid; weightClass = Medium; interpolationWeight = ${a}; }, { name = Mid; weightClass = SemiBold; interpolationWeight = ${b}; }, { name = Off; exports = 0; interpolationWeight = x; }, { name = B; weightClass = Bold; interpolationWeight = 100; });
+glyphs = ({ glyphname = A; unicode = 0041; layers = ({ layerId = m1; width = 1; }, { layerId = m2; width = 500; }); }); }`],
+])) {
+  test(`an axis value that is not a number, of a master or an instance in a Glyphs ${format} file, is replaced and said (#910)`, async () => {
+    for (const bad of ['1OO', '1e999']) {
+      const s = setup(), opened = await s.files.openGlyphs({ bytes: new TextEncoder().encode(source(bad, bad, bad)), name: 'T.glyphs', discard: true });
+      const said = opened.problems.filter((/** @type {any} */ p) => p.places[0].kind === 'unread');
+      assert.deepEqual(said.map((/** @type {any} */ p) => p.problem), ['Bold', 'the instance Mid', 'the instance Mid'].map((what) => `${what}: the Weight value was ${bad}, which is not a number a font can hold, and is now 100. Set it again`));
+      const at = [['master', 'm2'], ['instance', '2'], ['instance', '3']].map((x) => ({ kind: 'unread', file: 'T.glyphs', at: [...x, 'axesValues', '1'], was: bad, used: 100 }));
+      assert.deepEqual(said.flatMap((/** @type {any} */ p) => p.places), [{ ...at[0], master: 'm2' }, at[1], at[2]]);
+      const { masters, designspace } = s.session.font;
+      assert.deepEqual(masters.map((/** @type {any} */ m) => m.location), [{ wght: 0 }, { wght: 100 }]);
+      assert.deepEqual(designspace.instances.map((/** @type {any} */ i) => i.location.wght.design), [0, 100, 100, 100]);
+      assert.deepEqual(designspace.axes.map((/** @type {any} */ a) => [a.minimum, a.default, a.maximum, a.inner.match(/\d+/g)]), [[300, 300, 700, ['300', '0', '700', '100']]], 'no map point is made from a value put in');
+      const path = (await s.rootFS.list()).find((/** @type {string} */ p) => p.endsWith('.designspace'));
+      assert.doesNotMatch(new TextDecoder().decode(await s.rootFS.read(path)), /NaN|Infinity/);
+      await s.run('export variable');
+    }
+  });
+}
+
+test('the third axis of a Glyphs 2 file with no Axes parameter gets 0, so one bad value makes no axis', async () => {
+  const source = `{ familyName = T; unitsPerEm = 1000; fontMaster = ({ id = m1; weight = Light; weightValue = 0; }, { id = m2; weight = Bold; weightValue = 200; customValue = 5O; }); glyphs = (); }`;
+  const s = setup(), { problems } = await s.files.openGlyphs({ bytes: new TextEncoder().encode(source), name: 'T.glyphs', discard: true });
+  assert.deepEqual(problems.map((/** @type {any} */ p) => p.places[0].used), [0]);
+  assert.deepEqual(s.session.font.designspace.axes.map((/** @type {any} */ a) => a.tag), ['wght']);
+});
+
 test('a bad number in a variable font setting does not get into the designspace unsaid', async () => {
   const source = `{ .formatVersion = 3; familyName = T; axes = ({ name = Weight; tag = wght; }); fontMaster = ({ id = m1; name = Light; axesValues = (0); }, { id = m2; name = Bold; axesValues = (100); });
 instances = ({ name = V; type = variable; customParameters = ({ name = panose; value = (2,x); }); }); glyphs = (); }`;

@@ -34,7 +34,7 @@
 // .glyphspackage folders through package.js, both as Glyphs 3-shaped data.
 
 import { parseOpenStep } from './openstep.js';
-import { designspaceAxes, designspaceInstances, variableFontSettings } from './axes.js';
+import { designspaceAxes, designspaceInstances, instanceActive, variableFontSettings } from './axes.js';
 import { preflightBrackets, bracketGlyphs, expandKerning, BRACKET_LAYER_KEY } from './brackets.js';
 import { isGlyphs2, upgradeGlyphs2, numberOr, numberOrText } from './glyphs2.js';
 import { infoFromParams, GLYPHS_DEFAULT_INFO } from './customParams.js';
@@ -63,7 +63,37 @@ const kernWord = (/** @type {string} */ side) => side.replace(/^public\.kern[12]
 const KNOWN_LAYER_KEYS = new Set(['layerId', 'associatedMasterId', 'width', 'shapes', 'anchors', 'name', 'partSelection']);
 
 
-/** Report a number that cannot be read. place.at: where in the Glyphs file, by its own names and ids; glyph is a name here. @typedef {(what: string, value: string, place: { at: string[], was: string, glyph?: string, master?: string }) => void} Unread */
+/** Report a number that cannot be read. place.at: where in the Glyphs file, by its own names and ids; glyph is a name here. @typedef {(what: string, value: string, place: { at: string[], was: string, used?: number, glyph?: string, master?: string }) => void} Unread */
+
+/**
+ * The parsed file with an axis value that cannot be read replaced, in a master or an instance, each told to unread: by the
+ * value Glyphs gives a missing one, 100 on the first two axes and 0 on the rest (glyphsLib 6.17.2, as in axes.js and glyphs2.js). Done
+ * before anything reads them, since the locations, the axes' ranges and their maps are each made from the file's values.
+ * @param {any} src @param {Unread} unread @returns {any}
+ */
+function withAxisValues(src, unread) {
+  /** @param {any} obj @param {string} name @param {string[]} at @param {string} [master] */
+  const mend = (obj, name, at, master) => {
+    if (!Array.isArray(obj.axesValues)) return obj;
+    /** @type {number[]} the axes it had to be replaced on, which designspaceAxes leaves out of their maps */
+    const _replaced = [];
+    const axesValues = obj.axesValues.map((/** @type {any} */ v, /** @type {number} */ k) => {
+      const read = numberOrText(v);
+      if (!(read instanceof UnreadNumber) || !src.axes?.[k]) return v;
+      const used = src.axes[k].missing ?? (k < 2 ? 100 : 0);
+      unread(`${name}: the ${src.axes[k].name} value`, read.text, { at: [...at, 'axesValues', String(k + 1)], was: read.text, used, ...(master ? { master } : {}) });
+      _replaced.push(k);
+      return used;
+    });
+    return _replaced.length ? { ...obj, axesValues, _replaced } : obj;
+  };
+  return {
+    ...src,
+    fontMaster: src.fontMaster.map((/** @type {any} */ m, /** @type {number} */ i) => mend(m, m.name ?? `Master ${i + 1}`, ['master', String(m.id)], String(m.id))),
+    // An instance has no id, and two can share a name, so its place is its number in the file.
+    ...(src.instances ? { instances: src.instances.map((/** @type {any} */ inst, /** @type {number} */ i) => (instanceActive(inst) ? mend(inst, `the instance ${inst.name ?? 'Regular'}`, ['instance', String(i + 1)]) : inst)) } : {}),
+  };
+}
 
 /** A glyph's code points, without those that are none, each told to unread. @param {any} g @param {Unread} unread @returns {number[]} */
 const codePointsOf = (g, unread) => [g.unicode].flat().flatMap((u, i) => {
@@ -86,13 +116,14 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
   if (!doc || typeof doc !== 'object' || !Array.isArray(doc.fontMaster) || !doc.fontMaster.length) throw new Error(`${fileName} is not a .glyphs file.`);
   const formatVersion = isGlyphs2(doc) ? 2 : Number(doc['.formatVersion']);
   if (formatVersion !== 2 && formatVersion !== 3) throw new Error(`${fileName} is in Glyphs file format ${doc['.formatVersion']}; Stemma reads formats 2 and 3.`);
-  const src = formatVersion === 2 ? upgradeGlyphs2(doc) : doc;
+  const given = formatVersion === 2 ? upgradeGlyphs2(doc) : doc;
   const notImported = {};
   const skip = (what, k = 1) => { notImported[what] = (notImported[what] ?? 0) + k; };
-  /** Numbers the file has that a font cannot hold, each left out. @type {import('../openingReport.js').OpeningProblem[]} */
+  /** Numbers the file has that a font cannot hold, each left out or replaced. @type {import('../openingReport.js').OpeningProblem[]} */
   const unreadable = [];
   /** @type {Unread} */
-  const unread = (what, value, place) => { unreadable.push({ file: fileName, problem: `${what} was ${value}, which is not a number a font can hold, so it was left out. Set it again`, fix: 'Set it in Stemma, or mend it in Glyphs and open the file again.', altered: true, places: [{ kind: 'unread', file: fileName, ...place }] }); };
+  const unread = (what, value, place) => { unreadable.push({ file: fileName, problem: `${what} was ${value}, which is not a number a font can hold, ${place.used === undefined ? 'so it was left out' : `and is now ${place.used}`}. Set it again`, fix: 'Set it in Stemma, or mend it in Glyphs and open the file again.', altered: true, places: [{ kind: 'unread', file: fileName, ...place }] }); };
+  const src = withAxisValues(given, unread);
   for (const k of Object.keys(src)) if (!KNOWN_FONT_KEYS.has(k)) skip(`font ${k}`);
   const fontInfo = {};
   const fontMapped = infoFromParams(src.customParameters, fontInfo);
@@ -123,7 +154,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
     const metrics = {};
     (m.metricValues ?? []).forEach((v, k) => { if (metricTypes[k]) metrics[metricTypes[k]] = numberOrText(v.pos); });
     const location = Object.fromEntries(axes.map((a, k) => [a.name, numberOr(m.axesValues?.[k])]));
-    for (const k of Object.keys(m)) if (!['id', 'name', 'axesValues', 'metricValues', 'iconName', 'visible', 'customParameters'].includes(k)) skip(`master ${k}`);
+    for (const k of Object.keys(m)) if (!['id', 'name', 'axesValues', '_replaced', 'metricValues', 'iconName', 'visible', 'customParameters'].includes(k)) skip(`master ${k}`);
     const masterInfo = { ...GLYPHS_DEFAULT_INFO, ...fontInfo };
     const mapped = infoFromParams(m.customParameters, masterInfo);
     for (const p of m.customParameters ?? []) if (!mapped.has(p.name) && p.name !== 'Axis Location') skip(`master custom parameter ${p.name}`);

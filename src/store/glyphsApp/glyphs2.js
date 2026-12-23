@@ -91,7 +91,7 @@ export function upgradeGlyphs2(src) {
     const extra = Object.fromEntries(Object.entries(m).filter(([k]) => !MASTER_USED.has(k)));
     return {
       ...extra,
-      axesValues: axes.map((a) => numberOr(m[AXIS_KEYS[a.index]], a.def)),
+      axesValues: axes.map((a) => numberOrText(m[AXIS_KEYS[a.index]], a.def)), // readGlyphs.js mends one that cannot be read, as below
       customParameters: withoutParams(m.customParameters, ['Master Name']),
       id: m.id,
       metricValues: [{ pos: numberOrText(m.ascender, 800) }, { pos: numberOrText(m.capHeight, 700) }, { pos: numberOrText(m.xHeight, 500) }, {}, { pos: numberOrText(m.descender, -200) }],
@@ -114,13 +114,13 @@ export function upgradeGlyphs2(src) {
     ...out,
     '.formatVersion': '3',
     '.upgradedFrom': '2',
-    // implicit: not a Glyphs key; the axis came from no Axes parameter, so glyphsLib may drop it (axes.js).
-    axes: axes.map((a) => ({ name: a.name, tag: a.tag, ...(a.hidden ? { hidden: '1' } : {}), ...(a.implicit != null ? { implicit: a.implicit } : {}) })),
+    // implicit: not a Glyphs key; the axis came from no Axes parameter, so glyphsLib may drop it (axes.js); missing: the design value of a master without one.
+    axes: axes.map((a) => ({ name: a.name, tag: a.tag, ...(a.hidden ? { hidden: '1' } : {}), ...(a.implicit != null ? { implicit: a.implicit, missing: a.def } : {}) })),
     customParameters: withoutParams(src.customParameters, ['Axes']),
     features: src.features?.map(({ name, ...f }) => ({ ...f, tag: name })),
     fontMaster,
     glyphs: (src.glyphs ?? []).map(upgradeGlyph),
-    instances: src.instances?.map((inst) => ({ ...Object.fromEntries(Object.entries(inst).filter(([k]) => !INSTANCE_AXIS_KEYS.includes(k))), axesValues: axes.map((a) => numberOr(inst[INSTANCE_AXIS_KEYS[a.index]], a.def)) })),
+    instances: src.instances?.map((inst) => ({ ...Object.fromEntries(Object.entries(inst).filter(([k]) => !INSTANCE_AXIS_KEYS.includes(k))), axesValues: axes.map((a) => numberOrText(inst[INSTANCE_AXIS_KEYS[a.index]], a.def)) })),
     kerningLTR: src.kerning,
     kerningVertical: src.vertKerning,
     metrics,
