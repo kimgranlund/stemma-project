@@ -7,6 +7,9 @@ import { ORIGINALS, takesName } from './originals.js';
 import { isJoined, joinOriginals, originalsIn } from './originalsJoin.js';
 import { join, hashBytes, toText } from '../formats/filePaths.js';
 
+/** The note of a file that the folder had under another name, before its hash: it is not written there, also when that one is gone. */
+const ELSEWHERE = 'elsewhere:';
+
 /**
  * Sync the project to a linked folder: the .stemma folder on disk, as an fs
  * over the FileSystemDirectoryHandle the person picked. Writes only changed
@@ -39,6 +42,7 @@ export async function syncToLinked(fs, linkedFS) {
     const disk = await linkedFS.read(p);
     const dh = disk ? hashBytes(disk) : null;
     if (dh === h) { next[p] = h; continue; }
+    if (dh === null && last[p] === ELSEWHERE + h) { next[p] = last[p]; continue; }
     if (dh === null || dh === last[p]) { toWrite.push([p, bytes, h]); if (disk) replacing.set(p, disk); continue; }
     conflicts.push(p);
     if (last[p]) next[p] = last[p];
@@ -72,7 +76,7 @@ export async function syncToLinked(fs, linkedFS) {
     if (last[p]) next[p] = last[p];
     return true;
   };
-  for (const [p, bytes, h] of toWrite.sort(([a], [b]) => isCheckpoint(a) - isCheckpoint(b))) if (!isThere(p, bytes) && !await changedSince(p)) { await linkedFS.write(p, bytes); next[p] = h; written.push(p); }
+  for (const [p, bytes, h] of toWrite.sort(([a], [b]) => isCheckpoint(a) - isCheckpoint(b))) if (isThere(p, bytes)) next[p] = ELSEWHERE + h; else if (!await changedSince(p)) { await linkedFS.write(p, bytes); next[p] = h; written.push(p); }
   const removed = [];
   for (const p of gone) if (!await changedSince(p)) { await linkedFS.remove(p); removed.push(p); }
   await fs.write(stateFile, JSON.stringify(next));

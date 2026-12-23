@@ -537,9 +537,15 @@ test('a file called originals in a linked folder: the open says it is left out, 
   const at = `projects/${old.opened.projectId}/${ROOT}/`;
   for (const [fs, dir] of /** @type {const} */ ([[old.disk, ''], [old.rootFS, at]])) fs.files.set(`${dir}originals`, MINE[1]);
   await assert.rejects(old.width(640), TAKEN);
-  old.disk.files.set(N, enc(dec(old.disk.files.get(N)).replace('<!-- mine -->', '')));
+  const was = /** @type {Uint8Array} */ (old.disk.files.get(N));
+  old.disk.files.set(N, enc(dec(was).replace('<!-- mine -->', ''))); // a conflict, so nothing with a copy to keep is replaced and the sync goes on
   await old.width(641).catch(() => {});
   assert.deepEqual([dec(old.rootFS.files.get(`${at}originals-1`)), old.disk.files.has('originals-1'), dec(old.disk.files.get('originals'))], ['my notes', false, 'my notes']);
+  // Nor once the person has renamed it there, as the message says, or taken it away.
+  old.disk.files.set(N, was);
+  old.disk.files.delete('originals');
+  old.disk.files.set('notes', MINE[1]);
+  for (const width of [642, 643]) { await old.width(width); assert.equal(old.disk.files.has('originals-1'), false); assert.match(dec(old.disk.files.get(N)), new RegExp(`width="${width}"`)); }
   const plain = await app([...await folder([]), MINE]);
   await plain.width(640);
   assert.match(dec(plain.disk.files.get(N)), /width="640"/);

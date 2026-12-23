@@ -5,7 +5,8 @@
 // overwritten. Unlike the browser, a save that finds the folder changed on disk reads it again: when no
 // file Stemma would write changed there it saves, and otherwise it writes none of its changes, only what
 // the folder had in originals/ and lost; either way the
-// session then holds the font as it is on disk, with its open proposals rebuilt on it (issue #364).
+// session then holds the font as it is on disk, with its open proposals rebuilt on it (issue #364). A file that changes
+// while the save writes stays, and stops it: what it had written by then is in the folder, and the next save does the rest.
 //
 //   const host = await openHost({ folder: 'Brisa.stemma', surface: 'claude-code', caller: 'shell' })
 //   await host.run('apply inkTrap n --depth 0.5stem')   // one command line, as that caller

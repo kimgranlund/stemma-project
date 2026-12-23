@@ -82,6 +82,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     if (names.includes('stemma.json')) try { its = JSON.parse(toText(await rootFS.read(`${dir}/stemma.json`))).id; } catch { /* its own, as far as is known */ }
     if (typeof its === 'string' && its !== id) return [];
     if (names.includes('originals/')) out.push(dir);
+    if (names.includes('stemma.json')) return out; // the project's own folder: nothing below it is another copy
     for (const n of names) if (n.endsWith('/') && !n.endsWith('.ufo/') && n !== 'originals/') out.push(...await copiesIn(`${dir}/${n.slice(0, -1)}`, id));
     return out;
   }
