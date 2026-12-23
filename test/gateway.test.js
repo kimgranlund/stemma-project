@@ -70,9 +70,30 @@ test('the body sent upstream comes from the gateway, not the page', () => {
   assert.equal(b.model, 'claude-opus-5-6');
   assert.equal(b.stream, true);
   assert.deepEqual(b.tool_choice, { type: 'auto' });
-  assert.ok(b.system.includes('Stemma'));
+  assert.ok(b.system[0].text.includes('Stemma'));
   assert.deepEqual(b.tools.map((t) => t.name), ['context', 'metrics', 'uses', 'find', 'inspect', 'measure', 'anatomy', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe', 'project', 'skill', 'writeSkill', 'ask', 'cuts', 'tune', 'interpolate', 'recipes', 'sample', 'kerning', 'spacing', 'landmarks', 'derive', 'reference', 'view', 'words', 'ticket', 'lookupReference']);
   assert.deepEqual(b.messages, hi);
+});
+
+test('the tools and the system prompt end in a cache mark of their own, and the mark is all that it adds', () => {
+  const cfg = loadConfig();
+  const other = [{ role: 'user', content: 'Another chat' }];
+  for (const { id } of cfg.choices.models) {
+    const a = createGateway(cfg, { key: KEY }).body(hi, { model: id }), b = createGateway(cfg, { key: KEY }).body(other, { model: id });
+    // The mark on the last message stays, and this is the only other one of the four a request may have.
+    assert.deepEqual(a.cache_control, { type: 'ephemeral' });
+    assert.equal(JSON.stringify(a).split('"cache_control"').length - 1, 2);
+    assert.deepEqual(a.system.at(-1).cache_control, a.cache_control);
+    // What comes before the mark is the same in two conversations, to the byte.
+    assert.equal(JSON.stringify([a.tools, a.system]), JSON.stringify([b.tools, b.system]));
+    // With no caching asked for there is no mark, and all else is equal: the model reads the same.
+    const { cache_control: _c, ...request } = cfg.request;
+    const plain = createGateway({ ...cfg, request }, { key: KEY }).body(hi, { model: id });
+    assert.equal(JSON.stringify(plain).includes('cache_control'), false);
+    const unmarked = JSON.stringify(a, (k, v) => (k === 'cache_control' ? undefined : v));
+    assert.equal(unmarked, JSON.stringify(plain));
+    assert.deepEqual(plain.system, [{ type: 'text', text: cfg.system }]);
+  }
 });
 
 test('the page picks a model and an effort only from the allow-list in the config', async () => {
