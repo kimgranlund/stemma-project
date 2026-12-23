@@ -15,6 +15,7 @@ import { createWorkerPool } from '../src/workers/pool.js';
 import { readSources } from '../src/store/ufo.js';
 import { exportTargets, resolveExportTarget } from '../src/export/sources.js';
 import { compileVariable } from '../src/export/variable.js';
+import { designspaceProblems, designspaceFaults, newDesignspaceFaults } from '../src/core/designspace.js';
 
 const MAP = '<map input="300" output="20"/><map input="400" output="60"/><map input="700" output="180"/>';
 
@@ -337,4 +338,105 @@ test('interpolate (#68, review): a mapped axis still flags a user value past its
   assert.ok(line.places[0].bounds.xMax > line.places[0].glyphs[3].x, 'the line\'s bounds cover its ink');
   await assert.rejects(runCommand(s, 'interpolate n --text nn Light'), /drop n/);
   await assert.rejects(runCommand(s, 'interpolate --text --outline Light'), /right after --text/);
+});
+
+/** A font of the given masters and axes, for the faults (#930). @param {[string, Record<string, number>, string?][]} masters id, location, name @param {any[]} [axes] @param {any[]} [instances] */
+function placed(masters, axes = [{}], instances = []) {
+  return /** @type {any} */ ({
+    defaultMaster: masters[0][0], glyphs: {},
+    masters: masters.map(([id, location, name = id]) => ({ id, name, location })),
+    designspace: { axes: axes.map((a, i) => ({ id: `axis${i + 1}`, tag: 'wght', name: 'Weight', minimum: 0, default: 0, maximum: 200, inner: '', ...a })), instances },
+  });
+}
+const map = (/** @type {number[][]} */ ...pairs) => pairs.map(([u, d]) => `<map input="${u}" output="${d}"/>`).join('');
+const L = /** @type {[string, Record<string, number>]} */ (['L', { wght: 0 }]);
+const at = (/** @type {number} */ wght) => ({ wght });
+/** The sentences of what is new, without the reason a pair is a fault. @param {any} a @param {any} b */
+const added = (a, b) => newDesignspaceFaults(a, b).map((f) => f.text.replace(/; two masters at one location.*/, ''));
+
+/** One font for each kind of fault, with the sentences it had before the list was built from faults. @type {Record<string, [any, string[]]>} */
+const FAULTY = {
+  'axis id': [placed([L], [{}, { id: 'axis1', tag: 'wdth' }]), ['two axes have the id axis1']],
+  'axis tag': [placed([['L', {}]], [{ tag: 'weight' }]), ['axis tag "weight" is not 1 to 4 printable ASCII characters']],
+  'axis tag twice': [placed([L], [{}, {}]), ['two axes have the tag wght']],
+  'axis number': [placed([L], [{ maximum: NaN }]), ['axis wght: maximum is NaN, not a number']],
+  'axis order': [placed([['L', at(50)]], [{ minimum: 100, default: 50, maximum: 20 }]), ['axis wght: minimum 100, default 50 and maximum 20 are not in order']],
+  'axis map': [placed([L], [{ inner: map([0, 0], [100, 60], [200, 50]) }]), ['axis wght: the map is not increasing at user 200 (design 60 then 50), so it cannot be inverted']],
+  'axis map, one user value': [placed([L], [{ inner: map([0, 0], [0, 60]) }]), ['axis wght: two map points have the user value 0']],
+  'axis map, a word': [placed([L], [{ inner: '<map input="0" output="0"/><map input="100" output="x"/>' }]), ['axis wght: the map is not increasing at user 100 (design 0 then NaN), so it cannot be inverted', 'axis wght: a map value is not a number']],
+  'master id': [placed([L, ['A', at(50)], ['A', at(100), 'B']]), ['two masters have the id A']],
+  'master name': [placed([L, ['A', at(50), 'Bold'], ['B', at(100), 'Bold']]), ['two masters are called Bold']],
+  'master place': [placed([L, ['A', at(NaN)], ['B', at(NaN)]]), ['master A: wght is NaN, not a number', 'master B: wght is NaN, not a number', 'masters A and B sit at the same location (NaN); two masters at one location cannot drive interpolation']],
+  'master metric': [{ ...placed([L]), masters: [{ id: 'L', name: 'L', location: at(0), metrics: { xHeight: Infinity } }] }, ['master L: xHeight is Infinity, not a number']],
+  'masters at one place': [placed([L, ['A', at(100)], ['B', at(100)], ['C', at(100)]]), ['masters A and B sit at the same location (100); two masters at one location cannot drive interpolation', 'masters A and C sit at the same location (100); two masters at one location cannot drive interpolation']],
+  'default master': [{ ...placed([L]), defaultMaster: 'gone' }, ['the default master gone does not exist']],
+  'axis default': [placed([['L', at(10)]]), ['the default master L sits at wght 10 (design), but the axis default is user 0 = design 0; move the master or set the axis default']],
+  'instance id': [placed([L], [{}], [{ id: 'i', styleName: 'X', location: {} }, { id: 'i', styleName: 'Y', location: {} }]), ['two instances have the id i']],
+  'instance link': [placed([L], [{}], [{ id: 'i', styleName: 'X', linkedMaster: 'gone' }]), ['instance X follows master gone, which does not exist']],
+  'instance place': [placed([L], [{}], [{ id: 'i', styleName: 'X', location: { wght: { user: NaN }, HGHT: {} } }]), ['instance X: wght is not a number', 'instance X sits on HGHT, which is not an axis', 'instance X: HGHT is not a number']],
+};
+
+test('designspaceFaults: the sentences and their order are as they were, and a font compared with itself has nothing new (#930)', () => {
+  const fine = placed([L, ['A', at(100)]]);
+  assert.deepEqual([designspaceProblems(fine), designspaceFaults(fine), newDesignspaceFaults(FAULTY['master name'][0], fine)], [[], [], []]);
+  for (const [kind, [font, sentences]] of Object.entries(FAULTY)) {
+    assert.deepEqual(designspaceProblems(font), sentences, kind);
+    assert.ok(designspaceFaults(font).length >= sentences.length, kind);
+    // A repeated id counts every time, as a step by id reaches both records.
+    const again = newDesignspaceFaults(font, structuredClone(font));
+    assert.deepEqual(again, / id$/.test(kind) ? designspaceFaults(font) : [], kind);
+    // On a font without the fault, all of it is new.
+    assert.equal(newDesignspaceFaults(fine, font).length > 0, true, kind);
+  }
+});
+
+test('newDesignspaceFaults: a rename, a retag, another axis and a mend make nothing new (#930)', () => {
+  const twins = placed([L, ['A', at(100)], ['B', at(100)], ['C', at(100)]]);
+  const rename = { ...twins, masters: twins.masters.map((/** @type {any} */ m) => (m.id === 'B' ? { ...m, name: 'Heavy' } : m)) };
+  const retag = placed([['L', { HGHT: 0 }], ...['A', 'B', 'C'].map((id) => /** @type {any} */ ([id, { HGHT: 100 }]))], [{ tag: 'HGHT' }]);
+  const wider = placed([['L', { wght: 0, wdth: 5 }], ...['A', 'B', 'C'].map((id) => /** @type {any} */ ([id, { wght: 100, wdth: 5 }]))], [{}, { tag: 'wdth', default: 5 }]);
+  for (const after of [rename, retag, wider]) assert.deepEqual(added(twins, after), []);
+  // Without A, B and C are the pair that is listed; they met before.
+  assert.deepEqual(added(twins, placed([L, ['B', at(100)], ['C', at(100)]])), []);
+  // Out of order below and in order above: the maximum changes, the fault does not.
+  const order = (/** @type {number} */ maximum) => placed([['L', at(50)]], [{ minimum: 100, default: 50, maximum }]);
+  assert.deepEqual(added(order(200), order(300)), []);
+  assert.equal(added(order(200), order(20)).length, 1, 'the maximum is below the default now');
+  assert.deepEqual(added(order(200), placed([['L', { HGHT: 50 }]], [{ tag: 'HGHT', minimum: 100, default: 50 }])), [], 'the axis is the same one after a retag');
+  // The other points of a map may change round the pair that goes back.
+  assert.deepEqual(added(FAULTY['axis map'][0], placed([L], [{ inner: map([0, 0], [100, 60], [200, 50], [300, 400]) }])), []);
+  // Of three called Bold, one gets another name.
+  const names = (/** @type {string[]} */ ...n) => placed([L, ...n.map((name, i) => /** @type {any} */ ([`m${i}`, at(50 + i), name]))]);
+  assert.deepEqual(added(names('Bold', 'Bold', 'Bold'), names('Bold', 'Bold', 'Black')), []);
+  // Two axes no file describes are numbered by place: without W, wdth is axis1 as wght was.
+  const bare = (/** @type {[string, any][]} */ ms) => ({ ...placed(ms), designspace: undefined });
+  const wide = /** @type {[string, any][]} */ ([['A', { wdth: 100 }], ['B', { wdth: 100 }]]);
+  assert.deepEqual(added(bare([['L', {}], ['W', { wght: 0 }], ['C', { wdth: 5 }], ...wide]), bare([['L', {}], ['C', { wdth: 5 }], ...wide])), []);
+});
+
+test('newDesignspaceFaults: a joint move, one more of a name, another bad value and a master that joins a pair are new (#930)', () => {
+  const pair = (/** @type {any} */ a, /** @type {any} */ b, /** @type {any[]} */ axes = [{}]) => placed([L, ['A', a], ['B', b]], axes);
+  assert.deepEqual(added(pair(at(100), at(100)), pair(at(150), at(150))), ['masters A and B sit at the same location (150)']);
+  // A coordinate that is left out is the axis's default: writing it out moves nothing, and neither does another default.
+  const off = (/** @type {number} */ d) => [{ default: d }];
+  assert.deepEqual(added(placed([['A', {}], ['B', at(0)]]), placed([['A', at(0)], ['B', at(0)]])), []);
+  assert.deepEqual(added(placed([['A', {}], ['B', {}]], off(0)), placed([['A', {}], ['B', {}]], off(50))), []);
+  assert.equal(added(placed([['A', {}], ['B', at(0)]], off(0)), placed([['A', at(50)], ['B', at(50)]], off(50))).length, 1, 'written out somewhere else');
+  // C joins A and B: both pairs with it are named, and theirs is not.
+  const three = (/** @type {number} */ c) => placed([L, ['A', at(100)], ['B', at(100)], ['C', at(c)]]);
+  assert.deepEqual(added(three(50), three(100)), ['masters A and C sit at the same location (100)', 'masters B and C sit at the same location (100)']);
+  // Each name is counted apart: a second Bold does not take the place of a Medium that went.
+  const names = (/** @type {string[]} */ ...n) => placed([L, ...n.map((name, i) => /** @type {any} */ ([`m${i}`, at(50 + i), name]))]);
+  assert.deepEqual(added(names('Medium', 'Medium', 'Bold'), names('Medium', 'Bold', 'Bold')), ['two masters are called Bold']);
+  assert.deepEqual(added(names('Bold', 'Bold', 'Black'), names('Bold', 'Bold', 'Bold')), ['two masters are called Bold']);
+  assert.deepEqual(added(placed([L], [{ maximum: NaN }]), placed([L], [{ maximum: Infinity }])), ['axis wght: maximum is Infinity, not a number']);
+  assert.deepEqual(added(placed([['L', at(10)]]), placed([['L', at(20)]])).length, 1);
+});
+
+test('newDesignspaceFaults: a repeated id counts every fault while it is there, and its mend leaves the rest compared as any other (#930)', () => {
+  const twice = placed([L, ['A', at(50)], ['A', at(100), 'B'], ['C', at(100)]]);
+  assert.deepEqual(added(twice, twice), ['two masters have the id A', 'masters B and C sit at the same location (100)']);
+  const mended = placed([L, ['A', at(100), 'B'], ['C', at(100)]]);
+  assert.deepEqual(added(twice, mended), []);
+  assert.deepEqual(added(twice, { ...mended, designspace: { ...mended.designspace, axes: [{ ...mended.designspace.axes[0], maximum: NaN }] } }), ['axis wght: maximum is NaN, not a number']);
 });
