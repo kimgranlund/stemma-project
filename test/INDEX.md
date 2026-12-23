@@ -169,6 +169,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `smart-ops.test.js` | Editing live smart components: axes, smart layers, placement values and smart-layer addressing. |
 | `smokeBar.test.js` | The layout smoke's verdict on the tool bar's rows (scripts/smoke-bar.cjs): it says so when it could prove nothing. |
 | `smokeFrames.test.js` | The glyph cells smoke's verdict on a font read (scripts/smoke-frames.cjs): one slow moment of the machine passes, a page that blocks on every read fails. |
+| `sourceNames.test.js` | The name of a designspace <source> (docs/design/stemma-project-folder.md, 22 December 2026): a save writes the one the file had, a rename leaves it, and only a master that never … |
 | `specimen.test.js` | Specimen ingestion (src/reference/specimen.js, linefill.js, traits.js, kinds.js, rubric.js, record.js; docs/design/specimen-ingestion.md): a synthetic specimen page split into … |
 | `specimenTool.test.js` | The reference tool's specimen and label actions (src/agent/referenceTools.js, docs/design/specimen-ingestion.md): a specimen page read into a record with panel crops for the … |
 | `splitCanvas.test.js` | The split half as a second editing canvas (docs/design/screen-layout.md, "Split"): both halves read one session, so an edit in either shows in both and is one undo step; the … |

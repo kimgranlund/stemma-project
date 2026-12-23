@@ -269,7 +269,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     const at = (f) => Math.round(upm * f);
     const blank = {
       familyName: name, unitsPerEm: upm, rev: 0, glyphs: {},
-      masters: [{ id, name: mName, location: {}, metrics: { ascender: at(0.75), capHeight: at(0.7), xHeight: at(0.5), baseline: 0, descender: -at(0.25) } }],
+      masters: [{ id, name: mName, location: {}, metrics: { ascender: at(0.75), capHeight: at(0.7), xHeight: at(0.5), baseline: 0, descender: -at(0.25) }, ufo: { sourceName: mName } }],
     };
     // The same op that prepares a set in an open family, so the names, code points and refusals match.
     const r = runStepsOnFont(session.registry, blank, id, [{ op: 'createGlyphs', args: { chars: String(chars) } }]);

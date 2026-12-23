@@ -5,8 +5,8 @@
 import { makeLayer } from '../core/model.js';
 
 const MASTERS = [
-  { id: 'm-light', name: 'Light', location: { wght: 300 }, metrics: { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 } },
-  { id: 'm-bold', name: 'Bold', location: { wght: 700 }, metrics: { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 } },
+  { id: 'm-light', name: 'Light', location: { wght: 300 }, metrics: { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 }, ufo: { sourceName: 'Light' } },
+  { id: 'm-bold', name: 'Bold', location: { wght: 700 }, metrics: { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 }, ufo: { sourceName: 'Bold' } },
 ];
 
 // [x, y, type]; type 'o' is a handle. Outer contours counterclockwise, counters clockwise.

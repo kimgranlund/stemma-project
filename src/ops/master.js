@@ -10,7 +10,7 @@
 // (src/core/designspace.js) and fails with no change when it is invalid.
 
 import { clone, makeLayer, defaultMasterOf } from '../core/model.js';
-import { axesOf, designspaceProblems, designToUser, freeId, designAxesOf } from '../core/designspace.js';
+import { axesOf, designspaceProblems, designToUser, freeId, designAxesOf, nameSources } from '../core/designspace.js';
 import { mastersAt, blendLayers, weightedSources } from '../core/interpolate.js';
 import { kerningMembership, isGroupKey } from '../core/kerning.js';
 import { applyFields } from '../core/projectFields.js';
@@ -280,7 +280,7 @@ export function register(registry) {
         glyphs[name] = next;
       }
       font.glyphs = glyphs;
-      font.masters = [...font.masters, master];
+      font.masters = [...font.masters, nameSources({ ...font, masters: [...font.masters, master] }).at(-1)];
       // The new master draws from its donor's system spec until it is given its own.
       const sys = /** @type {any} */ (font.settings?.font?.system);
       if (sys?.masters?.[donor.id]) Object.assign(font, applyFields(font, { system: { ...sys, masters: { ...sys.masters, [id]: structuredClone(sys.masters[donor.id]) } } }));

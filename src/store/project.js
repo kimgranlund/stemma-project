@@ -24,6 +24,7 @@
 // finished (all temp files written) or rolled back (not all written) on the
 // next open.
 
+import { nameSources } from '../core/designspace.js';
 import { readSourcesSteps, donorDir, ownUfoDir, ufoDirsOf, withUfoDirs, writeSources } from './ufo.js';
 import { smartProblems } from '../core/smart.js';
 import { exportNameProblems } from '../export/compile.js';
@@ -162,7 +163,11 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
   report.assignedIds = r.assignedIds;
   // Loops, not spreads: a font of 65,535 glyphs can name 131,070 problems, past what a call passes (issue #481).
   for (const list of [r.problems, smartProblems(font), exportNameProblems(font)]) for (const p of list) report.problems.push(p);
-  if (dsPath === '__stemma__.designspace') delete font.designspace.file;
+  if (dsPath === '__stemma__.designspace') {
+    delete font.designspace.file;
+    for (const m of font.masters) delete m.ufo.sourceName; // the designspace made above named them, no file did
+  }
+  font.masters = nameSources(font);
 
   if (root != null) {
     const read = async (p) => { const t = toText(await fs.read(join(root, p))); return t == null ? undefined : JSON.parse(t); };

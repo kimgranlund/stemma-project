@@ -122,6 +122,33 @@ export function designAxesOf(font) {
   });
 }
 
+/**
+ * The name of each master's designspace <source>, by master id. It says to other tools which source is meant ("a unique
+ * name that can be used to identify this font", fontTools 4.69.1 designspaceLib xml.rst, read 22 December 2026), so it is
+ * not the style name and a rename leaves it: ufo.sourceName holds it from when the
+ * master is made or read (nameSources). A master without one gets its style name, numbered when another source has that.
+ * @param {Font} font @returns {Map<string, string>}
+ */
+export function sourceNames(font) {
+  const taken = new Set(font.masters.map((m) => m.ufo?.sourceName).filter(Boolean));
+  return new Map(font.masters.map((m) => {
+    if (m.ufo?.sourceName) return [m.id, m.ufo.sourceName];
+    let name = m.name;
+    for (let k = 2; taken.has(name); k++) name = `${m.name} ${k}`;
+    taken.add(name);
+    return [m.id, name];
+  }));
+}
+
+/**
+ * The masters, each holding its source's name, so that it is in every checkpoint and no later change of the others gives it
+ * a new number. @param {Font} font @returns {any[]}
+ */
+export function nameSources(font) {
+  const names = sourceNames(font);
+  return font.masters.map((m) => (m.ufo?.sourceName ? m : { ...m, ufo: { ...m.ufo, sourceName: names.get(m.id) } }));
+}
+
 /** `${prefix}N` past every N in `taken`, so a deleted record's id is never given to a new one in the same list.
  * @param {Iterable<unknown>} taken
  * @param {string} prefix
