@@ -29,6 +29,7 @@ These rules add to the project description's architecture rules, settled decisio
 - Open each PR assigned to Kim, and switch auto-merge on (squash) right away. GitHub merges it once the required `check` and `pr-guard` statuses are green.
   - pr-guard turns green when the reviewer it asks for has approved the exact head. Record the approval by commenting `Fable review: approve <full head sha>`, or `Opus` or `Sonnet`. A new push needs a new approval.
   - For Sonnet to confirm a small fix, comment the first verdict too (`Fable review: changes-requested <full sha>`), and add the fix as commits on top of that one: no amend, no rebase.
+  - A wrong hold or raise is taken back by editing or deleting its comment. Never do that to one a reviewer did return.
   - For a needs-kim PR (dependencies, .github/, the guard, docs/INDEX.md, docs/INTENT.md, .claude settings and agents, vendored code), pr-guard also waits for Kim's kim-approved label.
   - Never add kim-approved, and never write a review line that reviewer did not return.
 - The keyed live job is advisory. Never push to main. Never stack dependent PRs. A PR labelled stale (open 48 hours) gets merged, split or closed.

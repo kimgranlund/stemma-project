@@ -80,9 +80,12 @@ test('review lines are read from visible, trusted lines that end with the full s
   assert.deepEqual(shas(`Opus review: changes-requested ${head}\nSonnet review: approve ${head}`), [['opus', 'changes-requested', head], ['sonnet', 'approve', head]]);
   for (const body of [`Fable review: approve ${head} only after the fix`, `\`\`\`\nFable review: approve ${head}\n\`\`\``, `<!-- Fable review: approve ${head} -->`, `Haiku review: approve ${head}`]) assert.deepEqual(shas(body), [], body);
   // What holds a pull request is read however its line is written; an approval is not.
-  for (const body of [`Opus review: changes-requested ${head}, see above`, `- **Opus review:** changes requested \`${head}\``, `> Opus review: changes-requested ${head}`]) assert.deepEqual(shas(body), [['opus', 'changes-requested', head]], body);
+  for (const body of [`Opus review: changes-requested ${head}, see above`, `- **Opus review:** changes requested \`${head}\``, `> Opus review: changes-requested ${head}`,
+    `**Opus review: changes requested** (round 2, at ${head})`, `1. Opus review: changes-requested ${head}`, `_Opus review: changes-requested_ ${head}`]) assert.deepEqual(shas(body), [['opus', 'changes-requested', head]], body);
   assert.deepEqual(shas('Opus review: changes-requested abcdef1'), [['opus', 'changes-requested', 'abcdef1']]);
   assert.deepEqual(shas('Sonnet review: raise (not sure)'), [['sonnet', 'raise', '']]);
+  assert.deepEqual(shas('1. _Sonnet review: raise_ abcdef1'), [['sonnet', 'raise', 'abcdef1']]);
+  assert.deepEqual(shas('Fable review: raised two points, both small'), []);
   assert.deepEqual(reviewLines([{ body: `Fable review: approve ${head}`, association: 'NONE' }]), []);
 });
 
@@ -132,6 +135,7 @@ test('changes-requested on the head holds it until one as high approves that hea
   assert.equal(say('Opus review: approve @', 'Opus review: changes-requested @').ok, false, 'the later one counts');
   assert.equal(say('Opus review: approve @', 'Opus review: changes-requested abcdef1, one more').ok, false, 'a short sha');
   assert.equal(say(`Opus review: changes-requested ${'1'.repeat(40)}`, 'Opus review: approve @').ok, true, 'of an older head');
+  assert.match(say('**Fable review: changes requested** (round 2)').notes.at(-1), /names no commit/);
   assert.equal(pr('Lane: quick', [file('docs/a.md')], [owner(`Sonnet review: changes-requested ${head}`)]).ok, false, 'a Quick one too');
 });
 
@@ -150,14 +154,14 @@ test('a raise asks for a higher reviewer, on this head and on every later one', 
 
 test('the guard counts a small fix only from a commit of the pull request itself', async () => {
   const [base, first] = ['b'.repeat(40), '1'.repeat(40)];
-  const status = async (reviewed) => {
+  const status = async (reviewed, changes = 8) => {
     const sent = [];
     const answers = {
       '/repos/o/r/pulls/7': { state: 'open', draft: false, body: 'Lane: deep', labels: [], head: { sha: head }, base: { ref: 'main', repo: { default_branch: 'main' } } },
       '/repos/o/r/pulls/7/files': [{ filename: 'src/store/a.js', status: 'modified', changes: 80, patch: '@@' }],
       '/repos/o/r/issues/7/comments': [`Fable review: approve ${reviewed}`, `Sonnet review: approve ${head}`].map((body) => ({ body, author_association: 'OWNER', user: { login: 'o' } })),
       '/repos/o/r/pulls/7/commits': [{ sha: first }, { sha: head }],
-      [`/repos/o/r/compare/${reviewed}...${head}`]: { status: 'ahead', commits: [{ parents: [{}] }], files: [{ filename: 'src/store/a.js', status: 'modified', changes: 8, patch: '@@' }] },
+      [`/repos/o/r/compare/${reviewed}...${head}`]: { status: 'ahead', commits: [{ parents: [{}] }], files: [{ filename: 'src/store/a.js', status: 'modified', changes, patch: '@@' }] },
       [`/repos/o/r/commits/${head}/status`]: { statuses: [] },
     };
     await guard('o/r', 7, async (path, init) => {
@@ -170,6 +174,13 @@ test('the guard counts a small fix only from a commit of the pull request itself
   };
   assert.deepEqual(await status(first), [[`/repos/o/r/statuses/${head}`, 'success']]);
   assert.deepEqual(await status(base), [[`/repos/o/r/statuses/${head}`, 'pending']], 'the commit the branch was cut from');
+  assert.deepEqual(await status(first, 120), [[`/repos/o/r/statuses/${head}`, 'pending']], 'too many lines since');
+});
+
+test('the last raise counts: a commit read before it is no base for a small fix', () => {
+  const old = '1'.repeat(40);
+  const lines = ['Sonnet review: raise', `Fable review: changes-requested ${old}`, 'Sonnet review: raise', `Sonnet review: approve ${head}`];
+  assert.equal(decide({ body: 'Lane: standard', files: [file('src/store/a.js')], comments: lines.map(owner), labels: [], headSha: head, fixOf: [old] }).ok, false);
 });
 
 test('a small fix is a few lines in commits on top of the reviewed one, and any doubt is none', async () => {

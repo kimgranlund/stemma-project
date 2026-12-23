@@ -87,14 +87,15 @@ export function parseLane(body) {
 
 /**
  * The verdicts in trusted comments, in order. An approval is a line `Fable review: approve <the full 40-digit sha>`, or
- * `Opus` or `Sonnet`, that ends with the sha. `changes-requested` and `raise` are read however the line is dressed and whatever
- * follows, since missing one would let a pull request through; with no sha they count for every head.
+ * `Opus` or `Sonnet`, that ends with the sha. `changes-requested` and `raise` are read behind list marks, quotes and emphasis and
+ * whatever follows, since missing one would let a pull request through. Their commit is the first sha on the line, full or short;
+ * with none they count for every head. A wrong one is taken back by editing or deleting its comment.
  * @param {Comment[]} comments
  * @returns {Review[]}
  */
 export function reviewLines(comments) {
   const yes = /^\s*\**(fable|opus|sonnet) review\**\s*:\s*\**\s*(approve)\s+`?([0-9a-f]{40})`?\.?\s*$/i;
-  const no = /^\W*(fable|opus|sonnet) review\W*:\W*(changes[- ]requested|raise)\b(?:\W*([0-9a-f]{7,40})\b)?/i;
+  const no = /^[\W\d_]*(fable|opus|sonnet) review[\W_]*:[\W_]*(changes[- ]requested|raise)(?![a-z])(?:.*?\b([0-9a-f]{7,40})\b)?/i;
   return comments.filter((c) => TRUSTED.includes(c.association)).flatMap((c) => visible(c.body).split('\n').flatMap((l) => {
     const m = yes.exec(l) ?? no.exec(l);
     return m ? [/** @type {Review} */ ({ by: m[1].toLowerCase(), verdict: m[2].toLowerCase().replace(' ', '-'), sha: (m[3] ?? '').toLowerCase() })] : [];
@@ -211,7 +212,7 @@ export function decide({ body, files, comments, labels, headSha, kimSeenAt: seen
   if (kim.length && !kimApproved) notes.push(`Kim merges this one (${kim.join(', ')}): Kim adds the ${KIM_APPROVED} label.`);
   const name = reviewer && (fix ? 'Sonnet' : reviewer[0].toUpperCase() + reviewer.slice(1));
   const done = (reviewer === null || reviewed) && !held;
-  if (held) notes.push('A reviewer asks for changes on this head.');
+  if (held) notes.push(onHead.some((r) => r.verdict === 'changes-requested' && !r.sha) ? 'A review asks for changes and names no commit, so it holds every head: put the sha on its line.' : 'A reviewer asks for changes on this head.');
   else if (!done) notes.push(`Waiting for ${name}: comment "${name} review: approve ${head}" after the review.`);
   const waitingOnKim = !draft && kim.length > 0 && !kimApproved && done;
   return { lane, kim, reviewer, reviewed, kimAction, waitingOnKim, ok: (kim.length === 0 || kimApproved) && done, notes };
