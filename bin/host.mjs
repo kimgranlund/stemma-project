@@ -26,6 +26,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { useSurface } from '../src/surfaces/index.js';
 import { hashBytes } from '../src/formats/filePaths.js';
 import { isJoined } from '../src/store/originalsJoin.js';
+import { keptDigest } from '../src/store/originals.js';
 import { findProjectRoot } from '../src/store/project.js';
 
 /** A file replaceFile was writing, by its path: a dot, eight digits and the ending a save's own unfinished files have (src/store/project.js, TMP). */
@@ -165,7 +166,7 @@ function bufferedFS(disk) {
   const done = [];
   const bytesOf = (/** @type {string | Uint8Array} */ d) => (typeof d === 'string' ? new TextEncoder().encode(d) : d);
   return {
-    list: disk.list, rename: disk.rename, removeTree: disk.removeTree,
+    list: disk.list, children: disk.children, rename: disk.rename, removeTree: disk.removeTree,
     /** Each file the sync read from disk, with its hash as read then (null: not there). */
     seen,
     /** Each path flush has written or removed, also when it then failed, with the hash of what was written (null: removed). */
@@ -184,12 +185,23 @@ function bufferedFS(disk) {
     /** @param {string} p */
     async remove(p) { pending.set(p, null); },
     /**
-     * Write what was held, except the paths skip names; returns done.
+     * Write what was held, except the paths skip names; returns done. Each file that was read is looked at again right before it
+     * is replaced: one that somebody saved meanwhile stays and stops the rest. A kept file is what its name says, so it is written whatever is there.
      * @param {(p: string) => boolean} [skip]
      * @returns {Promise<Array<[string, string | null]>>}
      */
     async flush(skip = () => false) {
-      for (const [p, d] of pending) { if (skip(p)) continue; await (d == null ? disk.remove(p) : disk.write(p, d)); done.push([p, d == null ? null : hashBytes(bytesOf(d))]); }
+      for (const [p, d] of pending) {
+        if (skip(p)) continue;
+        if (seen.has(p) && !keptDigest(p)) {
+          const now = await disk.read(p);
+          if ((now && hashBytes(now)) !== seen.get(p)) {
+            throw new Error(`Not saved to ${disk.root}: ${p} changed on disk while this save ran, so it was left as it is${done.length ? `, and ${done.length} other file${done.length === 1 ? ' was' : 's were'} written before it` : ' and nothing was written'}. Save again.`);
+          }
+        }
+        await (d == null ? disk.remove(p) : disk.write(p, d));
+        done.push([p, d == null ? null : hashBytes(bytesOf(d))]);
+      }
       pending.clear();
       return done;
     },
@@ -207,7 +219,7 @@ function bufferedFS(disk) {
  * compares the folder with the baseline (the files as this session last read or wrote them). When the
  * folder changed (the designer saved in the app or the shell, git checked out), each changed file is one
  * of three things: changed there only, changed the same way by both, or changed differently by both. Only
- * the last is a conflict. With none, the files Stemma changed are written; with any, only what was gone from originals/. Then
+ * the last is a conflict. With none, the files Stemma changed are written; with any, only what was gone or spoiled in originals/. Then
  * link.reload reads the folder again, so the session, the store's copy and the baseline are the folder as
  * it is: a later save can never write this session's older copy of a file over a newer one.
  * A save that is refused, that stops part way in the folder, or whose reload fails, leaves the baseline saying what is in the folder: as it
@@ -270,7 +282,10 @@ function linkingStore(store, mem, link) {
       // With no conflict, Stemma's own changes are written; a file changed on disk alone is left as it is there
       // (the sync would write the store's older copy back where the designer deleted a file).
       // A save that is refused still gives the folder back what it had in originals/ and lost: no other copy outlives this process.
-      const flushed = await flush(conflicts.length ? (p) => !(isJoined(p) && p in baseline) : (p) => changed.includes(p));
+      // Of what is there still, only a kept file goes back to what its name says; a record that somebody changed stays.
+      const wasThere = (/** @type {string} */ p) => buffer.seen.get(p) != null;
+      const flushed = await flush(conflicts.length ? (p) => !(isJoined(p) && p in baseline && (keptDigest(p) || !wasThere(p))) : (p) => changed.includes(p));
+      const back = backText(flushed.map(([p]) => wasThere(p)));
       const state = written();
       await setBaseline(projectId, state);
       if (!conflicts.length) link.synced();
@@ -281,13 +296,13 @@ function linkingStore(store, mem, link) {
         // The store took the folder's files before one failed to parse, and lost its baseline with them.
         await setBaseline(projectId, state);
         await store.freeStorage().catch(() => {});
-        throw new Error(unreadText(handle.root, { changed, conflicts, written: flushed.map(([p]) => p) }, /** @type {Error} */ (err)));
+        throw new Error(unreadText(handle.root, { changed, conflicts, written: flushed.map(([p]) => p), back }, /** @type {Error} */ (err)));
       }
       link.stopped = link.partly = false;
       // Reading the folder again moved the store's older copy of the project to its trash (importFiles):
       // empty it, so a server that runs for days does not keep one copy per reload.
       await store.freeStorage().catch(() => {});
-      if (conflicts.length) throw new Error(conflictText(handle.root, conflicts, reloaded, partly, flushed.length > 0));
+      if (conflicts.length) throw new Error(conflictText(handle.root, conflicts, reloaded, partly, back));
       return { ...r, written: flushed.map(([p]) => p), conflicts: [], reloaded };
     },
   };
@@ -310,10 +325,17 @@ function proposalLines(r) {
   return out;
 }
 
-/** Why a save with a conflict wrote nothing, and where the session stands now. @param {string} root @param {string[]} conflicts @param {Reloaded} r @param {boolean} partly an earlier save had stopped part way @param {boolean} restored what was gone from originals/ was written again */
-function conflictText(root, conflicts, r, partly, restored) {
+/** What a refused save wrote, all of it in originals/, or ''. @param {boolean[]} back for each file, whether something else was there under its name */
+function backText(back) {
+  const changed = back.filter(Boolean).length;
+  if (!back.length) return '';
+  return `none of its changes were written.${changed < back.length ? ' What was gone from originals/ there is back.' : ''}${changed ? ` ${changed === 1 ? '1 file in originals/ there had been changed and is' : `${changed} files in originals/ there had been changed and are`} again as before.` : ''}`;
+}
+
+/** Why a save with a conflict wrote nothing, and where the session stands now. @param {string} root @param {string[]} conflicts @param {Reloaded} r @param {boolean} partly an earlier save had stopped part way @param {string} back what it put back in originals/, or '' */
+function conflictText(root, conflicts, r, partly, back) {
   return [
-    `Not saved to ${root}: ${some(conflicts)} changed on disk since this session read the folder (the app, the shell or git, say) and this session changed ${conflicts.length === 1 ? 'it' : 'them'} too, so ${restored ? 'none of its changes were written. What was gone from originals/ there is back' : 'nothing was written'}.`,
+    `Not saved to ${root}: ${some(conflicts)} changed on disk since this session read the folder (the app, the shell or git, say) and this session changed ${conflicts.length === 1 ? 'it' : 'them'} too, so ${back || 'nothing was written.'}`,
     'The session now holds the font as it is on disk.',
     r.edits.length ? `Its edits since the last save ${partly ? 'are only partly in the folder, since a save before this one stopped part way,' : 'are not in the folder'} and were dropped: ${some(r.edits)}. ${partly ? 'Look at the font as it is now, and redo what is missing.' : 'Redo them on the font as it is now.'}` : '',
     ...proposalLines(r),
@@ -328,11 +350,11 @@ function noProjectText(root) {
 
 /**
  * A save whose reload failed: what was and was not written, the file that could not be read, and where the session stands.
- * @param {string} root @param {{ changed: string[], conflicts: string[], written: string[] }} found @param {Error} err
+ * @param {string} root @param {{ changed: string[], conflicts: string[], written: string[], back: string }} found @param {Error} err
  */
-function unreadText(root, { changed, conflicts, written }, err) {
+function unreadText(root, { changed, conflicts, written, back }, err) {
   const wrote = conflicts.length
-    ? `Not saved to ${root}: ${some(conflicts)} changed on disk since this session read the folder and this session changed ${conflicts.length === 1 ? 'it' : 'them'} too, so ${written.length ? 'none of its changes were written. What was gone from originals/ there is back' : 'nothing was written'}.`
+    ? `Not saved to ${root}: ${some(conflicts)} changed on disk since this session read the folder and this session changed ${conflicts.length === 1 ? 'it' : 'them'} too, so ${back || 'nothing was written.'}`
     : written.length
       ? `${written.length} file${written.length === 1 ? ' was' : 's were'} written to ${root} (${some(written)}), and nothing else.`
       : `Nothing needed writing to ${root}.`;

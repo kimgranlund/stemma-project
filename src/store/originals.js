@@ -8,7 +8,8 @@
 // saveProject (project.js) asks keepOriginals before it writes, and puts what it answers in the save's own batch.
 // It reads the font again or writes it with no edit (asRead); this file only compares, names and records.
 //
-// Exports: openedState (what a store knows of one open), keepOriginals, addKept, isOriginals, keptDigest, countOriginals, ORIGINALS, isRecord, nameTakenText.
+// Exports: openedState (what a store knows of one open), keepOriginals, addKept, isOriginals, keptDigest, countOriginals, ORIGINALS, isRecord, emptiedIds, withEmptied,
+// takesName, freeName, nameTakenText.
 // originalsJoin.js makes the originals/ of two copies of a project one.
 
 import { join, basename, dirname, sha256Hex, toText } from '../formats/filePaths.js';
@@ -20,7 +21,7 @@ import { createSampleBook, SAMPLES_FILE, BUILDS_FILE } from './samples.js';
 
 /** @typedef {import('../core/problemIds.js').ProblemPlace} ProblemPlace */
 /** @typedef {import('./lostItems.js').LostItem} LostItem */
-/** How many files saves kept; checked is false when what one lost could not be told. @typedef {{ files: number, checked: boolean }} Kept */
+/** How many files saves kept; checked is false when what one lost could not be told; renamed: files of the project that had the folder's name, each with its new one. @typedef {{ files: number, checked: boolean, renamed?: [string, string][] }} Kept */
 /** What a save would write of the font as read, with no edit. places: what changed something when the font was read again for this. deleted: whether a glyph file is of glyphs that an edit deleted. @typedef {{ files: Map<string, Uint8Array | string>, removed: Set<string>, places: ProblemPlace[] | null, deleted: (path: string) => boolean }} AsRead */
 /** When a problem was settled, or reopened. @typedef {{ id: string, t: string, settled: boolean }} Settled */
 
@@ -42,8 +43,19 @@ export const isOriginals = (path) => KEPT_FILE.test(path) || RECORD.test(path) |
 /** The SHA-256 a kept file is named after, or null for any other file. @param {string} path */
 export const keptDigest = (path) => (KEPT_FILE.test(path) ? basename(path).slice(0, 64) : null);
 
-/** What a save or a sync says when a file has the name of the folder it needs. @param {string} file one it would lose part of @param {string} where */
-export const nameTakenText = (file, where) => `Nothing was written to ${where}: a file called ${DIR} is there, and Stemma needs a folder of that name, to keep ${file} as it was before this save loses part of it. Rename or move the file called ${DIR} and save again. Your edits are still in the open session.`;
+/** Whether a file directly in the project's folder stands where originals/ goes. Without case, as many disks have it. @param {string} name */
+export const takesName = (name) => name.toLowerCase() === DIR;
+
+/** A name for such a file that nothing there has. @param {Iterable<string>} names what is directly in the project's folder */
+export function freeName(names) {
+  const taken = new Set([...names].map((n) => n.toLowerCase()));
+  let n = 1;
+  while (taken.has(`${DIR}-${n}`)) n++;
+  return `${DIR}-${n}`;
+}
+
+/** What a sync says when a file has the name of the folder it needs. @param {string} name that file's @param {string} file one it would lose part of @param {string} where */
+export const nameTakenText = (name, file, where) => `Nothing was written to ${where}: a file called ${name} is there, and Stemma needs a folder of that name, to keep ${file} as it was before this save loses part of it. Rename or move the file called ${name} and save again. Your edits are still in the open session.`;
 
 /** How many kept files are among these. @param {Iterable<string>} paths */
 export const countOriginals = (paths) => [...paths].filter((p) => KEPT_FILE.test(p)).length;
@@ -54,13 +66,14 @@ export const countOriginals = (paths) => [...paths].filter((p) => KEPT_FILE.test
  *   token: the save token on disk when that font was read, or when the last save landed. Another one says that somebody else saved
  *   settled: the paths a save of this open has written, found as it would write them, or removed: they lose nothing more
  *   untold: what saves kept that no answer has said
+ *   renamed: files that a save has given another name to make room for the folder, until a save lands
  * @param {any} font @param {string | null} token
- * @returns {{ font: any, token: string | null, settled: Set<string>, untold: Kept | null }}
+ * @returns {{ font: any, token: string | null, settled: Set<string>, untold: Kept | null, renamed: [string, string][] }}
  */
-export const openedState = (font, token) => ({ font, token, settled: new Set(), untold: null });
+export const openedState = (font, token) => ({ font, token, settled: new Set(), untold: null, renamed: [] });
 
 /** Two counts as one. @param {Kept | null} a @param {Kept | null} b @returns {Kept | null} */
-export const addKept = (a, b) => (a && b ? { files: a.files + b.files, checked: a.checked && b.checked } : a ?? b);
+export const addKept = (a, b) => (a && b ? { files: a.files + b.files, checked: a.checked && b.checked, ...(a.renamed || b.renamed ? { renamed: [...a.renamed ?? [], ...b.renamed ?? []] } : {}) } : a ?? b);
 
 /** Files that are replaced only when the person or the session asks for it, or that are named by what they hold. */
 const ASKED = /^(proposals|skills|objects|attachments|cache|history\/(checkpoints|scripts)|vocab\/scripts)\//;
@@ -143,7 +156,6 @@ export async function keepOriginals({ fs, root, existing, replaced, writes, unus
     for (const p of [...first, ...gone]) { const before = await bytesOf(p); if (before?.length) lost.push({ path: p, before, lost: null }); }
   }
   if (!lost.length) return null;
-  if (existing.has(join(root, DIR))) throw new Error(nameTakenText(rel(lost[0].path), root || 'the project'));
 
   // After somebody else's save the open's own list is of files that are gone; what is not of the font it alone knows.
   const altered = read?.places ? [...read.places, ...places.filter((p) => NOT_OF_THE_FONT.test(p.file))] : places;
@@ -203,17 +215,35 @@ const isSettled = (/** @type {any} */ s) => isText(s?.id) && isText(s.t) && type
 /** Whether a file is a record as this one writes it, as far as a save reads one. @param {any} r */
 export const isRecord = (r) => Array.isArray(r?.places) && r.places.every(isPlace) && Array.isArray(r.settled) && r.settled.every(isSettled);
 
+const parsed = (/** @type {string | null} */ text) => { try { return JSON.parse(text ?? 'null'); } catch { return undefined; } };
+const LIST_START = '{"version":1,"ids":[';
+
+/** The records that an emptied.json names, as far as it can be read: null when it is no such list. later: made by a version after this one. @param {string | null} text @returns {{ ids: string[], later: boolean } | null} */
+export function emptiedIds(text) {
+  const list = parsed(text);
+  return Array.isArray(list?.ids) ? { ids: list.ids.filter(isText), later: list.version !== undefined && list.version !== 1 } : null;
+}
+
+/** An emptied.json that names these records too. All else it says stays, and one of a later version or of another shape stays as it is; a part of one, left by a write that stopped, does not. @param {string | null} text null: there is none @param {string[]} ids */
+export function withEmptied(text, ids) {
+  if (text == null || (parsed(text) === undefined && (LIST_START.startsWith(text) || text.startsWith(LIST_START)))) return `${JSON.stringify({ version: 1, ids: [...ids].sort() })}\n`;
+  const read = emptiedIds(text);
+  if (!read || read.later || ids.every((id) => read.ids.includes(id))) return text;
+  const list = parsed(text);
+  return `${JSON.stringify({ ...list, ids: [...[...new Set([...read.ids, ...ids])].sort(), ...list.ids.filter((/** @type {any} */ id) => !isText(id))] })}\n`;
+}
+
 /** The newest record that was not emptied, or null. A part of one, left by a write that stopped, is passed over. One of another shape is not: it may undo a settle that an older one has. @param {{ read: (path: string) => Promise<Uint8Array | null> }} fs @param {string} root @param {Set<string>} existing @returns {Promise<{ places: ProblemPlace[], settled: Settled[] } | null>} */
 async function newestRecord(fs, root, existing) {
-  const read = async (/** @type {string} */ name) => { try { return JSON.parse(toText(await readable(fs, join(root, DIR, name))) ?? 'null'); } catch { return null; } };
   const start = `${join(root, DIR)}/`;
   const names = [...existing].filter((p) => p.startsWith(start) && RECORD.test(p)).map((p) => p.slice(start.length)).sort().reverse();
-  const ids = names.length && existing.has(`${start}emptied.json`) ? (await read('emptied.json'))?.ids : null, emptied = new Set(Array.isArray(ids) ? ids : []);
+  const emptied = new Set(names.length && existing.has(`${start}emptied.json`) ? emptiedIds(toText(await readable(fs, `${start}emptied.json`)))?.ids : []);
   for (const name of names) {
     if (emptied.has(name.slice(0, -'.json'.length))) continue;
     const text = toText(await readable(fs, join(root, DIR, name)));
     if (text == null) return null;
-    try { const record = JSON.parse(text); return isRecord(record) ? record : null; } catch { /* a part */ }
+    const record = parsed(text);
+    if (record !== undefined) return isRecord(record) ? record : null; // else a part
   }
   return null;
 }

@@ -161,6 +161,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
       saved.finishOpen(linkedTo);
       const notes = [];
       if (report.recovered) notes.push(`an interrupted save was ${report.recovered}`);
+      if (report.cameBack) notes.push(`${report.cameBack === 1 ? '1 file' : `${report.cameBack} files`} in originals/ came back from the trash, with a copy of this project that had been deleted`);
       if (report.assignedIds) notes.push(`${report.assignedIds} point ids assigned`);
       if (report.readOnly) notes.push('read-only');
       if (report.migratedFrom) notes.push(`saved in format ${report.migratedFrom}; the next save upgrades it, and an older Stemma then opens it read-only`);

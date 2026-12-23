@@ -4,18 +4,18 @@
 
 import { join, basename, sha256Hex, toText } from '../formats/filePaths.js';
 import { eachFile } from './fs.js';
-import { ORIGINALS, isOriginals, isRecord, keptDigest, nameTakenText } from './originals.js';
+import { ORIGINALS, isOriginals, isRecord, keptDigest, nameTakenText, takesName, emptiedIds, withEmptied } from './originals.js';
 
 const UNFINISHED = '.stemma-tmp';
 const IGNORE = '.gitignore', LIST = 'emptied.json';
 
 /** Whether a path, from the project's folder, is one that a join sees to: a file of originals/, or a file that stands where that folder goes. @param {string} path */
-export const isJoined = (path) => path === ORIGINALS || (path.startsWith(`${ORIGINALS}/`) && path.split('/').length === 2 && isOriginals(path));
+export const isJoined = (path) => takesName(path) || (path.startsWith(`${ORIGINALS}/`) && path.split('/').length === 2 && isOriginals(path));
 
 /**
- * One copy. notes: kept file -> the stamp (fs.js) it had when its bytes were last found whole, so a join looks at the stamp
+ * One copy. taken: the file that stands where the folder goes. notes: kept file -> the stamp (fs.js) it had when its bytes were last found whole, so a join looks at the stamp
  * and not at the bytes; one with another stamp, or with none, is read. trusted: written whole or not at all, so not read.
- * @typedef {{ fs: any, root: string, names: Set<string>, taken: boolean, into: boolean, trusted: boolean, notes: Map<string, string>, put: (path: string, data: string | Uint8Array) => Promise<void> }} Copy
+ * @typedef {{ fs: any, root: string, names: Set<string>, taken: string | null, into: boolean, trusted: boolean, notes: Map<string, string>, put: (path: string, data: string | Uint8Array) => Promise<void> }} Copy
  */
 
 /**
@@ -27,7 +27,8 @@ export const isJoined = (path) => path === ORIGINALS || (path.startsWith(`${ORIG
  */
 export async function originalsIn(fs, root, { paths = null, into = true, trusted = false, notes = {}, whole = false } = {}) {
   const at = join(root ?? '', ORIGINALS), start = `${at}/`;
-  const taken = paths ? paths.includes(at) : (await fs.read(at)) != null;
+  const top = root ? `${root}/` : '';
+  const taken = (paths ? paths.filter((p) => p.startsWith(top)).map((p) => p.slice(top.length)) : await fs.children(root ?? '')).find(takesName) ?? null;
   const all = taken ? [] : paths ?? await fs.list(at);
   const names = new Set(all.filter((/** @type {string} */ p) => p.startsWith(start) && !p.endsWith(UNFINISHED) && isJoined(`${ORIGINALS}/${p.slice(start.length)}`)).map((/** @type {string} */ p) => p.slice(start.length)));
   const put = whole
@@ -37,6 +38,7 @@ export async function originalsIn(fs, root, { paths = null, into = true, trusted
 }
 
 const parsed = (/** @type {string} */ text) => { try { return JSON.parse(text); } catch { return null; } };
+const isPart = (/** @type {string} */ text, /** @type {string} */ of) => text !== of && of.startsWith(text) && parsed(text) === null;
 const canonical = (/** @type {any[]} */ settled) => JSON.stringify([...settled].sort((a, b) => (a.id < b.id ? -1 : 1)).map((s) => [s.id, s.t, s.settled]));
 const time = (/** @type {string} */ t) => Date.parse(t) || 0;
 
@@ -52,11 +54,11 @@ function settledIn(records) {
 
 /**
  * The texts that copies have under one record's name, as one text under that name and one under a name of its own for each
- * that says something else. A text that another one starts with is a part of it, left by a write that stopped.
+ * that says something else. A text that is no JSON and that another one starts with is a part of it, left by a write that stopped.
  * @param {string} name @param {string[]} texts @returns {Promise<[string, string][]>}
  */
 async function recordsOf(name, texts) {
-  const whole = [...new Set(texts)].filter((t, _, all) => !all.some((o) => o !== t && o.startsWith(t))).sort();
+  const whole = [...new Set(texts)].filter((t, _, all) => !all.some((o) => isPart(t, o))).sort();
   /** @type {Map<string, { text: string, record: any }[]>} what they say apart from what is settled -> those that say it */
   const groups = new Map();
   for (const text of whole) {
@@ -104,8 +106,7 @@ export async function joinOriginals(copies, { replacing = new Map(), where = 'th
     else (texts.get(n) ?? texts.set(n, new Map()).get(n))?.set(c, text);
   });
 
-  const lists = [...texts.get(LIST)?.values() ?? []].map((t) => parsed(t)?.ids).filter((ids) => Array.isArray(ids) && ids.every((id) => typeof id === 'string'));
-  const emptied = new Set(lists.flat());
+  const lists = [...new Set(texts.get(LIST)?.values() ?? [])].sort(), emptied = new Set(lists.flatMap((t) => emptiedIds(t)?.ids ?? []));
   /** @type {Map<string, string>} */
   const records = new Map(), listed = new Map();
   const names = [...texts.keys()].filter((n) => n !== LIST && n !== IGNORE);
@@ -124,7 +125,7 @@ export async function joinOriginals(copies, { replacing = new Map(), where = 'th
   for (const f of named) {
     const bytes = replacing.get(f.file);
     if (!bytes || f.kept !== true || await sha256Hex(bytes) !== f.sha256) continue;
-    if (last.taken) throw new Error(nameTakenText(f.file, where));
+    if (last.taken) throw new Error(nameTakenText(last.taken, f.file, where));
     needed.set(f.sha256 + (/\.[^.]+$/.exec(basename(f.file))?.[0] ?? ''), bytes);
   }
 
@@ -162,8 +163,11 @@ export async function joinOriginals(copies, { replacing = new Map(), where = 'th
     });
     // A name made here goes before the record it was under, which is written over.
     for (const [name, text] of [...records].sort(([a], [b]) => Number(names.includes(a)) - Number(names.includes(b)))) if (!unread.has(name) && has(name) !== text) await put(name, text);
-    const list = `${JSON.stringify({ version: 1, ids: [...emptied].sort() })}\n`;
-    if (emptied.size && !unread.has(LIST) && has(LIST) !== list) await put(LIST, list);
+    if (!emptied.size || unread.has(LIST)) continue;
+    // A copy without a list gets one of a later version as it is, when that names them all.
+    const later = has(LIST) == null ? lists.find((t) => { const l = emptiedIds(t); return l?.later && [...emptied].every((id) => l.ids.includes(id)); }) : null;
+    const list = later ?? withEmptied(has(LIST) ?? null, [...emptied]);
+    if (has(LIST) !== list) await put(LIST, list);
   }
   return { restored, spoiled, written: written.get(last) ?? [], wrote: copies.slice(0, -1).flatMap((c) => written.get(c) ?? []) };
 }

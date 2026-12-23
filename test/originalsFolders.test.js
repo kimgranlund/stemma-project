@@ -150,6 +150,9 @@ const PAIRS = [
   ['a kept file no record names', [GIT, bytesOf('a')], [], (o) => assert.equal(o.get(bytesOf('a')[0]), 'a')],
   ['what one side emptied is not brought back there, except a file that a record left still names', [GIT, bytesOf('a'), bytesOf('b'), record(1, ['a', 'b']), record(2, ['b'])], [GIT, list(1)],
     (o, other) => { assert.ok(!other.has(`${ULID(1)}.json`) && !other.has(bytesOf('a')[0]) && other.has(bytesOf('b')[0]) && other.has(`${ULID(2)}.json`)); assert.ok(o.has('emptied.json') && o.has(bytesOf('a')[0])); }],
+  ['a record with words after it that somebody wrote: both', [GIT, bytesOf('a'), record(1, ['a'])], [GIT, bytesOf('a'), [record(1, [])[0], `${record(1, ['a'])[1]}mine`]], (o) => {
+    assert.deepEqual([o.get(`${ULID(1)}.json`), o.size, [...o.values()].includes(`${record(1, ['a'])[1]}mine`)], [record(1, ['a'])[1], 4, true]);
+  }],
   ['a list on each side', [GIT, list(1)], [GIT, list(2)], (o) => assert.deepEqual(JSON.parse(/** @type {string} */ (o.get('emptied.json'))).ids, [ULID(1), ULID(2)])],
 ];
 const side = (/** @type {[string, string][]} */ files) => createMemoryFS(files.map(([n, t]) => [`originals/${n}`, t]));
@@ -176,12 +179,77 @@ test('two copies joined, either way round: each has all that both had, once more
       for (const [fs, was] of /** @type {const} */ ([[c, x], [d, y]])) {
         const now = originals(fs.files);
         for (const [n] of was) assert.ok(now.has(n), `${what}: ${n} after ${stop} writes`);
-        for (const [n, t] of now) if (/^[0-9A-Z]{26}\.json$/.test(n) && t !== new Map(was).get(n)) for (const f of JSON.parse(t).files) assert.equal(sha(now.get(`${f.sha256}.glif`) ?? ''), f.sha256, `${what}: ${n} without its file after ${stop} writes`);
+        for (const [n, t] of now) if (/^[0-9A-Z]{26}\.json$/.test(n) && t !== new Map(was).get(n) && !t.endsWith('mine')) for (const f of JSON.parse(t).files) assert.equal(sha(now.get(`${f.sha256}.glif`) ?? ''), f.sha256, `${what}: ${n} without its file after ${stop} writes`);
       }
       left = Infinity;
       await joined(c, d);
       assert.deepEqual([originals(c.files), originals(d.files)], [oa, ob], `${what}: the next one after ${stop} writes`);
     }
+  }
+});
+
+test('a list of emptied records: the ids that can be read count, and what else it says stays', async () => {
+  const A = [GIT, bytesOf('a'), record(1, ['a']), bytesOf('b'), record(2, ['b'])], other = [GIT, list(2)];
+  const text = (/** @type {any} */ v) => (typeof v === 'string' ? v : JSON.stringify(v));
+  /** @type {[string, any, string[], string | null][]} what, the list, the records not brought back beside it, and the text after a join with a side that emptied record 2, or null for as it was */
+  const LISTS = [
+    ['an id that is no text', { version: 1, ids: [ULID(1), 5] }, [ULID(1)], `{"version":1,"ids":["${ULID(1)}","${ULID(2)}",5]}\n`],
+    ['words of somebody', { version: 1, why: 'mine', ids: [ULID(1)] }, [ULID(1)], `{"version":1,"why":"mine","ids":["${ULID(1)}","${ULID(2)}"]}\n`],
+    ['a later version', { version: 2, ids: [ULID(1)], by: 'x' }, [ULID(1)], null],
+    ['another shape', { ids: 'x' }, [], null],
+    ['no JSON', 'my words', [], null],
+    ['a part', list(1, 3)[1].slice(0, 40), [], list(2)[1]],
+  ];
+  for (const [what, value, gone, after] of LISTS) {
+    const L = /** @type {[string, string]} */ (['emptied.json', text(value)]);
+    for (const swap of [false, true]) {
+      const a = side(A), b = side([GIT, L]);
+      await (swap ? joined(b, a) : joined(a, b));
+      const o = originals(b.files);
+      assert.deepEqual([1, 2].filter((n) => !o.has(`${ULID(n)}.json`)).map(ULID), gone, what);
+      assert.equal(o.get('emptied.json'), L[1], what);
+      if (gone.length) assert.equal(originals(a.files).get('emptied.json'), what === 'a later version' ? L[1] : list(1)[1], what);
+      const again = await joined(a, b);
+      assert.deepEqual([...again.written, ...again.wrote], [], what);
+      const c = side([GIT, L]), d = side(other);
+      await (swap ? joined(d, c) : joined(c, d));
+      assert.equal(originals(c.files).get('emptied.json'), after ?? L[1], what);
+      const twice = await joined(c, d);
+      assert.deepEqual([...twice.written, ...twice.wrote], [], what);
+    }
+  }
+  // One that cannot be read is not taken for one that is not there.
+  const a = side([GIT, list(1)]), b = side(other), { read } = b;
+  b.read = async (p) => { if (p.endsWith('emptied.json')) throw new Error('EACCES'); return read(p); };
+  await joined(a, b);
+  assert.equal(originals(b.files).get('emptied.json'), list(2)[1]);
+});
+
+test('a save honours the same ids of a list as a join does', async () => {
+  const s = await app(await folder());
+  await s.width(640);
+  const start = [...s.rootFS.files.keys()].find((p) => /originals\/[0-9A-Z]{26}\.json$/.test(p)) ?? '', id = start.slice(-31, -5);
+  for (const fs of [s.disk, s.rootFS]) { const dir = fs === s.disk ? 'originals/' : start.slice(0, -31); fs.files.set(`${dir}emptied.json`, enc(JSON.stringify({ version: 1, ids: [id, 5] }))); }
+  s.disk.files.delete(`originals/${id}.json`);
+  await s.width(641);
+  assert.equal(s.disk.files.has(`originals/${id}.json`), false);
+});
+
+test('a copy whose name is taken by a file is not written to, and a kept file that is whole nowhere is noted by none', async () => {
+  const [name, text] = bytesOf('a');
+  for (const taken of ['originals', 'Originals']) {
+    const a = side([GIT, [name, text], record(1, ['a'])]), b = createMemoryFS([[taken, 'mine']]);
+    await joined(a, b);
+    assert.deepEqual([...b.files.keys()], [taken]);
+    await joinOriginals([await originalsIn(b, ''), await originalsIn(a, '')]);
+    assert.deepEqual([...b.files.keys()], [taken]);
+  }
+  const fs = createMemoryFS([['stemma.json', '{}']]), disk = side([GIT, [name, 'other']]);
+  for (let i = 0; i < 2; i++) {
+    const seen = reads(disk);
+    assert.deepEqual((await syncToLinked(fs, disk)).spoiled, [`originals/${name}`]);
+    assert.ok(seen.length, 'looked at by each sync');
+    assert.equal(JSON.parse(dec(fs.files.get('cache/linked.json')))[`originals/${name}`], '');
   }
 });
 
@@ -218,11 +286,14 @@ test('a file that somebody saves while a sync compares the others is not written
   await syncToLinked(fs, disk);
   fs.files.set('a.txt', enc('2'));
   fs.files.delete('b.txt');
-  const { read } = disk;
+  const { list } = disk, noted = () => JSON.parse(dec(fs.files.get('cache/linked.json')));
+  const before = noted();
   let looks = 0;
-  disk.read = async (p) => { const d = await read(p); if (p === 'originals') for (const f of ['a.txt', 'b.txt']) { looks++; disk.files.set(f, enc('theirs')); } return d; };
+  disk.list = async (p) => { if (p === 'originals') for (const f of ['a.txt', 'b.txt']) { looks++; disk.files.set(f, enc('theirs')); } return list(p); };
   const r = await syncToLinked(fs, disk);
+  disk.list = list;
   assert.equal(looks, 2);
+  assert.deepEqual([noted()['a.txt'], noted()['b.txt']], [before['a.txt'], before['b.txt']], 'the next sync still knows what it had left there');
   assert.deepEqual([r.conflicts, r.written, r.removed], [['a.txt', 'b.txt'], [], []]);
   assert.deepEqual([dec(disk.files.get('a.txt')), dec(disk.files.get('b.txt'))], ['theirs', 'theirs']);
 });
@@ -293,6 +364,44 @@ test('the app: an open that stops after the copy before went to the trash loses 
   assert.ok(stops > disk.length, 'also between the trash and the first file of the new copy');
 });
 
+test('the app: a project under any folder name takes its originals over from the trash, and says so when it had been deleted', async () => {
+  const files = await folder(), whole = /** @type {Uint8Array} */ (new Map(files).get(N)), name = `${sha(whole)}.glif`;
+  const kept = (/** @type {any} */ s, /** @type {string} */ id) => [...s.rootFS.files.keys()].filter((/** @type {string} */ p) => p.startsWith(`projects/${id}/`) && p.endsWith(name)).length;
+  for (const dir of ['MyFont', 'My.Stemma', 'repo-branch', 'repo-branch/fonts/MyFont', ROOT, '']) for (const as of ['zip', 'files']) for (const how of ['again', 'deleted']) {
+    const s = setup(), tree = /** @type {Tree} */ (files.map(([p, d]) => [dir ? `${dir}/${p}` : p, d]));
+    const open = async () => (as === 'zip' ? s.files.openZip({ bytes: await zipTree(new Map(tree)), name: 'F.zip', discard: true }) : s.files.openFiles({ files: tree, name: 'F', discard: true }));
+    const { projectId } = await open(), what = `${dir} ${as} ${how}`;
+    await s.run('edit setWidth width=640 -- Wider');
+    await s.run('save');
+    assert.equal(kept(s, projectId), 1, what);
+    if (how === 'deleted') await s.store.remove({ projectId });
+    const inTrash = () => JSON.stringify([...s.rootFS.files].filter(([p]) => p.startsWith('trash/') && p.includes('/originals/')).map(([p, d]) => [p.slice(p.indexOf('/originals/')), dec(d)]).sort());
+    const before = inTrash(), opened = await open();
+    assert.equal(kept(s, projectId), 1, what);
+    if (how === 'deleted') { assert.equal(inTrash(), before, 'nothing is written there'); assert.ok(before.length > 9); }
+    assert.deepEqual(opened.notes.filter((/** @type {string} */ n) => /originals/.test(n)), how === 'deleted' ? ['1 file in originals/ came back from the trash, with a copy of this project that had been deleted'] : [], what);
+    await s.files.freeStorage();
+    assert.equal(kept(s, projectId), 1, what);
+  }
+});
+
+test('the app: copies in the trash are only read, whatever each lacks of the others', async () => {
+  const files = await folder([]), id = JSON.parse(dec(new Map(files).get('stemma.json'))).id, root = createMemoryFS();
+  for (const [when, own] of /** @type {const} */ ([[1, [bytesOf('a'), record(1, ['a'])]], [2, [bytesOf('b'), record(2, ['b'])]]])) for (const [n, t] of own) root.files.set(`trash/${id}-${when}/MyFont/originals/${n}`, enc(t));
+  const before = [...root.files];
+  const { projectId, report } = await createProjectStore(root, { locks: null }).importFiles({ files: [...files, ...[bytesOf('c'), record(3, ['c'])].map(([n, t]) => /** @type {[string, Uint8Array]} */ ([`originals/${n}`, enc(t)]))] });
+  assert.deepEqual([...root.files].filter(([p]) => p.startsWith('trash/')), before);
+  assert.deepEqual([projectId, originals(root.files, `projects/${id}/${ROOT}/originals/`).size, report.cameBack], [id, 7, 2]);
+});
+
+test('the app: what another project in the same folder kept is not taken over', async () => {
+  const files = await folder(), other = [...record(1, ['b'])], id = '7'.repeat(26);
+  const s = setup(), tree = /** @type {Tree} */ ([...files.map(([p, d]) => /** @type {[string, Uint8Array]} */ ([`repo/${p}`, d])), ['repo/old/stemma.json', enc(JSON.stringify({ id }))], [`repo/old/originals/${other[0]}`, enc(other[1])]]);
+  const { projectId } = await s.files.openFiles({ files: tree, name: 'F' });
+  await s.files.openFiles({ files: tree, name: 'F', discard: true });
+  assert.deepEqual([...s.rootFS.files.keys()].filter((p) => p.startsWith(`projects/${projectId}/repo/originals/`)), []);
+});
+
 test('the binary: a folder that lost originals/ gets it back from a save that lands, one that reads the folder again and one that is refused', async (t) => {
   for (const how of ['lands', 'reads again', 'is refused', 'is refused at once', 'cannot be read']) {
     const b = await binary(t, await folder());
@@ -309,53 +418,128 @@ test('the binary: a folder that lost originals/ gets it back from a save that la
     if (how === 'cannot be read') await writeFile(join(b.at, 'stemma.json'), '{');
     const err = await b.width(641).then(() => null, (e) => e);
     assert.equal(!!err, how.startsWith('is refused') || how === 'cannot be read', how);
-    if (how.startsWith('is refused')) { assert.match(err.message, /none of its changes were written\. What was gone from originals\/ there is back\./); assert.match(await b.text(N), /width="999"/); }
+    if (how.startsWith('is refused')) { assert.match(err.message, /none of its changes were written\. What was gone from originals\/ there is back\. The session/); assert.match(await b.text(N), /width="999"/); }
     const now = await b.there();
     for (const [n, text] of all) assert.equal(now.get(n), text, how);
   }
 });
 
+test('the binary: a refused save says what it put back in originals/, keeps what a person wrote there, and leaves none of its own', async (t) => {
+  const theirs = async (/** @type {any} */ b) => writeFile(join(b.at, N), (await b.text(N)).replace(/<advance[^>]*>/, '<advance width="999"/>'));
+  for (const how of ['changed', 'both', 'a record', 'a record, its time']) {
+    const b = await binary(t, await folder(['n', 'o']));
+    await b.width(640);
+    const all = await b.there(), kept = [...all.keys()].filter((n) => isKept(`originals/${n}`)), rec = [...all.keys()].find((n) => /^[0-9A-Z]{26}\.json$/.test(n)) ?? '';
+    const at = (/** @type {string} */ n) => join(b.at, 'originals', n), mine = `${JSON.stringify({ ...JSON.parse(all.get(rec) ?? ''), ...(how === 'a record' ? { note: 'mine' } : { t: 'mine' }) })}\n`;
+    if (how.startsWith('a record')) await writeFile(at(rec), mine); else await writeFile(at(kept[0]), 'my words');
+    if (how === 'both') await rm(at(kept[1]));
+    await theirs(b);
+    const err = await b.width(641).then(() => null, (/** @type {any} */ e) => e), now = await b.there();
+    assert.match(err?.message, { changed: /none of its changes were written\. 1 file in originals\/ there had been changed and is again as before\. The session/, both: /written\. What was gone from originals\/ there is back\. 1 file in originals\/ there had been changed and is again as before\. The/, }[how] ?? /so nothing was written\. The session/);
+    if (how.startsWith('a record')) assert.equal(now.get(rec), mine); else assert.deepEqual(now, all);
+  }
+  const b = await binary(t, await folder());
+  await theirs(b);
+  await assert.rejects(b.width(641), /so nothing was written\./);
+  assert.equal((await b.there()).size, 0);
+});
+
+test('the binary: a file saved at any moment of a save is never written over without a copy or a word', async (t) => {
+  const mine = '<advance width="999"/>', count = { all: 0, lost: 0 };
+  for (let moment = 0, done = false; !done; moment++) {
+    const b = await binary(t, await folder([])), disk = /** @type {any} */ (b.host.files.linked).handle, now = await b.text(N);
+    let left = moment, put = false;
+    // Before each step on the folder but the last look at the file itself, the person saves.
+    for (const what of ['read', 'write', 'stamp', 'children', 'list']) {
+      const own = disk[what];
+      disk[what] = async (/** @type {any[]} */ ...a) => { if (!put && left-- <= 0 && !(what === 'write' && a[0] === N)) { put = true; await writeFile(join(b.at, N), now.replace(/<advance[^>]*>/, mine)); } return own(...a); };
+    }
+    const err = await b.width(640).then(() => null, (/** @type {any} */ e) => e);
+    done = !put;
+    if (!put) break;
+    count.all++;
+    const text = await b.text(N);
+    if (!text.includes(mine) && !err) count.lost++;
+    if (!err) continue;
+    assert.ok(text.includes(mine), `${moment}: ${err.message}`);
+    await b.host.run('save').catch(() => {}); // as the message says
+    assert.ok((await b.text(N)).includes(mine), `${moment}, saved again`);
+  }
+  assert.ok(count.all > 20);
+  assert.equal(count.lost, 0, `of ${count.all}`);
+});
+
 const TAKEN = /a file called originals is there.*to keep sources\/StemmaTest-Light\.ufo\/glyphs\/n\.glif as it was before this save loses part of it\. Rename or move the file called originals and save again/;
 const MINE = /** @type {[string, Uint8Array]} */ (['originals', enc('my notes')]);
 
-test('a file called originals: a save that must keep something stops before it writes, and one that need not goes ahead', async () => {
-  for (const marked of [['n'], []]) {
-    const fs = createMemoryFS([...await folder(marked), MINE].map(([p, d]) => [`${ROOT}/${p}`, d])), id = JSON.parse(dec(fs.files.get(`${ROOT}/stemma.json`))).id, root = createMemoryFS([...fs.files].map(([p, d]) => [`projects/${id}/${p}`, d]));
-    const store = createProjectStore(root, { locks: null, remember: true }), { font, base } = await store.load({ projectId: id });
-    const wide = { ...font, glyphs: { ...font.glyphs, n: { ...font.glyphs.n, layers: Object.fromEntries(Object.entries(font.glyphs.n.layers).map(([m, l]) => [m, { ...l, width: 777 }])) } } };
-    const before = [...root.files], path = `projects/${id}/${ROOT}/`;
-    if (marked.length) {
-      await assert.rejects(store.save({ font: wide }), TAKEN);
-      assert.deepEqual([...root.files], before);
-      await root.rename(`${path}originals`, `${path}notes`);
+test('a file called originals in a project of this browser: a save that must keep something gives it a free name and says so, and one that need not leaves it', async () => {
+  for (const name of ['originals', 'Originals']) for (const marked of [['n'], []]) for (const stop of [false, true]) {
+    const files = [...await folder(marked), [name, MINE[1]], ['Originals-1', enc('x')]].map(([p, d]) => /** @type {[string, Uint8Array]} */ ([`${ROOT}/${p}`, d])), id = JSON.parse(dec(new Map(files).get(`${ROOT}/stemma.json`))).id;
+    const root = createMemoryFS(files.map(([p, d]) => [`projects/${id}/${p}`, d])), s = setup({ rootFS: root }), path = `projects/${id}/${ROOT}/`;
+    await s.run(`open ${id} --discard`);
+    await s.run('edit setWidth width=640 -- Wider');
+    if (stop) { // the save fails after the file has its new name
+      const { write } = root;
+      root.write = async () => { throw new Error('stopped'); };
+      await assert.rejects(s.run('save'), /stopped/);
+      root.write = write;
     }
-    assert.ok(base);
-    assert.equal((await store.save({ font: wide })).originals?.files, marked.length || undefined);
-    assert.match(dec(root.files.get(path + N)), /width="777"/);
-    assert.equal(dec(root.files.get(`${path}${marked.length ? 'notes' : 'originals'}`)), 'my notes');
+    const { notice } = await s.run('save');
+    if (marked.length) assert.match(notice, new RegExp(`^This save left out .*1 file is kept as it was in originals/.* The project's own file called ${name} is now called originals-2, since that name is needed for the folder\\.$`)); else assert.equal(notice, undefined);
+    assert.match(dec(root.files.get(path + N)), /width="640"/);
+    assert.equal(dec(root.files.get(`${path}${marked.length ? 'originals-2' : name}`)), 'my notes');
+    assert.equal(dec(root.files.get(`${path}Originals-1`)), 'x');
+    assert.equal(root.files.has(path + name), !marked.length);
+    assert.equal(originals(root.files, `${path}originals/`).size, marked.length ? SOME : 0);
+    await s.run('edit setWidth width=641 -- Wider');
+    assert.equal((await s.run('save')).notice, undefined);
   }
 });
 
+test('a file called originals that was given a free name: the saves after it, in a store that remembers the files, know that and say nothing more of it', async () => {
+  const files = [...await folder(['n', 'v']), MINE, /** @type {[string, Uint8Array]} */ (['settings/collections.json', enc('[1,')])], id = JSON.parse(dec(new Map(files).get('stemma.json'))).id, root = createMemoryFS(files.map(([p, d]) => [`projects/${id}/${ROOT}/${p}`, d]));
+  const store = createProjectStore(root, { locks: null, remember: true });
+  let { font } = await store.load({ projectId: id });
+  // Three saves that each are the first to replace a file: one letter's, the pins', which could not be read, and nothing's.
+  const said = [];
+  for (const [g, more] of /** @type {const} */ ([['n', {}], ['n', { extraFiles: { 'settings/collections.json': '[]' }, refused: ['settings/collections.json'] }], ['n', {}]])) {
+    font = { ...font, glyphs: { ...font.glyphs, [g]: { ...font.glyphs[g], layers: Object.fromEntries(Object.entries(font.glyphs[g].layers).map(([m, l]) => [m, { .../** @type {any} */ (l), width: 777 + said.length }])) } } };
+    const r = await store.save({ font, ...more });
+    said.push(r.originals && [!!r.originals.files, r.originals.renamed ?? null]);
+  }
+  assert.deepEqual(said, [[true, [['originals', 'originals-1']]], [true, null], null]);
+  assert.deepEqual([...root.files.keys()].filter((p) => p.includes('originals-')), [`projects/${id}/${ROOT}/originals-1`]);
+});
+
 test('a file called originals in a linked folder: the open says it is left out, the browser\'s save lands, the folder keeps every file, and renamed it gets both', async () => {
-  for (const when of ['before the open', 'after it']) {
-    const files = await folder(), s = await app(when === 'after it' ? files : [...files, MINE]);
-    s.disk.files.set(...MINE);
-    assert.deepEqual(s.opened.problems.filter((/** @type {any} */ p) => p.file === 'originals').map((/** @type {any} */ p) => /left out of this copy; it is still in your folder/.test(p.problem)), when === 'after it' ? [] : [true]);
+  for (const [when, name] of [['before the open', 'originals'], ['after it', 'originals'], ['before the open', 'Originals']]) {
+    const files = await folder(), own = /** @type {[string, Uint8Array]} */ ([name, MINE[1]]), s = await app(when === 'after it' ? files : [...files, own]);
+    s.disk.files.set(...own);
+    assert.deepEqual(s.opened.problems.filter((/** @type {any} */ p) => p.file === name).map((/** @type {any} */ p) => /left out of this copy; it is still in your folder/.test(p.problem)), when === 'after it' ? [] : [true]);
     const before = new Map(s.disk.files);
     for (const width of [640, 641]) {
       const err = await s.width(width).then(() => null, (e) => e);
-      assert.match(err.message, TAKEN);
+      assert.match(err.message, new RegExp(TAKEN.source.replaceAll('called originals', `called ${name}`)));
       assert.equal(err.stage, 'sync');
       assert.deepEqual(s.disk.files, before);
       assert.equal(s.stored().size, SOME, 'in the browser');
     }
-    s.disk.files.delete('originals');
+    s.disk.files.delete(name);
     s.disk.files.set('notes', MINE[1]);
     assert.match((await s.run('save')).notice, /1 file is kept as it was/);
     assert.match(dec(s.disk.files.get(N)), /width="641"/);
     assert.deepEqual(originals(s.disk.files), s.stored());
     assert.equal(dec(s.disk.files.get('notes')), 'my notes');
+    assert.ok(![...s.disk.files.keys(), ...s.rootFS.files.keys()].some((p) => p.includes('originals-')), 'under no other name');
   }
+  // A copy made before an open left the file out: the browser gives its own another name, and the folder, which has it, gets no second.
+  const old = await app(await folder());
+  const at = `projects/${old.opened.projectId}/${ROOT}/`;
+  for (const [fs, dir] of /** @type {const} */ ([[old.disk, ''], [old.rootFS, at]])) fs.files.set(`${dir}originals`, MINE[1]);
+  await assert.rejects(old.width(640), TAKEN);
+  old.disk.files.set(N, enc(dec(old.disk.files.get(N)).replace('<!-- mine -->', '')));
+  await old.width(641).catch(() => {});
+  assert.deepEqual([dec(old.rootFS.files.get(`${at}originals-1`)), old.disk.files.has('originals-1'), dec(old.disk.files.get('originals'))], ['my notes', false, 'my notes']);
   const plain = await app([...await folder([]), MINE]);
   await plain.width(640);
   assert.match(dec(plain.disk.files.get(N)), /width="640"/);

@@ -354,7 +354,7 @@ Each source was opened again on 11 December 2026. "Checked" means the page loade
 
 ## Decisions
 
-- **2026-12-23. A refused save still gives the folder back what it had in `originals/` and lost (#872).** Until now it wrote nothing at all (15 December 2026). But the binary's copy ends with its process, so with the folder's own gone those originals would have been lost. The refusal says that they are back. Files of the font are still not touched.
+- **2026-12-23. A refused save still gives the folder back what it had in `originals/` and lost (#872).** Until now it wrote nothing at all (15 December 2026). But the binary's copy ends with its process, so with the folder's own gone those originals would have been lost. A kept file that was changed there is written again as it was too; a record is not. The refusal says which of the two it did. Files of the font are still not touched.
 
 - **2026-12-22.** Reuse `lookupReference` and `edit` in the [companion skill](skills.md#drawing-a-companion). Require a successfully returned definition before a sketch. Route it to review even when the model omits the proposal flag. The general drawing operations retain their existing point formats.
 

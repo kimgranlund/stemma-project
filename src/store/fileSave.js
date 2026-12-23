@@ -30,7 +30,9 @@ function saveNotice(altered, kept) {
   const { files: n, checked } = kept, files = n === 1 ? '1 file' : `${n} files`;
   if (!checked) said.push('Stemma could not tell all that this save left out.');
   else if (!altered) said.push(`This save left out parts of ${files} that Stemma does not keep, such as comments.`);
-  return [...said, `${files} ${n === 1 ? 'is kept as it was' : 'are kept as they were'} in originals/. Git ignores that folder; a cloud folder or an upload does not.`].join(' ');
+  said.push(`${files} ${n === 1 ? 'is kept as it was' : 'are kept as they were'} in originals/. Git ignores that folder; a cloud folder or an upload does not.`);
+  for (const [name, now] of kept.renamed ?? []) said.push(`The project's own file called ${name} is now called ${now}, since that name is needed for the folder.`);
+  return said.join(' ');
 }
 
 /**

@@ -3,7 +3,7 @@
 // overwritten. Split from store.js.
 
 import { exportTree, findProjectRoot } from './project.js';
-import { ORIGINALS } from './originals.js';
+import { ORIGINALS, takesName } from './originals.js';
 import { isJoined, joinOriginals, originalsIn } from './originalsJoin.js';
 import { join, hashBytes, toText } from '../formats/filePaths.js';
 
@@ -58,6 +58,9 @@ export async function syncToLinked(fs, linkedFS) {
   const folder = await originalsIn(linkedFS, '', { notes });
   const { written: kept, restored, spoiled } = await joinOriginals([await originalsIn(fs, root, { paths: joined, trusted: true, whole: true }), folder], { replacing });
   written.push(...kept);
+  // The project's own file of that name, which a save gave another (originals.js, freeName), is there already under its own.
+  const same = folder.taken ? await linkedFS.read(folder.taken) : null;
+  const isThere = (/** @type {string} */ p, /** @type {Uint8Array} */ bytes) => !!same && !replacing.has(p) && takesName(p.replace(/-\d+$/, '')) && hashBytes(same) === hashBytes(bytes);
   // Each file that is there now, with the stamp its bytes were found whole under, or none.
   for (const p of new Set([...[...folder.names].map((name) => `${ORIGINALS}/${name}`), ...written])) next[p] = folder.notes.get(p.slice(ORIGINALS.length + 1)) ?? '';
   const isCheckpoint = (/** @type {string} */ p) => Number(/(^|\/)history\/checkpoints\//.test(p));
@@ -69,7 +72,7 @@ export async function syncToLinked(fs, linkedFS) {
     if (last[p]) next[p] = last[p];
     return true;
   };
-  for (const [p, bytes, h] of toWrite.sort(([a], [b]) => isCheckpoint(a) - isCheckpoint(b))) if (!await changedSince(p)) { await linkedFS.write(p, bytes); next[p] = h; written.push(p); }
+  for (const [p, bytes, h] of toWrite.sort(([a], [b]) => isCheckpoint(a) - isCheckpoint(b))) if (!isThere(p, bytes) && !await changedSince(p)) { await linkedFS.write(p, bytes); next[p] = h; written.push(p); }
   const removed = [];
   for (const p of gone) if (!await changedSince(p)) { await linkedFS.remove(p); removed.push(p); }
   await fs.write(stateFile, JSON.stringify(next));

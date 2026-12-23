@@ -39,7 +39,7 @@ import { eachFile, holdsFile } from './fs.js';
 import { glyphFilesOnDisk, glyphOfFile } from './glyphFiles.js';
 import { parseCheckpoint } from './checkpoints.js';
 import { settlePlaces } from './places.js';
-import { isOriginals, addKept, keepOriginals } from './originals.js';
+import { isOriginals, addKept, keepOriginals, takesName, freeName } from './originals.js';
 import { drain } from '../core/slices.js';
 import { shortPaths } from '../core/shortPaths.js';
 
@@ -503,6 +503,16 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   };
   const kept = opened ? await keepOriginals({ fs, root, existing, replaced, writes: changes, unused, ofFont, asRead, opened, places: originals.places ?? [], refused: originals.refused ?? [], now, slow: originals.slow }) : null;
   for (const [p, b] of kept?.files ?? []) changes.set(p, b);
+  // A file of the project that has the folder's name gets another, before the journal: a stop leaves it under one of the two.
+  const own = (/** @type {string} */ p) => (root ? p.slice(root.length + 1) : p), top = kept ? [...existing].filter((p) => !root || p.startsWith(`${root}/`)).map(own) : [];
+  for (const name of top.filter(takesName)) {
+    const to = freeName(top.map((p) => p.split('/')[0]));
+    await fs.rename(join(root, name), join(root, to));
+    existing.delete(join(root, name));
+    existing.add(join(root, to));
+    top.push(to);
+    opened?.renamed.push([name, to]);
+  }
   // A remembering store that finds no token writes one, so its next save can trust what it remembers
   // without listing the folder (a null token never counts as one it saw).
   const renew = changes.size > 0 || removals.length > 0 || (!!known && tokenOnDisk == null);
@@ -514,7 +524,8 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
       opened.font = null;
       opened.token = token;
       for (const p of [...files.keys(), ...removals]) opened.settled.add(p);
-      opened.untold = addKept(opened.untold, kept?.kept ?? null);
+      opened.untold = addKept(opened.untold, kept && { ...kept.kept, ...(opened.renamed.length ? { renamed: opened.renamed } : {}) });
+      if (kept) opened.renamed = [];
     }
   }
   if (known) {
