@@ -45,6 +45,8 @@ test('a file has one id whether its name is composed or not, and a text that was
   const [one, two] = ['é', 'e\u0301'];
   assert.equal(await idOf({ file: `sources/${one}.glif` }), await idOf({ file: `sources/${two}.glif` }));
   assert.notEqual(await idOf({ was: one }), await idOf({ was: two }));
+  // The SHA-256 of ["unread","sources/\u00e9.glif",["e\u0301"],"1OO"], worked out apart from this code: the file is hashed composed, and `at` as it is.
+  assert.equal(await idOf({ file: 'sources/e\u0301.glif', at: ['e\u0301'] }), 'x86c93af8e87b1acf5a833114f129310043d518b9a89290f66449058918583956');
 });
 
 test('the shown form is the shortest unique beginning, of eight digits or more', () => {
