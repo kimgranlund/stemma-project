@@ -876,7 +876,7 @@ test('Masters pane: the axis form builds addAxis, or setAxis with only what chan
 
 // ---------------------------------------------------------------- The inspector and the shortcuts sheet
 import { SHORTCUTS, opensSheet } from '../src/ui/shortcuts.js';
-import { inspectorTitle, setTypedPosition, NODE_TYPES } from '../src/ui/inspector.js';
+import { inspectorTitle, setTypedPosition, typedField, NODE_TYPES } from '../src/ui/inspector.js';
 import { keyText } from '../src/ui/keyLabels.js';
 import { canvasKey } from '../src/canvas/keymap.js';
 
@@ -1019,4 +1019,67 @@ test('a typed coordinate is not written into a font opened meanwhile, the same p
   const { font } = s;
   assert.equal(setTypedPosition(s, at, 'x', 777), false);
   assert.equal(s.font, font);
+});
+
+// ---------------------------------------------------------------- The width and height of the selected points
+import { mountBoundsControl } from '../src/canvas/boundsControl.js';
+import { createRoot } from '../src/vendor/solid/solid-js/solid.js';
+
+test('a typed width is for the points, glyph, master and font it was typed for (#951)', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  /** The control on just enough of a page: its two inputs, their listeners and the focus. */
+  const open = (allMasters = false, ids = ['n2', 'n7']) => {
+    const input = () => ({ value: '', on: /** @type {Record<string, (e?: any) => void>} */ ({}), addEventListener(/** @type {string} */ type, /** @type {() => void} */ fn) { this.on[type] = fn; } });
+    const parts = /** @type {Record<string, any>} */ ({ '[data-ink]': {}, '[data-axis="width"]': input(), '[data-axis="height"]': input(), select: { value: 'center' } });
+    const s = createSession({ font: createSampleFont(), glyph: 'n' });
+    s.canvas.setMaster('m-light');
+    s.canvas.setAllMasters(allMasters);
+    s.canvas.setSelection(ids);
+    const said = /** @type {any[]} */ ([]);
+    const control = mountBoundsControl({ session: s, root: /** @type {any} */ ({ querySelector: (/** @type {string} */ q) => parts[q] }), onStatus: (m) => said.push(m) });
+    const w = parts['[data-axis="width"]'], page = /** @type {any} */ (globalThis);
+    const had = page.document;
+    page.document = { activeElement: null };
+    try { control.update(); } finally { page.document = had; }
+    /** Types a width, changes what is current as leave does, and leaves the field. */
+    const type = (/** @type {string} */ text, /** @type {() => void} */ leave) => {
+      page.document = { activeElement: w };
+      try { w.value = text; leave(); control.update(); page.document.activeElement = null; w.on.blur(); } finally { page.document = had; }
+    };
+    const span = (/** @type {string} */ m) => { const x = (/** @type {string} */ id) => s.font.glyphs.n.layers[m].paths[0].points.find((/** @type {any} */ q) => q.id === id)?.x; return x('n7') - x('n2'); };
+    return { s, type, span, said };
+  };
+  for (const all of [false, true]) for (const leave of [(/** @type {any} */ c) => c.setSelection(['n3', 'n4']), (/** @type {any} */ c) => c.setGlyph('o'), (/** @type {any} */ c) => c.setMaster('m-bold')]) {
+    const { s, type, span, said } = open(all), bold = span('m-bold');
+    type('300', () => leave(s.canvas));
+    assert.equal(span('m-light'), 300, String(leave));
+    assert.equal(span('m-bold') !== bold, all, 'the other master moves only with All masters on');
+    assert.deepEqual(s.state.undoStack.map((/** @type {any} */ e) => e.label), [`Set width of selection${all ? ' (all masters)' : ''}`]);
+    assert.ok(said.every((m) => !m.error), JSON.stringify(said));
+  }
+  for (const leave of [(/** @type {any} */ s) => s.loadFont({ ...s.font }, { glyph: 'n' }), (/** @type {any} */ s) => s.tools.edit([{ op: 'deleteNodes', args: { ids: ['n2'] } }], { why: 'Delete' })]) {
+    const { s, type } = open(false, ['n2', 'n3', 'n7']); // two of the three are left, enough to resize
+    let font;
+    type('300', () => { leave(s); s.canvas.setSelection(['n3', 'n7']); font = s.font; });
+    assert.equal(s.font, font, 'written nowhere');
+  }
+});
+
+test('a field taken down writes the value still waiting, and no blank or value put back (#951)', async () => {
+  const page = /** @type {any} */ (globalThis), had = page.document;
+  /** @param {(on: any, input: any) => void} act @returns {Promise<string[]>} what was written */
+  const written = async (act) => {
+    const wrote = /** @type {string[]} */ ([]), input = { value: '80', isConnected: true };
+    const [on, down] = createRoot((/** @type {() => void} */ dispose) => [typedField((el) => { wrote.push(el.value); }, () => 80), dispose]);
+    const type = (/** @type {string} */ text) => { input.value = text; on.input({ currentTarget: input }); };
+    page.document = { activeElement: input };
+    try { act({ ...on, type }, input); down(); await Promise.resolve(); } finally { page.document = had; }
+    return wrote;
+  };
+  const leave = (/** @type {any} */ on, /** @type {any} */ input, /** @type {any} */ to = null) => { page.document.activeElement = to; on.blur({ currentTarget: input }); };
+  assert.deepEqual(await written((on) => on.type('777')), ['777']);
+  assert.deepEqual(await written((on, input) => { on.type('777'); leave(on, input, input); }), ['777'], 'the window lost the focus, not the field');
+  assert.deepEqual(await written((on) => { on.type('777'); on.type(''); }), [], 'a blank');
+  assert.deepEqual(await written((on) => { on.type('777'); on.type('80'); }), [], 'put back');
+  assert.deepEqual(await written((on, input) => { on.type('777'); input.value = '90'; leave(on, input); input.value = '777'; }), [], 'reset and left, then the same number by an edit');
 });
