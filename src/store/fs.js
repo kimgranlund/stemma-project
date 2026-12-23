@@ -6,6 +6,7 @@
 //                       trailing '/' ([] for a folder that is not there): a project's manifest is
 //                       found without listing its thousands of files (store.js list)
 //   read(path)          Uint8Array, or null when the file does not exist
+//   stamp(path)         a text that changes when the file is written again, found without reading it, or null
 //   write(path, data)   creates folders as needed; data is text or bytes
 //   remove(path)        a file; missing files are ignored
 //   removeTree(prefix)  a folder and everything in it
@@ -46,6 +47,10 @@ export async function holdsFile(fs, dir) {
   return false;
 }
 
+/** A number for each bytes object in memory, so a file that is set again has another stamp. @type {WeakMap<Uint8Array, number>} */
+const stamps = new WeakMap();
+let stamped = 0;
+
 /**
  * Files in memory. copies: false keeps the bytes written and hands out the same bytes on read, with no
  * copy either way, for a tree no caller changes in place (an import's project, put together before it
@@ -72,6 +77,7 @@ export function createMemoryFS(initial = [], { copies = true } = {}) {
       return [...names].sort();
     },
     async read(path) { const d = files.get(normalize(path)); return d ? own(d) : null; },
+    async stamp(path) { const d = files.get(normalize(path)); if (d && !stamps.has(d)) stamps.set(d, ++stamped); return d ? `${d.length}:${stamps.get(d)}` : null; },
     async write(path, data) { files.set(normalize(path), own(toBytes(data))); },
     async remove(path) { files.delete(normalize(path)); },
     async removeTree(prefix) { for (const k of [...files.keys()].filter(under(prefix))) files.delete(k); },
@@ -175,6 +181,14 @@ export function createDirectoryFS(root, { syncAccess = false } = {}) {
         return new Uint8Array(await (await f.handle.getFile()).arrayBuffer());
       });
     },
+    async stamp(path) {
+      return fresh(dirOf(path), async () => {
+        const f = await fileAt(path, false);
+        if (!f) return null;
+        const { size, lastModified } = await f.handle.getFile();
+        return `${size}:${lastModified}`;
+      });
+    },
     async write(path, data) {
       await fresh(dirOf(path), () => writeFile(path, data), () => false);
     },
@@ -239,6 +253,7 @@ export function subFS(fs, base) {
     async list(prefix = '') { return (await fs.list(at(prefix))).map(strip); },
     children: (p = '') => fs.children(at(p)),
     read: (p) => fs.read(at(p)),
+    stamp: (p) => fs.stamp(at(p)),
     write: (p, d) => fs.write(at(p), d),
     remove: (p) => fs.remove(at(p)),
     removeTree: (p) => fs.removeTree(at(p)),

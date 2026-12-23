@@ -647,9 +647,9 @@ export async function readTree(fs, paths) {
   return new Map(paths.filter((p) => read.has(p)).map((p) => [p, read.get(p)]));
 }
 
-/** Every file of the workspace except cache/ and temp files: what a zip or a linked folder gets. */
-export async function exportTree(fs) {
-  const paths = (await fs.list()).filter((p) => !/(^|\/)cache\//.test(p) && !p.endsWith(TMP));
+/** Every file of the workspace except cache/ and temp files, and those in except: what a zip or a linked folder gets. @param {any} fs @param {Set<string>} [except] */
+export async function exportTree(fs, except = new Set()) {
+  const paths = (await fs.list()).filter((p) => !/(^|\/)cache\//.test(p) && !p.endsWith(TMP) && !except.has(p));
   return readTree(fs, paths);
 }
 

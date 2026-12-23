@@ -159,7 +159,7 @@ OPFS root/
 | Chrome, Edge | `showDirectoryPicker()` links a `.stemma` folder; saves sync back to it | live, to the linked folder | yes |
 | Firefox, Safari | pick a folder (`webkitdirectory`) or a `.stemma.zip`; this imports a copy | download `.stemma.zip` | yes |
 
-Sync to a linked folder writes only the files that changed. It keeps a hash per file from the last sync, or from the moment the folder was opened, in `cache/linked.json`. A file that changed on disk since then is not overwritten; it is listed as a conflict. The zip is the same tree without `cache/`.
+Sync to a linked folder writes only the files that changed. It keeps a hash per file from the last sync, or from the moment the folder was opened, in `cache/linked.json`. A file that changed on disk since then is not overwritten; it is listed as a conflict. `originals/` is joined instead: each side gets what it lacks, and nothing there is a conflict (`docs/design/originals.md`). The zip is the same tree without `cache/`.
 
 ## Provisioning offline reference collections
 

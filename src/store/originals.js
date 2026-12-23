@@ -8,7 +8,8 @@
 // saveProject (project.js) asks keepOriginals before it writes, and puts what it answers in the save's own batch.
 // It reads the font again or writes it with no edit (asRead); this file only compares, names and records.
 //
-// Exports: openedState (what a store knows of one open), keepOriginals, addKept, isOriginals, originalsRank, keptDigest, countOriginals.
+// Exports: openedState (what a store knows of one open), keepOriginals, addKept, isOriginals, keptDigest, countOriginals, ORIGINALS, isRecord, nameTakenText.
+// originalsJoin.js makes the originals/ of two copies of a project one.
 
 import { join, basename, dirname, sha256Hex, toText } from '../formats/filePaths.js';
 import { problemIds } from '../core/problemIds.js';
@@ -23,7 +24,8 @@ import { createSampleBook, SAMPLES_FILE, BUILDS_FILE } from './samples.js';
 /** What a save would write of the font as read, with no edit. places: what changed something when the font was read again for this. deleted: whether a glyph file is of glyphs that an edit deleted. @typedef {{ files: Map<string, Uint8Array | string>, removed: Set<string>, places: ProblemPlace[] | null, deleted: (path: string) => boolean }} AsRead */
 /** When a problem was settled, or reopened. @typedef {{ id: string, t: string, settled: boolean }} Settled */
 
-const DIR = 'originals';
+export const ORIGINALS = 'originals';
+const DIR = ORIGINALS;
 /** A record holds no more places: a font can have 131,070. */
 const MOST_PLACES = 5000;
 /** Of each file, how many of the things it lost a record names. */
@@ -37,11 +39,11 @@ const IGNORE = /(^|\/)originals\/\.gitignore$/;
 /** Whether a path is one this file writes. A folder a person calls originals can hold their own sources. @param {string} path */
 export const isOriginals = (path) => KEPT_FILE.test(path) || RECORD.test(path) || IGNORE.test(path) || /(^|\/)originals\/emptied\.json$/.test(path);
 
-/** The order in which a folder with no journal gets them, before every other file (0 to 2): what is not theirs is 3. @param {string} path */
-export const originalsRank = (path) => (IGNORE.test(path) ? 0 : KEPT_FILE.test(path) ? 1 : isOriginals(path) ? 2 : 3);
-
 /** The SHA-256 a kept file is named after, or null for any other file. @param {string} path */
 export const keptDigest = (path) => (KEPT_FILE.test(path) ? basename(path).slice(0, 64) : null);
+
+/** What a save or a sync says when a file has the name of the folder it needs. @param {string} file one it would lose part of @param {string} where */
+export const nameTakenText = (file, where) => `Nothing was written to ${where}: a file called ${DIR} is there, and Stemma needs a folder of that name, to keep ${file} as it was before this save loses part of it. Rename or move the file called ${DIR} and save again. Your edits are still in the open session.`;
 
 /** How many kept files are among these. @param {Iterable<string>} paths */
 export const countOriginals = (paths) => [...paths].filter((p) => KEPT_FILE.test(p)).length;
@@ -141,6 +143,7 @@ export async function keepOriginals({ fs, root, existing, replaced, writes, unus
     for (const p of [...first, ...gone]) { const before = await bytesOf(p); if (before?.length) lost.push({ path: p, before, lost: null }); }
   }
   if (!lost.length) return null;
+  if (existing.has(join(root, DIR))) throw new Error(nameTakenText(rel(lost[0].path), root || 'the project'));
 
   // After somebody else's save the open's own list is of files that are gone; what is not of the font it alone knows.
   const altered = read?.places ? [...read.places, ...places.filter((p) => NOT_OF_THE_FONT.test(p.file))] : places;
@@ -198,9 +201,9 @@ const isText = (/** @type {any} */ v) => typeof v === 'string';
 const isPlace = (/** @type {any} */ p) => isText(p?.kind) && isText(p.file) && Array.isArray(p.at) && p.at.every((/** @type {any} */ x) => isText(x) || Number.isFinite(x)) && (p.was === undefined || isText(p.was));
 const isSettled = (/** @type {any} */ s) => isText(s?.id) && isText(s.t) && typeof s.settled === 'boolean';
 /** Whether a file is a record as this one writes it, as far as a save reads one. @param {any} r */
-const isRecord = (r) => Array.isArray(r?.places) && r.places.every(isPlace) && Array.isArray(r.settled) && r.settled.every(isSettled);
+export const isRecord = (r) => Array.isArray(r?.places) && r.places.every(isPlace) && Array.isArray(r.settled) && r.settled.every(isSettled);
 
-/** The newest record that was not emptied, or null; one that is not what it should be is as if it were not there. @param {{ read: (path: string) => Promise<Uint8Array | null> }} fs @param {string} root @param {Set<string>} existing @returns {Promise<{ places: ProblemPlace[], settled: Settled[] } | null>} */
+/** The newest record that was not emptied, or null. A part of one, left by a write that stopped, is passed over. One of another shape is not: it may undo a settle that an older one has. @param {{ read: (path: string) => Promise<Uint8Array | null> }} fs @param {string} root @param {Set<string>} existing @returns {Promise<{ places: ProblemPlace[], settled: Settled[] } | null>} */
 async function newestRecord(fs, root, existing) {
   const read = async (/** @type {string} */ name) => { try { return JSON.parse(toText(await readable(fs, join(root, DIR, name))) ?? 'null'); } catch { return null; } };
   const start = `${join(root, DIR)}/`;
@@ -208,8 +211,9 @@ async function newestRecord(fs, root, existing) {
   const ids = names.length && existing.has(`${start}emptied.json`) ? (await read('emptied.json'))?.ids : null, emptied = new Set(Array.isArray(ids) ? ids : []);
   for (const name of names) {
     if (emptied.has(name.slice(0, -'.json'.length))) continue;
-    const record = await read(name);
-    if (isRecord(record)) return record;
+    const text = toText(await readable(fs, join(root, DIR, name)));
+    if (text == null) return null;
+    try { const record = JSON.parse(text); return isRecord(record) ? record : null; } catch { /* a part */ }
   }
   return null;
 }

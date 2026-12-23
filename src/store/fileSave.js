@@ -63,6 +63,8 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
   function newFound() { return { problems: [], written: false, told: false, landed: false, kept: null }; }
   /** What a quiet save wrote and no save has said yet. @type {Found[]} */
   let owed = [];
+  /** Kept files that a sync put back and no save has said yet, and the spoiled ones a save of this open has said (storeLinked.js). */
+  let putBack = 0, saidSpoiled = new Set();
 
   /** Changes to the font since the last save or open. */
   function fontDirty() {
@@ -121,7 +123,7 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     const checkProject = () => {
       if (session.numerals?.project !== generation) throw new Error('The project changed during save');
     };
-    const opened = found, before = owed;
+    const opened = found, before = owed, backBefore = putBack;
     const changed = fontDirty();
     ensureGlyphIds(session.font);
     // The revision being written: an edit that lands while the save awaits stays unsaved.
@@ -167,7 +169,9 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
       session.notify?.('link'); // the project may have been clean until now, and a sync that fails never reaches the notify below
     }
     const out = { saved: r.root, projectId: r.projectId, filesChanged: r.written.length, history: pending.length };
-    let wrote = touchesSources(r), keptThere = true, reloaded = false, restored = 0;
+    let wrote = touchesSources(r), keptThere = true, reloaded = false;
+    /** @type {string[]} */
+    let spoiled = [];
     if (folder) {
       // The browser copy is written by now: a sync that fails says so, so the Problems entry can tell the person
       // what was saved and what was not (#491).
@@ -175,8 +179,9 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
       folder.behind = false;
       wrote = touchesSources(s); // the folder is the source; the browser's is a copy
       keptThere = s.written.some(isOriginals);
-      restored = s.restored?.length ?? 0;
       reloaded = !!s.reloaded;
+      if (found === opened || reloaded) putBack = backBefore + (s.restored?.length ?? 0); // not when another project opened meanwhile
+      spoiled = (s.spoiled ?? []).filter((/** @type {string} */ p) => !saidSpoiled.has(p));
       out.linked = folder.name;
       out.synced = s.written.length;
       if (s.conflicts.length) out.conflicts = s.conflicts;
@@ -194,7 +199,14 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     const notices = quiet ? [] : due.map((f) => { const n = f.told ? 0 : alteredIn(f.problems), its = f.kept; if (n) f.told = true; f.kept = null; kept = addKept(kept, its); return saveNotice(n, its); }).filter(Boolean);
     if (kept) out.kept = /** @type {Kept} */ (kept).files;
     const lost = notices.length;
-    if (restored) notices.push(`${restored === 1 ? '1 file in originals/ had been changed in the folder and is' : `${restored} files in originals/ had been changed in the folder and are`} there again as before.`);
+    if (putBack && !quiet) {
+      notices.push(`${putBack === 1 ? '1 file in originals/ had been changed in the folder and is' : `${putBack} files in originals/ had been changed in the folder and are`} there again as before.`);
+      putBack = 0;
+    }
+    if (spoiled.length && !quiet) {
+      notices.push(`${spoiled.length === 1 ? '1 file in originals/ is' : `${spoiled.length} files in originals/ are`} not as kept there, and no whole copy is left to put back.`);
+      for (const p of spoiled) saidSpoiled.add(p);
+    }
     if (store.persisted && !(await store.persisted())) notices.push('The browser has not agreed to keep this data; download a zip to be safe.');
     if (notices.length) out.notice = notices.join(' ');
     if (lost) tell(/** @type {string} */ (out.notice));
@@ -231,7 +243,7 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     /** Before another font loads: a family started with newFamily counts as unsaved until its first save. @param {boolean} fresh */
     startOpen(fresh) { freshFamily = fresh; },
     /** After it loaded: its revision is the saved one, a new session id comes with the next save. @param {{ handle: any, name: string } | null} linkedTo */
-    finishOpen(linkedTo) { savedRev = session.font.rev; linked = linkedTo; sessionId = null; found = newFound(); owed = []; tell(''); },
+    finishOpen(linkedTo) { savedRev = session.font.rev; linked = linkedTo; sessionId = null; found = newFound(); owed = []; putBack = 0; saidSpoiled = new Set(); tell(''); },
     /** What the open found, as its report lists it. @param {OpeningProblem[]} problems */
     openFound(problems) { found.problems = problems; },
     /** Mark the current revision as saved (a font loaded from elsewhere). */

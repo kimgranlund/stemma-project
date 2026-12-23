@@ -1,5 +1,7 @@
 // One problem of each kind an open finds, made by changing the files of a saved project: for the tests of the save's
 // notice (test/savedAsRead.test.js) and of the places of a problem (test/problemPlaces.test.js).
+import { createMemoryFS } from '../../src/store/fs.js';
+import { createProjectStore } from '../../src/store/store.js';
 import { createSampleFont } from '../../src/data/sampleFont.js';
 import { setup } from './files.js';
 
@@ -147,5 +149,5 @@ export async function openBroken(edits, font = createSampleFont()) {
   }
   await s.run('new Other --discard');
   const open = () => s.run(`open ${id} --discard`);
-  return { ...s, id, base, open, opened: await open(), report: (await s.store.load({ projectId: id })).report };
+  return { ...s, id, base, open, opened: await open(), report: (await createProjectStore(createMemoryFS([...s.rootFS.files])).load({ projectId: id })).report }; // another store: this one holds the font as it was opened
 }

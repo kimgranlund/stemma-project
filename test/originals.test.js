@@ -13,7 +13,7 @@ import { registry } from '../src/kernel/index.js';
 import { problemIds } from '../src/core/problemIds.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { mountCanvasNote } from '../src/ui/canvasNote.js';
-import { originalsRank, keepOriginals, openedState } from '../src/store/originals.js';
+import { keepOriginals, openedState } from '../src/store/originals.js';
 import { findSources, loadProject, saveProject } from '../src/store/project.js';
 import { createProjectStore } from '../src/store/store.js';
 import { syncToLinked } from '../src/store/storeLinked.js';
@@ -381,6 +381,23 @@ test('pins or a reference record changed while a project opens: the file, which 
   }
 });
 
+test('pins changed after they were read lose nothing, and a kept file that is whole is not written again', async () => {
+  const PINS = 'settings/collections.json', s = await openBroken({ [PINS]: () => '[]' }), { numerals } = s.session;
+  Object.defineProperties(numerals, { revision: { get: () => 9 }, dirty: { get: () => true }, pins: { get: () => [{ id: 'new' }] } });
+  assert.equal((await s.run('save')).kept, undefined);
+  assert.match(/** @type {string} */ (dec(s.rootFS.files.get(s.base + PINS))), /new/);
+
+  const root = createMemoryFS(), before = await files({ [N]: COMMENT });
+  for (const width of [777, 778]) { // the second time the file is as it was again, and loses the same
+    const store = createProjectStore(root, { locks: null }), { font, projectId } = await store.importFiles({ files: [...before] });
+    const { write } = root, wrote = /** @type {string[]} */ ([]); // the second import took the kept file over from the trash
+    root.write = async (/** @type {string} */ p, /** @type {any} */ d) => { if (/originals\/[0-9a-f]{64}/.test(p)) wrote.push(p); return write.call(root, p, d); };
+    const { originals: kept } = await store.save({ font: wider(font, 'n', width) });
+    root.write = write;
+    assert.deepEqual([kept?.files, wrote.length, originals(inStore(root, projectId)).kept.size], [1, width === 777 ? 1 : 0, 1]);
+  }
+});
+
 test('a save that lands after another project opened marks nothing of that one: its pins, changed before they are read, are kept', async () => {
   const PINS = 'settings/collections.json', old = '[{"id":"mine"}]', s = await openBroken({ [PINS]: () => old }), { save, readFiles } = s.store, { numerals } = s.session;
   await s.run('new Another --discard');
@@ -640,7 +657,6 @@ test('the folder tells git to leave it alone: its .gitignore is written again wh
     await store.save({ font });
     assert.equal(originals(inStore(root, projectId)).ignore, '*\n');
   }
-  assert.deepEqual(['originals/.gitignore', `originals/${'a'.repeat(64)}.glif`, `originals/${'0'.repeat(26)}.json`, 'originals/emptied.json', 'originals/Mine.ufo/lib.plist', 'stemma.json'].map(originalsRank), [0, 1, 2, 2, 3, 3]);
 });
 
 test('a second loss of a file adds its bytes and a record; a settle goes over with its place while the value used is the same', async () => {
@@ -689,7 +705,11 @@ test('a second loss of a file adds its bytes and a record; a settle goes over wi
   const torn = next((r) => { r.settled = [settle]; }, '1OO');
   torn.set(`${ROOT}/originals/${'7'.repeat(26)}.json`, enc('{"pla'));
   const third = JSON.parse(/** @type {string} */ (dec([...(await open(torn))].filter(([p]) => /originals\/0[0-9A-Z]{25}\.json$/.test(p)).sort().at(-1)?.[1])));
-  assert.deepEqual(third.settled, [settle]);
+  assert.deepEqual(third.settled, [settle], 'a part of a record says nothing');
+  // One of another shape may have undone the settle.
+  torn.set(`${ROOT}/originals/${'7'.repeat(26)}.json`, enc(JSON.stringify({ version: 2, settles: { [id]: false } })));
+  const after = JSON.parse(/** @type {string} */ (dec([...(await open(torn))].filter(([p]) => /originals\/0[0-9A-Z]{25}\.json$/.test(p)).sort().at(-1)?.[1])));
+  assert.deepEqual(after.settled, []);
 });
 
 test('a record names three things of a file and at most 5,000 places: those with an old text first, then the others, then the dropped ones', async () => {

@@ -110,12 +110,12 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
 
   const importer = createImporter({ rootFS, projectFS, deferCopy, holding, hold, exists, trash });
 
-  /** Move a project to trash/, its stemma.json last, so one that fails part way stays in the list to be deleted again. The trash is kept until freeStorage() empties it. */
-  async function trash(id) {
+  /** Move a project to trash/, its stemma.json last, so one that fails part way stays in the list to be deleted again. The trash is kept until freeStorage() empties it. then runs before another tab can. @param {string} id @param {() => Promise<void>} [then] */
+  async function trash(id, then = async () => {}) {
     const files = await rootFS.list(`projects/${id}`);
     const dest = `trash/${id}-${Date.now()}`;
     const move = (/** @type {boolean} */ manifest) => eachFile(files.filter((p) => (basename(p) === 'stemma.json') === manifest), (p) => rootFS.rename(p, dest + p.slice(`projects/${id}`.length)));
-    await holding('trash', async () => { await move(false); await move(true); });
+    await holding('trash', async () => { await move(false); await move(true); await then(); });
     await rootFS.removeTree(`projects/${id}`);
   }
 
