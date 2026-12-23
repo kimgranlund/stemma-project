@@ -145,22 +145,15 @@ const glyphWords = (rest) => wordsOf(rest).flatMap((w) => (w.quoted ? [w.text] :
  */
 const isName = (w, first) => !w.text.startsWith('--') || (w.quoted && first);
 
-/** What stands before the first lone -- outside quotes, and the why after it; no why for a line with none. @param {string} rest @returns {{ head: string, why: string | undefined }} */
-function whySplit(rest) {
-  const m = /\s+--\s+/.exec(hideQuoted(rest));
-  return m ? { head: rest.slice(0, m.index), why: rest.slice(m.index + m[0].length) } : { head: rest, why: undefined };
-}
-
 /**
  * A line's words and its why, which stands after a lone -- or, where it would not read back there, as --why "…".
  * --why is read as a word of its own, never inside a quoted value. Quotes inside a JSON body do not pair as words do,
  * so after one only a --why at the very end counts, which is where a tool's line has it. A line with both is refused.
- * @param {string} cmd @param {string} rest @param {{ bare?: boolean }} [o] bare: the line may be a why and nothing else
+ * @param {string} cmd @param {string} rest
  * @returns {{ body: string, why: string | undefined }}
  */
-function bodyAndWhy(cmd, rest, { bare = false } = {}) {
-  const { head, why } = whySplit(`${bare ? ' ' : ''}${rest}`);
-  const body = head.trim();
+function bodyAndWhy(cmd, rest) {
+  const cut = splitWhy(rest), body = cut.body.trim(), why = cut.has ? cut.why : undefined;
   // open: the quote after --why has no end before the " -- " that starts another why.
   const once = (open = false) => {
     if (why === undefined) return;
@@ -311,7 +304,7 @@ export const COMMAND_TABLE = {
   },
   spacing({ t, rest }) {
     // spacing [refresh] [O,W] [--master Bold] [-- why]
-    const { body, why } = bodyAndWhy('spacing', rest, { bare: true });
+    const { body, why } = bodyAndWhy('spacing', rest);
     const { value: master, rest: names } = namedOption(body, 'master');
     const first = /^(refresh|status)(?=\s|$)/.exec(names)?.[1];
     const list = glyphWords(first ? names.slice(first.length) : names);
@@ -351,8 +344,9 @@ export const COMMAND_TABLE = {
     const value = (f) => {
       const m = hideQuoted(body).match(new RegExp(`(^|\\s)--${f}(?:=(\\S*)|\\s+(?!--)(\\S+))?(?=\\s|$)`));
       if (!m) return undefined;
-      body = body.slice(0, m.index) + m[1] + body.slice(/** @type {number} */ (m.index) + m[0].length);
-      const raw = m[2] ?? m[3];
+      const end = /** @type {number} */ (m.index) + m[0].length, hidden = m[2] ?? m[3];
+      const raw = hidden && body.slice(end - hidden.length, end);
+      body = body.slice(0, m.index) + m[1] + body.slice(end);
       if (raw === undefined || raw === '') throw new Error(`anatomy: --${f} takes a number, such as --${f} 6`);
       return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(raw) ? Number(raw) : raw;
     };
@@ -411,14 +405,14 @@ export const COMMAND_TABLE = {
   gesture({ session, rest }) {
     // gesture [steps] [--all-masters|--this-master] -- Label: a canvas gesture as the script writes it; one undo
     // step on the glyph and master in view through canvas.commitSteps, exactly as the drag made it.
-    const { head, why: label } = whySplit(rest);
+    const { body: head, why: label } = splitWhy(rest);
     const body = takeFlags(head, ['all-masters', 'this-master']);
     const allMasters = body.found.has('all-masters') ? true : body.found.has('this-master') ? false : undefined;
     let steps;
     try { steps = JSON.parse(body.rest); } catch { throw new Error('gesture: give the steps as JSON, such as gesture [{"op":"moveNodes","args":{"ids":["n4"],"dx":0,"dy":8}}] -- Drag'); }
     if (!Array.isArray(steps) || !steps.length) throw new Error('gesture: the steps are a JSON list of { op, args }');
     for (const st of steps) registry.get(st.op);
-    return session.canvas.commitSteps(steps, label?.trim() || 'Gesture', { allMasters, record: false });
+    return session.canvas.commitSteps(steps, label || 'Gesture', { allMasters, record: false });
   },
   masters({ session, rest }) {
     // masters all | masters current: the opt-in "move in all masters" mode for gestures.
@@ -523,7 +517,7 @@ export const COMMAND_TABLE = {
   },
   draw({ t, rest, plan }) {
     // draw K [--replace] [--propose] [--plan] [--skeleton '{...}'] [-- why]
-    const { body, why } = bodyAndWhy('draw', rest, { bare: true });
+    const { body, why } = bodyAndWhy('draw', rest);
     const opts = /** @type {Record<string, any>} */ ({ ...(why ? { why } : {}), ...(plan ? { plan } : {}) });
     const read = wordsOf(body), toks = read.map((w) => w.text);
     let target;
@@ -538,7 +532,7 @@ export const COMMAND_TABLE = {
   },
   system({ t, rest, plan }) {
     // system show [--case upper] | system set name=value ... [--case upper] [--master Bold] [--propose] [-- why] | system name name=expr ... [--case upper] [-- why] | system redraw [glyphs] [--plan] [-- why] | system score --piece '{...}' [--master Bold]
-    const { head: body, why } = whySplit(rest);
+    const { body, why } = splitWhy(rest);
     const read = wordsOf(body), toks = read.map((w) => w.text);
     const action = toks[0] ?? 'show';
     const opts = /** @type {Record<string, any>} */ ({ ...(why ? { why } : {}), ...(plan ? { plan } : {}) });
@@ -613,7 +607,7 @@ export const COMMAND_TABLE = {
     return t.project({ action: 'storage' }, PERSON);
   },
   checkpoint({ t, rest }) {
-    const { body: name, why } = bodyAndWhy('checkpoint', rest, { bare: true });
+    const { body: name, why } = bodyAndWhy('checkpoint', rest);
     return t.project({ action: 'checkpoint', name: tokenize(name).join(' ') || undefined, why }, PERSON);
   },
   checkpoints: ({ t }) => t.project({ action: 'checkpoints' }, PERSON),
@@ -657,16 +651,14 @@ export const COMMAND_TABLE = {
   answer({ t, rest }) {
     // answer [$qN] [CHOICE] [Field=value …] [-- comment]: the person's answer; CHOICE is a number or the start of a label.
     // The first " -- " (or a leading "-- ") starts the comment; any later one stays in it.
-    const at = hideQuoted(rest).search(/(?:^|\s)--(?:\s|$)/);
-    const head = at < 0 ? rest : rest.slice(0, at);
-    const comment = at < 0 ? undefined : rest.slice(at).replace(/^\s*--/, '');
-    const toks = tokenize(head ?? '');
+    const { body, why: comment } = splitWhy(rest);
+    const toks = tokenize(body);
     const id = toks[0]?.startsWith('$q') ? toks.shift() : undefined;
     const fields = Object.fromEntries(toks.filter((x) => x.includes('=')).map((x) => [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)]));
     const choice = toks.filter((x) => !x.includes('=')).join(' ');
     // With no choice, the comment is the answer in the person's own words: answer $q1 -- the two small boxes
-    if (!choice && !comment?.trim()) throw new Error('answer: give the choice, by number or label, as in: answer $q1 2, or your own words after --, as in: answer $q1 -- the left one');
-    return t.answer(id, { ...(choice ? { choice } : {}), fields, ...(comment ? { comment: comment.trim() } : {}) });
+    if (!choice && !comment) throw new Error('answer: give the choice, by number or label, as in: answer $q1 2, or your own words after --, as in: answer $q1 -- the left one');
+    return t.answer(id, { ...(choice ? { choice } : {}), fields, ...(comment ? { comment } : {}) });
   },
   sample: ({ session, rest }) => runSample(session, rest),
   derive: ({ session, rest }) => runDerive(session, rest),
@@ -1052,7 +1044,7 @@ async function runOne(session, text, cmd, rest, record, who) {
       throw new Error(message);
     };
     // Words after a lone -- are the why; a --plan there would be read as words and the edit would run for real.
-    const late = (whySplit(rest).why ?? '').match(/(?:^|\s)--(plan|json)(?=\s|$)/);
+    const late = splitWhy(rest).why.match(/(?:^|\s)--(plan|json)(?=\s|$)/);
     if (late) refuse(`${cmd}: --${late[1]} goes before the -- why, as in ${cmd} … --${late[1]} -- why; after it, it would be part of the why and the edit would run.`);
     if (taken.found.has('json') && !taken.found.has('plan')) refuse(`${cmd}: --json prints a plan as data; give it with --plan, as in ${cmd} … --plan --json`);
     if (taken.found.has('plan') && (cmd === 'propose' || takeFlags(taken.rest, ['propose']).found.has('propose'))) {

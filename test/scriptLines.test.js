@@ -309,8 +309,8 @@ test('a line typed or saved before reads as it did', async () => {
 
 test('a call whose line would run as more than one command is refused before it runs, and writes no line', async () => {
   const { runsAsOne } = /** @type {any} */ (pipeline);
-  for (const line of ['inspect n1 ; accept $p1', 'find n / all >> corner | inspect', 'inspect n1\naccept $p1', 'inspect n1\u2028accept $p1', '# status', 'inspect $a & $b', 'edit [{"op":"x","args":{"note":"}}] ; accept $p1"}}]']) assert.equal(runsAsOne(line), false, line);
-  for (const line of ['inspect "n1 ; accept $p1"', 'edit [] -- a ; accept $p1', 'inspect "$a & $b"', 'help n ; o']) assert.equal(runsAsOne(line), true, line);
+  for (const line of ['inspect n1 ; accept $p1', 'find n / all >> corner | inspect', 'inspect n1\naccept $p1', 'inspect n1\u2028accept $p1', '# status', 'inspect $a & $b']) assert.equal(runsAsOne(line), false, line);
+  for (const line of ['inspect "n1 ; accept $p1"', 'edit [] -- a ; accept $p1', 'inspect "$a & $b"', 'help n ; o', 'edit [{"op":"x","args":{"note":"}}] ; accept $p1"}}]']) assert.equal(runsAsOne(line), true, line);
   const { session } = await scene();
   assert.deepEqual(['inspect n1 ; accept $p1', 'inspect n1'].map((l) => /** @type {any} */ (session).runsAsOne(l)), [false, true], 'the session answers what the command line does');
   /** @type {any} */ (session).runsAsOne = () => false;

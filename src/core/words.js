@@ -87,28 +87,57 @@ export function quoteWord(value) {
  */
 export const jsonWord = (value) => hideDashes(spellSeparators(JSON.stringify(value))).replace(/\$(?=[A-Za-z_]\w*\s+[&+-]\s+\$)/g, '\\u0024');
 
-/** Where the JSON body a line starts with ends, its strings read as JSON reads them; 0 for a line that starts with none. @param {string} line */
-function jsonEnd(line) {
-  if (!/^\s*[[{]/.test(line)) return 0;
+/** Where the JSON body that opens at `from` ends, its strings read as JSON reads them; -1 when it does not close. @param {string} line @param {number} from */
+function jsonEnd(line, from) {
   let depth = 0;
-  for (const m of line.matchAll(/"(?:\\.|[^"\\])*"|[[\]{}]/gs)) {
-    if (m[0].length > 1) continue;
-    depth += m[0] === '[' || m[0] === '{' ? 1 : -1;
-    if (depth === 0) return m.index + 1;
+  for (let i = from; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"') {
+      for (i++; i < line.length && line[i] !== '"'; i++) if (line[i] === '\\') i++;
+    } else if (c === '[' || c === '{') depth++;
+    else if ((c === ']' || c === '}') && --depth === 0) return i;
   }
-  return 0;
+  return -1;
 }
+
+/** The inside of each string of a JSON body filled in. @param {string} json */
+const hideStrings = (json) => json.replace(/"((?:\\.|[^"\\])*)"/gs, (_, inside) => `"${'x'.repeat(inside.length)}"`);
+
+/** The last line filled in, since each reader of a line asks for it again. */
+let last = { line: '', hidden: '' };
 
 /**
  * A line with the inside of each quoted value filled in, every character still at its place: what a reader searches
  * for flags and the why, so that none is found in a value. A quote opens a value at the start of a word or after = and
- * the like (Kim's is a word), and one with no partner is an ordinary character.
+ * the like (Kim's is a word), and closes it at the next quote of its kind if a value can end there, before a space, a
+ * closing bracket, a comma or a colon. Any other quote is an ordinary character. The strings of a JSON body, at
+ * the start of a word, are read as JSON reads them.
  * @param {string} line
  */
 export function hideQuoted(line) {
-  const fill = (/** @type {string} */ s) => s[0] + 'x'.repeat(s.length - 2) + s[0];
-  const at = jsonEnd(line);
-  return line.slice(0, at).replace(/"(?:\\.|[^"\\])*"/gs, fill) + line.slice(at).replace(/(^|[\s=(,[{:])("[^"]*"|'[^']*')/g, (_, before, s) => before + fill(s));
+  if (line === last.line) return last.hidden;
+  let out = '', at = 0;
+  // Once a body does not close, none is looked for again: each would read to the end of the line.
+  let bodies = true;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if ((c === '[' || c === '{') && bodies && (i === 0 || /\s/.test(line[i - 1])) && /^.\s*["[{\]}]/s.test(line.slice(i, i + 40))) {
+      const end = jsonEnd(line, i);
+      if (end < 0) { bodies = false; continue; }
+      out += line.slice(at, i) + hideStrings(line.slice(i, end + 1));
+      at = end + 1;
+      i = end;
+    } else if ((c === '"' || c === "'") && (i === 0 || /[\s=(,[{:]/.test(line[i - 1]))) {
+      const end = line.indexOf(c, i + 1);
+      if (end > 0 && (end + 1 === line.length || /[\s,)\]}:]/.test(line[end + 1]))) {
+        out += line.slice(at, i + 1) + 'x'.repeat(end - i - 1);
+        at = end;
+        i = end;
+      }
+    }
+  }
+  last = { line, hidden: out + line.slice(at) };
+  return last.hidden;
 }
 
 /**
