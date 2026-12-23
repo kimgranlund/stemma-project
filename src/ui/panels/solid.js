@@ -5,7 +5,7 @@
 // model without a DOM (the template tag is never called there).
 
 import { render } from '../../vendor/solid/web/web.js';
-import { For, Show, Switch, Match } from '../../vendor/solid/solid-js/solid.js';
+import { For, Show, Switch, Match, createMemo } from '../../vendor/solid/solid-js/solid.js';
 
 const html = globalThis.document ? (await import('../../vendor/solid/html/html.js')).default : null;
 
@@ -22,4 +22,16 @@ export const tpl = html ? html.define({ For, Show, Switch, Match }) : () => { th
  */
 export function solidPanel(Component) {
   return (el, ctx) => render(() => Component(ctx), el);
+}
+
+/**
+ * The value a field shows, drawn again only when it or what it is for (a master, the picked cuts, the open font) changes:
+ * an edit elsewhere in the font leaves a value being typed in the field (#961).
+ * @template T
+ * @param {() => T} value @param {() => any[]} what
+ * @returns {() => T}
+ */
+export function fieldValue(value, what) {
+  const held = createMemo(() => ({ value: value(), what: what() }), { equals: (/** @type {any} */ a, /** @type {any} */ b) => a.value === b.value && a.what.every((/** @type {any} */ x, /** @type {number} */ i) => x === b.what[i]) });
+  return () => held().value;
 }

@@ -9,7 +9,7 @@ import { createEffect, createMemo, createSignal, onCleanup } from '../../vendor/
 import { explainPair, groupName } from '../../core/kerning.js';
 import { glyphNameOf } from '../../core/ids.js';
 import { masterOfTarget } from '../../core/model.js';
-import { solidPanel, tpl } from './solid.js';
+import { fieldValue, solidPanel, tpl } from './solid.js';
 
 /** @import { Font } from '../../core/types.js' */
 
@@ -248,7 +248,7 @@ function Pane({ ui, session, head }) {
             const key = item(k);
             const r = /** @type {KernRow} */ (byKey().get(key));
             const pair = `${r.left} ${r.right}`;
-            const stored = () => byKey().get(key)?.value ?? r.value;
+            const stored = fieldValue(() => byKey().get(key)?.value ?? r.value, () => [list().id, session.state.undoStack]);
             return tpl`<tr data-kern-key=${key} data-kern-pair=${pair}><td><code>${r.left}</code></td><td><code>${r.right}</code></td>
               <td class="num"><input type="number" step="any" size="5" data-act="value" aria-label=${`Kerning of ${pair}`} value=${stored}
                 onInput=${(e) => { typedFor = { history: session.state.undoStack, master: list().id, text: e.currentTarget.value }; }}
