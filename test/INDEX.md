@@ -39,6 +39,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `decisions.test.js` | The decision cards' state (src/ui/decisions.js) and the layout helpers (src/ui/layout.js), against a real session: no DOM. |
 | `derive.test.js` | A derived italic sibling, sheared at export from the same source (issue #85). |
 | `designspace.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/tools/modelTools.js`. |
+| `designspaceNumbers.test.js` | What stands in for a number of a designspace that is none, and what is kept (src/store/designspaceNumbers.js, #917). |
 | `diagnostics.test.js` | Problems and diagnostics (docs/design/problems-and-diagnostics.md): the buffer, redaction, the report and its schema, the GitHub link, the capture hooks and the worker pool's … |
 | `doors.test.js` | The outside doors: the stemma binary and its Node host on a .stemma folder, the MCP handler, and WebMCP registration (src/doors/, bin/). |
 | `draw.test.js` | Tests `src/core/expr.js`, `src/draw/measure.js`, `src/measure/ink.js`. |

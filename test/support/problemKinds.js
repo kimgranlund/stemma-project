@@ -11,7 +11,9 @@ export const PLIST = (/** @type {string} */ body) => `<?xml version="1.0"?><plis
 const ID = /(<key>com\.stemma\.glyphId<\/key>\s*<string>)([^<]*)(<\/string>)/;
 /** Add a layer to layercontents.plist. @param {string} text @param {string} name */
 export const withLayer = (text, name) => text.replace(/<\/array>\s*<\/plist>/, `<array><string>${name}</string><string>glyphs.${name}</string></array></array></plist>`);
-export const SMART = 'com.stemma.smart.1';
+export const SMART = 'com.stemma.smart.1', DESIGNSPACE = 'sources/StemmaTest.designspace';
+/** <instances> with one whose place is a word. */
+const WIDE = '<instances><instance name="Wide" stylename="Wide"><location><dimension name="Weight" xvalue="wide"/></location></instance></instances></designspace>';
 /**
  * One problem of each kind the project readers make: whether it is counted, and how the files are changed to make it.
  * @type {[string, boolean, Edits][]}
@@ -24,6 +26,9 @@ export const KINDS = [
   ['a number in the lib', true, { [`${LIGHT}lib.plist`]: (t) => t.replace('<dict>', '<dict><key>x.y</key><real>1e999</real>') }],
   ['a number in the font info', true, { [`${LIGHT}fontinfo.plist`]: (t) => t.replace('<dict>', '<dict><key>italicAngle</key><real>1e999</real>') }],
   ['another units per em in a master', true, { 'sources/StemmaTest-Bold.ufo/fontinfo.plist': (t) => t.replace('<integer>1000<', '<integer>2048<') }],
+  ['an axis with no number for its maximum', true, { [DESIGNSPACE]: (t) => t.replace(/maximum="[^"]*"/, 'maximum="7OO"') }],
+  ['a master\'s place that is no number', true, { [DESIGNSPACE]: (t) => t.replace('xvalue="700"', 'xvalue="7OO"') }],
+  ['an instance\'s place that is no number', false, { [DESIGNSPACE]: (t) => t.replace('</designspace>', WIDE) }],
   ['a UFO of format 2', true, { [`${LIGHT}metainfo.plist`]: (t) => t.replace('<integer>3', '<integer>2') }],
   ['an id two glyphs hold', true, { [`${LIGHT}glyphs/o.glif`]: (t, all) => t.replace(ID, `$1${ID.exec(all(`${LIGHT}glyphs/n.glif`))?.[2]}$3`) }],
   ['a treatment listed twice', true, { 'settings/treatments.json': () => '{"treatment:ink-trap":{"depth":4},"inkTrap":{"depth":2}}' }],
@@ -59,6 +64,10 @@ export const MORE = [
   ['two components with one id', { [NN]: (t) => t.replaceAll('base="n"', 'base="n" xScale="1OO"').replace('"c2"', '"c1"') }],
   ['points, a height and a code point', { [N]: (t) => { let k = 0; return t.replace(/<point x="[^"]*"/g, (m) => (k++ < 4 ? '<point x="1e999"' : m)).replace('identifier="n3"', '').replace('hex="006E"', 'hex="00G1"').replace('<advance ', '<advance height="tall" '); } }],
   ['treatments and a lib entry in a glyph', { [N]: (t) => t.replace(/<lib>\s*<dict>/, `$&<key>x.y</key><real>1e999</real><key>com.stemma.treatments</key><array><dict><key>id</key><string>t1</string>${bad}</dict><dict>${bad}</dict></array>`) }],
+  ['a designspace as Stemma wrote one with no place for Bold', { [DESIGNSPACE]: (t) => t.replace('minimum="300" maximum="700"', 'minimum="NaN" maximum="Infinity"').replace('xvalue="700"', 'xvalue="NaN"') }],
+  ['a layer\'s place, and axis limits that are empty or missing', { [DESIGNSPACE]: (t) => t.replace('minimum="300" maximum="700" default="300"', 'maximum="" default="300"').replace(/xvalue="500"(?=[^]*xvalue="500")/, 'xvalue="5e2"').replace(/xvalue="500"/, 'xvalue="5OO"') }],
+  ['a map, and the limits of a rule', { [DESIGNSPACE]: (t) => t.replace(/(<axis [^>]*?)\/>/, '$1><map input="300" output="300"/><map input="5OO" output="1e999"/><map input="700" output="700"/></axis>')
+    .replace('</axes>', '</axes><rules><rule name="R"><conditionset><condition name="Weight" minimum="NaN" maximum="700"/></conditionset><sub name="n" with="o"/></rule></rules>') }],
   ['a group', { [`${LIGHT}groups.plist`]: () => PLIST('<key>public.kern1.x</key><array><real>1OO</real></array>') }],
   ['units per em no font can have', { [`${LIGHT}fontinfo.plist`]: units('0') }],
   ['two masters of other units per em', { [`${MEDIUM}fontinfo.plist`]: units('500'), [`${BOLD}fontinfo.plist`]: units('2048') }],

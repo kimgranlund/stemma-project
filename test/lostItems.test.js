@@ -432,6 +432,11 @@ const FOUND = {
     'Light glyphs/n.glif | unread: lib x.y=',
     'Light kerning.plist | unread: n o=',
   ],
+  'an axis with no number for its maximum': ['sources/StemmaTest.designspace | unread: axes axis maximum=7OO'],
+  'a master\'s place that is no number': ['sources/StemmaTest.designspace | unread: sources source place 2 location dimension xvalue=7OO'],
+  'a designspace as Stemma wrote one with no place for Bold': ['sources/StemmaTest.designspace | unread: axes axis minimum=NaN; axes axis maximum=Infinity; sources source place 3 location dimension xvalue=NaN'],
+  'a layer\'s place, and axis limits that are empty or missing': ['sources/StemmaTest.designspace | unread: axes axis maximum=; sources source place 4 location dimension xvalue=5OO'],
+  'a map, and the limits of a rule': ['sources/StemmaTest.designspace | unread: axes axis map place 2 input=5OO; axes axis map place 2 output=1e999'],
   'a glyph that differs in two masters': [
     'Medium glyphs/o.glif | dropped: point id n2 type=curve',
     'Bold glyphs/o.glif | dropped: point id n2 type=curve',

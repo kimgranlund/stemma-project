@@ -2,7 +2,7 @@
 // The readers put the value a missing one has in its place, or leave the entry out, and say so with these words, so
 // none gets into the font and one bad number does not keep the rest of the font shut (docs/design/stemma-project-folder.md).
 //
-// Exports: soundEntries, textOfNumber, hexCodePoint, unreadableText, unreadableProblem.
+// Exports: numberOfText, soundEntries, textOfNumber, hexCodePoint, unreadableText, unreadableProblem.
 
 import { UnreadNumber } from '../formats/plist.js';
 
@@ -26,6 +26,9 @@ export function soundEntries(record, leftOut) {
     return bad === undefined;
   })));
 }
+
+/** The number an attribute's text is, or NaN: also when there is none, where Number('') is 0. @param {string | undefined} text */
+export const numberOfText = (text) => (text?.trim() === '' ? NaN : Number(text));
 
 /** A number's text as the file has it, where the reader kept it. @param {number | UnreadNumber} v */
 export const textOfNumber = (v) => (v instanceof UnreadNumber ? v.text : String(v));

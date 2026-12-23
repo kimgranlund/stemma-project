@@ -27,7 +27,7 @@ import { parseXML, elements, firstElement, sourceOf, textOf, attrString, formatN
 import { LABEL_COLORS, labelOfColor } from '../core/glyphProperties.js';
 import { checkedPlacement } from '../core/backgroundImage.js';
 import { fromElement, toPlistLines } from '../formats/plist.js';
-import { soundEntries, hexCodePoint } from './unreadable.js';
+import { soundEntries, hexCodePoint, numberOfText } from './unreadable.js';
 import { storedId, codeName, mapAnatomy, mapTreatments, upgradeTreatments } from './storedIds.js';
 
 /** Glyph lib keys Stemma owns. Glyph-level keys are written to the default master's .glif only. */
@@ -84,7 +84,7 @@ export function readGlif(text, masterId) {
   const unreadable = [];
   /** @param {string | undefined} raw @param {number} used @param {typeof unreadable[number]['say']} say */
   const number = (raw, used, say) => {
-    const v = raw?.trim() === '' ? NaN : Number(raw); // Number('') is 0
+    const v = numberOfText(raw);
     if (Number.isFinite(v)) return v;
     unreadable.push({ say, value: raw ?? 'missing', was: raw, used });
     return used;
