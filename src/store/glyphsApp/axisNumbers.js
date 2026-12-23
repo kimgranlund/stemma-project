@@ -15,7 +15,8 @@
 // Exports: withAxisNumbers, finiteDesignspace, badDesign.
 
 import { numberOrText, AXIS_FIELDS } from './glyphs2.js';
-import { designLoc, covers, instanceActive, fitsAxis, REPLACED, NO_LOCATION, NO_LOCATIONS, NO_MAPPING } from './axes.js';
+import { designLoc, covers, instanceActive, REPLACED, NO_LOCATION, NO_LOCATIONS, NO_MAPPING } from './axes.js';
+import { fitsAxis } from '../../formats/designspace.js';
 import { UnreadNumber } from '../../formats/plist.js';
 
 /** Whether a design value can be written: formatNumber (src/formats/xml.js) multiplies it by a million. @param {any} n */

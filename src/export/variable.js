@@ -17,7 +17,7 @@
 
 import { exportTargets, resolveExportTarget, skipExportGlyphs, skippedTreatments, featuresSource, featureSyntaxProblem } from './sources.js';
 import { fontLayout } from './features.js';
-import { designAxes, mapToUser, readRules } from '../formats/designspace.js';
+import { designAxes, mapToUser, readRules, fitsAxis } from '../formats/designspace.js';
 import { parseXML, firstElement } from '../formats/xml.js';
 import { fromElement, num } from '../formats/plist.js';
 import { featureVariations, variationLookups } from './featureVars.js';
@@ -65,6 +65,10 @@ function axesForFvar(axes) {
     const back = pairs.findIndex(([, d], i) => i > 0 && d < pairs[i - 1][1]);
     if (back > 0) throw new Error(`export variable: the ${a.name ?? a.tag} axis map goes back down (user ${pairs[back - 1][0]} is design ${pairs[back - 1][1]}, user ${pairs[back][0]} is design ${pairs[back][1]}); fontmake refuses it too. Fix the axis map (in Glyphs, the masters' and instances' Axis Location values) so design values rise with user values.`);
     const user = { min: mapToUser(a, a.min), default: mapToUser(a, a.default), max: mapToUser(a, a.max) };
+    // Every 16.16 number the font takes from an axis is one of these, or an instance's place held between them (fvar, STAT);
+    // avar and the regions hold -1 to 1. One too large would wrap round: 40000 would be written as -25536.
+    const far = [...new Set([user.min, user.default, user.max])].filter((v) => !fitsAxis(v));
+    if (far.length) throw new Error(`export variable: the ${a.name ?? a.tag} axis${(a.name ?? a.tag) === a.tag ? '' : ` (${a.tag})`} has the user value${far.length === 1 ? '' : 's'} ${far.join(' and ')}, which a variable font cannot hold: an axis value is at least -32768 and less than 32768. Move the masters or change the axis range in the Masters pane, or give the axis a map to user values that fit.`);
     const segment = axisMap(a).map(([u, d]) => [normalizeValue(u, [user.min, user.default, user.max]), normalizeValue(d, [a.min, a.default, a.max])]);
     return { ...a, user, segment };
   });

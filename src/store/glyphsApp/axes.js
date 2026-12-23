@@ -12,6 +12,7 @@
 // Without any of them the axis is an identity (design values are user values).
 // Disabled custom parameters count as absent, as in glyphsLib's minimal mode.
 
+import { fitsAxis } from '../../formats/designspace.js';
 import { numberOr } from './glyphs2.js';
 import { propertyValue, variableSettingInfo } from './customParams.js';
 
@@ -27,9 +28,6 @@ function param(list, name) {
 
 /** fontTools' floatToFixedToFloat(v, 16): the value as fvar can hold it. */
 const fixed16 = (v) => Math.round(v * 65536) / 65536;
-
-/** Whether fvar can hold a user value: a Fixed, 32 bits with 16 of fraction (OpenType 1.9.1, fvar and "Data types", read 22 December 2026). @param {number} v */
-export const fitsAxis = (v) => { const n = Math.round(v * 65536); return n >= -(2 ** 31) && n < 2 ** 31; };
 
 /** What axisNumbers.js found: on an instance, the axes, by number, whose map it makes no point of; on a master, the axes it has no Axis Location for; on the font, the axes read without any Axis Location and without the Axis Mappings. */
 export const REPLACED = Symbol('replaced'), NO_LOCATION = Symbol('no location'), NO_LOCATIONS = Symbol('no locations'), NO_MAPPING = Symbol('no mapping');
