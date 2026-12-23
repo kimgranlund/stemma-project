@@ -769,6 +769,8 @@ export const COMMAND_TABLE = {
     // scene inspect compare NAME|auto   the comparison source; scene inspect segments|landmarks on|off
     const sp2 = rest.indexOf(' ');
     const name = sp2 < 0 ? rest : rest.slice(0, sp2);
+    // A why would become part of the text these take.
+    if (name === 'trace' || ['line', 'proof'].includes(sceneById(name)?.id ?? '')) refuseWhy('scene', rest);
     if (name === 'features') {
       const [tag, value] = rest.slice(sp2 + 1).trim().split(/\s+/);
       if (sp2 < 0 || value === undefined) return { proofFeatures: session.state.proofFeatures };
@@ -806,7 +808,6 @@ export const COMMAND_TABLE = {
       const st = session.state;
       return { scene: st.scene, split: st.split, focus: st.focus };
     }
-    if (sceneById(name)?.id === 'proof') refuseWhy('scene', rest);
     let tail = sp2 < 0 ? '' : rest.slice(sp2 + 1).trim();
     // --at N comes after the text, outside its quotes: "vo --at o" is a text.
     const close = /^["']/.test(tail) ? tail.indexOf(tail[0], 1) : -1;

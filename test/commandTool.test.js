@@ -221,13 +221,17 @@ test('a skill by name, a text that swallows a second command and a stray why are
   assert.match(String((await tools.dispatch(s, 'command', { line: 'check n', note: 'x' }, { by: 'agent' })).content), /input\.note is not a known argument/);
 });
 
-test('scene takes no why, and system set and name label their step without one', async () => {
+test('a scene line with a text takes no why, and system set and name label their step without one', async () => {
   const s = fresh(), { proofText } = s.state;
-  for (const line of ['scene proof "nn;oo" -- Why', 'scene proof nn -- Why', 'scene PROOF nn -- Why']) assert.match(String((await send(s, line)).content), /^scene takes no why\. Write scene .*, or put a name or a text that holds -- in quotes\.$/, line);
+  for (const line of ['scene proof "nn;oo" -- Why', 'scene proof nn -- Why', 'scene PROOF nn -- Why', 'scene line nn -- Why', 'scene line "nn" --at 1 -- Why', 'scene trace nn -- Why']) assert.match(String((await send(s, line)).content), /^scene takes no why\. Write scene .*, or put a name or a text that holds -- in quotes\.$/, line);
   assert.equal(s.state.proofText, proofText);
   assert.equal((await send(s, 'scene proof "nn -- oo"')).value.proofText, 'nn -- oo');
-  // The other scene lines are as they were.
-  for (const line of ['scene show metrics off -- Hide them', 'scene line nn --at 1 -- why', 'scene inspect compare auto -- x']) assert.equal((await send(s, line)).isError, false, line);
+  assert.match(String((await send(s, 'scene line nn --at 1 -- Why')).content), /Write scene line nn --at 1, or put/);
+  assert.equal((await send(s, 'scene trace "nn -- oo"')).value.text, 'nn -- oo');
+  assert.equal((await send(s, 'scene line "n--n -- o"')).isError, false);
+  assert.equal(s.state.lineText, 'n--n -- o');
+  // The scene lines that take no text are as they were.
+  for (const line of ['scene show metrics off -- Hide them', 'scene inspect compare auto -- x']) assert.equal((await send(s, line)).isError, false, line);
   assert.deepEqual([...s.state.hidden], ['metrics']);
   for (const line of ['system set stem=90 --case upper --master Bold', 'system set stem=null curve=0.6 terminal=null', 'system name barHeight=H*0.52 --case upper', 'system set stem=92 --master m-bold', 'system set stem=93 --master bold', 'system set stem=91 -- Mine']) assert.equal((await send(s, line)).isError, false, line);
   assert.deepEqual(steps(s).map(([label]) => label), ['Set stem=90 in the system spec (upper, Bold)', 'Set stem=null curve=0.6 terminal=null in the system spec', 'Name barHeight=H*0.52 in the system spec (upper)', 'Set stem=92 in the system spec (Bold)', 'Set stem=93 in the system spec (Bold)', 'Mine']);
