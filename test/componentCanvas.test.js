@@ -403,6 +403,12 @@ test('with another tool in hand Select all, Copy and Paste work on the outline a
   assert.deepEqual(other, select);
   assert.equal(run({ shown: () => false }).picked, 0, 'no outline shows, so Select all picks no point out of sight');
   assert.equal(run({ shown: () => false }, true).taken, 'cv', 'Copy and Paste keep to the outline that is selected');
+  const clipboard = { copied: null }, had = /** @type {any} */ (globalThis.window).getSelection;
+  run({ clipboard });
+  /** @type {any} */ (globalThis.window).getSelection = () => Object.assign(['n'], { removeAllRanges() {} });
+  try {
+    assert.equal(run({ clipboard }, true).taken, 'av', 'text on the page is selected: Copy is the browser’s, Paste the outline’s');
+  } finally { /** @type {any} */ (globalThis.window).getSelection = had; }
   const drag = run({ held: () => true });
   assert.deepEqual([drag.taken, drag.grew, drag.steps.length], ['a', 1, 0], 'a press is in progress');
 });

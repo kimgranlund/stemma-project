@@ -1290,11 +1290,11 @@ async function textAndCanvas(browser) {
     return { left: r.left, x: r.left + at.x, y: r.top + at.y, unit: q.x, zoom: view.zoom, points: points.length, picked: points.filter((p) => s.state.selection.has(p.id)).length, text: String(sel).length, across: sel.rangeCount > 0 && sel.containsNode(document.getElementById(h === 'main' ? 'input' : 'split-input'), true), cancels: window.cancels };
   }, half);
   await page.evaluate(() => { window.cancels = 0; window.copies = 0; window.addEventListener('pointercancel', () => { window.cancels++; }, true); window.addEventListener('copy', () => { window.copies++; }, true); });
-  const chat = await page.locator('[data-chat-log]').boundingBox(), said = { x: chat.x + 60, y: chat.y + 60 };
+  const chat = await page.locator('[data-chat-log]').boundingBox(), blank = { x: chat.x + 60, y: chat.y + 60 };
+  let said = blank; // a word of a message, once there is one
   /** Text selected from the left pane's heading across the canvas to the chat, as a person's drag does it. */
   const selectAcross = async () => {
     const h = await page.locator('[data-pane="glyphs"] h2').boundingBox();
-    await page.waitForTimeout(400); // past the double click
     await page.mouse.move(h.x + 2, h.y + h.height / 2);
     await page.mouse.down();
     await page.mouse.move(said.x, said.y, { steps: 6 });
@@ -1307,7 +1307,6 @@ async function textAndCanvas(browser) {
     await selectAcross();
     const before = await state(half);
     check(before.across, `${half}: the selection should lie across the canvas, or the next check proves nothing`, before);
-    await page.waitForTimeout(400);
     await page.mouse.move(before.x, before.y);
     await page.mouse.down();
     await page.waitForTimeout(300); // a Mac starts a drag from a selection only after a pause
@@ -1323,7 +1322,6 @@ async function textAndCanvas(browser) {
     await none(half);
     await selectAcross();
     const panned = await state(half);
-    await page.waitForTimeout(400);
     await page.mouse.move(panned.x, panned.y);
     await page.keyboard.down('Space');
     await page.mouse.down();
@@ -1358,7 +1356,6 @@ async function textAndCanvas(browser) {
     }
     const text = (await state('main')).text;
     check(text > 0, `text should be selected before ${how}, or the next check proves nothing`, text);
-    await page.waitForTimeout(400);
     await pick();
     const before = await state('main'), at = await steps(), copies = await page.evaluate(() => window.copies);
     await page.keyboard.press('ControlOrMeta+c');
@@ -1406,14 +1403,17 @@ async function textAndCanvas(browser) {
   await page.evaluate(async () => { await stemma.run('undo'); await stemma.run('undo'); await stemma.run('view --tool pen'); });
   await page.evaluate(() => stemma.run('view --tool select'));
 
-  // Whose a key is, by where the last press landed. Each case starts with n copied and nothing selected on the page.
+  // Whose a key is, by where the last press landed. Each case starts with n in view and copied, and nothing selected on the page.
   const key = async (k) => { await page.keyboard.press(`ControlOrMeta+${k}`); await settle(); };
   const boxed = () => page.evaluate(() => String(getSelection()).length);
   const middle = async (selector, at = 0) => { const b = await page.locator(selector).nth(at).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
-  const press = async (at) => { await page.waitForTimeout(400); await page.mouse.click(at.x, at.y); await settle(); };
+  const press = async (at) => { await page.mouse.click(at.x, at.y); await settle(); };
+  const ready = async (split, pane = 'glyphs') => {
+    await page.evaluate(async ([to, left]) => { await stemma.run(`view --split ${to}`); await stemma.run(`view --pane ${left}`); stemma.session.canvas.setGlyph('n'); }, [split, pane]);
+    await none('main');
+  };
   const copied = async (split = 'off') => {
-    await page.evaluate(async (to) => { await stemma.run(`view --split ${to}`); await stemma.run('view --pane glyphs'); stemma.session.canvas.setGlyph('n'); }, split);
-    await settle();
+    await ready(split);
     await press(await middle('.left-pane .glyph-cell[data-glyph="n"]')); // a control of a pane: the keys stay with the canvas
     await none('main');
     await key('a');
@@ -1422,10 +1422,47 @@ async function textAndCanvas(browser) {
   };
   const undoTo = async (at) => { while (await steps() > at) await page.evaluate(() => stemma.run('undo')); };
 
+  // Paste is the outline's wherever a double click left text selected, as one that opens a glyph by its cell does, and
+  // after a button is clicked while part of a field is selected.
+  const inField = (field, button) => async () => { await page.fill(field, 'words'); await page.dblclick(field); await page.click(button); };
+  await copied();
+  for (const [what, pane, split, gesture] of [
+    ["a double click on o's cell", 'glyphs', 'off', () => page.dblclick('.left-pane .glyph-cell[data-glyph="o"]')],
+    ['a double click on empty pane', 'glyphs', 'off', async () => { const b = await page.locator('.left-pane').boundingBox(); await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height * 0.7); }],
+    ['a double click on the blank chat', 'glyphs', 'off', () => page.mouse.dblclick(blank.x, blank.y)],
+    ['a double click on a Proof', 'glyphs', 'proof', async () => { const b = await page.locator('#split-view .proof').first().boundingBox(); await page.mouse.dblclick(b.x + b.width - 4, b.y + b.height - 4); }],
+    ['a tool clicked with part of a chat draft selected', 'glyphs', 'off', inField('#chat textarea', '#tool-palette [data-tool="select"]')],
+    ['a rail button clicked with part of a chat draft selected', 'glyphs', 'off', inField('#chat textarea', '[data-rail="metrics"]')],
+    ["a tool clicked with part of Find's field selected", 'find', 'off', inField('#cli-input', '#tool-palette [data-tool="select"]')],
+    ['Fit clicked with part of the glyph filter selected', 'glyphs', 'off', inField('#glyph-filter', '#fit')],
+  ]) {
+    await ready(split, /** @type {string} */ (pane));
+    await /** @type {() => Promise<void>} */ (gesture)();
+    await settle();
+    const at = await steps(), text = await boxed();
+    await key('v');
+    check(text > 0 && await steps() === at + 1 && await label() === 'Paste from n', `Paste after ${what} should add the outline`, { text, steps: await steps() - at });
+    await undoTo(at);
+    await page.evaluate(() => { for (const f of document.querySelectorAll('#chat textarea, #cli-input, #glyph-filter')) { /** @type {HTMLInputElement} */ (f).value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); } return stemma.run('view --tool select'); });
+  }
+  // A message in the chat, for a real word of it to press and select. The chat runs a command itself, with no model.
+  await page.fill('#chat textarea', 'status');
+  await page.press('#chat textarea', 'Enter');
+  await page.waitForSelector('#chat .msg.user');
+  await page.waitForFunction(() => !stemma.chat.busy);
+  await settle();
+  said = await page.evaluate(() => {
+    const walk = document.createTreeWalker(document.querySelector('#chat .msg.user'), NodeFilter.SHOW_TEXT), r = document.createRange();
+    while (walk.nextNode()) { const at = walk.currentNode.textContent.indexOf('status'); if (at >= 0) { r.setStart(walk.currentNode, at); r.setEnd(walk.currentNode, at + 6); break; } }
+    const b = r.getBoundingClientRect();
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  });
+  const words = () => page.evaluate(() => String(getSelection()).trim());
+
   // Beside a Proof or a Table every key stays with the outline, press after press: a paste redraws the scene and focus
   // falls to the page. The caret is put in the chat first, where such a press leaves it.
   for (const [scene, selector] of [['proof', '.proof-gap'], ['proof', '.proof-glyph'], ['proof', '.proof'], ['table', 'tr[data-glyph="n"]']]) {
-    await copied(scene);
+    await ready(scene);
     await press(said);
     const at = await steps();
     await press(selector === '.proof' ? await page.evaluate(() => { const r = document.querySelector('#split-view .proof').getBoundingClientRect(); return { x: r.right - 4, y: r.bottom - 4 }; }) : await middle(`#split-view ${selector}`, 1 * (scene === 'proof')));
@@ -1446,7 +1483,7 @@ async function textAndCanvas(browser) {
   await undoTo(shared);
 
   // The text of a pane or the chat: Select all is the browser's, again and again, and while its text is selected Copy is
-  // too and Paste does nothing. A pane that opens or closes in between changes neither.
+  // too; Paste is still the outline's. A pane that opens or closes in between changes neither.
   for (const [where, selector] of [['the chat', null], ['a pane', '#inspector .row-value']]) {
     await copied();
     await page.evaluate(async () => { await stemma.run('view --pane selection'); stemma.session.canvas.setSelection(stemma.session.layer.paths.flatMap((p) => p.points.map((q) => q.id))); });
@@ -1460,6 +1497,7 @@ async function textAndCanvas(browser) {
     check(await steps() === at + 1, `and Paste should add it (${where})`, await steps() - at);
     await undoTo(at);
     await page.evaluate(() => stemma.session.canvas.setSelection([]));
+    await press(selector ? await middle('[data-pane="selection"] h2') : said); // the paste gave the keys back to the canvas
     await key('a');
     const first = await boxed();
     await page.evaluate(() => stemma.run('view --pane closed'));
@@ -1469,9 +1507,25 @@ async function textAndCanvas(browser) {
     check(first > 0 && second > 0 && picked === 0, `Select all twice after a press on the text of ${where} should be the browser's both times`, { first, second, picked });
     await key('c');
     await key('v');
-    check(await page.evaluate(() => window.copies) === heard + 1 && await steps() === at, `with text selected (${where}) Copy should be the browser's and Paste add no outline`, { copies: await page.evaluate(() => window.copies) - heard, steps: await steps() - at });
+    check(await page.evaluate(() => window.copies) === heard + 1 && await steps() === at + 1, `with text selected (${where}) Copy should be the browser's and Paste still add the outline`, { copies: await page.evaluate(() => window.copies) - heard, steps: await steps() - at });
+    await undoTo(at);
     await page.evaluate(() => stemma.run('view --pane glyphs'));
   }
+  // The press on text counts until the canvas takes a key, and a press on empty space never does.
+  await copied();
+  await press(said);
+  await page.evaluate(() => stemma.session.canvas.setSelection(['n2']));
+  await page.keyboard.press('h');
+  await page.keyboard.press('v');
+  await page.keyboard.press('ArrowRight');
+  await key('a');
+  const moved = await state('main');
+  await press({ x: chat.x + chat.width / 2, y: chat.y + chat.height - 20 });
+  await page.evaluate(() => stemma.session.canvas.setSelection([]));
+  await key('a');
+  const empty = await state('main');
+  check([moved, empty].every((s) => s.picked === s.points && s.text === 0), 'Select all should be the canvas\'s after an arrow moved a point, and after a press on empty space of the chat', { moved, empty });
+  await page.evaluate(() => stemma.run('undo'));
   // A control reached by the keyboard, in a pane and in a scene view: Select all is the browser's there.
   for (const [where, selector] of [['a pane', '.left-pane .glyph-cell[data-glyph="o"]'], ['a scene view', '#split-view tr[data-glyph]']]) {
     await copied('table');
@@ -1487,12 +1541,11 @@ async function textAndCanvas(browser) {
   for (const [tool, keeps] of [['hand', true], ['zoom', true], ['select', false], ['pen', false], ['measure', false]]) {
     await none('main');
     await page.evaluate((t) => stemma.run(`view --tool ${t}`), tool);
-    await page.waitForTimeout(400);
     await page.mouse.dblclick(said.x, said.y);
-    const word = await boxed(), left = (await state('main')).left;
+    const word = await words(), left = (await state('main')).left;
     await press({ x: left + 60, y: 160 });
-    const after = await boxed();
-    check(word > 0 && (keeps ? after === word : after === 0), `a press with ${tool} should ${keeps ? 'keep' : 'let go of'} a word selected in the chat`, { word, after });
+    const after = await words();
+    check(word === 'status' && after === (keeps ? word : ''), `a press with ${tool} should ${keeps ? 'keep' : 'let go of'} a word selected in the chat`, { word, after });
     if (tool === 'pen') await page.keyboard.press('Escape');
   }
   await page.evaluate(() => stemma.run('view --tool select'));
@@ -1503,7 +1556,7 @@ async function textAndCanvas(browser) {
   const copies = await page.evaluate(() => window.copies);
   await page.keyboard.press('ControlOrMeta+c');
   let now = await state('main');
-  check(now.picked === now.points && now.text > 0 && await page.evaluate(() => window.copies) === copies + 1, 'text a person selects in the chat should be what Copy takes', now);
+  check(now.picked === now.points && await words() === 'status' && await page.evaluate(() => window.copies) === copies + 1, 'text a person selects in the chat should be what Copy takes', now);
   // The same for text over the canvas, which is in no pane.
   await none('main');
   await page.keyboard.press('ControlOrMeta+a');

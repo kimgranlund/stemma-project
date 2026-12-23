@@ -215,11 +215,12 @@ test("Select all is a pane's or the chat's on a control reached by the keyboard,
 });
 
 test('a press is recorded as on text in a pane or the chat, off its controls and fields', () => {
-  const at = (/** @type {string[]} */ ...inside) => /** @type {any} */ ({ closest: (/** @type {string} */ q) => (q.split(', ').some((one) => inside.includes(one)) ? {} : null) });
+  const at = (/** @type {string[]} */ ...inside) => /** @type {any} */ ({ childNodes: [{ nodeType: 3, textContent: 'words' }], closest: (/** @type {string} */ q) => (q.split(', ').some((one) => inside.includes(one)) ? {} : null) });
   for (const pane of ['.left-pane', '.right-pane']) {
     assert.equal(pressedIn(at(pane)), 'text', pane);
     for (const control of ['button', '[tabindex]', 'label', 'input']) assert.equal(pressedIn(at(pane, control)), 'chrome', `${control} in ${pane}`);
   }
+  for (const childNodes of [[], [{ nodeType: 3, textContent: '\n  ' }], [{ nodeType: 1, textContent: 'words' }]]) assert.equal(pressedIn({ ...at('.right-pane'), childNodes }), 'chrome', 'empty space');
   assert.equal(pressedIn(at('.scene-view')), 'chrome', 'beside an outline the keys stay with it');
   assert.equal(pressedIn(at()), 'chrome');
   assert.equal(pressedIn(at('.stage')), 'canvas');

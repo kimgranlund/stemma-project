@@ -305,14 +305,15 @@ let away = false;
 const CONTROLS = 'button, summary, a[href], [role="tab"], [role="menuitem"], [tabindex]';
 
 /**
- * Where a press landed: `canvas`; `text`, in a pane or the chat and on no control or field, where Select all is then the
- * browser's (`inPageText`, src/canvas/keymap.js); or `chrome`, anywhere else. A scene view is `chrome`: beside an outline
- * it leaves every key with the outline.
+ * Where a press landed: `canvas`; `text`, on text of a pane or the chat that is no control's or field's, where Select all
+ * is then the browser's (`inPageText`, src/canvas/keymap.js); or `chrome`, anywhere else. A scene view is `chrome`:
+ * beside an outline it leaves every key with the outline.
  * @param {Element} target
  */
 export function pressedIn(target) {
   if (target.closest?.('.stage')) return 'canvas';
-  return target.closest?.('.left-pane, .right-pane') && !target.closest(`${CONTROLS}, label, input, select, textarea`) ? 'text' : 'chrome';
+  const words = [...target.childNodes ?? []].some((n) => n.nodeType === 3 && n.textContent?.trim());
+  return words && target.closest('.left-pane, .right-pane') && !target.closest(`${CONTROLS}, label, input, select, textarea`) ? 'text' : 'chrome';
 }
 
 // Defined once, in a page; Node imports this file for `nextIndex` only.

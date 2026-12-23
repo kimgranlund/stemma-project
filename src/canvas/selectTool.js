@@ -343,10 +343,11 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     }
     // Select all, Copy and Paste are commands of the Edit menu in Glyphs (Handbook, Anchors and Duplicating Paths, read
     // 22 December 2026), so they work on the outline with any tool in hand. A Pen draft is not in the glyph yet: it is not
-    // copied, and a paste leaves it. While text on the page is selected (a caret is none), Copy is the browser's and Paste
-    // does nothing. A press in progress keeps the glyph it began on.
+    // copied, and a paste leaves it. While text on the page is selected (a caret is none), Copy is the browser's; Paste is the
+    // outline's all the same, as a double click that opens a glyph selects its name. A press in progress keeps the glyph it
+    // began on.
     if (k.cmd === 'copy') { if (!held() && sel().size && !pageText()) { e.preventDefault(); copy(); } return; }
-    if (k.cmd === 'paste') { if (!held() && clipboard.copied && !pageText()) { e.preventDefault(); paste(); } return; }
+    if (k.cmd === 'paste') { if (!held() && clipboard.copied) { e.preventDefault(); paste(); } return; }
     if (k.cmd === 'selectAll') {
       if (!shown() || inPageText(e.target)) return;
       e.preventDefault();
@@ -502,7 +503,11 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   input.addEventListener('pointerup', onPointerUp, { signal });
   input.addEventListener('pointercancel', onPointerUp, { signal });
   input.addEventListener('wheel', onWheel, { passive: false, signal });
-  window.addEventListener('keydown', onKeyDown, { signal });
+  window.addEventListener('keydown', (e) => {
+    onKeyDown(e);
+    // Once the canvas took a key, a press on a pane's text no longer says where Select all goes (inPageText, keymap.js).
+    if (e.defaultPrevented && document.documentElement.dataset.pointerIn === 'text') document.documentElement.dataset.pointerIn = 'chrome';
+  }, { signal });
   window.addEventListener('keyup', onKeyUp, { signal });
 
   /** Balance handles of the selected curves, as one undo step: ⌘K's "Balance handles". */

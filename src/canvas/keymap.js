@@ -103,8 +103,8 @@ export function yieldsToControl(k, e) {
 /**
  * Whether Select all is for the text of a pane, the chat or a scene view, and not for the canvas: on a control there
  * reached by the keyboard, or else when the last press of the pointer was on the text of a pane or the chat
- * (data-pointer-in, which src/ui/controls.js sets). The page's selection does not say where that press was: a redraw, a
- * pane that closes or the browser's own Select all moves it.
+ * and the canvas took no key since (data-pointer-in, which src/ui/controls.js sets). The page's selection does not say
+ * where that press was: a redraw, a pane that closes or the browser's own Select all moves it.
  * @param {any} t the key event's target
  */
 export function inPageText(t) {
