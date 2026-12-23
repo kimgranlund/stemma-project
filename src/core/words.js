@@ -6,6 +6,7 @@
 //   quoteWord(`it's "x"`)      "it's \u0022x\u0022": a value that holds both kinds spells its double quotes
 //   wordsOf('save --as "A B"')   [{ text: 'save', … }, { text: '--as', … }, { text: 'A B', quoted: true, … }]
 //   takeOption(rest, 'master') the value of --master, and the line without it
+//   hideQuoted(rest)           the line with its quoted values filled in, to look for flags and the why
 //   jsonWord(steps)            a JSON body that no reader mistakes for flags or a why
 //
 // A quoted run never holds its own quote character, so everything that steps over runs without reading
@@ -86,12 +87,38 @@ export function quoteWord(value) {
  */
 export const jsonWord = (value) => hideDashes(spellSeparators(JSON.stringify(value))).replace(/\$(?=[A-Za-z_]\w*\s+[&+-]\s+\$)/g, '\\u0024');
 
+/** Where the JSON body a line starts with ends, its strings read as JSON reads them; 0 for a line that starts with none. @param {string} line */
+function jsonEnd(line) {
+  if (!/^\s*[[{]/.test(line)) return 0;
+  let depth = 0;
+  for (const m of line.matchAll(/"(?:\\.|[^"\\])*"|[[\]{}]/gs)) {
+    if (m[0].length > 1) continue;
+    depth += m[0] === '[' || m[0] === '{' ? 1 : -1;
+    if (depth === 0) return m.index + 1;
+  }
+  return 0;
+}
+
+/**
+ * A line with the inside of each quoted value filled in, every character still at its place: what a reader searches
+ * for flags and the why, so that none is found in a value. A quote opens a value at the start of a word or after = and
+ * the like (Kim's is a word), and one with no partner is an ordinary character.
+ * @param {string} line
+ */
+export function hideQuoted(line) {
+  const fill = (/** @type {string} */ s) => s[0] + 'x'.repeat(s.length - 2) + s[0];
+  const at = jsonEnd(line);
+  return line.slice(0, at).replace(/"(?:\\.|[^"\\])*"/gs, fill) + line.slice(at).replace(/(^|[\s=(,[{:])("[^"]*"|'[^']*')/g, (_, before, s) => before + fill(s));
+}
+
 /**
  * The value of --name in a line, and the line without the two: for commands that read the rest themselves.
  * @param {string} rest @param {string} name
  * @returns {{ value: string | undefined, rest: string }}
  */
 export function takeOption(rest, name) {
-  const m = new RegExp(`(^|\\s)--${name}\\s+("[^"]*"|'[^']*'|\\S+)(?=\\s|$)`).exec(rest);
-  return m ? { value: unquote(m[2]), rest: (rest.slice(0, m.index) + rest.slice(m.index + m[0].length)).trim() } : { value: undefined, rest };
+  const m = new RegExp(`(^|\\s)--${name}\\s+(\\S+)(?=\\s|$)`).exec(hideQuoted(rest));
+  if (!m) return { value: undefined, rest };
+  const end = m.index + m[0].length;
+  return { value: unquote(rest.slice(end - m[2].length, end)), rest: (rest.slice(0, m.index) + rest.slice(end)).trim() };
 }

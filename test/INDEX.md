@@ -95,6 +95,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `letterRecipes.test.js` | Letter recipes (src/core/letterRecipes.js, docs/design/lettering-seeds.md "Letters as a system"): a letter as parts at named positions and as a relation to another letter, so one … |
 | `letteringPieces.test.js` | The lettering pieces fixture (test/fixtures/lettering/pieces.json, #386) holds what scripts/lettering-fit.mjs needs: each image's hash and size, a pen with its source, and copies … |
 | `lineCaller.test.js` | A command line runs as its caller (#875; docs/design/chat-commands.md, "A line runs as its caller"): the caller decides what a line may do, never the word, in every part and … |
+| `lineNames.test.js` | A quoted name in a command line is that name, whatever it holds: the command's own options, a lone --, =, \| or ; (#875; docs/design/agent-tool-api.md, 23 December 2026). |
 | `linkRoute.test.js` | A show link (src/ui/linkRoute.js): the hash opens glyphs in the Line scene and a master, as Glyphs' URL scheme adds a tab of glyphs; a project the session cannot open is said in … |
 | `lint.test.js` | The lint checks' helpers that have logic of their own: proseStrings, the string reader behind the glossary check (N1). |
 | `liveCi.test.js` | The live re-run of a change's recorded runs (evals/live-ci.mjs, rule X10): which cases they claim, and the bar they are run against. |

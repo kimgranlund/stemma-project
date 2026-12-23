@@ -318,9 +318,10 @@ test('a --why after words that open with a bracket, after JSON with no quotes, a
   assert.equal((await run('edit {"op":"setWidth","args":{"width":650}} --why "Wider yet"')).undoLabel, 'Wider yet');
   const { font } = session;
   for (const line of ['edit setWidth width=660 --why "x" -- y', 'edit [{"op":"setWidth","args":{"width":660}}] --why "x" -- y']) await assert.rejects(run(line), /edit: give one why/);
-  await assert.rejects(run('edit setWidth width=660 --why "a -- b"'), /edit: a why cannot hold " -- ", which starts one/);
-  await assert.rejects(run('edit [{"op":"setWidth","args":{"width":660}}] --why "a -- b"'), /edit: a why cannot hold " -- "/);
+  for (const line of ['edit setWidth width=660 --why "a -- b', 'edit [{"op":"setWidth","args":{"width":660}}] --why "a -- b']) await assert.rejects(run(line), /edit: close the quote of the why after --why/);
   assert.equal(session.font, font);
+  assert.equal((await run('edit setWidth width=660 --why "a -- b"')).undoLabel, 'a -- b');
+  assert.equal((await run('edit [{"op":"setWidth","args":{"width":670}}] --why "a -- b"')).undoLabel, 'a -- b');
   // The words --why inside a name or a JSON string start no why, so an open quote after them is text, as before.
   assert.ok(await run(`checkpoint "use --why 'it" -- Because`));
   assert.equal((await run(`edit [{"op":"addAnchor","args":{"name":"see --why 'it","x":1,"y":2}}] -- Anchor`)).undoLabel, 'Anchor');
