@@ -72,9 +72,9 @@ export function brokenPlacementNotes(font) {
 /**
  * export and accept over a file service's store and session. download(bytes, fileName) hands a file
  * to the person.
- * @param {{ store: any, session: any, download: (bytes: Uint8Array, fileName: string) => unknown, now: () => number, saved: ReturnType<typeof import('./fileSave.js').saveState>, proof: ReturnType<typeof import('./proofSamples.js').proofSamples>, projectId: () => string | null }} parts
+ * @param {{ store: any, session: any, tell: (message: string) => void, download: (bytes: Uint8Array, fileName: string) => unknown, now: () => number, saved: ReturnType<typeof import('./fileSave.js').saveState>, proof: ReturnType<typeof import('./proofSamples.js').proofSamples>, projectId: () => string | null }} parts
  */
-export function exportTools({ store, session, download, now, saved, proof, projectId }) {
+export function exportTools({ store, session, download, now, saved, proof, projectId, tell }) {
   const { dirty, save } = saved;
 
   const formats = { ...EXPORT_FORMATS };
@@ -162,6 +162,7 @@ export function exportTools({ store, session, download, now, saved, proof, proje
       throw new Error(`export ${format}: ${failed.length} of ${built + failed.length} fonts ${failed.length === 1 ? 'was' : 'were'} not built, and CI fails an export that is not whole, so nothing was written. ${failed.map((/** @type {{ font: string, reason: string }} */ f) => `${f.font}: ${f.reason}`).join(' ')} Fix ${failed.length === 1 ? 'it' : 'them'} in Stemma, or with the stemma binary without --ci, and commit the result.`);
     }
     await download(bytes, fileName);
+    if (format === 'zip' && notes?.length) tell(notes.join(' ')); // it holds originals (zipProject)
     session.record({ tool: 'export', format, fileName });
     let receipts = null;
     if (builds?.length && !keep) receipts = builds;

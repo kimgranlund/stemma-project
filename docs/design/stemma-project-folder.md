@@ -53,6 +53,11 @@ Atlas.stemma/
 ├── vocab/scripts/*.stemma-script the session's script with the request text, kept local
 ├── skills/*.md                 the project's own chat skills; replace built-ins of the same name; the chat proposes, the designer saves
 ├── attachments/<sha256>.<ext>  images sent in the chat or traced over, named by the hash of their bytes (chat-images.md)
+├── originals/                  files as they were before a save that would lose part of them; ignores itself in git (originals.md)
+│   ├── <sha256>.<ext>          such a file, byte for byte
+│   ├── <ulid>.json             one record for each save that lost something: the files, what they lost, the places
+│   ├── emptied.json            the ids of the records that were emptied
+│   └── .gitignore              one line: *
 ├── eval/cases/, eval/runs/
 ├── cache/                      disposable, never committed; view.json, the master last in view and the recent finds
 └── .gitignore                  written by Stemma: cache/ and vocab/
@@ -69,6 +74,7 @@ Atlas.stemma/
 | `skills/` | the designer (the agent proposes, the designer saves) | yes | falls back to the built-in skills |
 | `attachments/` | the designer (images sent in the chat) | yes | the chat's images are gone from the project, and a layer that traces over one (`com.stemma.backgroundImage` in its glif lib) shows a dashed square in its place |
 | `eval/` | the team | yes | loses the eval set |
+| `originals/` | Stemma | no | what a save left out of those files is gone |
 | `cache/` | Stemma | no | yes |
 
 Existing UFO repositories can be opened in linked mode. There, `stemma.json` points `sources` at a relative path outside the folder (for example `../sources/Atlas.designspace`), and everything else stays the same.
@@ -343,6 +349,7 @@ Not done yet: no shaping engine runs, so the comparison is a sequence of advance
 - **2026-12-23. The export says what holds a number a font cannot, and leaves out an instance with no place (#928).** After #923 the refusal named the axis and the value. It now names what gives the value too: a master's place, or the axis's own minimum, default or maximum. An axis with no minimum or maximum, or a word or `1e999` there, is said to have none, and so is a master's place. The advice is one that is taken: `setAxis` refuses an axis that still has no default, and the Masters pane has no field for it, so there it is an edit with what is missing; and while more than one thing is no number every edit is refused, so then it is the file. With a map such a limit still becomes the map's end, as before.
   - **An instance whose place is not a number** stopped the export with an error from inside the code. It is now left out and named, as an instance placed by a location label is. That holds behind a map too, where it was written at the axis's end, and for `1e999`, which was drawn at the axis's end with a note. An export with `--ci` fails for it and writes nothing (`docs/design/cli-ideas.md`, 15 December 2026, "A partial export fails"), unless `--only` or `--masters` asks for fonts it is not among.
   - **`head.fontRevision` and `post.italicAngle`** are 16.16 as well (the OpenType specification's `head` and `post` pages, read 23 December 2026), so a version or an italic angle that would wrap round to another number is refused, in static fonts too. A version that is no number, such as 1.5 for the major one, is written as 0, as before, and is now named in the notes: nothing in Stemma can set it, so a refusal would leave no way on.
+- **2026-12-23. `originals/` holds the files a save would lose part of, as they were (#872).** A zip has them and says so; a UFO export and a project copy leave them out. In a linked folder they are written before anything else. The plan, the reasons and the costs are in `docs/design/originals.md`.
 - **2026-12-22. A variable export refuses an axis value the font cannot hold (#923).** `fvar` writes an axis's user values as 16.16 numbers, -32768 to just under 32768 (OpenType 1.9.1, read 22 December 2026). A master moved to 40000 on an axis with no map was written as -25536. The export now stops, as it does for an axis map that goes back down, and names the axis and the value. The one check on an axis's minimum, default and maximum covers the named instances and STAT too, whose values are held between them; `avar` and the variation regions hold -1 to 1. A design value that large is fine behind a map whose user values fit. `fitsAxis`, which opening a Glyphs file uses for the same limit, moved to `src/formats/designspace.js` so both read one rule.
 - **2026-12-22. A glyph whose own file repeats another's id is always named on opening (#910).** The line was left out for every glyph that shares a file in any master, also when its id came from a file of its own. It is left out now only when the id came from the shared file, since the line about that file says the glyph gets one of its own.
 - **2026-12-22. A number in a Glyphs file that is none does not reach the designspace, and an open says so (#910).** `1OO` or `1e999` as an axis value, a map value or a layer's place went into the designspace as NaN or Infinity, mostly with nothing said, and the variable font then failed to build or was built wrong. The report now names what it was on, with the text in the file, and only finite numbers are written. One bad number never stops a font from opening. No source says what one should become: glyphsLib and the format's documentation have a value for a missing number only, so what stands in is Stemma's own choice.

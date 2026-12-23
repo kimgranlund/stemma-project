@@ -35,9 +35,9 @@ const themeTitle = (t) => (t === 'system' ? 'Follow the light or dark setting of
  * extraItems: [{ label, act, run }] added at the foot of the menu (the Problems commands); run is called on click.
  * attachments: files the chat holds for the project (createFileService's attachments; the chat's images).
  * theme: the page's theme (src/ui/theme.js mountTheme); with none the menu has no Theme rows.
- * @param {{ session: any, el: HTMLElement, storageScope?: string | null, onStatus?: (message: string) => void, onOpened?: (font: any) => void, onFailed?: (failure: { action: 'open' | 'save' | 'save as' | 'link', file: string, error: any }) => void, extraItems?: Array<{ label: string, act: string, run: () => unknown }>, attachments?: any, theme?: { get: () => import('./theme.js').Theme, set: (theme: import('./theme.js').Theme) => void, forced?: () => boolean } | null }} options
+ * @param {{ session: any, el: HTMLElement, storageScope?: string | null, onStatus?: (message: string) => void, tell?: (message: string) => void, onOpened?: (font: any) => void, onFailed?: (failure: { action: 'open' | 'save' | 'save as' | 'link', file: string, error: any }) => void, extraItems?: Array<{ label: string, act: string, run: () => unknown }>, attachments?: any, theme?: { get: () => import('./theme.js').Theme, set: (theme: import('./theme.js').Theme) => void, forced?: () => boolean } | null }} options
  */
-export function mountFileControls({ session, el, storageScope = null, onStatus = () => {}, onOpened = () => {}, onFailed = () => {}, extraItems = [], attachments = null, theme = null }) {
+export function mountFileControls({ session, el, storageScope = null, onStatus = () => {}, onOpened = () => {}, onFailed = () => {}, extraItems = [], attachments = null, theme = null, tell = () => {} }) {
   const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
   const { signal } = ac;
   const store = createStoreClient({ scope: storageScope });
@@ -45,7 +45,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   const picker = /** @type {Window & { showDirectoryPicker?: (options: { id: string, mode: string }) => Promise<FileSystemDirectoryHandle> }} */ (window);
   const canLink = typeof picker.showDirectoryPicker === 'function';
   const { collectionContext } = browserCollections(storageScope);
-  const files = createFileService({ store, session, download, attachments, collectionContext });
+  const files = createFileService({ store, session, download, attachments, collectionContext, tell });
   // Every menu item that has a CLI spelling goes through the one file method the CLI and the agent use
   // (session.tools.project, rubric S4), as the person. The file pickers (open a folder, a zip or a
   // .glyphs file, link a folder) carry bytes only a click can give, so they call the service.
@@ -111,7 +111,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
 
   function fillFormats() {
     q('formats').innerHTML = Object.entries(files.formats).map(([k, f]) => `<button type="button" role="menuitem" data-format="${k}" title="${escapeHtml(f.summary)}">${escapeHtml(f.label)}</button>`).join('');
-    for (const b of q('formats').querySelectorAll('[data-format]')) b.onclick = () => run(() => noted(project({ action: 'export', format: b.dataset.format, direct: true }), (r) => `# exported ${/** @type {any} */ (r).exported} from the File menu (not replayed)`), (r) => `Exported ${r.exported}${r.notes.length ? ` · ${r.notes.join(' ')}` : ''}`);
+    for (const b of q('formats').querySelectorAll('[data-format]')) b.onclick = () => run(() => noted(project({ action: 'export', format: b.dataset.format, direct: true }), (r) => `# exported ${/** @type {any} */ (r).exported} from the File menu (not replayed)`), (r) => `Exported ${r.exported}${[...r.notes, ...(r.format === 'zip' ? r.written ?? [] : [])].map((n) => ` · ${n}`).join('')}`);
   }
 
   /**
@@ -193,10 +193,13 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     }
   }
 
+  // The status line is cut at its end, so what a save kept comes first; tell shows the whole notice, so it is not said here again.
+  const keptMsg = (r) => (r.kept ? `${r.kept === 1 ? '1 file kept as it was' : `${r.kept} files kept as they were`} in originals/` : '');
   const savedMsg = (r) => [
+    keptMsg(r),
     `Saved ${r.saved} in this browser (${r.filesChanged} file${r.filesChanged === 1 ? '' : 's'} changed)`,
     r.linked && (r.conflicts ? `${r.conflicts.length} file(s) changed on disk were not overwritten: ${r.conflicts.slice(0, 3).join(', ')}` : `synced to ${r.linked}`),
-    r.notice,
+    !r.kept && r.notice,
   ].filter(Boolean).join(' · ');
   const openedMsg = (r) => {
     console.info('[stemma] open report', r);
@@ -219,7 +222,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     e.preventDefault();
     const input = q('save-as').elements.family;
     const name = input.value;
-    run(() => session.recorded(`save --as ${quoteWord(name)}`, () => project({ action: 'copy', name })), (r) => { input.value = ''; return `Saved a copy as ${r.familyName} (${r.saved}); ${r.copiedFrom ? 'the original is unchanged' : 'it is a new project'}`; }, name.trim() ? { action: 'save as', file: name.trim() } : undefined);
+    run(() => session.recorded(`save --as ${quoteWord(name)}`, () => project({ action: 'copy', name })), (r) => { input.value = ''; return `${r.kept ? `${keptMsg(r)} · ` : ''}Saved a copy as ${r.familyName} (${r.saved}); ${r.copiedFrom ? 'the original is unchanged' : 'it is a new project'}`; }, name.trim() ? { action: 'save as', file: name.trim() } : undefined);
   };
   el.querySelector('[data-menu="app"]').addEventListener('toggle', (e) => { if (/** @type {HTMLDetailsElement} */ (e.target).open) refreshProjects(); }, { signal });
   // The save state stays on show beside the menu.

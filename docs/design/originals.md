@@ -10,7 +10,7 @@ Step 2 of `docs/design/triage.md` (#872), which holds Kim's two decisions on it:
 - The first time a save replaces or removes a file that is still as this open read it, two things are compared: the file, and what Stemma would write for it **with no edit.** What the first has and the second lacks is lost. The font with its edits is never compared.
 - A file that loses something is copied to `originals/` in the same journaled batch as the save, with one record for each such save.
 - Another way to write the same thing is no loss. Of 119 source files written by fontTools, a save rewrites 115 and would keep none.
-- When Stemma wrote the files, the cost on 3,000 glyphs is about 20 ms. When another tool did, it is about 0.4 s, and about 3 s for the 44,409 files of Roboto. The save then writes them its own way, so the next open costs what Stemma's own files do.
+- When Stemma wrote the files, the cost on 3,000 glyphs is about 30 ms. When another tool did, it is about 0.5 s, up to 0.8 s when every file loses something, and about 3 s for the 44,409 files of Roboto. The save then writes them its own way, so the next open costs what Stemma's own files do.
 
 ## Where the font as read comes from
 
@@ -26,7 +26,7 @@ Step 2 of `docs/design/triage.md` (#872), which holds Kim's two decisions on it:
 
 - **An edit before the first save** changes neither side (tried), so it is not taken for a loss, and a mend does not hide one.
 - **When it runs:** per file, the first time a save of this open replaces or removes it.
-  - **The first save that lands** settles every file written from the font: the sources, the settings and `stemma.json`. One that it leaves alone is as Stemma writes it, so it can lose nothing later.
+  - **The first save that lands** settles every file written from the font: the sources, the settings and `stemma.json`. One that it finds as Stemma writes it can lose nothing later. One that it has nothing for is not settled (Decisions, 23 December 2026).
   - **A later save** can be the first to replace the rest. Tried with the binary: a `proof/builds.json` that is not JSON survives an edit and a save, and is written over after an `export otf`. So do `settings/collections.json`, `vocab/unknown.json` and the reference records (read, not run).
   - **What the later one reads:** these files do not come from the font, so the font as read is not needed. The file is read again and put through its own reader and writer. If it is not JSON, all of it is lost.
   - `font.project.opening` says which open a save belongs to. A save that fails leaves its files to the next one.
@@ -58,7 +58,7 @@ A file is read into items, and each one the old file has must be in the new one.
 - **Lists** are matched in order, and exactly in two cases of any length: when the new list only has more in it, and when it is the old one with entries taken out. Any other list is matched exactly up to 500 changes, an entry gone and an entry added each being one. Past that, entries are matched by how they are spelled. A name that is still there and in its order is then not listed, if it is in the list once. An entry that is there twice, or one that is now spelled another way, such as a number, or a dictionary with one more key or its keys in another order, can be listed beside what is lost. It is never listed when nothing is.
 - **JSON** is compared by key and value, and a key written twice loses the first value here too.
 - **A file that is no UTF-8** is lost whole when it changes, since such a byte reads the same on both sides.
-- **Files a save removes** are compared as if they were empty, but only when Stemma would not write them with no edit either. A deleted glyph is an edit.
+- **Files a save removes** are compared with what Stemma would write for them with no edit, or with nothing when it would write none. So a glyph with a new name keeps its old file when that had a comment. The files of a deleted glyph are left out: what is in them goes because the person deleted it.
 
 **Tried on:**
 
@@ -84,7 +84,7 @@ None of the 51,237 `.glif` files of format 1 in these and four sets of test data
 
 ## What the first save costs
 
-3,000 glyphs in two masters with 48 points each: 6,011 source files, 12 to 17 MB. Node 24, files in memory, with the comparison as it was built. Not measured in a browser.
+3,000 glyphs in two masters with 48 points each: 6,011 source files, 12 to 17 MB. Node 24, files in memory, with the comparison as it was built.
 
 | Who wrote the files | The save today | More, font held | More, read again | Kept |
 |---|---|---|---|---|
@@ -92,7 +92,29 @@ None of the 51,237 `.glif` files of format 1 in these and four sets of test data
 | Another tool, nothing lost | 0.1 s | 0.4 s | 0.6 to 0.8 s | 0 |
 | Another tool, a comment in every glyph | 0.1 s | 0.4 to 0.6 s | 0.7 to 1.0 s | 6,000 files, 11 MB |
 
-- **Memory:** the process peaked at 300 to 425 MB without the check, 305 to 325 MB with the font held, and 360 to 390 MB with it read again. So it is held.
+- **As the store does it** (23 December 2026, on a busy Mac, five runs of each). The save without the check took 0.13 to 0.18 s.
+
+  | Who wrote the files | More, font held | More, read again |
+  |---|---|---|
+  | Stemma | 28 to 40 ms | 0.4 to 0.5 s |
+  | Another tool, nothing lost | 0.5 s | 0.8 s |
+  | Another tool, a comment in every glyph | 0.7 to 0.8 s | 1.0 to 1.2 s |
+
+  This is more than the trial below, whose own script took 0.4 s more for another tool's files on the same day.
+
+  The process peaked at about 590 MB for another tool's files, 600 MB with a comment in every glyph, and 370 to 390 MB without the check. Most of it is garbage not yet collected. With the heap held to 160 MB it peaked at 366 MB with nothing lost, and the save took as long; with a comment in every glyph at 405 MB, and the save took 1.1 to 1.4 s. Held to 120 MB, that last case ran out of memory in one run of two.
+- **In a browser** (23 December 2026, Chromium 160 without a window, the store in its worker, 6,016 files brought in from a folder). The whole first save, not only what is more:
+
+  | Who wrote the files | Without the check | As the store does it |
+  |---|---|---|
+  | Another tool, nothing lost, just brought in (three runs) | 3.7 to 3.9 s | 4.1 to 4.2 s |
+  | The same, reloaded and opened again (two runs) | 2.8 to 2.9 s | 3.4 s |
+  | Another tool, a comment in every glyph, just brought in (three runs) | 3.6 to 3.8 s | 6.6 to 7.5 s |
+  | The same, reloaded and opened again (two runs) | 2.7 to 3.0 s | 5.8 to 6.2 s |
+
+  The page did not wait: no gap between frames was over 17 ms. A later save took 30 to 43 ms either way. A save already writes 32 files at once. With a comment in every glyph it took 18.2 s one file at a time, 6.6 s with 8 at once, 6.4 to 7.0 s with 32 and 6.4 s with 128 (one run each, four with 32). Hashing the files side by side saved nothing either. So neither changed.
+- **Memory,** in the trial before it was built: the process peaked at 300 to 425 MB without the check, 305 to 325 MB with the font held, and 360 to 390 MB with it read again. So it is held.
+- **3,400 glyphs in 14 masters,** in Node, measured in the review of 23 December 2026: the whole save took 4.7 s with nothing lost and 6.6 s with a comment in every glyph, against 1.1 s without the check. The process peaked at about 2 GB with it and without.
 - **Large fonts:** comparing Roboto's 44,409 files (3,409 glyphs in 14 masters, 71 MB) took 2.3 to 3.2 s. For 65,535 glyphs in two masters that makes 7 to 9 s (an estimate). The binary waits, once, and says so on stderr after a second.
 - **Long lists:** the glyph order of each master, in `lib.plist` (23 December 2026, on a busy Mac):
 
@@ -117,7 +139,7 @@ None of the 51,237 `.glif` files of format 1 in these and four sets of test data
 | A linked folder and the binary's folder, which have no journal | `originals/.gitignore`, the kept files, the record, then everything else, removals last | Before the record: the sources are untouched, and the next save keeps the same files under the same names. Among the sources: each replaced one is in `originals/`, and the next open finds what is left |
 
 - **The order in a folder** is a rule in `syncToLinked` (`src/store/storeLinked.js`), as for checkpoints, and the binary writes in the order the sync gives. By name, sources in `Masters/` or beside `stemma.json` would go first (tried).
-- **A half-written original** is a lasting conflict in the app's sync (tried); since #907 the binary writes whole files, except where a rename is refused and it writes in place. A file whose bytes do not match its name is written again instead.
+- **A half-written original** is a lasting conflict in the app's sync (tried); since #907 the binary writes whole files, except where a rename is refused and it writes in place. So a file whose bytes do not match its name is written again, by the save and by the sync, before the source it is of is replaced, and one that is whole is never written over.
 - **With #886,** a save first finishes or undoes the one before it, then reads the font again and compares.
 - **Since #883** (read, not run), the font as read is written with the same folder names as the save. A file shared by two glyphs stays with the first, and `contents.plist` is kept, since it named that file for both.
 
@@ -163,7 +185,9 @@ originals/
 ## What is told
 
 - **The person,** in the first save's notice, after the line that is there now: "2 things changed or left out on opening are now saved that way. 3 files are kept as they were in originals/. Git ignores that folder; a cloud folder or an upload does not." When only something unreported is lost, it opens with "This save left out parts of 3 files that Stemma does not keep, such as comments." A later save that keeps more says so too.
+- **Where a person reads it:** the status line begins "3 files kept as they were in originals/", then says what was saved, because its end is cut and Proof, Grid and Table do not show it. The whole message stands over the canvas in every scene until the person closes it, and so does the first save's line on what was changed or left out on opening when nothing is kept. A zip that holds originals says so there too.
 - **The model** gets the same notice in the result of its save, and a zip that holds originals says so in its own. The prompt and the tools do not change.
+- **A kept file that somebody changed in the folder** is written again as it was, and the save says how many. That holds while the session still has the whole copy: between two runs of the binary it stays as the person left it, with nothing said. The save inside a checkpoint or an export puts it back without saying so. A part of one, left by a write that stopped, is mended without a word.
 - **Not told:** changed layout, rounding and replaced identifiers. What an import drops without a report is only in its record.
 
 ## Build order
@@ -171,17 +195,31 @@ originals/
 1. **A designspace's source keeps its `name`** (Standard). Built 22 December 2026 (`docs/design/stemma-project-folder.md`, Decisions). Waits for nothing. Tests: both fixtures come back with it, a renamed master, a new one.
 2. **The comparison, on its own** (Deep). Built: `src/store/lostItems.js`, which also says which loss a place explains, and which nothing calls yet, and the option of `parseXML`. Tests: each row of the content table, both ways; no file of the fixtures is kept; UFOs from other tools, with the count in the PR.
    - **`dropped`** joins the kinds of problem in `src/core/` in a small PR of its own (X9), before 3. Built.
-3. **The store keeps originals** (Deep: a format). The folder, the record, `emptied.json`, the notice, the order in both kinds of folder, `save --as`, the zip's line, the UFO export and `findSources`; `docs/design/stemma-project-folder.md` gets the layout. An import compares nothing and writes no record until 5. Waits for 2. Until 4, a folder deleted on disk can still be lost: those two mends change what a sync takes a deletion for, and would make this PR too large to review. Tests:
+3. **The store keeps originals** (Deep: a format). Built: `src/store/originals.js`, called by `saveProject`. The folder, the record, `emptied.json`, the notice, the order in both kinds of folder, `save --as`, the zip's line, the UFO export and `findSources`; `docs/design/stemma-project-folder.md` gets the layout. An import compares nothing and writes no record until 5. Waits for 2. Until 4, a folder deleted on disk can still be lost: those two mends change what a sync takes a deletion for, and would make this PR too large to review. Tests:
    - The kept bytes are identical for each kind of file, through a save, a checkpoint, an export and an MCP client, also for a file that a later save is the first to replace.
    - An edit is not taken for a loss, and a mend does not hide one. A second save and a second tab add nothing. The held font and the one read again agree.
    - A stop at every step of the batch, and at every write to a folder, with the sources in `sources/`, in `Masters/` and beside `stemma.json`.
    - A UFO export holds no original. Budgets for 3,000 glyphs, by Stemma and by another tool.
-4. **Folders, the rest** (Deep), right after 3. A half-written original, a sync that reads no kept file, a sync that joins the two folders, and the two paths that lose a deleted folder. Waits for 3. Tests: each of them, in the app and in the binary.
+4. **Folders, the rest** (Deep), right after 3. A sync that reads no kept file, a sync that joins the two folders, and the two paths that lose a deleted folder. Waits for 3. Tests: each of them, in the app and in the binary.
 5. **An import's record** (Standard). Waits for 3. Tests: a UFO, a Glyphs file and a compiled font each give one, none holds a copy, and neither the open nor its reads are slower.
 6. **`triage empty`** comes with step 3 of `docs/design/triage.md` (Standard). Tests: only the person may, in the store and in both folders; an emptying in the binary, and one in the app, both stay emptied after the other syncs; one in the app leaves a record that only the folder has, and its file, though the app's record named the same file; each rule of settling.
 
 ## Decisions
 
+- **2026-12-23. What the store keeps, as it was built** (step 3). Where the plan was wrong or silent, the choice is the one that keeps more or changes less.
+  - **A file is settled one at a time:** when a save of this open wrote it, removed it or found it as it would write it. The plan let the first save settle every file of the font. But **a later save can be the first to replace a file of the font,** since a save leaves a file alone that it has nothing for. The case found: a folder `glyphs.{500}` that `layercontents.plist` does not list is not read, and the first save leaves it. An intermediate layer added at 500 then writes over its `contents.plist` and its glyph. A `kerning.plist` that holds a list or a text instead of a dictionary is not such a file: the first save rewrites it, and keeps it.
+  - **The message over the canvas is the page's** (`src/ui/canvasNote.js`), and the file service calls it (`tell`) whoever asked for the save or the export. In Chromium at 1280 px the status line had room for 616 px of a message 1,997 px long. The decision on the notice is in [problems-and-diagnostics.md](problems-and-diagnostics.md).
+  - **Not compared:** proposals, skills, checkpoints, attachments and session scripts, which are replaced or removed because the person or the session asked for it; and session logs older than `keepSessionsDays` (90 days), which any save removes, asked for or not. They are Stemma's own files, and `history/index.jsonl` keeps a line for each change.
+  - **A file that an edit removes is compared too,** except a deleted glyph's. Tried with a comment in every file: a glyph, a master and the family with a new name; a deleted master, smart layer and intermediate layer; and a moved intermediate layer. A glyph is known by its id. Where the files are read again, an id made at that read says nothing, so a glyph that has only such an id never counts as deleted; the others still do. A read makes one when the glyph's file in the default master has none, has another glyph's, is shared with another glyph or is not there, and when that master does not list the glyph. An id that is a list, a dict, a date or data in the file never proves a deletion either, so such a glyph's files are kept when it is deleted.
+  - **Nothing in `originals/` makes a save fail.** A record or an `emptied.json` of another shape, or one that cannot be read, is as if it were not there, and is left as it is.
+  - **Stopped after the record and before the sources,** in a folder with no journal, a save leaves a record, and the next one adds a second for the same files. The bytes are kept once. The two cannot be told from a file that was put back and lost its text again, which has to have a record of its own.
+  - **The page says which files its open refused.** The readers of `settings/collections.json` and the reference records are not in the store. A refused one is lost whole when it is replaced. So is one that was not read, because the pins or the records changed while the project opened.
+  - **Only the names Stemma writes in `originals/` are skipped,** by `findSources` and everywhere else. A person's own folder of that name still opens.
+  - **A reference record and the collection pins** are held whole by the session (tried), so rewriting one loses nothing but a key that is in it twice.
+  - **When the save token on disk is gone,** the project was brought in again from elsewhere, so it is compared anew.
+  - **When the comparison fails,** the save goes on, every file it replaces is kept, and the notice opens with "Stemma could not tell all that this save left out."
+  - **A save that landed and then failed** has kept its files, and the next save says so. A checkpoint's save is silent, so there too the next one says it. For a linked folder the line waits until `originals/` has been written there.
+  - **`save --as` before the first save** keeps in the copy what the copy lost, and says so. The project it came from is unchanged.
 - **2026-12-23. The comparison after its review.** Each of these was silent, or listed what was not lost.
   - **A format number counts when it goes down,** since a newer format can hold what the older cannot. A `.glif`'s format 1 counts for a curve after more than two off-curve points too.
   - **What a `<key>` holds beside its text counts,** and so does a key with no value. An attribute or a comment on the `creator` counts, though the `creator` does not.

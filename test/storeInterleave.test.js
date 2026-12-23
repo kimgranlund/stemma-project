@@ -52,6 +52,9 @@ function scheduler(random) {
       for (;;) {
         await new Promise((r) => setImmediate(r));
         if (done) return all;
+        // A save that hashes a file for originals/ waits for that, not for a file call.
+        for (let i = 0; i < 50 && !waiting.length && !done; i++) await new Promise((r) => setTimeout(r, 1));
+        if (done) return all;
         if (!waiting.length) throw new Error('deadlock: work left and no file call waiting');
         waiting.splice(Math.floor(random() * waiting.length), 1)[0]();
       }

@@ -117,6 +117,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `observation.test.js` | Observation contract (#789): real page and font pins, synthetic readings and corruptions. |
 | `openFont.test.js` | Opening a compiled font (docs/design/opening-compiled-fonts.md, slice 1: a static CFF .otf). |
 | `ops.test.js` | Tests `src/kernel/index.js`, `src/core/model.js`, `src/core/geometry.js`. |
+| `originals.test.js` | What a save would lose of the files on disk is kept in originals/ (src/store/originals.js, docs/design/originals.md): which files, byte for byte, by which record, in which order, … |
 | `ownNames.test.js` | Names every JavaScript object has (constructor, toString): asking for a glyph or treatment by one is refused as any unknown name is, and no glyph may be given one (#701). |
 | `panels.test.js` | The panel host (src/ui/panels/): every panel is a well-formed module, the saved layout accepts panel ids, and the Layers panel's markup is pure. |
 | `parts.test.js` | Named parts in skeletons (src/core/parts.js, docs/design/glyph-creation.md "Parts"): a skeleton refers to a stem, a bar with its spur, an arch, a bowl, a diagonal leg, a diagonal, … |

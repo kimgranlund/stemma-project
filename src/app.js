@@ -23,6 +23,7 @@ import { componentsAt } from './core/interpolate.js';
 import { imageHash } from './core/backgroundImage.js';
 import { measureLayer } from './measure/index.js';
 import { treatmentTargets } from './treatments/targets.js';
+import { mountCanvasNote } from './ui/canvasNote.js';
 import { mountFileControls } from './ui/fileMenu.js';
 import { mountTheme } from './ui/theme.js';
 import { mountLinkRoute } from './ui/linkRoute.js';
@@ -704,6 +705,7 @@ function recordFailedFileAction(failure) {
 // onChange keeps the menu's rows in step when the theme changes elsewhere (another tab, forced colours).
 let showTheme = () => {};
 const theme = mountTheme({ onChange: () => showTheme() });
+const canvasNote = mountCanvasNote();
 const files = mountFileControls({
   session, el: $('file-controls'), storageScope: preview?.scope ?? null, attachments: chatImages.shelf, theme,
   // Resolved on click: the Problems UI is mounted after the menu.
@@ -714,6 +716,7 @@ const files = mountFileControls({
   onStatus(msg) { statusMsg = msg; updateStatus(); },
   onOpened() { decisions.seed(); requestAnimationFrame(() => fitAll()); },
   onFailed: recordFailedFileAction,
+  tell: canvasNote.show,
 });
 showTheme = files.showTheme;
 

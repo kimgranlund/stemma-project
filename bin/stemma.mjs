@@ -202,7 +202,7 @@ const foundOnOpen = (problems, imported = false) => {
 
 let host;
 try {
-  host = await openHost({ folder, from: values.from ?? null, family: values.new ?? null, surface: mcp ? 'mcp' : 'claude-code', caller: mcp ? 'mcp' : ci ? 'ci' : 'shell', out: values.out ?? process.cwd(), onReread: (problems) => foundOnOpen(problems) });
+  host = await openHost({ folder, from: values.from ?? null, family: values.new ?? null, surface: mcp ? 'mcp' : 'claude-code', caller: mcp ? 'mcp' : ci ? 'ci' : 'shell', out: values.out ?? process.cwd(), onSlowKeep: () => tell('stemma: comparing the files on disk with what this save writes, once for each open, to keep what it would lose.'), onReread: (problems) => foundOnOpen(problems) });
 } catch (err) {
   tell(`stemma: ${/** @type {any} */ (err).message}`);
   await finish(2);

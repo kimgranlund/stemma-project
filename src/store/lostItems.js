@@ -50,7 +50,7 @@ const HOLDERS = new Set(['advance', 'outline', 'lib', 'note', 'axes', 'instances
 const IDENTIFIED = new Set(['point', 'contour', 'component', 'anchor']);
 /** Keys at the top of a file that are Stemma's to set, and formatVersionMinor, which the UFO spec leaves out when it is 0. @type {Record<string, (key: string, value: Element) => boolean>} */
 const NOT_CONTENT = {
-  'metainfo.plist': (key, value) => key === 'creator' || (key === 'formatVersionMinor' && textIn(value).trim() === '0'),
+  'metainfo.plist': (key, value) => key === 'creator' || (key === 'formatVersionMinor' && sameNumber(textIn(value), '0')),
   'stemma.json': (key) => key === 'formatVersion',
 };
 

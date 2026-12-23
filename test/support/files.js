@@ -9,9 +9,9 @@ import { runCommand } from '../../src/agent/cli.js';
 export function setup({ rootFS = createMemoryFS(), clock = 1765465200000, font = createSampleFont() } = {}) {
   const store = createProjectStore(rootFS);
   const session = createSession({ font, glyph: 'n' });
-  const downloads = [];
+  const downloads = [], told = [];
   let t = clock;
-  const files = createFileService({ store, session, download: (bytes, fileName) => downloads.push({ bytes, fileName }), now: () => (t += 1000), newSessionId: () => 'test0001' });
-  return { store, session, files, downloads, rootFS, run: (line) => runCommand(session, line) };
+  const files = createFileService({ store, session, download: (bytes, fileName) => downloads.push({ bytes, fileName }), now: () => (t += 1000), newSessionId: () => 'test0001', tell: (message) => { if (message) told.push(message); else told.length = 0; } });
+  return { store, session, files, downloads, told, rootFS, run: (line) => runCommand(session, line) };
 }
 

@@ -55,10 +55,10 @@ test('a zip opened from the File menu puts what the open found in the status lin
 
   const el = fakeElement();
   /** @type {string[]} */
-  const said = [];
+  const said = [], told = /** @type {string[]} */ ([]);
   /** @type {any[]} */
   const failed = [];
-  const menu = mountFileControls({ session: createSession({ font: createSampleFont(), glyph: 'n' }), el, onStatus: (m) => said.push(m), onFailed: (f) => failed.push(f) });
+  const menu = mountFileControls({ session: createSession({ font: createSampleFont(), glyph: 'n' }), el, tell: (/** @type {string} */ m) => told.push(m), onStatus: (m) => said.push(m), onFailed: (f) => failed.push(f) });
   t.after(() => menu.dispose());
   const target = { files: [{ name: 'Copied.stemma.zip', arrayBuffer: async () => bytes.slice().buffer }], value: 'Copied.stemma.zip' };
   await el.querySelector('[data-act="zip-input"]').onchange({ target });
@@ -66,7 +66,9 @@ test('a zip opened from the File menu puts what the open found in the status lin
   assert.deepEqual(said, ['Opened Stemma Test from Copied.stemma.zip · 1 glyph had the Stemma glyph id of another glyph: o had n\'s']);
   // The first save says it goes ahead with what was read, and only the first (#737).
   await el.querySelector('[data-act="save"]').onclick();
-  assert.match(said[1], /^Saved .* · 1 thing changed or left out on opening is now saved that way\./);
+  assert.match(said[1], /^1 file kept as it was in originals\/ · Saved [^·]*$/);
+  assert.deepEqual([said[1].match(/saved/gi)?.length, said[1].match(/kept/g)?.length], [1, 1]);
+  assert.match(told.filter(Boolean).join('|'), /^1 thing changed or left out on opening is now saved that way\. 1 file is kept as it was in originals\/[^|]*$/, 'the page is told once, whole');
   await el.querySelector('[data-act="save"]').onclick();
   assert.doesNotMatch(said[2], /saved that way/);
 });

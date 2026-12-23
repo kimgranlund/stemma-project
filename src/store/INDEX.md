@@ -23,6 +23,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `lostItems.js` | What a save would lose of a file: what the file on disk holds and the one Stemma writes for the font as it was read, with no edit, does not (docs/design/originals.md, "What counts … |
 | `module.json` | The folder's manifest: tier io, may import core, vocab, export, formats, vendor; runs in page, worker, node. |
 | `openingReport.js` | What an open found, in words: the line for one problem, and the app's whole message. |
+| `originals.js` | What a save would lose of the files on disk, kept in the project's originals/ folder (docs/design/originals.md). |
 | `places.js` | The places of the problems an open found (src/core/problemIds.js), from the reader that made each to the open font. |
 | `project.js` | The .stemma project folder: save and load a font with its settings and history, on any adapter from fs.js. |
 | `proofSamples.js` | Saved proof samples and the receipts of built fonts, in the files service: the sample book (samples.js) of the open project, the bytes of the last build kept in memory, the sample … |

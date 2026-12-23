@@ -44,12 +44,15 @@ export { plannedExportFiles } from './fileExport.js';
  * is told which were written, opened() that another project was opened, and loaded([[path, bytes]])
  * gets the images the opened project's layers trace over and returns the hashes it took. The chat's
  * images use it (src/agent/images.js, createImageShelf).
- * @param {{ store: any, session: any, download?: (bytes: Uint8Array, fileName: string) => unknown, now?: () => number, newSessionId?: () => string, attachments?: any, collectionContext?: (pin: { id: string, version: string, digest: string }) => any }} services
+ * tell(message): a page shows it where the person can read it whole, whoever asked for the save or the export: what a save kept
+ * in originals/, and that a zip holds originals. The caller gets the same words in its result.
+ * tell(''): another project was opened, so what was told is over.
+ * @param {{ store: any, session: any, download?: (bytes: Uint8Array, fileName: string) => unknown, now?: () => number, newSessionId?: () => string, attachments?: any, collectionContext?: (pin: { id: string, version: string, digest: string }) => any, tell?: (message: string) => void }} services
  */
-export function createFileService({ store, session, download = () => {}, now = () => Date.now(), newSessionId = () => globalThis.crypto.randomUUID().slice(0, 8), attachments = null, collectionContext }) {
+export function createFileService({ store, session, download = () => {}, now = () => Date.now(), newSessionId = () => globalThis.crypto.randomUUID().slice(0, 8), attachments = null, collectionContext, tell = () => {} }) {
   const hooks = { beforeSave: [], afterSave: [], beforeOpen: [], afterOpen: [], openEnded: [], dirty: [] }; // the parts below extend save, open and dirty, in this order
   const projectId = () => session.font.project?.manifest?.id ?? null;
-  const saved = saveState({ store, session, now, newSessionId, attachments, hooks });
+  const saved = saveState({ store, session, now, newSessionId, attachments, hooks, tell });
   const { save, dirty } = saved;
   const proof = proofSamples({ session, store, projectId, dirty });
   // Hook order matters: saved proposals, then feature code and traced images, then proof samples.
@@ -58,9 +61,9 @@ export function createFileService({ store, session, download = () => {}, now = (
   session.numerals?.connect(store, collectionContext);
   keepReferences({ session, store, hooks });
   keepView({ session, store, hooks });
-  const opening = openingTools({ store, session, now, newSessionId, attachments, hooks, saved, proof, projectId });
+  const opening = openingTools({ store, session, now, newSessionId, attachments, hooks, saved, proof, projectId, tell });
   proof.register(hooks);
-  const exporting = exportTools({ store, session, download, now, saved, proof, projectId });
+  const exporting = exportTools({ store, session, download, now, saved, proof, projectId, tell });
   const derive = createDerive(session);
   const { checkpoint, checkpoints, restore } = checkpointTools({ session, store, now, save, projectId, forceFull: saved.forceFull });
 

@@ -4,6 +4,7 @@
 
 import { createMemoryFS } from './fs.js';
 import { loadProject, exportTree, findProjectRoot } from './project.js';
+import { countOriginals, isOriginals } from './originals.js';
 import { zipTree } from './zip.js';
 import { join, dirname, toText } from '../formats/filePaths.js';
 import { drawOutSmart } from '../core/smart.js';
@@ -25,14 +26,16 @@ async function buildsOf(fonts, format) {
 }
 
 /**
- * The project as a .stemma.zip (cache/ left out).
+ * The project as a .stemma.zip (cache/ left out). notes says so when it holds originals: whoever gets it can read them.
  * @param {any} fs the project's folder in the store
  * @param {string} projectId
  */
 export async function zipProject(fs, projectId) {
   const tree = await exportTree(fs);
   const root = findProjectRoot([...tree.keys()]);
-  return { bytes: await zipTree(tree), fileName: `${root ?? projectId}.zip` };
+  const n = countOriginals(tree.keys());
+  const notes = n ? [`This zip holds ${n} file${n === 1 ? '' : 's'} in originals/, as ${n === 1 ? 'it was' : 'they were'} before Stemma saved over ${n === 1 ? 'it' : 'them'}. Whoever gets the zip can read ${n === 1 ? 'it' : 'them'}.`] : [];
+  return { bytes: await zipTree(tree), fileName: `${root ?? projectId}.zip`, notes };
 }
 
 /**
@@ -58,7 +61,7 @@ export async function buildExportFile(fs, projectId, { format = 'zip', options =
   const name = (root ?? projectId).replace(/\.stemma$/, '');
   if (format === 'ufo') {
     const out = new Map();
-    for (const [p, d] of tree) if (p.startsWith(srcDir + '/')) out.set(join(`${name}-ufo`, p.slice(srcDir.length + 1)), d);
+    for (const [p, d] of tree) if (p.startsWith(srcDir + '/') && !isOriginals(p)) out.set(join(`${name}-ufo`, p.slice(srcDir.length + 1)), d);
     // Smart placements are drawn out, as glyphsLib does, because no other UFO tool reads Stemma's smart keys.
     const { font } = await loadProject(saved);
     let drawnOut = 0;
