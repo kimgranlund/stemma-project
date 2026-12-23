@@ -89,7 +89,7 @@ A file is read into items, and each one the old file has must be in the new one.
 | A linked folder and the binary's folder, which have no journal | `originals/.gitignore`, the kept files, the record, then everything else, removals last | Before the record: the sources are untouched, and the next save keeps the same files under the same names. Among the sources: each replaced one is in `originals/`, and the next open finds what is left |
 
 - **The order in a folder** is a rule in `syncToLinked` (`src/store/storeLinked.js`), as for checkpoints, and the binary writes in the order the sync gives. By name, sources in `Masters/` or beside `stemma.json` would go first (tried).
-- **A half-written original** is a lasting conflict in the app's sync (tried); since #907 the binary writes whole files. A file whose bytes do not match its name is written again instead.
+- **A half-written original** is a lasting conflict in the app's sync (tried); since #907 the binary writes whole files, except where a rename is refused and it writes in place. A file whose bytes do not match its name is written again instead.
 - **With #886,** a save first finishes or undoes the one before it, then reads the font again and compares.
 - **Since #883** (read, not run), the font as read is written with the same folder names as the save. A file shared by two glyphs stays with the first, and `contents.plist` is kept, since it named that file for both.
 
@@ -108,24 +108,25 @@ originals/
   - `from`: the name and SHA-256 of a Glyphs file or a compiled font that was brought in, or null.
   - `files`: `file`, `sha256`, `kept`, and `lost`, the first three items lost and how many more. `kept` is false for an import, where the person has the file. When the comparison failed, `lost` is null, and every replaced file is there.
   - `places`: those of this open's problems that are `altered`, whatever their kind, since a skill's `left-out` tag is lost by no save; and one of a new kind, `dropped`, for each file with a lost item that none of them explains. Its old text is the file's SHA-256, so a second loss has another id.
-  - `settled`: ids, each settled or reopened, as below.
+  - `settled`: ids, each settled or reopened at a time, as below.
 - **Which place explains an item:** one in the same file with the same key or attribute and the same old text, or one for the element or entry the item was in. A missing file explains its line in `contents.plist`.
 - **At most 5,000 places** (1.5 MB), since a font can have 131,070. First the settled ones, then those with an old text, the other `altered` ones and `dropped`, each in the report's order, and a count of the rest.
 - **Who makes it:** the store. The places come from the open's report, which the file service (`src/store/fileSave.js`) sends with each save until one lands.
 - **A second loss of the same file** adds the new bytes and a new record. When one id is in two records, the newer one counts. A save without a loss writes none.
-- **Settling.** `triage settle` and `triage reopen` write into the newest record at once, or make one when there is none. A reopen is read from the newest record only. A linked folder gets it with the next sync.
-  - **A place with an old text:** the text is part of the id, so the settle goes stale by itself. A new record carries the id over from the one before while the value used instead is the same too. Otherwise the first save would undo a settle made before it.
-  - **A place without one** (a missing file) keeps its id when the fault changes. It is settled only in the record that lists it, and never carried over. While an open still finds it, it is open and cannot be settled: `triage settle` says to save first.
-  - **Two copies that both changed `settled`** are merged, not in conflict. An id that one settled and the other reopened is open.
+- **Settling.** `triage settle` and `triage reopen` write into the newest record at once, or make one when there is none. Each has its time, and for one id the later one wins, whichever record or copy it is in. A linked folder gets it with the next sync.
+  - **A place with an old text:** the text is part of the id, so the settle goes stale by itself. A new record carries the id over from the one before while the value used instead is the same too, and its place with it. Otherwise the first save would undo a settle made before it.
+  - **A place without one** (a missing file) keeps its id when the fault changes. Its settle goes into the record that lists it, and is never carried over. While an open still finds it, it is open and cannot be settled: `triage settle` says to save first.
   - **A place that is not `altered`,** such as masters whose nodes differ or a refused proposal, is in no record and cannot be settled. `triage` lists it only: one line for each kind, with the count and the command that shows them. `check` judges the masters.
-- **Emptying:** only `triage empty` removes originals from the store (question 1), after saying how many open places go with them. Only the person may, as with `storage free`. It adds the ids of the records to `emptied.json`, then removes them.
-  - The lists of two copies are merged, never in conflict. A copy that reads an id there removes that record, and each kept file that no record left names.
-  - A folder deleted on disk has no such list, so it is written again.
+- **Emptying:** only `triage empty` removes originals from the store (question 1), after saying how many open places go with them. Only the person may, as with `storage free`. It holds the project's lock, as a save does, and adds the ids of the records to `emptied.json`.
+  - **Only the list removes.** In each copy, the records that it names go, with the kept files that they named and that no record left in that copy names. The files go before their record, so that a copy can finish its own list at the next open.
+  - What went stays in the store's trash until `storage free`.
+- **A sync joins the two folders,** and never removes a record or a kept file because the store has none. It first reads the folder's records and `emptied.json`, takes in what the store lacks and no list names, and then writes; lists and `settled` are merged, never in conflict. So when the app empties a record while the folder has another for the same bytes, made by the binary, that record and the file stay.
+- **An older zip or copy** opened where the list is loses the listed records again, and the open says how many were not brought back. A zip opened as a new project keeps them.
 - **Deleted on disk:** `git clean -dX` takes the folder (tried), and a fresh clone has none. So the next sync writes it again. Two paths do not (tried), and PR 4 mends them:
   - The binary takes it for somebody else's change, and drops its own copy.
   - Opening the emptied folder in the app moves the browser's copy, with the originals, to the store's trash. The new copy is to take them over.
 
-  With no other copy, they are gone.
+  With no other copy, they are gone. The list goes with the folder too, so an emptying in the binary is undone when the app had not read it yet. That is accepted: losing an emptying is better than losing an original.
 - **`save --as`:** the copy leaves `originals/` with the project it came from, as it leaves the history.
 - **A zip** holds the folder (question 2), and one that is opened again still has it. **A UFO export** leaves it out, also when the designspace is beside `stemma.json`.
 - **A checkpoint** saves first, so its save keeps the originals. A restore changes nothing here.
@@ -151,14 +152,14 @@ The plan is written on A each time.
 1. **A designspace's source keeps its `name`** (Standard). Waits for nothing. Tests: both fixtures come back with it, a renamed master, a new one.
 2. **The comparison, on its own** (Deep). A module in `src/store/` that nothing calls yet, and the option of `parseXML`. Waits for 1. Tests: each row of the content table, both ways; no file of the fixtures is kept; UFOs from other tools, with the count in the PR.
    - **`dropped`** joins the kinds of problem in `src/core/` in a small PR of its own (X9), before 3.
-3. **The store keeps originals** (Deep: a format). The folder, the record, `emptied.json`, the notice, the order in both kinds of folder, `save --as`, the zip's line, the UFO export and `findSources`; `docs/design/stemma-project-folder.md` gets the layout. An import compares nothing and writes no record until 5. Waits for 2 and for step 1. Until 4, a folder deleted on disk can still be lost: those two mends change what a sync takes a deletion for, and would make this PR too large to review. Tests:
+3. **The store keeps originals** (Deep: a format). The folder, the record, `emptied.json`, the notice, the order in both kinds of folder, `save --as`, the zip's line, the UFO export and `findSources`; `docs/design/stemma-project-folder.md` gets the layout. An import compares nothing and writes no record until 5. Waits for 2. Until 4, a folder deleted on disk can still be lost: those two mends change what a sync takes a deletion for, and would make this PR too large to review. Tests:
    - The kept bytes are identical for each kind of file, through a save, a checkpoint, an export and an MCP client, also for a file that a later save is the first to replace.
    - An edit is not taken for a loss, and a mend does not hide one. A second save and a second tab add nothing. The held font and the one read again agree.
    - A stop at every step of the batch, and at every write to a folder, with the sources in `sources/`, in `Masters/` and beside `stemma.json`.
    - A UFO export holds no original. Budgets for 3,000 glyphs, by Stemma and by another tool.
-4. **Folders, the rest** (Deep), right after 3. A half-written original, a sync that reads no kept file, the merging of `settled` and `emptied.json`, and the two paths that lose a deleted folder. Waits for 3. Tests: each of them, in the app and in the binary.
+4. **Folders, the rest** (Deep), right after 3. A half-written original, a sync that reads no kept file, a sync that joins the two folders, and the two paths that lose a deleted folder. Waits for 3. Tests: each of them, in the app and in the binary.
 5. **An import's record** (Standard). Waits for 3. Tests: a UFO, a Glyphs file and a compiled font each give one, none holds a copy, and neither the open nor its reads are slower.
-6. **`triage empty`** comes with step 3 of `docs/design/triage.md` (Standard). Tests: only the person may, in the store and in both folders; an emptying in the binary, and one in the app, both stay emptied after the other syncs; each rule of settling.
+6. **`triage empty`** comes with step 3 of `docs/design/triage.md` (Standard). Tests: only the person may, in the store and in both folders; an emptying in the binary, and one in the app, both stay emptied after the other syncs; one in the app leaves a record that only the folder has, and its file, though the app's record named the same file; each rule of settling.
 
 ## Decisions
 
@@ -169,3 +170,4 @@ The plan is written on A each time.
 - **2026-12-22. Kept files go in the save's own batch, and first where there is no journal.**
 - **2026-12-22. A place with an old text keeps its settle from record to record; one without is settled only in the record that lists it.** Otherwise a settle could hide a later, different fault under the same id. The file's SHA-256 with the settle would go stale at every edit of that file.
 - **2026-12-22. An emptying leaves the ids of its records in `emptied.json`.** Without it, the app's sync would undo one made in the binary.
+- **2026-12-22. A sync never removes a record or a kept file because the store has none; only the list removes.** A sync that went one way could take out a file that a record made by the binary still names.
