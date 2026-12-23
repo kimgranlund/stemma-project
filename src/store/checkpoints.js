@@ -28,6 +28,7 @@ import { ulid } from '../core/ids.js';
 import { shortPaths } from '../core/shortPaths.js';
 import { unreadableText } from './unreadable.js';
 import { guessCategory } from '../core/unicode.js';
+import { nameSources } from '../core/designspace.js';
 import { FIELD_HASH, PROJECT_FIELDS } from '../core/projectFields.js';
 
 export const objectPath = (hash) => `objects/${hash.slice(0, 2)}/${hash.slice(2)}.glif`;
@@ -56,17 +57,24 @@ async function snapshotProject(font) {
 }
 
 /**
- * A checkpoint's project fields, where a master with no name for its designspace source gets the one it has now: a
- * checkpoint made before that name was kept (22 December 2026), or before the master was read from a file, holds none.
+ * A checkpoint's project fields, with a name for the designspace source of each master that has none there (one made
+ * before 22 December 2026): the one the master has now, unless another master of the checkpoint holds it, else a new one.
  * Null when the names are all that differs. @param {any} font @param {any} project @param {string} hash the checkpoint's
  */
 async function withSourceNames(font, project, hash) {
-  const now = new Map(font.masters.map((/** @type {any} */ m) => [m.id, m.ufo?.sourceName]));
-  const nameless = new Set(project.masters.filter((/** @type {any} */ m) => !m.ufo?.sourceName && now.get(m.id)).map((/** @type {any} */ m) => m.id));
+  const nameless = new Set(project.masters.filter((/** @type {any} */ m) => !m.ufo?.sourceName).map((/** @type {any} */ m) => m.id));
   if (!nameless.size) return project;
-  const bare = (/** @type {any} */ m) => { const { ufo: { sourceName: _, ...ufo }, ...rest } = m; return Object.keys(ufo).length ? { ...m, ufo } : rest; };
+  const bare = (/** @type {any} */ m) => { const { ufo: { sourceName: _, ...ufo } = {}, ...rest } = m; return Object.keys(ufo).length ? { ...m, ufo } : rest; };
   if ((await snapshotProject({ ...font, masters: font.masters.map((/** @type {any} */ m) => (nameless.has(m.id) ? bare(m) : m)) })).hash === hash) return null;
-  return { ...project, masters: project.masters.map((/** @type {any} */ m) => (nameless.has(m.id) ? { ...m, ufo: { ...m.ufo, sourceName: now.get(m.id) } } : m)) };
+  const now = new Map(font.masters.map((/** @type {any} */ m) => [m.id, m.ufo?.sourceName]));
+  const taken = new Set(project.masters.map((/** @type {any} */ m) => m.ufo?.sourceName));
+  const masters = project.masters.map((/** @type {any} */ m) => {
+    const sourceName = nameless.has(m.id) && now.get(m.id);
+    if (!sourceName || taken.has(sourceName)) return m;
+    taken.add(sourceName);
+    return { ...m, ufo: { ...m.ufo, sourceName } };
+  });
+  return { ...project, masters: nameSources({ ...font, masters }) };
 }
 export const proposalPath = (id) => `proposals/${id}.json`;
 

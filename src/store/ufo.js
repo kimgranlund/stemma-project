@@ -445,7 +445,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
   const sourceUnits = new Map(); // master id -> { file: its UFO, value: its unitsPerEm as read }
   const perMaster = [];
   let defaultId = null;
-  const usedIds = new Set();
+  const usedIds = new Set(['__proto__']); // no key of an object, as an id is of a glyph's layers
   for (const s of sources) {
     const ufo = join(dsDir, s.filename), before = report.problems.length;
     const r = yield* readUFO(tree, ufo, report, parsed, s.styleName);

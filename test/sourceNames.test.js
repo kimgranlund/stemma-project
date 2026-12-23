@@ -31,18 +31,19 @@ async function opened(files) {
   await s.files.openFiles({ files, discard: true });
   return s;
 }
-/** The project's one checkpoint as a Stemma before 22 December 2026 wrote it: its masters without sourceName. @param {any} s */
-async function asBefore(s) {
+/** The project's one checkpoint as a Stemma before 22 December 2026 wrote it: its masters, or those named, without sourceName. @param {any} s @param {string[]} [only] */
+async function asBefore(s, only) {
   const read = async (/** @type {string} */ p) => new TextDecoder().decode(await s.rootFS.read(p)), paths = await s.rootFS.list();
   const file = paths.find((/** @type {string} */ p) => /history\/checkpoints\/[^/]+\.json$/.test(p)), checkpoint = JSON.parse(await read(file));
   const object = (/** @type {string} */ hash) => `objects/${hash.slice(0, 2)}/${hash.slice(2)}.json`;
   const path = paths.find((/** @type {string} */ p) => p.endsWith(object(checkpoint.project))), fields = JSON.parse(await read(path));
-  for (const m of fields.masters) delete m.ufo.sourceName;
+  for (const m of fields.masters) if (!only || only.includes(m.name)) delete m.ufo.sourceName;
   const text = JSON.stringify(fields, null, 2) + '\n', hash = createHash('sha256').update(text).digest('hex');
   await s.rootFS.write(path.replace(object(checkpoint.project), object(hash)), text);
   await s.rootFS.write(file, JSON.stringify({ ...checkpoint, project: hash }, null, 2));
 }
 const reopen = (/** @type {any} */ s) => s.run(`open ${s.files.projectId} --discard`);
+const held = (/** @type {any} */ s) => s.session.font.masters.map((/** @type {any} */ m) => m.ufo?.sourceName);
 const rename = (/** @type {any} */ s, /** @type {string} */ from, /** @type {string} */ to) => s.session.tools.edit([{ op: 'setMaster', args: { master: from, name: to } }], { why: 'Rename' });
 
 for (const [name, count] of /** @type {[string, number][]} */ ([['external', 2], ['export', 5]])) {
@@ -125,6 +126,58 @@ test('a new master has a name of its own: not its donor\'s, and not one a rename
   assert.deepEqual((await sources(s)).names, names);
 });
 
+for (const old of [false, true]) {
+  test(`a restore gives no two masters one source name${old ? ', when the checkpoint has none for one of them' : ''}`, async () => {
+    const s = await opened(fixture('external', (t) => t.replace('master.Bold', 'Bold')));
+    rename(s, 'Bold', 'Heavy');
+    s.session.tools.edit([{ op: 'addMaster', args: { name: 'Bold', location: { wght: 120 } } }], { why: 'Add' });
+    await s.run('save');
+    await s.run('checkpoint C');
+    if (old) await asBefore(s, ['Bold']);
+    s.session.tools.edit([{ op: 'deleteMaster', args: { master: 'Heavy' } }], { why: 'Delete' });
+    await s.run('save');
+    assert.deepEqual((await sources(s)).names, [['master.Regular', 'Regular'], ['Bold 2', 'Bold']], 'a name keeps its number');
+    // As a file from elsewhere, or a save by a Stemma before this, would name it.
+    if (old) s.session.font.masters = s.session.font.masters.map((/** @type {any} */ m) => (m.name === 'Bold' ? { ...m, ufo: { ...m.ufo, sourceName: 'Bold' } } : m));
+    else await reopen(s);
+    await s.run('restore C');
+    assert.deepEqual(held(s), ['master.Regular', 'Bold', 'Bold 2']);
+    await s.run('save');
+    assert.deepEqual((await sources(s)).names, [['master.Regular', 'Regular'], ['Bold', 'Heavy'], ['Bold 2', 'Bold']]);
+  });
+}
+
+test('a master has its source name from the start, however it came to be', async () => {
+  const s = setup({ font: createSampleFont() });
+  assert.deepEqual(held(s), ['Light', 'Bold']);
+  await s.run('new Family --master Text --discard');
+  assert.deepEqual(held(s), ['Text']);
+  s.session.tools.edit([{ op: 'addAxis', args: { tag: 'wght', minimum: 400, default: 400, maximum: 700 } }, { op: 'addMaster', args: { name: 'Bold', location: { wght: 700 } } }], { why: 'Add' });
+  assert.deepEqual(held(s), ['Text', 'Bold']);
+  s.session.tools.history('undo');
+  s.session.tools.history('redo');
+  assert.deepEqual(held(s), ['Text', 'Bold']);
+  const ufos = await opened(fixture('external').filter(([p]) => !p.endsWith('.designspace')));
+  assert.deepEqual(held(ufos), ufos.session.font.masters.map((/** @type {any} */ m) => m.name));
+});
+
+test('a project whose sources have no name gives each its own as it is read', async () => {
+  const s = await opened(fixture('external')), path = (await s.rootFS.list()).find((/** @type {string} */ p) => p.endsWith('.designspace'));
+  await s.rootFS.write(path, (await sources(s)).text.replace(/ name="master\.[^"]*"/g, ''));
+  await reopen(s);
+  assert.deepEqual(held(s), ['Regular', 'Bold']);
+  rename(s, 'Bold', 'Heavy');
+  await s.run('save');
+  assert.deepEqual((await sources(s)).names, [['Regular', 'Regular'], ['Bold', 'Heavy']]);
+});
+
+test('a source called __proto__ gives a master an id its layers can be kept under', async () => {
+  const s = await opened(fixture('external', (t) => t.replace('master.Bold', '__proto__')));
+  s.session.tools.edit([{ op: 'addMaster', args: { name: 'Black', location: { wght: 120 }, from: 'Bold' } }], { why: 'Add' });
+  await s.run('save');
+  assert.deepEqual((await sources(s)).names, [['master.Regular', 'Regular'], ['__proto__', 'Bold'], ['Black', 'Black']]);
+});
+
 test('a master deleted and added again is another source; undo and a checkpoint bring the first one back', async () => {
   const s = await opened(fixture('external'));
   await s.run('checkpoint Both');
@@ -142,6 +195,8 @@ test('no name, an empty one, and one name twice', async () => {
   const s = await opened(fixture('external', (t) => t.replace(' name="master.Regular"', '').replace('master.Bold', '')));
   assert.deepEqual((await sources(s)).names, [['Regular', 'Regular'], ['Bold', 'Bold']]);
   assert.ok(s.session.font.masters.every((/** @type {any} */ m) => m.id), 'no master has an empty id');
+  const alike = await opened(fixture('external', (t) => t.replace(/ name="master\.[^"]*"/g, '').replaceAll(/stylename="[^"]*"/g, 'stylename="Text"')));
+  assert.deepEqual((await sources(alike)).names, [['Text', 'Text'], ['Text 2', 'Text']]);
   const twice = await opened(fixture('external', (t) => t.replace('master.Bold', 'master.Regular')));
   assert.deepEqual((await sources(twice)).names, [['master.Regular', 'Regular'], ['master.Regular', 'Bold']]);
 });
@@ -163,6 +218,7 @@ test('a font that came with no designspace gets the style names: a Glyphs file, 
   await s.run('export otf --only Bold');
   const otf = setup();
   await otf.files.openFont({ bytes: s.downloads.at(-1).bytes, name: 'T-Bold.otf', discard: true });
+  assert.equal(otf.session.font.masters[0].ufo.sourceName, 'Bold');
   await otf.run('save');
   assert.deepEqual((await sources(otf)).names, [['Bold', 'Bold']]);
 });
