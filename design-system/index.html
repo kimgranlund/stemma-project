@@ -651,7 +651,7 @@ console.log((to - from).toFixed(1));</code></pre>
       <div class="kicker">05 / Workflow</div>
       <div class="heading">
         <h2 id="coordinates-title">Edit a coordinate</h2>
-        <p>Selection and pinned Info start on the same point in independent sessions. Compare what each keeps when you leave Y blank.</p>
+        <p>Selection and pinned Info start on the same point in independent sessions. Both keep the last value when you leave Y blank.</p>
       </div>
       <div id="coordinate-demo"></div>
       <div id="geometry"></div>
@@ -696,12 +696,6 @@ console.log((to - from).toFixed(1));</code></pre>
           <div><h3><a href="?control=ring.ended#controls">Changed glyph</a></h3>
             <p>The editor grid draws the ring. The guide supplies a finished reply. Focus can move to o while the dashed outline stays on n.</p>
             <a href="./cell.js">Reply fixture</a></div>
-        </article>
-        <article data-scope="gap">
-          <div>Live fields<small>Different outcomes</small></div>
-          <div><h3><a href="#coordinates">Blank Y</a></h3>
-            <p>Selection restores the previous value. Pinned Info stores zero. Treating a blank as a cancelled edit in both places is a proposal.</p>
-            <a href="./coordinate-check.mjs">Editor comparison</a></div>
         </article>
         <article data-scope="gap">
           <div>Colour<small>Known exception</small></div>

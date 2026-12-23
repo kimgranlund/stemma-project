@@ -79,9 +79,6 @@ export async function checkKit(page, base) {
   await family('selection');
   for (const id of ['selection', 'info']) {
     await choose(id);
-    const blank = id === 'selection' ? 525 : 0;
-    const count = id === 'selection' ? 1 : 2;
-    const undone = id === 'selection' ? 515 : 525;
     await preset('start');
     await point(515, 515, 0);
     assert.ok(await get('undo').isDisabled());
@@ -96,13 +93,13 @@ export async function checkKit(page, base) {
     await point(525, 525, 1);
     await y.fill('');
     await y.press('Tab');
-    await point(blank, blank, count);
+    await point(525, 525, 1);
     await press('[data-undo]');
-    await point(undone, undone, count - 1);
-    assert.deepEqual(await kit.locator('.kit-current td').allTextContents(), [525, blank, undone].map(String));
+    await point(515, 515, 0);
+    assert.deepEqual(await kit.locator('.kit-current td').allTextContents(), [525, 525, 515].map(String));
     for (const [state, draft, stored, steps] of [
       ['draft', 525, 515, 0], ['commit', 525, 525, 1], ['zero', 0, 0, 2],
-      ['undo', undone, undone, count - 1], ['blank', blank, blank, count],
+      ['undo', 515, 515, 0], ['blank', 525, 525, 1],
     ]) {
       await preset(state);
       await point(draft, stored, steps);
@@ -111,11 +108,11 @@ export async function checkKit(page, base) {
     await width();
   }
   await page.reload();
-  await point(0, 0, 2);
-  await page.goBack();
   await point(525, 525, 1);
+  await page.goBack();
+  await point(515, 515, 0);
   await page.goForward();
-  await point(0, 0, 2);
+  await point(525, 525, 1);
   await family('apply');
   await preset('480');
   await width();

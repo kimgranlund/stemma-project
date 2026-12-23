@@ -9,7 +9,7 @@ import { render } from '../vendor/solid/web/web.js';
 import { Switch, Match, createMemo, untrack } from '../vendor/solid/solid-js/solid.js';
 import { tpl } from './panels/solid.js';
 import { infoModel, glyphInfo } from './infoModel.js';
-import { sectionKey, setTypedPosition, typedField, typedHere } from './inspector.js';
+import { coordinateInput, sectionKey, typedHere } from './inspector.js';
 
 
 /**
@@ -94,16 +94,8 @@ export function mountInfo({ ui, session, root, measure }) {
     ${() => m().smart.map(SmartRow)}`;
   }
 
-  /** x and y as fields: the value goes to the thing they were built for (setTypedPosition). @param {string} id @param {() => any} at */
-  function Fields(id, at) {
-    const from = { ...typedHere(session), id };
-    return /** @type {const} */ (['x', 'y']).map((axis) => {
-      // A memo, so an edit elsewhere in the font leaves a value being typed: only a new value here is drawn over it.
-      const shown = createMemo(() => at()[axis]);
-      const on = typedField((input) => { setTypedPosition(session, from, axis, Number(input.value)); }, shown);
-      return tpl`<span class="muted">${axis}</span><span><input data-axis=${axis} type="number" step="1" value=${shown} onInput=${on.input} onChange=${on.change} onBlur=${on.blur} /></span>`;
-    });
-  }
+  /** x and y, the fields the Selection pane has. @param {string} id @param {() => any} at */
+  const Fields = (id, at) => /** @type {const} */ (['x', 'y']).map((axis) => tpl`<span class="muted">${axis}</span><span>${coordinateInput(session, id, axis, () => at()[axis])}</span>`);
 
   function One(m) {
     return tpl`<div class="info-grid" data-info-selection>

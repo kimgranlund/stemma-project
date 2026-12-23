@@ -19,9 +19,9 @@ const field = {
     ['start', 'Original', 'Bold starts at 515. Undo becomes available after the first move.'],
     ['draft', 'Draft 525', 'Frozen before Enter. The field says 525 while the point still sits at 515. Choose Enter to see the commit.'],
     ['commit', 'Enter', 'Entering 525 moves n16 up ten units. Undo returns it to 515.'],
-    ['blank', 'Clear + Tab', 'Clear the field after entering 525. Selection keeps 525. Info moves the point to zero.'],
+    ['blank', 'Clear + Tab', 'Clear the field after entering 525. Both hosts keep 525.'],
     ['zero', 'Type 0', 'After entering 525, type a zero and Tab away. Both hosts move the point to the baseline.'],
-    ['undo', 'Undo clear', 'Undo once after clearing. Selection reverses the first move to 515. Info reverses the second move to 525.'],
+    ['undo', 'Undo clear', 'Undo once after clearing. Both hosts reverse the one move to 515.'],
   ],
 };
 const sheets = {
@@ -34,7 +34,7 @@ const sheets = {
   info: {
     ...field, host: 'Pinned Info', source: 'ui/infoPanel.js',
     parts: 'The axis name sits outside the hit area. The ring follows the number input. This guide adds its accessible name.',
-    rule: 'The field converts an empty string to zero, including incomplete input. The pane replaces the field after the move.',
+    rule: 'Blank or incomplete input restores the last value, as in Selection. The field stays in place after a move.',
   },
   apply: {
     ...controls.apply, parts: 'The whole primary button is the target. An inset gap separates the face from the focus ring.',
@@ -109,7 +109,7 @@ export function mountKit(root) {
             <thead><tr><th scope="col">Host</th><th scope="col">Enter 525</th><th scope="col">Clear + Tab</th><th scope="col">Undo</th></tr></thead>
             <tbody>
               <tr data-place="selection"><th scope="row">Selection</th><td>525</td><td>525</td><td>515</td></tr>
-              <tr data-place="info"><th scope="row">Pinned Info</th><td>525</td><td>0</td><td>525</td></tr>
+              <tr data-place="info"><th scope="row">Pinned Info</th><td>525</td><td>525</td><td>515</td></tr>
             </tbody>
           </table>
           <a data-compare></a>
