@@ -142,24 +142,30 @@ test('a row for the default layer that cannot be read does not make a background
   assert.ok(s.font.glyphs.n.layers[light.id].paths.length);
 });
 
-test('a row that cannot be read brings in a row for glyphs only where the list has none for the drawing', async () => {
-  const bad = '<string>x</string>', noName = '<array><integer>1</integer><string>glyphs.x</string></array>', plain = row('public.default', 'glyphs');
-  /** @type {[string, string[][]][]} */
+test('a row that cannot be read is left out and no other row changes: the folder says which layer is the drawing', async () => {
+  const bad = '<string>x</string>', noName = '<array><integer>1</integer><string>glyphs.x</string></array>', folder = { 'glyphs.b/contents.plist': LISTS_N, 'glyphs.b/n.glif': GLIF };
+  /** @type {[string, string, string[][]][]} the file's rows, what is said of a readable one, and what a save lists: a name alone, the folder alone, neither, and with no row lost */
   const cases = [
-    [bad + row('public.default', 'glyphs.main'), [['public.default', 'glyphs.main']]],
-    [bad + row('fore', 'glyphs'), [['fore', 'glyphs']]],
-    [row('fore', 'glyphs.fore'), [['fore', 'glyphs.fore']]],
-    [bad + row('back', 'glyphs.back'), [['public.default', 'glyphs'], ['back', 'glyphs.back']]],
-    [plain + noName, [['public.default', 'glyphs']]],
+    [bad + row('public.default', 'glyphs.b'), 'lists no layer in the folder glyphs|names the layer in glyphs.b public.default', [['public.default', 'glyphs'], ['b', 'glyphs.b']]],
+    [bad + row('fore', 'glyphs'), '', [['fore', 'glyphs']]],
+    [noName + row('back', 'glyphs.b'), 'lists no layer in the folder glyphs', [['public.default', 'glyphs'], ['back', 'glyphs.b']]],
+    [row('fore', 'glyphs.b'), 'lists no layer in the folder glyphs', [['public.default', 'glyphs'], ['fore', 'glyphs.b']]],
   ];
-  for (const [text, rows] of cases) assert.deepEqual(layersListed(parsePlist(plist(`<array>${text}</array>`))), rows, text);
-  const s = await inStore(await projectWith({ 'layercontents.plist': plist(`<array>${plain}${noName}</array>`) }));
-  assert.match(lines(s.report, 'layercontents.plist')[0].problem, /place 2 is a list, not a name and a folder\./);
+  for (const [text, more, rows] of cases) {
+    const file = plist(`<array>${text}</array>`), s = await inStore(await projectWith({ 'layercontents.plist': file, ...folder })), light = s.font.masters[0];
+    assert.deepEqual(layersListed(parsePlist(file)).length, 1, text);
+    const [first, ...rest] = lines(s.report, 'layercontents.plist').map((/** @type {any} */ p) => p.problem), others = text.startsWith('<array><string>') ? [first, ...rest] : rest;
+    if (others === rest) assert.match(first, /^has an entry .*: place 1 is a (text|list), not a name and a folder\./);
+    assert.deepEqual(others.map((/** @type {string} */ p, /** @type {number} */ i) => p.startsWith(more.split('|')[i])), more ? more.split('|').map(() => true) : [], text);
+    assert.equal(s.font.glyphs.n.layers[light.id].width, 560, text);
+    await s.store.save({ font: s.font, places: placesOf(s.report) });
+    assert.deepEqual([parsePlist(s.light().get('layercontents.plist') ?? ''), s.light().get('glyphs.b/n.glif')], [rows, GLIF], text);
+  }
 });
 
 test('the row for the drawing that stands in for a bad list is a new one each time', () => {
   layersListed('x')[0][1] = 'mine';
-  assert.deepEqual([layersListed('x'), layersListed([1])], [[['public.default', 'glyphs']], [['public.default', 'glyphs']]]);
+  assert.deepEqual(layersListed('x'), [['public.default', 'glyphs']]);
 });
 
 test('a line names five entries and counts the rest', async () => {
@@ -301,7 +307,8 @@ test('an intermediate layer named as the default layer has a folder of its own a
     assert.deepEqual([folders(s.light()), drawn(s.light().get('glyphs/n.glif')), drawn(s.light().get(`${own}/n.glif`))], [all, was, 333], what);
     assert.deepEqual(parsePlist(s.light().get('layercontents.plist') ?? ''), [['public.default', 'glyphs'], [last, own]], what);
     const again = (await s.store.load({ projectId: s.projectId })).font;
-    assert.deepEqual([again.designspace.intermediates.map((/** @type {any} */ im) => [im.name, im.layer]), again.glyphs.n.intermediates.i1.width, again.glyphs.n.layers[again.masters[0].id].width], [[[last, own]], 333, was], what);
+    // Only the layer in glyphs may be called public.default, so an open gives another one a name of its own (#965).
+    assert.deepEqual([again.designspace.intermediates.map((/** @type {any} */ im) => [im.name, im.layer]), again.glyphs.n.intermediates.i1.width, again.glyphs.n.layers[again.masters[0].id].width], [[[last === 'public.default' ? 'public.default_' : last, own]], 333, was], what);
     assert.deepEqual([...s.originals()], [], what);
     // Read at an open, it stays where it is under any name.
     for (const name of ['public.default', '{500}', 'x']) {

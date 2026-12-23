@@ -1,0 +1,252 @@
+// The drawing of a UFO is the layer in its folder glyphs, whatever that layer is called and wherever layercontents.plist
+// lists it (#965, src/store/ufoLayers.js). The other layers come back from a save as they were.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { registry } from '../src/kernel/index.js';
+import { parsePlist, writePlist } from '../src/formats/plist.js';
+import { createMemoryFS } from '../src/store/fs.js';
+import { saveProject } from '../src/store/project.js';
+import { createProjectStore } from '../src/store/store.js';
+import { writeSources } from '../src/store/ufo.js';
+import { createNodeFS } from '../bin/host.mjs';
+
+const ROOT = 'StemmaTest.stemma', LIGHT = 'sources/StemmaTest-Light.ufo', DESIGNSPACE = 'sources/StemmaTest.designspace';
+const BIN = new URL('../bin/stemma.mjs', import.meta.url).pathname;
+const enc = (/** @type {string} */ t) => new TextEncoder().encode(t);
+const dec = (/** @type {any} */ d) => (d ? new TextDecoder().decode(d) : undefined);
+
+const GLIF = '<glyph name="n" format="2"><advance width="111"/><note>background</note></glyph>';
+const INFO = writePlist({ color: '1,0.75,0,0.7', lib: { 'x.y': 'mine' } });
+/** A layer's folder: n at another width than the drawing's, and its colour. @param {string} folder @returns {Record<string, string>} */
+const layer = (folder) => ({ [`${folder}/contents.plist`]: writePlist({ n: 'n.glif' }), [`${folder}/n.glif`]: GLIF, [`${folder}/layerinfo.plist`]: INFO });
+const BACK = layer('glyphs.back');
+const FORE = [['back', 'glyphs.back'], ['fore', 'glyphs']];
+/** The files of Light's UFO with these layers. @param {any} rows @param {Record<string, string>} [more] */
+const listing = (rows, more = BACK) => ({ 'layercontents.plist': writePlist(rows), 'glyphs/layerinfo.plist': INFO.replace('mine', 'the drawing'), ...more });
+
+/**
+ * The sample font's project with these files of Light's UFO; null takes one away, and a folder's name with a slash all in it.
+ * @param {Record<string, string | null>} edits @param {any} [font] @param {(designspace: string) => string} [sources] @returns {Promise<Map<string, Uint8Array>>}
+ */
+async function projectWith(edits, font = createSampleFont(), sources = (t) => t) {
+  const fs = createMemoryFS();
+  await saveProject(fs, font);
+  for (const [p, text] of Object.entries(edits)) {
+    const path = `${ROOT}/${LIGHT}/${p}`;
+    if (text !== null) fs.files.set(path, enc(text));
+    else for (const q of [...fs.files.keys()]) if (q === path || (p.endsWith('/') && q.startsWith(path))) fs.files.delete(q);
+  }
+  const ds = `${ROOT}/${DESIGNSPACE}`, was = dec(fs.files.get(ds)) ?? '';
+  fs.files.set(ds, enc(sources(was)));
+  return new Map([...fs.files].filter(([p]) => !p.includes('/cache/')));
+}
+
+/** Those files brought into a store. @param {Iterable<[string, Uint8Array]>} files */
+async function inStore(files, linked = false) {
+  const root = createMemoryFS(), store = createProjectStore(root, { remember: true, locks: null });
+  const opened = await store.importFiles({ files: [...files], linked });
+  const base = `projects/${opened.projectId}/`;
+  const under = (/** @type {string} */ dir) => new Map([...root.files].flatMap(([p, d]) => { const at = p.indexOf(`/${dir}/`); return p.startsWith(base) && at > 0 ? [[p.slice(at + dir.length + 2), dec(d)]] : []; }));
+  return { root, store, ...opened, light: () => under(LIGHT), originals: () => under('originals'), again: () => store.load({ projectId: opened.projectId }) };
+}
+
+const rowsIn = (/** @type {Map<string, any>} */ light) => parsePlist(light.get('layercontents.plist') ?? '');
+const drawn = (/** @type {string | undefined} */ glif) => Number(/<advance width="([^"]*)"/.exec(glif ?? '')?.[1]);
+const widthOf = (/** @type {any} */ font, name = 'Light') => font.glyphs.n.layers[font.masters.find((/** @type {any} */ m) => m.name === name).id].width;
+const wider = (/** @type {any} */ font, width = 777) => ({ ...font, glyphs: { ...font.glyphs, n: { ...font.glyphs.n, layers: Object.fromEntries(Object.entries(font.glyphs.n.layers).map(([m, l]) => [m, { ...l, width }])) } } });
+const only = (/** @type {Map<string, any>} */ files, /** @type {Record<string, string>} */ of) => Object.fromEntries(Object.keys(of).map((p) => [p, files.get(p)]));
+const said = (/** @type {any} */ report) => report.problems.filter((/** @type {any} */ p) => p.file === `${ROOT}/${LIGHT}/layercontents.plist`);
+const placesOf = (/** @type {any} */ report) => report.problems.flatMap((/** @type {any} */ p) => (p.altered ? p.places : []));
+/** What the records in originals/ say no line of the open explained. @param {Map<string, any>} originals */
+const dropped = (originals) => [...originals].flatMap(([p, t]) => (/^[0-9A-Z]{26}\.json$/.test(p) ? JSON.parse(t).places.filter((/** @type {any} */ q) => q.kind === 'dropped') : []));
+const WAS = createSampleFont().glyphs.n.layers['m-light'].width;
+
+test('the layer in glyphs is the drawing whatever its name and place, and an edit, an undo and a redo leave the others alone', async () => {
+  for (const rows of [FORE, [['fore', 'glyphs'], ['back', 'glyphs.back']], [['back', 'glyphs.back'], ['public.default', 'glyphs']], [['com.stemma.smart.1', 'glyphs'], ['back', 'glyphs.back']]]) {
+    const what = JSON.stringify(rows), files = listing(rows), s = await inStore(await projectWith(files));
+    assert.equal(widthOf(s.font), WAS, what);
+    assert.deepEqual([said(s.report), s.font.masters[0].ufo.layers, Object.keys(s.font.masters[0].ufo.contents)], [[], [['back', 'glyphs.back']], ['n', 'o', 'v']], what);
+    const edited = wider(s.font);
+    for (const [font, width] of /** @type {[any, number][]} */ ([[s.font, WAS], [edited, 777], [s.font, WAS], [edited, 777]])) {
+      await s.store.save({ font, places: placesOf(s.report) });
+      assert.deepEqual([drawn(s.light().get('glyphs/n.glif')), rowsIn(s.light())], [width, rows], what);
+      assert.deepEqual(only(s.light(), { ...BACK, 'glyphs/layerinfo.plist': '' }), only(new Map(Object.entries(files)), { ...BACK, 'glyphs/layerinfo.plist': '' }), what);
+      const again = await s.again();
+      assert.deepEqual([widthOf(again.font), said(again.report), again.font.masters[0].ufo.layers], [width, [], [['back', 'glyphs.back']]], what);
+    }
+    assert.deepEqual(dropped(s.originals()), [], what);
+  }
+});
+
+test('intermediate, smart and background layers keep their names and their order, and a new layer comes after the drawing', async () => {
+  const font = createSampleFont(), rows = [['sketch', 'glyphs.sketch'], ['{500}', 'glyphs.{500}'], ['fore', 'glyphs'], ['com.stemma.smart.1', 'glyphs.com.stemma.smart.1'], ['back', 'glyphs.back']];
+  font.glyphs.n.smartLayers = { 'm-light': [{ ...structuredClone(font.glyphs.n.layers['m-light']), smartId: 's1' }] };
+  const add = (/** @type {any} */ f, /** @type {number} */ wght) => registry.apply(f, { op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght } } }).font;
+  const s = await inStore(await projectWith(listing(rows, { ...BACK, ...layer('glyphs.sketch') }), add(font, 500)));
+  assert.deepEqual([s.font.designspace.intermediates[0].layer, s.font.glyphs.n.smartLayers[s.font.masters[0].id].length], ['glyphs.{500}', 1]);
+  await s.store.save({ font: wider(s.font) });
+  assert.deepEqual(rowsIn(s.light()), rows);
+  assert.deepEqual(dropped(s.originals()), []);
+
+  const more = add(s.font, 600), now = rows.toSpliced(3, 0, ['{600}', 'glyphs.{600}']);
+  await s.store.save({ font: more });
+  // The one that is new has no place of its own: it follows the smart layer or the intermediate before it.
+  assert.deepEqual(rowsIn(s.light()).filter(([n]) => n !== '{600}'), rows);
+  const listed = rowsIn(s.light());
+  assert.equal(listed.length, now.length);
+  await s.store.save({ font: wider((await s.again()).font) });
+  assert.deepEqual(rowsIn(s.light()), listed, 'and the next save lists it there too');
+  assert.deepEqual(only(s.light(), layer('glyphs.sketch')), layer('glyphs.sketch'));
+});
+
+test('a linked folder and the binary draw the layer in glyphs and write it there', async (t) => {
+  const files = await projectWith(listing(FORE));
+  const s = await inStore(files, true), linkedFS = createMemoryFS([...files].map(([p, d]) => [p.slice(ROOT.length + 1), d]));
+  await s.store.save({ font: wider(s.font) });
+  await s.store.syncLinked({ projectId: s.projectId, linkedFS });
+  const there = new Map([...linkedFS.files].flatMap(([p, d]) => (p.startsWith(`${LIGHT}/`) ? [[p.slice(LIGHT.length + 1), dec(d)]] : [])));
+  assert.deepEqual([drawn(there.get('glyphs/n.glif')), rowsIn(there), only(there, BACK)], [777, FORE, BACK]);
+
+  const dir = await mkdtemp(join(tmpdir(), 'stemma-default-layer-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const disk = createNodeFS(dir);
+  for (const [p, d] of files) await disk.write(p, d);
+  const stemma = (/** @type {string[]} */ ...lines) => { const r = spawnSync(process.execPath, [BIN, join(dir, ROOT), ...lines.flatMap((l) => ['-e', l])], { encoding: 'utf8', input: '' }); assert.equal(r.status, 0, r.stderr); return r.stdout; };
+  const at = (/** @type {string} */ p) => readFile(join(dir, ROOT, LIGHT, p), 'utf8');
+  stemma('glyph n', 'edit setWidth width=640 --all-masters -- Wider', 'save', 'undo', 'save', 'redo', 'save');
+  assert.deepEqual([drawn(await at('glyphs/n.glif')), await at('glyphs.back/n.glif'), await at('glyphs.back/layerinfo.plist'), parsePlist(await at('layercontents.plist'))], [640, GLIF, INFO, FORE]);
+});
+
+test('UFOs with no designspace, and a UFO 2, open with the drawing in glyphs', async () => {
+  const files = await projectWith(listing(FORE));
+  const loose = [...files].flatMap(([p, d]) => (p.includes('.ufo/') ? [/** @type {[string, Uint8Array]} */ ([p.slice(`${ROOT}/sources/`.length), d])] : []));
+  const s = await inStore(loose);
+  assert.equal(widthOf(s.font), WAS);
+  await s.store.save({ font: wider(s.font) });
+  assert.deepEqual([drawn(s.light().get('glyphs/n.glif')), rowsIn(s.light()), only(s.light(), BACK)], [777, FORE, BACK]);
+
+  const metainfo = writePlist({ creator: 'org.robofab.ufoLib', formatVersion: 2 });
+  const two = await inStore(await projectWith({ 'metainfo.plist': metainfo, 'layercontents.plist': null }));
+  assert.equal(widthOf(two.font), WAS);
+  await two.store.save({ font: two.font, places: placesOf(two.report) });
+  assert.deepEqual(rowsIn(two.light()), [['public.default', 'glyphs']]);
+});
+
+test('a list with no row for glyphs: the drawing is read from that folder and said, and with no such folder the open stops', async () => {
+  for (const [rows, others] of [[[['back', 'glyphs.back']], [['back', 'glyphs.back']]], [[['public.default', 'glyphs.back']], [['back', 'glyphs.back']]]]) {
+    const s = await inStore(await projectWith(listing(rows)));
+    assert.equal(widthOf(s.font), WAS);
+    assert.match(said(s.report)[0].problem, /^lists no layer in the folder glyphs, .*the drawing was read from there/);
+    await s.store.save({ font: wider(s.font), places: placesOf(s.report) });
+    assert.deepEqual([rowsIn(s.light()), drawn(s.light().get('glyphs/n.glif')), only(s.light(), BACK)], [[['public.default', 'glyphs'], ...others], 777, BACK]);
+    assert.deepEqual([dropped(s.originals()), said((await s.again()).report)], [[], []]);
+
+    const files = await projectWith({ ...listing(rows), 'glyphs/': null });
+    await assert.rejects(inStore(files), /StemmaTest-Light\.ufo\/layercontents\.plist lists no layer in the folder glyphs, .*Rename the folder of the layer that is the drawing to glyphs/);
+  }
+});
+
+test('public.default on another folder is a layer under another name, and a second row for glyphs is left out: both are said', async () => {
+  const taken = [['x', 'glyphs.x'], ['public.default', 'glyphs.back'], ['fore', 'glyphs'], ['back', 'glyphs.b2']];
+  /** @type {[string[][], string[][], RegExp, string[]][]} the list, what a save makes of it, what is said and where */
+  const cases = [
+    [[['public.default', 'glyphs.back'], ['fore', 'glyphs']], [['back', 'glyphs.back'], ['fore', 'glyphs']], /^names the layer in glyphs\.back public\.default, .* so it is called back now/, ['place', '1']],
+    [taken, [taken[0], ['back_', 'glyphs.back'], taken[2], taken[3]], /so it is called back_ now/, ['place', '2']],
+    [[['fore', 'glyphs'], ['back', 'glyphs.back'], ['other', 'glyphs']], [['fore', 'glyphs'], ['back', 'glyphs.back']], /^lists the folder glyphs twice, as fore and other\. .* fore/, ['place', '3']],
+  ];
+  for (const [rows, now, line, at] of cases) {
+    const files = { ...BACK, ...layer('glyphs.x'), ...layer('glyphs.b2') }, s = await inStore(await projectWith(listing(rows, files)));
+    assert.equal(widthOf(s.font), WAS);
+    assert.deepEqual(said(s.report).map((/** @type {any} */ p) => [line.test(p.problem), p.altered, p.places.map((/** @type {any} */ q) => q.at)]), [[true, true, [at]]], said(s.report)[0]?.problem);
+    await s.store.save({ font: wider(s.font), places: placesOf(s.report) });
+    assert.deepEqual([rowsIn(s.light()), drawn(s.light().get('glyphs/n.glif')), only(s.light(), files)], [now, 777, files]);
+    assert.ok([...s.originals().values()].includes(writePlist(rows)), 'the first save keeps the old list');
+    assert.deepEqual([dropped(s.originals()), said((await s.again()).report)], [[], []]);
+  }
+});
+
+const source = (/** @type {string} */ name, /** @type {number} */ at, ufo = 'StemmaTest-Light.ufo') => `<source filename="${ufo}" layer="${name}"><location><dimension name="Weight" xvalue="${at}"/></location></source>`;
+/** Light's own source names a layer. @param {string} name */
+const lightNames = (name) => (/** @type {string} */ t) => t.replace('filename="StemmaTest-Light.ufo"', `$& layer="${name}"`);
+
+test('a designspace source that names the default layer by its own name is that UFO\'s master, and keeps the name', async () => {
+  for (const [rows, name] of /** @type {[string[][], string][]} */ ([[FORE, 'fore'], [[['public.default', 'glyphs'], ['back', 'glyphs.back']], 'public.default']])) {
+    const s = await inStore(await projectWith(listing(rows), undefined, lightNames(name)));
+    assert.deepEqual([s.font.masters.map((/** @type {any} */ m) => m.name), s.font.defaultMaster, s.font.designspace.extraSources, widthOf(s.font)], [['Light', 'Bold'], s.font.masters[0].id, [], WAS]);
+    await s.store.save({ font: wider(s.font) });
+    const text = [...s.root.files].find(([p]) => p.endsWith('.designspace') && !p.includes('/originals/'))?.[1];
+    assert.match(dec(text) ?? '', new RegExp(`<source filename="StemmaTest-Light\\.ufo" name="Light" layer="${name}"`));
+    assert.deepEqual([dropped(s.originals()), widthOf((await s.again()).font)], [[], 777]);
+  }
+  // The name of a second row for glyphs is that layer's too: never an intermediate layer in glyphs.
+  const twice = await inStore(await projectWith(listing([...FORE, ['other', 'glyphs']]), undefined, lightNames('other')));
+  assert.deepEqual([twice.font.masters.length, twice.font.designspace.intermediates], [2, undefined]);
+});
+
+test('a second source that names the default layer is a master there too, as one with no layer is', async () => {
+  const more = (/** @type {string} */ s) => (/** @type {string} */ t) => t.replace('</sources>', `${s}</sources>`);
+  const [named, plain] = await Promise.all([source('fore', 500), source('fore', 500).replace(' layer="fore"', '')].map(async (x) => inStore(await projectWith(listing(FORE), undefined, more(x)))));
+  const shape = (/** @type {any} */ s) => s.font.masters.map((/** @type {any} */ m) => [m.location, s.font.glyphs.n.layers[m.id].width]);
+  assert.deepEqual(shape(named), shape(plain));
+  assert.equal(shape(named).length, 3);
+});
+
+test('a source that names a background or an intermediate layer reads that one, beside a default layer of any name', async () => {
+  const s = await inStore(await projectWith(listing([...FORE, ['Between', 'glyphs.B_etween']], { ...BACK, ...layer('glyphs.B_etween') }), undefined, (t) => t.replace('</sources>', `${source('back', 400)}${source('Between', 500)}${source('fore', 600, 'Other.ufo')}</sources>`)));
+  const { intermediates: ims, extraSources } = s.font.designspace;
+  assert.deepEqual(ims.map((/** @type {any} */ im) => [im.name, im.layer, im.location, s.font.glyphs.n.intermediates[im.id].width]), [['back', 'glyphs.back', { wght: 400 }, 111], ['Between', 'glyphs.B_etween', { wght: 500 }, 111]]);
+  assert.equal(extraSources.length, 1);
+  await s.store.save({ font: wider(s.font) });
+  assert.deepEqual([rowsIn(s.light()), drawn(s.light().get('glyphs/n.glif')), drawn(s.light().get('glyphs.back/n.glif'))], [[...FORE, ['Between', 'glyphs.B_etween']], 777, 111]);
+});
+
+test('two names for one other folder: each drawing is kept, also when a source names both', async () => {
+  const rows = [['fore', 'glyphs'], ['back', 'glyphs.back'], ['again', 'glyphs.back']];
+  for (const sources of ['', source('again', 500), source('back', 400) + source('again', 500)]) {
+    const s = await inStore(await projectWith(listing(rows), undefined, (t) => t.replace('</sources>', `${sources}</sources>`)));
+    await s.store.save({ font: wider(s.font) });
+    await s.store.save({ font: s.font });
+    const { font } = await s.again(), ims = font.designspace.intermediates ?? [];
+    assert.deepEqual([widthOf(font), drawn(s.light().get('glyphs.back/n.glif')), rowsIn(s.light()).map(([n]) => n).sort()], [WAS, 111, ['again', 'back', 'fore']]);
+    assert.deepEqual(ims.map((/** @type {any} */ im) => font.glyphs.n.intermediates[im.id].width), ims.map(() => 111));
+    assert.equal(ims.length, sources.split('<source ').length - 1);
+  }
+});
+
+test('an intermediate layer given the name of the default layer never goes into glyphs, and comes back as one', async () => {
+  for (const [rows, name] of /** @type {[string[][], string][]} */ ([[FORE, 'fore'], [[['public.default', 'glyphs']], 'public.default']])) {
+    for (const names of [(/** @type {string} */ t) => t, lightNames(name)]) {
+      const s = await inStore(await projectWith(listing(rows), undefined, names));
+      const added = registry.apply(s.font, { op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght: 500 }, copy: 'master' } }).font;
+      const font = registry.apply(added, { op: 'setIntermediate', args: { id: 'i1', name } }).font;
+      await s.store.save({ font: wider(font) });
+      await createProjectStore(s.root, { remember: true, locks: null }).save({ font }); // one that knows only the folder
+      const again = (await s.again()).font;
+      assert.deepEqual([again.masters.length, Object.keys(again.masters[0].ufo.contents), widthOf(again)], [2, ['n', 'o', 'v'], WAS]);
+      assert.deepEqual(again.designspace.intermediates.map((/** @type {any} */ im) => im.name), [name === 'public.default' ? 'public.default_' : name]);
+      assert.equal(rowsIn(s.light()).length, rows.length + 1);
+      assert.deepEqual(new Set([...s.light().keys()].flatMap((p) => (p.includes('/') ? [p.split('/')[0]] : []))), new Set(['glyphs', 'glyphs.back', `glyphs.${name}`]), 'one folder, from save to save');
+    }
+  }
+});
+
+test('an intermediate layer that says its folder is glyphs, as a checkpoint of a font read before #965 can, gets one of its own', () => {
+  const font = registry.apply(createSampleFont(), { op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght: 500 }, copy: 'master' } }).font;
+  font.designspace.intermediates[0].layer = 'glyphs';
+  const { files } = writeSources(font, 'sources');
+  assert.deepEqual(parsePlist(files.get(`${LIGHT}/layercontents.plist`)), [['public.default', 'glyphs'], ['{500}', 'glyphs_']]);
+  assert.deepEqual(Object.keys(parsePlist(files.get(`${LIGHT}/glyphs/contents.plist`))), ['n', 'o', 'v']);
+});
+
+test('a new intermediate layer with the name of a background listed above the drawing is the one its source finds', async () => {
+  const s = await inStore(await projectWith(listing([['{500}', 'glyphs.back'], ['fore', 'glyphs']])));
+  const { font } = registry.apply(s.font, { op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght: 500 }, copy: 'master' } });
+  await s.store.save({ font });
+  const again = (await s.again()).font;
+  assert.deepEqual([again.glyphs.n.intermediates.i1.width, again.masters[0].ufo.layers, only(s.light(), BACK)], [WAS, [['{500}', 'glyphs.back']], BACK]);
+});

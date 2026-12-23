@@ -8,6 +8,7 @@
 import { join, dirname, basename, toText } from '../formats/filePaths.js';
 import { parsePlist } from '../formats/plist.js';
 import { filesListed, layersListed } from './plistTypes.js';
+import { DEFAULT_FOLDER } from './ufoLayers.js';
 
 const SMART_FOLDER = /\.ufo\/glyphs\.com\.stemma\.smart\.\d+$/;
 
@@ -80,7 +81,7 @@ export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, d
   const contents = new Map();
   const bytesOf = async (/** @type {string} */ p) => { const known = disk?.get(p); return known?.length ? known : fs.read(p); }; // bytes posted away look empty
   for (const p of lists) contents.set(dirname(p), await bytesOf(p));
-  const ufos = [...masterDirs].map((dir) => join(sourcesDir, dir)), defaults = ufos.map((ufo) => join(ufo, 'glyphs'));
+  const ufos = [...masterDirs].map((dir) => join(sourcesDir, dir)), defaults = ufos.map((ufo) => join(ufo, DEFAULT_FOLDER));
   /** @type {Map<string, string[][]>} */
   const layers = new Map();
   for (const ufo of ufos) { const p = join(ufo, 'layercontents.plist'); if (existing.has(p)) layers.set(ufo, layersOf(await bytesOf(p))); }
@@ -165,13 +166,13 @@ export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, d
 export function unlistedGlyphFiles(tree, { masters, layers }) {
   const problems = [];
   for (const [dir, files] of glifsByFolder(tree.keys())) {
-    if (!masters.includes(dirname(dir)) || (basename(dir) !== 'glyphs' && !SMART_FOLDER.test(dir) && !layers.includes(dir))) continue;
+    if (!masters.includes(dirname(dir)) || (basename(dir) !== DEFAULT_FOLDER && !SMART_FOLDER.test(dir) && !layers.includes(dir))) continue;
     const listed = new Set(listingOf(tree.get(join(dir, 'contents.plist'))).values());
     const extra = files.filter((file) => !listed.has(file));
     if (!extra.length) continue;
     const one = extra.length === 1, them = one ? 'it' : 'them';
     // A smart or intermediate drawing is read only for a glyph the font has, in a layer the UFO names.
-    const use = basename(dir) === 'glyphs'
+    const use = basename(dir) === DEFAULT_FOLDER
       ? `List ${them} in a contents.plist in that folder to use ${them}`
       : `To use ${them}, list ${them} in a contents.plist in that folder, for ${one ? 'a glyph' : 'glyphs'} also drawn in the glyphs folder, and the folder in layercontents.plist`;
     problems.push({

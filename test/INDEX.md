@@ -41,6 +41,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `cutSave.test.js` | A save stopped at any of its steps, and the project opened again (src/store/project.js, loadProject and recoverJournal, #879): the open works from the folder as the recovery left … |
 | `cuts.test.js` | Live cuts on the canvas (#83): pick a treatment target, change one param, see every master. |
 | `decisions.test.js` | The decision cards' state (src/ui/decisions.js) and the layout helpers (src/ui/layout.js), against a real session: no DOM. |
+| `defaultLayer.test.js` | The drawing of a UFO is the layer in its folder glyphs, whatever that layer is called and wherever layercontents.plist lists it (#965, src/store/ufoLayers.js). |
 | `derive.test.js` | A derived italic sibling, sheared at export from the same source (issue #85). |
 | `designspace.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/tools/modelTools.js`. |
 | `designspaceNumbers.test.js` | What stands in for a number of a designspace that is none, and what is kept (src/store/designspaceNumbers.js, #917). |
