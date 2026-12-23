@@ -24,6 +24,7 @@
 // finished (all temp files written) or rolled back (not all written) on the
 // next open.
 
+import { sourceNames } from '../core/designspace.js';
 import { readSourcesSteps, donorDir, ownUfoDir, ufoDirsOf, withUfoDirs, writeSources } from './ufo.js';
 import { smartProblems } from '../core/smart.js';
 import { exportNameProblems } from '../export/compile.js';
@@ -162,7 +163,10 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
   report.assignedIds = r.assignedIds;
   // Loops, not spreads: a font of 65,535 glyphs can name 131,070 problems, past what a call passes (issue #481).
   for (const list of [r.problems, smartProblems(font), exportNameProblems(font)]) for (const p of list) report.problems.push(p);
-  if (dsPath === '__stemma__.designspace') delete font.designspace.file;
+  if (dsPath === '__stemma__.designspace') {
+    delete font.designspace.file;
+    for (const m of font.masters) delete m.ufo.sourceName; // the designspace made above named them, no file did
+  }
 
   if (root != null) {
     const read = async (p) => { const t = toText(await fs.read(join(root, p))); return t == null ? undefined : JSON.parse(t); };
@@ -253,8 +257,10 @@ export function importedProject(font, { projectId, now }) {
   const { fontSettings, agentSettings, treatments } = settingsFiles(font);
   const asRead = (v) => JSON.parse(JSON.stringify(v));
   const defaults = mapTreatmentKeys(asRead(treatments), codeName);
+  const names = sourceNames(font);
   return {
     ...font,
+    masters: font.masters.map((/** @type {any} */ m) => ({ ...m, ufo: { ...m.ufo, sourceName: names.get(m.id) } })),
     designspace: { ...font.designspace, file },
     settings: { font: { ...asRead(fontSettings), ...(Object.keys(defaults).length ? { treatments: defaults } : {}) }, agent: asRead(agentSettings) },
     project: { dir: root, manifest: asRead(manifest), readOnly: false, ufoDirs: withUfoDirs(font, ufoDirsOf(font)) },

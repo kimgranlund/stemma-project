@@ -10,7 +10,7 @@
 // (src/core/designspace.js) and fails with no change when it is invalid.
 
 import { clone, makeLayer, defaultMasterOf } from '../core/model.js';
-import { axesOf, designspaceProblems, designToUser, freeId, designAxesOf } from '../core/designspace.js';
+import { axesOf, designspaceProblems, designToUser, freeId, designAxesOf, sourceNames } from '../core/designspace.js';
 import { mastersAt, blendLayers, weightedSources } from '../core/interpolate.js';
 import { kerningMembership, isGroupKey } from '../core/kerning.js';
 import { applyFields } from '../core/projectFields.js';
@@ -371,7 +371,10 @@ export function register(registry) {
       if (args.name != null && args.name !== m.name && font.masters.some((x) => x.name === args.name)) return ctx.fail(`a master is already called ${args.name}`);
       if (args.location) checkTags(font, args.location, ctx, 'setMaster');
       const next = { ...m };
-      if (args.name != null) next.name = args.name;
+      if (args.name != null && args.name !== m.name) {
+        next.name = args.name;
+        next.ufo = { ...m.ufo, sourceName: sourceNames(font).get(m.id) }; // its designspace source keeps the name it has
+      }
       if (args.location) next.location = { ...(m.location ?? {}), ...args.location };
       if (args.metrics) next.metrics = { ...(m.metrics ?? {}), ...args.metrics };
       if (args.zones) {

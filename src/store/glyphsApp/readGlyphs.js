@@ -398,7 +398,7 @@ function designspace(axes, masters, instances, { rules = [], last = false, tag =
   const loc = (location) => ['      <location>', ...axes.map((a) => `        <dimension name="${escapeAttr(a.name)}" xvalue="${n(location[a.name])}"/>`), '      </location>'];
   lines.push('  <sources>');
   for (const m of masters) {
-    lines.push(`    <source filename="${escapeAttr(m.dir)}" name="${escapeAttr(m.id)}" stylename="${escapeAttr(m.name)}">`, ...loc(m.location), '    </source>');
+    lines.push(`    <source filename="${escapeAttr(m.dir)}" stylename="${escapeAttr(m.name)}">`, ...loc(m.location), '    </source>');
     const sortKey = (b) => axes.map((a) => b.location[a.name]);
     const mine = braceSources.filter((b) => b.master === m.id).sort((a, b) => { const ka = sortKey(a), kb = sortKey(b); for (let k = 0; k < ka.length; k++) if (ka[k] !== kb[k]) return ka[k] - kb[k]; return 0; });
     for (const b of mine) lines.push(`    <source filename="${escapeAttr(b.dir)}" name="${escapeAttr(b.sourceName)}" layer="${escapeAttr(b.name)}">`, ...loc(b.location), '    </source>');

@@ -149,7 +149,7 @@ The plan is written on A each time.
 
 ## Build order
 
-1. **A designspace's source keeps its `name`** (Standard). Waits for nothing. Tests: both fixtures come back with it, a renamed master, a new one.
+1. **A designspace's source keeps its `name`** (Standard). Built 22 December 2026 (`docs/design/stemma-project-folder.md`, Decisions). Waits for nothing. Tests: both fixtures come back with it, a renamed master, a new one.
 2. **The comparison, on its own** (Deep). A module in `src/store/` that nothing calls yet, and the option of `parseXML`. Waits for 1. Tests: each row of the content table, both ways; no file of the fixtures is kept; UFOs from other tools, with the count in the PR.
    - **`dropped`** joins the kinds of problem in `src/core/` in a small PR of its own (X9), before 3.
 3. **The store keeps originals** (Deep: a format). The folder, the record, `emptied.json`, the notice, the order in both kinds of folder, `save --as`, the zip's line, the UFO export and `findSources`; `docs/design/stemma-project-folder.md` gets the layout. An import compares nothing and writes no record until 5. Waits for 2. Until 4, a folder deleted on disk can still be lost: those two mends change what a sync takes a deletion for, and would make this PR too large to review. Tests:

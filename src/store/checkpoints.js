@@ -54,6 +54,20 @@ async function snapshotProject(font) {
   const text = JSON.stringify(record, null, 2) + '\n';
   return { text, hash: await sha256Hex(text), record };
 }
+
+/**
+ * A checkpoint's project fields, where a master with no name for its designspace source gets the one it has now: a
+ * checkpoint made before that name was kept (22 December 2026), or before the master was read from a file, holds none.
+ * Null when the names are all that differs. @param {any} font @param {any} project @param {string} hash the checkpoint's
+ */
+async function withSourceNames(font, project, hash) {
+  const now = new Map(font.masters.map((/** @type {any} */ m) => [m.id, m.ufo?.sourceName]));
+  const nameless = new Set(project.masters.filter((/** @type {any} */ m) => !m.ufo?.sourceName && now.get(m.id)).map((/** @type {any} */ m) => m.id));
+  if (!nameless.size) return project;
+  const bare = (/** @type {any} */ m) => { const { sourceName: _, ...ufo } = m.ufo; return { ...m, ufo }; };
+  if ((await snapshotProject({ ...font, masters: font.masters.map((/** @type {any} */ m) => (nameless.has(m.id) ? bare(m) : m)) })).hash === hash) return null;
+  return { ...project, masters: project.masters.map((/** @type {any} */ m) => (nameless.has(m.id) ? { ...m, ufo: { ...m.ufo, sourceName: now.get(m.id) } } : m)) };
+}
 export const proposalPath = (id) => `proposals/${id}.json`;
 
 /**
@@ -155,11 +169,9 @@ export async function planRestore(font, checkpoint, readObjects) {
     const path = projectObjectPath(checkpoint.project);
     const text = (await readObjects([path])).get(path);
     if (text == null) throw new Error(`restore: the checkpoint's project fields are missing from objects/ (${path})`);
-    if ((await snapshotProject(font)).hash !== checkpoint.project) {
-      project = JSON.parse(text);
-      // A checkpoint with no system spec had none, so restoring it clears the spec.
-      project.system ??= null;
-    }
+    if ((await snapshotProject(font)).hash !== checkpoint.project) project = await withSourceNames(font, JSON.parse(text), checkpoint.project);
+    // A checkpoint with no system spec had none, so restoring it clears the spec.
+    if (project) project.system ??= null;
   }
   // Masters come back with the project: every glyph is restored whole when the master set differs.
   const sameMasters = !project || project.masters.map((m) => m.id).join('\n') === ids.join('\n');
