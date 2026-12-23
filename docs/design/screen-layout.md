@@ -156,9 +156,13 @@ The agent asks with its `ask` tool (CLI `ask {json}`): a question, 2 to 6 choice
 
 ## Decisions
 
+- **2026-12-23. The other fields a value waits in keep it for what it was typed for (#951).** Measured in Chromium and in Playwright's WebKit on macOS, by typing a value and changing what is current before leaving the field.
+  - **Info's x and y** work as Selection's do, and so keep their focus and place through an edit. **The width and height of the selected points** go to the points, glyph and master the field was filled from. **A pair's kerning** goes to the master it was typed in, and nowhere if the pair was deleted.
+  - **A cut's parameter is dropped** when another cut is picked, as the preview of a value entered is.
+  - **WebKit fires no change for a field that is taken away,** so x and y in Selection and Info are then written once the section is down. A kerning pair that the next master does not have is still lost there.
 - **2026-12-23. A coordinate typed in Selection is written to what it was typed for (#926).** A value typed and not entered was written to the node clicked next, because the field asked what was selected when it committed. The field now keeps the glyph, master and node, handle or component it was built for (`setTypedPosition` in `src/ui/inspector.js`), and works the move out from where that is at the time. Measured in Chromium on macOS.
   - **The view may have left.** With another glyph or master in view by then, the step goes through `edit`, which names both; with them still in view it stays a gesture, as before. Either way it is one undo step, and the glyph, master and selection in view stay.
-  - **Gone by then, it is written nowhere,** in no master and with no message: the thing, its glyph or its master was deleted, or another font was opened. The same project opened again counts as another font.
+  - **Gone by then, it is written nowhere,** in no master and with no message: the thing, its glyph or its master was deleted, or another font was opened. The same project opened again counts as another font, and so does `save --as`, which opens the copy: enter the value first.
   - **With All masters on, a master without the thing is left out** and the others move, whatever is in view.
   - **Any edit of the font while a value waits,** one to another node or glyph too (an undo, an edit by the agent), drops what was typed and shows the coordinate again, as before. So does turning All masters on.
 - **2026-12-22. A pane the agent opens or closes waits for the gesture on the canvas to end (#754).** At 1100 px a docked left pane moves the canvas's left edge 240 px, and the drawing with it: a point dragged 40 px (67 units) landed 337 units the other way. Now it lands under the pointer, with every tool in both halves.

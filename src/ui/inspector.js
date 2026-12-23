@@ -6,7 +6,7 @@
 // (docs/design/ui-components.md). The keyboard shortcuts this pane used to list are in the Cmd-/ sheet (shortcuts.js).
 
 import { render } from '../vendor/solid/web/web.js';
-import { Switch, Match, createMemo, untrack } from '../vendor/solid/solid-js/solid.js';
+import { Switch, Match, createMemo, onCleanup, untrack } from '../vendor/solid/solid-js/solid.js';
 import { tpl } from './panels/solid.js';
 import { infoModel } from './infoModel.js';
 import { findPoint, layerInView, sourceTargets } from '../core/model.js';
@@ -33,6 +33,40 @@ export function inspectorTitle(m) {
     return [...n(m.count - m.components, 'point', 'points'), ...n(m.components, 'component', 'components')].join(' and ');
   }
   return '';
+}
+
+/**
+ * What is open and in view now, to keep with a value while it is typed: history is the undo list of the open font.
+ * @param {any} session
+ * @returns {{ history: any[], glyphId: string | null, master: string }}
+ */
+export const typedHere = (session) => ({ history: session.state.undoStack, glyphId: glyphIdOf(session.font, session.state.glyph), master: session.state.master });
+
+/**
+ * The key of a section of fields: it changes with the thing selected and its glyph (by id: a rename keeps the field) and
+ * master, whose fields write elsewhere.
+ * @param {any} session @param {ReturnType<typeof infoModel>} m @returns {string}
+ */
+export function sectionKey(session, m) {
+  const { glyphId, master } = typedHere(session);
+  return m.kind === 'one' ? `one ${glyphId} ${master} ${m.point.id}` : m.kind === 'component' ? `component ${glyphId} ${master} ${m.id}` : m.kind;
+}
+
+/**
+ * The handlers of a field in a section that is taken down when something else is selected. Chromium fires a change
+ * for the value typed in a field it removes; WebKit fires none (Playwright's WebKit, tried 23 December 2026), so there
+ * the value is written once the section is down. Called while the section is built.
+ * @param {(input: HTMLInputElement) => void} write
+ */
+export function typedField(write) {
+  /** @type {{ input: HTMLInputElement, text: string } | null} */
+  let typed = null;
+  // Not in the clean-up itself, which runs inside the redraw. A value put back by an edit meanwhile is not the typed one.
+  onCleanup(() => queueMicrotask(() => { if (typed && typed.input.value === typed.text) write(typed.input); }));
+  return {
+    input: (/** @type {any} */ e) => { typed = { input: e.currentTarget, text: e.currentTarget.value }; },
+    change: (/** @type {any} */ e) => { typed = null; write(e.currentTarget); },
+  };
 }
 
 /**
@@ -86,14 +120,10 @@ export function mountInspector({ ui, session, root, measure }) {
       return infoModel({ font: session.font, glyph: s.glyph, master: s.master, layer: session.layer, selection: ui.selection(), agentSelection: s.agentSelection, measure });
     });
     // Each section is built once per thing selected and its values follow the model in place, so a commit from a
-    // field or the type control keeps that control (its focus, so Tab from X reaches Y); a new selection builds anew,
-    // and so does the same id in another glyph (by its id: a rename keeps the field), master or font, written elsewhere.
+    // field or the type control keeps that control (its focus, so Tab from X reaches Y); a new selection builds anew.
     const key = createMemo(() => {
-      const m = model(), at = `${glyphIdOf(session.font, session.state.glyph)} ${session.state.master}`;
-      if (m.kind === 'one') return `one ${at} ${m.point.id}`;
-      if (m.kind === 'component') return `component ${at} ${m.id}`;
-      if (m.kind === 'many') return `many ${ui.selection().join(' ')}`;
-      return m.kind;
+      const m = model();
+      return m.kind === 'many' ? `many ${ui.selection().join(' ')}` : sectionKey(session, m);
     });
     const history = createMemo(() => { ui.font(); return session.state.undoStack; });
     /** The model while it is still of this kind (a section being taken down may read it once more). @param {string} kind */
@@ -118,16 +148,18 @@ export function mountInspector({ ui, session, root, measure }) {
   /** A label-inside number field that commits on change. A blank or unreadable value commits nothing; when the commit
    * changes nothing (refused, or no move) the field shows the point's value again rather than what was typed.
    * @param {string} label @param {string} axis @param {() => number} value @param {(v: number) => void} set */
-  const Field = (label, axis, value, set) => tpl`<label class="field-in"><span class="field-label">${label}</span><input type="number" step="1" data-axis=${axis} aria-label=${`${label} position`} value=${value} onChange=${(/** @type {any} */ e) => {
-    const input = /** @type {HTMLInputElement} */ (e.currentTarget);
-    const v = input.value.trim() === '' ? NaN : Number(input.value);
-    if (Number.isFinite(v)) set(v);
-    input.value = String(value());
-  }} /></label>`;
+  const Field = (label, axis, value, set) => {
+    const on = typedField((input) => {
+      const v = input.value.trim() === '' ? NaN : Number(input.value);
+      if (Number.isFinite(v)) set(v);
+      input.value = String(value());
+    });
+    return tpl`<label class="field-in"><span class="field-label">${label}</span><input type="number" step="1" data-axis=${axis} aria-label=${`${label} position`} value=${value} onInput=${on.input} onChange=${on.change} /></label>`;
+  };
 
   /** What a section's fields write to: the thing it was built for, in the glyph and master in view then. @param {string} id */
   const typedInto = (id) => {
-    const at = { history: session.state.undoStack, glyphId: glyphIdOf(session.font, session.state.glyph), master: session.state.master, id };
+    const at = { ...typedHere(session), id };
     return (/** @type {'x' | 'y'} */ axis) => (/** @type {number} */ v) => { setTypedPosition(session, at, axis, v); };
   };
 

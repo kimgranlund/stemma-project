@@ -18,6 +18,7 @@
 // same row after a click, a Shift-click and a move by the keyboard, and a Shift-click takes a
 // selected path out with its handles; Cuts' Bake and Remove keep focus in the section; a closed pane leaves nothing behind; there are no page errors;
 // a coordinate typed in Selection and not entered is written to what it was typed for, and nowhere once that is gone;
+// and so are Info's fields, the width of the selected points, a pair's kerning and a cut's parameter;
 // Spacing's fields take every key they name and dim a field that is off; Kerning says which record wins in words, and in
 // forced colours underlines the sorted header; hidden words below the fold never make the page itself scroll;
 // and all visible text in each pane keeps 4.5:1 contrast.
@@ -116,6 +117,77 @@ async function typedAndLeft(page, scheme, nodeId) {
   if (next.steps) await undoLast(next.steps);
   await page.evaluate((id) => window.stemma.session.canvas.setSelection([id]), nodeId);
   await page.waitForFunction((i) => document.querySelector('#inspector h3')?.textContent.endsWith(` ${i}`), nodeId);
+}
+
+/**
+ * The same for the other fields a value waits in (#951): Info's x, the width of the selected points, a pair's kerning and
+ * a cut's parameter. Each types a value, changes what is current without leaving the field, and names what may change.
+ */
+async function typedElsewhere(browser) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  /** Node positions, kerning and open proposals, by name. */
+  const now = () => page.evaluate(() => {
+    const s = window.stemma.session, at = {};
+    for (const [g, glyph] of Object.entries(s.font.glyphs)) for (const [m, layer] of Object.entries(glyph.layers)) for (const q of layer.paths.flatMap((p) => p.points)) if (q.kind === 'node') at[`${g}/${m}/${q.id}`] = Math.round(q.x);
+    for (const m of s.font.masters) for (const [a, seconds] of Object.entries(m.kerning ?? {})) for (const [b, v] of Object.entries(seconds)) at[`${m.id} ${a} ${b}`] = v;
+    for (const p of s.state.proposals.values()) at[p.id] = p.why;
+    return { at, undo: s.state.undoStack.length };
+  });
+  const X = '#info [data-info-selection] input[data-axis="x"]', W = '#bounds-control [data-axis="width"]', K = 'tr[data-kern-pair="n o"] input';
+  const A = '[data-subpane="treatments"] input[aria-label="angle"]';
+  const point = (s) => s.canvas.setSelection(['n2']), two = (s) => s.canvas.setSelection(['n2', 'n7']);
+  const pair = (s) => s.tools.edit([{ op: 'setKerningPair', args: { first: 'n', second: 'o', value: -10, masters: ['m-light'] } }], { why: 'Kern' });
+  const fills = async (s) => {
+    s.tools.edit([{ op: 'addPath', args: { points: [[900, 0], [1200, 0], [1200, 500], [900, 500]] } }], { why: 'A second shape' });
+    const ids = s.layer.paths.map((p) => p.id);
+    await s.tools.apply('fillLines', [ids[0]], { pattern: 'hatch', angle: 0, step: 60 });
+    await s.tools.apply('fillLines', [ids.at(-1)], { pattern: 'flow' });
+    const t = s.layer.treatments[0];
+    s.canvas.pickCut({ hit: { target: t.target, x: 0, y: 0, distance: 0, treatment: t.id, type: t.type } });
+  };
+  const other = (s) => s.canvas.setSelection(['n3', 'n4']), bold = (s) => { const ids = [...s.state.selection]; s.canvas.setMaster('m-bold'); s.canvas.setSelection(ids); };
+  const glyph = (s) => { const ids = [...s.state.selection]; s.canvas.setGlyph('o'); s.canvas.setSelection(ids); };
+  const font = (s) => { const ids = [...s.state.selection]; s.loadFont({ ...s.font }, { glyph: 'n' }); s.canvas.setSelection(ids); };
+  const gone = (s) => s.tools.edit([{ op: 'deleteNodes', args: { ids: ['n2'] } }], { why: 'Delete' }), unkern = (s) => s.tools.edit([{ op: 'deleteKerningPair', args: { first: 'n', second: 'o', masters: ['m-light'] } }], { why: 'Delete' });
+  const nextCut = (s) => { const t = s.layer.treatments[1]; s.canvas.pickCut({ hit: { target: t.target, x: 0, y: 0, distance: 0, treatment: t.id, type: t.type } }); };
+  const move = (s) => s.tools.edit([{ op: 'moveNodes', args: { ids: ['n2'], dx: 5, dy: 0 } }], { why: 'Move' });
+  const undo = (s) => s.tools.history('undo');
+  const x = { 'n/m-light/n2': 777 }, wide = { 'n/m-light/n2': 14, 'n/m-light/n7': 347 }, none = {};
+  /** @type {[string, string | null, Function, string, string, Function, Record<string, unknown>, Function?][]} */
+  const cases = [
+    ['Info, another node', null, point, X, '777', other, x], ['Info, another glyph', null, point, X, '777', glyph, x], ['Info, another master', null, point, X, '777', bold, x],
+    ['Info, another font', null, point, X, '777', font, none], ['Info, an undo', null, point, X, '777', undo, { 'n/m-light/n2': 80 }, move], ['Info, the node deleted', null, point, X, '777', gone, none],
+    ['width, other points', null, two, W, '333', other, wide], ['width, another glyph', null, two, W, '333', glyph, wide], ['width, another master', null, two, W, '333', bold, wide],
+    ['width, another font', null, two, W, '333', font, none], ['width, an undo', null, two, W, '333', undo, wide, move], ['width, a point deleted', null, two, W, '333', gone, none],
+    ['kerning, another master', 'kerning', pair, K, '-77', bold, { 'm-light n o': -77 }], ['kerning, another font', 'kerning', pair, K, '-77', font, none], ['kerning, the pair deleted', 'kerning', pair, K, '-77', unkern, none],
+    ['cut, another cut', 'treatments', fills, A, '33', nextCut, none],
+  ];
+  for (const [what, pane, prepare, field, value, leave, want, first] of cases) {
+    await page.goto(url);
+    await page.waitForFunction(() => window.stemma?.session);
+    if (pane) await openPane(page, pane);
+    const act = (fn) => page.evaluate(`(async () => { await (${fn})(window.stemma.session); })()`);
+    if (first) await act(first);
+    await act(prepare);
+    await page.locator(field).click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type(value);
+    const before = await now();
+    await act(leave);
+    await page.waitForTimeout(60);
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.waitForTimeout(60);
+    const after = await now();
+    const changed = Object.fromEntries(Object.entries(after.at).filter(([k, v]) => before.at[k] !== v));
+    const own = { [String(undo)]: -1, [String(gone)]: 1, [String(unkern)]: 1 }[String(leave)] ?? 0; // the undo steps leaving took itself
+    const wrote = leave === font ? after.undo : after.undo - before.undo - own;
+    const wanted = Object.keys(want).length && !what.startsWith('Info, an undo') ? 1 : 0;
+    check(JSON.stringify(changed) === JSON.stringify(want) && wrote === wanted && !errors.length, `a value typed and left: ${what}`, JSON.stringify({ changed, want, wrote, errors }));
+    errors.length = 0;
+  }
+  await page.close();
 }
 
 async function run(browser, scheme) {
@@ -868,7 +940,7 @@ async function keyLabels(browser, platform, cmd) {
 
 (async () => {
   const browser = await chromium.launch();
-  try { for (const scheme of ['light', 'dark']) await run(browser, scheme); await keyLabels(browser, 'MacIntel', true); await keyLabels(browser, 'Win32', false); } finally { await browser.close(); }
+  try { for (const scheme of ['light', 'dark']) await run(browser, scheme); await typedElsewhere(browser); await keyLabels(browser, 'MacIntel', true); await keyLabels(browser, 'Win32', false); } finally { await browser.close(); }
   if (failed) { console.error(`${failed} failure(s)`); process.exit(1); }
   console.log('panels smoke passed');
 })();

@@ -1020,3 +1020,46 @@ test('a typed coordinate is not written into a font opened meanwhile, the same p
   assert.equal(setTypedPosition(s, at, 'x', 777), false);
   assert.equal(s.font, font);
 });
+
+// ---------------------------------------------------------------- The width and height of the selected points
+import { mountBoundsControl } from '../src/canvas/boundsControl.js';
+
+test('a typed width is for the points, glyph, master and font it was typed for (#951)', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  /** The control on just enough of a page: its two inputs, their listeners and the focus. */
+  const open = (allMasters = false) => {
+    const input = () => ({ value: '', on: /** @type {Record<string, (e?: any) => void>} */ ({}), addEventListener(/** @type {string} */ type, /** @type {() => void} */ fn) { this.on[type] = fn; } });
+    const parts = /** @type {Record<string, any>} */ ({ '[data-ink]': {}, '[data-axis="width"]': input(), '[data-axis="height"]': input(), select: { value: 'center' } });
+    const s = createSession({ font: createSampleFont(), glyph: 'n' });
+    s.canvas.setMaster('m-light');
+    s.canvas.setAllMasters(allMasters);
+    s.canvas.setSelection(['n2', 'n7']);
+    const said = /** @type {any[]} */ ([]);
+    const control = mountBoundsControl({ session: s, root: /** @type {any} */ ({ querySelector: (/** @type {string} */ q) => parts[q] }), onStatus: (m) => said.push(m) });
+    const w = parts['[data-axis="width"]'], page = /** @type {any} */ (globalThis);
+    const had = page.document;
+    page.document = { activeElement: null };
+    try { control.update(); } finally { page.document = had; }
+    /** Types a width, changes what is current as leave does, and leaves the field. */
+    const type = (/** @type {string} */ text, /** @type {() => void} */ leave) => {
+      page.document = { activeElement: w };
+      try { w.value = text; leave(); control.update(); page.document.activeElement = null; w.on.blur(); } finally { page.document = had; }
+    };
+    const span = (/** @type {string} */ m) => { const x = (/** @type {string} */ id) => s.font.glyphs.n.layers[m].paths[0].points.find((/** @type {any} */ q) => q.id === id)?.x; return x('n7') - x('n2'); };
+    return { s, type, span, said };
+  };
+  for (const all of [false, true]) for (const leave of [(/** @type {any} */ c) => c.setSelection(['n3', 'n4']), (/** @type {any} */ c) => c.setGlyph('o'), (/** @type {any} */ c) => c.setMaster('m-bold')]) {
+    const { s, type, span, said } = open(all), bold = span('m-bold');
+    type('300', () => leave(s.canvas));
+    assert.equal(span('m-light'), 300, String(leave));
+    assert.equal(span('m-bold') !== bold, all, 'the other master moves only with All masters on');
+    assert.deepEqual(s.state.undoStack.map((/** @type {any} */ e) => e.label), [`Set width of selection${all ? ' (all masters)' : ''}`]);
+    assert.ok(said.every((m) => !m.error), JSON.stringify(said));
+  }
+  for (const leave of [(/** @type {any} */ s) => s.loadFont({ ...s.font }, { glyph: 'n' }), (/** @type {any} */ s) => s.tools.edit([{ op: 'deleteNodes', args: { ids: ['n2'] } }], { why: 'Delete' })]) {
+    const { s, type } = open();
+    let font;
+    type('300', () => { leave(s); s.canvas.setSelection(['n3', 'n7']); font = s.font; });
+    assert.equal(s.font, font, 'written nowhere');
+  }
+});
