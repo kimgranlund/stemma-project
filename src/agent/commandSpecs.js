@@ -29,6 +29,7 @@
 //             pipeline asks the surface about every stage before any runs (src/surfaces/)
 
 import { plainLines } from './turnSteps.js';
+import { hideQuoted } from '../core/words.js';
 
 /** @typedef {'read' | 'view' | 'edit' | 'file' | 'browser' | 'help'} Effect */
 /**
@@ -165,7 +166,8 @@ export function unknownFlags(cmd, rest) {
   if (spec.params) return [];
   const flags = spec.flags ?? {};
   const out = [];
-  for (const tok of rest.match(/(?:"[^"]*"|'[^']*'|[^\s"']+|["'])+/g) ?? []) {
+  for (const word of hideQuoted(rest).matchAll(/\S+/g)) {
+    const tok = rest.slice(word.index, word.index + word[0].length);
     // A body in JSON keeps its strings quoted, so only a bare word reads as a flag, after the body too.
     if (tok === '--') break;
     const m = tok.match(/^--([A-Za-z][\w-]*)(=.*)?$/);
@@ -185,7 +187,7 @@ export function unknownFlags(cmd, rest) {
 export function takeFlags(rest, names) {
   const found = new Set();
   let out = '', at = 0;
-  for (const m of rest.matchAll(/(?:"[^"]*"|'[^']*'|[^\s"']+|["'])+/g)) {
+  for (const m of hideQuoted(rest).matchAll(/\S+/g)) {
     if (m[0] === '--') break;
     const name = m[0].startsWith('--') ? m[0].slice(2) : null;
     if (name === null || !names.includes(name)) continue;
