@@ -3,8 +3,8 @@
 // screen layers place each control at toScreen(x, y).
 
 /**
- * @param {{ zoom?: number, tx?: number, ty?: number, away?: (stage: { left: number, top: number }) => boolean }} [o]
- *   away: the canvas a held press began on is gone or has moved, given where the stage is now (pressPlace, stageHalf.js)
+ * @param {{ zoom?: number, tx?: number, ty?: number, away?: (stage: { left: number, top: number }, view: string) => boolean }} [o]
+ *   away: the canvas a held press began on is gone or has moved, given where the stage is now and its zoom and pan (pressPlace, stageHalf.js)
  */
 export function createView({ zoom = 0.6, tx = 100, ty = 600, away = () => false } = {}) {
   const v = { zoom, tx, ty };
@@ -24,7 +24,7 @@ export function createView({ zoom = 0.6, tx = 100, ty = 600, away = () => false 
      */
     eventToModel(e, el) {
       const r = (el.ownerSVGElement ?? el).getBoundingClientRect();
-      holding = !!last && away(r);
+      holding = !!last && away(r, `${v.zoom} ${v.tx} ${v.ty}`);
       if (!holding) last = { x: (e.clientX - r.left - v.tx) / v.zoom, y: -(e.clientY - r.top - v.ty) / v.zoom };
       return { ...last };
     },

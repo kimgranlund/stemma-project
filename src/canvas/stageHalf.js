@@ -87,22 +87,33 @@ export function createStageHalf({ name, svg, session, scene, focused, tool, clip
 }
 
 /**
- * Where a press on the stage began: what the half showed and where the stage was on the page. While the press is held and
- * either differs, the canvas under the drag is gone or has moved, and a point read against it would be somewhere else: a
- * hidden stage says it is at (0, 0) (issue #958). A stage that only grows or shrinks keeps its drawing in place, since a
- * fit waits for the release (refitHalf); turning Split on or off fits at once, so shows() names it.
+ * Where the last press on the stage began: what the half showed and where the stage was on the page. While a press is held
+ * and either differs, the canvas under the drag is gone or has moved, and a point read against it would be somewhere else:
+ * a hidden stage says it is at (0, 0) (issue #958). A stage that only grows or shrinks keeps its drawing in place, since a
+ * fit waits for the release (refitHalf); turning Split on or off fits at once, so shows() names it. The canvas is back
+ * once all that is as it was, and its zoom and pan too, since Split turned on and off again may fit it otherwise. Until
+ * it goes, the person may zoom and pan it.
+ *
+ * Every press starts it afresh, a second finger's too, since the tools keep one drag and the last press has it: so a press
+ * is always read where it lands. Made before the tools, to hear a press before they read it.
  * @param {{ input: EventTarget, svg: Element, shows: () => string, held: () => boolean, signal: AbortSignal }} o
  */
 export function pressPlace({ input, svg, shows, held, signal }) {
-  let at = { shows: '', left: 0, top: 0 };
-  // Captured, so that it comes before the press counts as held. A second finger does not move the start; a first pointer
-  // pressed while one is held takes over from a press whose release was never heard (holdPresses), so it does.
-  input.addEventListener('pointerdown', (/** @type {any} */ e) => {
-    if (held() && !e.isPrimary) return;
+  let at = { shows: '', left: 0, top: 0, view: '', gone: false };
+  input.addEventListener('pointerdown', () => {
     const { left, top } = svg.getBoundingClientRect();
-    at = { shows: shows(), left, top };
-  }, { capture: true, signal });
-  return { away: (/** @type {{ left: number, top: number }} */ r) => held() && (shows() !== at.shows || r.left !== at.left || r.top !== at.top) };
+    at = { shows: shows(), left, top, view: '', gone: false };
+  }, { signal });
+  // Under a pixel is no move: a layout may put the stage on a fraction of one.
+  const elsewhere = (/** @type {{ left: number, top: number }} */ r) => Math.abs(r.left - at.left) >= 1 || Math.abs(r.top - at.top) >= 1;
+  return {
+    away(/** @type {{ left: number, top: number }} */ r, /** @type {string} */ view) {
+      if (!held()) return false;
+      at.gone = shows() !== at.shows || elsewhere(r) || (at.gone && view !== at.view);
+      if (!at.gone) at.view = view;
+      return at.gone;
+    },
+  };
 }
 
 /**
