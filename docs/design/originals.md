@@ -3,7 +3,7 @@
 Status: spec.
 Purpose: Settle how a save finds what it would lose of the files on disk, where it keeps them, what that costs, and in which order it is built.
 
-Step 2 of `docs/design/triage.md` (#872), which holds Kim's two decisions on it: where originals live, and when one is kept. Everything below was measured or read on 22 December 2026, on main at `c0bc7459`. An **item** is a path in a file with its value, as the comparison sees it. A **place** is a problem's, as in `triage.md`.
+Step 2 of `docs/design/triage.md` (#872), which holds Kim's two decisions on it: where originals live, and when one is kept. Everything below was measured or read on 22 December 2026, on main at `c0bc7459`, unless it says otherwise. An **item** is a path in a file with its value, as the comparison sees it. A **place** is a problem's, as in `triage.md`.
 
 ## In short
 
@@ -26,15 +26,15 @@ Step 2 of `docs/design/triage.md` (#872), which holds Kim's two decisions on it:
 
 - **An edit before the first save** changes neither side (tried), so it is not taken for a loss, and a mend does not hide one.
 - **When it runs:** per file, the first time a save of this open replaces or removes it.
-  - **The first save that lands** settles every file written from the font: the sources, the settings and `stemma.json`. One that it leaves alone is as Stemma writes it, so it can lose nothing later. (11 saved fonts, opened and saved again, had no file rewritten.)
-  - **A later save** can be the first to replace the rest. Tried with the binary: a `proof/builds.json` that is not JSON survives an edit and a save, and is written over after an `export otf`. `settings/collections.json`, `vocab/unknown.json` and the reference records wait in the same way (read, not run).
+  - **The first save that lands** settles every file written from the font: the sources, the settings and `stemma.json`. One that it leaves alone is as Stemma writes it, so it can lose nothing later.
+  - **A later save** can be the first to replace the rest. Tried with the binary: a `proof/builds.json` that is not JSON survives an edit and a save, and is written over after an `export otf`. So do `settings/collections.json`, `vocab/unknown.json` and the reference records (read, not run).
   - **What the later one reads:** these files do not come from the font, so the font as read is not needed. The file is read again and put through its own reader and writer. If it is not JSON, all of it is lost.
-  - The mark that #883 puts on each open (`font.project.opening`) says which open a save belongs to. A save that fails leaves its files to the next one.
+  - `font.project.opening` says which open a save belongs to. A save that fails leaves its files to the next one.
 - **If the comparison itself fails,** the save goes ahead and keeps every file that it replaces.
 
 ## What counts as content
 
-A file is read into items, and each one the old file has must be in the new one. So what Stemma adds never counts, such as ids, a width of 0, or a code point that only the other master had. A list's items go by their index. Lines that a save only adds to a file, as in the history and `.gitignore`, lose nothing.
+A file is read into items, and each one the old file has must be in the new one. So what Stemma adds never counts, such as ids or a width of 0. A list's items go by their index. Lines that a save only adds to a file, as in the history and `.gitignore`, lose nothing.
 
 | Does not count | Counts |
 |---|---|
@@ -49,9 +49,8 @@ A file is read into items, and each one the old file has must be in the new one.
 | Stemma's own names in their spelling before format 2 | Any other value under a `com.stemma` key, such as a glyph id that was replaced |
 | A point's identifier that Stemma replaces, when nothing in the file refers to it (question 4) | One that `public.objectLibs` names |
 
-- **Sources:** the [GLIF spec](https://unifiedfontobject.org/versions/ufo3/glyphs/glif/) (read 22 December 2026) calls a closed contour "a cyclic list of points, with no predominant start point" and gives the defaults. An on-curve start still counts, because masters are matched by it.
-- **Rounding:** compared exactly, 2 more of the 119 files would be kept, for one `480.20000000000005`.
-- **The parse:** `parseXML` in `src/formats/xml.js` skips comments and processing instructions. It gets an option, off for every reader, that keeps them. The comparison works on that XML and never on a dictionary, which holds a key once.
+- **Sources:** the [GLIF spec](https://unifiedfontobject.org/versions/ufo3/glyphs/glif/) (read 22 December 2026) calls a closed contour "a cyclic list of points, with no predominant start point" and gives the defaults. An on-curve start counts: it matches masters.
+- **The parse:** `parseXML` in `src/formats/xml.js` skips comments and processing instructions. An option, off for every reader, keeps them. The comparison works on that XML, since a dictionary holds a key once.
 - **JSON** is compared by key and value.
 - **Files a save removes** are compared as if they were empty, but only when Stemma would not write them with no edit either. A deleted glyph is an edit.
 
@@ -63,13 +62,13 @@ A file is read into items, and each one the old file has must be in the new one.
 | The same, saved and opened again | 119 | 0 | 0 |
 | The nine `.glyphs` fixtures, imported and saved again | 319 | 0 | 0 |
 
-**No UFO from RoboFont, Glyphs or a real family is on this machine,** so how many files such a font keeps is not known. PR 2 must try some.
+**No UFO from RoboFont, Glyphs or a real family was tried;** PR 2 must try some.
 
 **Four values are lost that Stemma could keep,** which is better than an original. The `name` of a designspace's source becomes the style name; fontTools always writes one, so this is mended first. The others keep an original until they are mended: a default layer with another name than `public.default`, a glyph order that differs between masters, and a curve with one handle, which becomes a `qcurve`.
 
 ## What the first save costs
 
-3,000 glyphs in two masters with 48 points each: 6,011 source files, 12 to 17 MB. Node 24, files in memory. The browser's storage was not measured.
+3,000 glyphs in two masters with 48 points each: 6,011 source files, 12 to 17 MB. Node 24, files in memory. Not measured in a browser.
 
 | Who wrote the files | The save today | More, font held | More, read again | Kept |
 |---|---|---|---|---|
@@ -78,9 +77,9 @@ A file is read into items, and each one the old file has must be in the new one.
 | Another tool, a comment in every glyph | 0.1 s | 0.9 s | 1.1 s (1.3 s cold) | 6,000 files, 11 MB |
 
 - **Memory:** the process peaked at 270 to 410 MB without the check, 300 to 425 MB with the font held, and 360 to 550 MB with it read again. So it is held.
-- **Large fonts:** with 20,000 glyphs that another tool wrote, comparing took 5.5 s; for 65,535 that makes about 18 s (an estimate). The app's canvas stays free. The binary waits, once, and says on stderr that it is comparing when that passes a second.
-- **Later syncs:** a sync reads and hashes every file on both sides. With 6,000 originals it took 3.4 to 5.3 s, and 1.8 to 2.5 s without (a busy machine). So originals are not read: a file whose name and size are right is taken as there. That took 0.04 s. That is sound: the name is the digest, nothing rewrites such a file, and a half-written one is shorter. Damage of the same size shows when `triage` opens it. The store also drops their bytes from its memory after a save.
-- **An import** compares in a request of its own, after the open's reads of proposals, samples and references. With the deferred copy it would hold the worker's queue, and they would wait.
+- **Large fonts:** with 20,000 glyphs that another tool wrote, comparing took 5.5 s; for 65,535 that makes about 18 s (an estimate). The binary waits, once, and says so on stderr after a second.
+- **Later syncs:** a sync reads and hashes every file on both sides. With 6,000 originals it took 3.4 to 5.3 s, and 1.8 to 2.5 s without. So a kept file whose name and size are right is taken as there, unread, which took 0.04 s. Its name is its digest, nothing rewrites it, and a half-written one is shorter. Damage of the same size shows when `triage` opens it. Records, `emptied.json` and `.gitignore` can change at the same size, so they are read. The store also drops their bytes from its memory after a save.
+- **An import** compares in a request of its own, after the open's other reads.
 
 ## Where in the save
 
@@ -89,10 +88,10 @@ A file is read into items, and each one the old file has must be in the new one.
 | The browser's store | Kept files and record are in the save's own batch | Before the journal is ready: all undone, and the sources are still the originals. After it: all finished by the next open or save. Both tried |
 | A linked folder and the binary's folder, which have no journal | `originals/.gitignore`, the kept files, the record, then everything else, removals last | Before the record: the sources are untouched, and the next save keeps the same files under the same names. Among the sources: each replaced one is in `originals/`, and the next open finds what is left |
 
-- **The order in a folder** is a rule in `syncToLinked` (`src/store/storeLinked.js`), and the binary writes in the order the sync gives. Names do not give it: a project with its sources in `Masters/`, or beside `stemma.json`, has them written first (tried).
-- **A half-written original** is a lasting conflict in the sync today (tried). A file whose bytes do not match its name is written again instead.
-- **With #886:** a save first finishes or undoes the one before it, then compares. The check then reads the font again.
-- **With #883** (read, not run): the font as read is written with the same folder names as the save. A file shared by two glyphs stays with the first, and `contents.plist` is kept, since it named that file for both.
+- **The order in a folder** is a rule in `syncToLinked` (`src/store/storeLinked.js`), as for checkpoints, and the binary writes in the order the sync gives. By name, sources in `Masters/` or beside `stemma.json` would go first (tried).
+- **A half-written original** is a lasting conflict in the app's sync (tried); since #907 the binary writes whole files. A file whose bytes do not match its name is written again instead.
+- **With #886,** a save first finishes or undoes the one before it, then reads the font again and compares.
+- **Since #883** (read, not run), the font as read is written with the same folder names as the save. A file shared by two glyphs stays with the first, and `contents.plist` is kept, since it named that file for both.
 
 ## The folder
 
@@ -101,37 +100,40 @@ originals/
   .gitignore               one line: *
   <sha-256>.glif           the file as it was, with its own ending
   <ulid>.json              one record for each save that lost something
+  emptied.json             the ids of the records that were emptied
 ```
 
-- **Git:** the folder ignores itself, `.gitignore` included (tried). That file is written whenever it is absent or is not `*`. The project's own `.gitignore` is not touched, so older projects need no change.
+- **Git:** the folder ignores itself, `.gitignore` included (tried). That file is written whenever it is absent or is not `*`.
 - **A record** holds `version`, `id`, `t`, and:
   - `from`: the name and SHA-256 of a Glyphs file or a compiled font that was brought in, or null.
   - `files`: `file`, `sha256`, `kept`, and `lost`, the first three items lost and how many more. `kept` is false for an import, where the person has the file. When the comparison failed, `lost` is null, and every replaced file is there.
   - `places`: those of this open's problems that are `altered`, whatever their kind, since a skill's `left-out` tag is lost by no save; and one of a new kind, `dropped`, for each file with a lost item that none of them explains. Its old text is the file's SHA-256, so a second loss has another id.
-  - `settled`: ids, as below.
+  - `settled`: ids, each settled or reopened, as below.
 - **Which place explains an item:** one in the same file with the same key or attribute and the same old text, or one for the element or entry the item was in. A missing file explains its line in `contents.plist`.
-- **At most 5,000 places** (1.5 MB), since a font can have 131,070. First the settled ones, then those with an old text, the other `altered` ones and `dropped`, each in the report's order, and a count of the rest. The kept files hold what is cut.
+- **At most 5,000 places** (1.5 MB), since a font can have 131,070. First the settled ones, then those with an old text, the other `altered` ones and `dropped`, each in the report's order, and a count of the rest.
 - **Who makes it:** the store. The places come from the open's report, which the file service (`src/store/fileSave.js`) sends with each save until one lands.
-- **A second loss of the same file** adds the new bytes and a new record. The same bytes are stored once. When one id is in two records, the newer one counts. A save without a loss writes none.
-- **Settling.** `triage settle` writes into the newest record at once, or makes one when there is none. A linked folder gets it with the next sync.
-  - **A place with an old text:** the text is part of the id, so the settle goes stale by itself. A new record carries these ids over from the one before, or the first save would undo a settle made before it.
-  - **A place without one** (a missing file) keeps its id when the fault changes. It is settled only in the record that lists it, and never carried over. When this open found it, it is open, whatever an older record says.
+- **A second loss of the same file** adds the new bytes and a new record. When one id is in two records, the newer one counts. A save without a loss writes none.
+- **Settling.** `triage settle` and `triage reopen` write into the newest record at once, or make one when there is none. A reopen is read from the newest record only. A linked folder gets it with the next sync.
+  - **A place with an old text:** the text is part of the id, so the settle goes stale by itself. A new record carries the id over from the one before while the value used instead is the same too. Otherwise the first save would undo a settle made before it.
+  - **A place without one** (a missing file) keeps its id when the fault changes. It is settled only in the record that lists it, and never carried over. While an open still finds it, it is open and cannot be settled: `triage settle` says to save first.
+  - **Two copies that both changed `settled`** are merged, not in conflict. An id that one settled and the other reopened is open.
   - **A place that is not `altered`,** such as masters whose nodes differ or a refused proposal, is in no record and cannot be settled. `triage` lists it only: one line for each kind, with the count and the command that shows them. `check` judges the masters.
-- **Emptying:** only `triage empty` removes originals from the store (question 1), after saying how many open places go with them. Only the person may, as with `storage free`.
-- **Deleted on disk:** `git clean -dX` takes the folder (tried), and a fresh clone has none, without anybody meaning it. So the next sync writes it again. The app's sync does that today, but two paths do not (tried), and PR 4 mends them:
+- **Emptying:** only `triage empty` removes originals from the store (question 1), after saying how many open places go with them. Only the person may, as with `storage free`. It adds the ids of the records to `emptied.json`, then removes them.
+  - The lists of two copies are merged, never in conflict. A copy that reads an id there removes that record, and each kept file that no record left names.
+  - A folder deleted on disk has no such list, so it is written again.
+- **Deleted on disk:** `git clean -dX` takes the folder (tried), and a fresh clone has none. So the next sync writes it again. Two paths do not (tried), and PR 4 mends them:
   - The binary takes it for somebody else's change, and drops its own copy.
   - Opening the emptied folder in the app moves the browser's copy, with the originals, to the store's trash. The new copy is to take them over.
 
-  Without another copy, as for a binary started after the deletion, they are gone.
-- **`save --as`:** the copy leaves `originals/` with the project it came from, as it leaves the history. Today it would take it along (tried).
-- **A zip** holds the folder (question 2), and one that is opened again still has it. **A UFO export** leaves it out: today a project whose designspace is beside `stemma.json` would send it along (tried).
+  With no other copy, they are gone.
+- **`save --as`:** the copy leaves `originals/` with the project it came from, as it leaves the history.
+- **A zip** holds the folder (question 2), and one that is opened again still has it. **A UFO export** leaves it out, also when the designspace is beside `stemma.json`.
 - **A checkpoint** saves first, so its save keeps the originals. A restore changes nothing here.
-- **Two tabs:** the second to save sees another token, reads again and finds nothing lost.
 - **A folder without `stemma.json`:** the store takes a kept designspace for the font's, and the open fails (tried). `findSources` skips `originals/`.
 
 ## What is told
 
-- **The person,** in the first save's notice, after the line that is there now: "2 things changed or left out on opening are now saved that way. 3 files are kept as they were in originals/. Git ignores that folder; a cloud folder or an upload does not." When only something unreported is lost, it opens with "This save left out parts of 3 files that Stemma does not keep, such as comments." A later save that keeps more says so too. A checkpoint or an export passes it on, as now.
+- **The person,** in the first save's notice, after the line that is there now: "2 things changed or left out on opening are now saved that way. 3 files are kept as they were in originals/. Git ignores that folder; a cloud folder or an upload does not." When only something unreported is lost, it opens with "This save left out parts of 3 files that Stemma does not keep, such as comments." A later save that keeps more says so too.
 - **The model** gets the same notice in the result of its save, and a zip that holds originals says so in its own. The prompt and the tools do not change.
 - **Not told:** changed layout, rounding and replaced identifiers. What an import drops without a report is only in its record.
 
@@ -149,20 +151,21 @@ The plan is written on A each time.
 1. **A designspace's source keeps its `name`** (Standard). Waits for nothing. Tests: both fixtures come back with it, a renamed master, a new one.
 2. **The comparison, on its own** (Deep). A module in `src/store/` that nothing calls yet, and the option of `parseXML`. Waits for 1. Tests: each row of the content table, both ways; no file of the fixtures is kept; UFOs from other tools, with the count in the PR.
    - **`dropped`** joins the kinds of problem in `src/core/` in a small PR of its own (X9), before 3.
-3. **The store keeps originals** (Deep: a format). The folder, the record, the notice, the order in both kinds of folder, `save --as`, the zip's line, the UFO export and `findSources`; `docs/design/stemma-project-folder.md` gets the layout. An import compares nothing and writes no record until 5. Waits for 2, for step 1 and for #883. Tests:
+3. **The store keeps originals** (Deep: a format). The folder, the record, `emptied.json`, the notice, the order in both kinds of folder, `save --as`, the zip's line, the UFO export and `findSources`; `docs/design/stemma-project-folder.md` gets the layout. An import compares nothing and writes no record until 5. Waits for 2 and for step 1. Until 4, a folder deleted on disk can still be lost: those two mends change what a sync takes a deletion for, and would make this PR too large to review. Tests:
    - The kept bytes are identical for each kind of file, through a save, a checkpoint, an export and an MCP client, also for a file that a later save is the first to replace.
    - An edit is not taken for a loss, and a mend does not hide one. A second save and a second tab add nothing. The held font and the one read again agree.
    - A stop at every step of the batch, and at every write to a folder, with the sources in `sources/`, in `Masters/` and beside `stemma.json`.
    - A UFO export holds no original. Budgets for 3,000 glyphs, by Stemma and by another tool.
-4. **Folders, the rest** (Deep). A half-written original, a sync that reads none, and the two paths that lose a deleted folder. Waits for 3. Tests: each of them, in the app and in the binary.
+4. **Folders, the rest** (Deep), right after 3. A half-written original, a sync that reads no kept file, the merging of `settled` and `emptied.json`, and the two paths that lose a deleted folder. Waits for 3. Tests: each of them, in the app and in the binary.
 5. **An import's record** (Standard). Waits for 3. Tests: a UFO, a Glyphs file and a compiled font each give one, none holds a copy, and neither the open nor its reads are slower.
-6. **`triage empty`** comes with step 3 of `docs/design/triage.md` (Standard). Tests: only the person may, in the store and in both folders; each rule of settling.
+6. **`triage empty`** comes with step 3 of `docs/design/triage.md` (Standard). Tests: only the person may, in the store and in both folders; an emptying in the binary, and one in the app, both stay emptied after the other syncs; each rule of settling.
 
 ## Decisions
 
 - **2026-12-22. A loss is what the files on disk have and a save of the unedited font would not write.** Against the edited font, an edit would count as a loss. Each file is compared when a save of the open first replaces it: the first save alone would miss `proof/builds.json`.
 - **2026-12-22. Content is compared by item, not by bytes.** What Stemma adds does not count, nor a difference below the sixth decimal.
-- **2026-12-22. `originals/` ignores itself with a `.gitignore` of its own.** `docs/design/triage.md` had planned a line in the project's file, as for `vocab/`. That changes every older project, and can be in conflict in a linked folder.
-- **2026-12-22. A save that loses nothing writes no record.** One for each open would add a file to every session of a font whose masters differ.
-- **2026-12-22. Kept files go in the save's own batch, and first where there is no journal.** The order in a folder is a rule and not that of names, which fails with sources in `Masters/`.
-- **2026-12-22. A place with an old text keeps its settle from record to record; one without is settled only in the record that lists it.** Otherwise a settle could hide a later, different fault under the same id. The other choice, the file's SHA-256 with the settle, goes stale at every edit of that file.
+- **2026-12-22. `originals/` ignores itself with a `.gitignore` of its own.** `docs/design/triage.md` had planned a line in the project's file, as for `vocab/`. That would change every older project.
+- **2026-12-22. A save that loses nothing writes no record.** Otherwise every session of a font whose masters differ would add one.
+- **2026-12-22. Kept files go in the save's own batch, and first where there is no journal.**
+- **2026-12-22. A place with an old text keeps its settle from record to record; one without is settled only in the record that lists it.** Otherwise a settle could hide a later, different fault under the same id. The file's SHA-256 with the settle would go stale at every edit of that file.
+- **2026-12-22. An emptying leaves the ids of its records in `emptied.json`.** Without it, the app's sync would undo one made in the binary.

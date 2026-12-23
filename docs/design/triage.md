@@ -77,7 +77,7 @@ A line of the opening report stays as it is, and the save's notice still counts 
 
 ## Keeping the original
 
-The first save after an open that loses something of the files on disk keeps those files in `originals/`, with a record of what was lost. What counts as a loss, where in the save this happens, what the record holds and how the folder is emptied are in `docs/design/originals.md`. An import writes a record too, but no copy, since the person's own file is untouched.
+A save compares each file the first time it replaces or removes it after an open. A file that loses something is kept in `originals/`, with a record of what was lost. What counts as a loss, where in the save this happens, what the record holds and how the folder is emptied are in `docs/design/originals.md`. An import writes a record too, but no copy, since the person's own file is untouched.
 
 ## What a repair is
 
@@ -150,3 +150,4 @@ repair    edit [{"op":"moveNodes","glyph":"n","master":"Light","args":{"ids":["n
   - The copy of the report that crosses to the page costs about 50 ms and 27 MB at 48,000 places (measured in Fable's review).
   - On 3,000 glyphs in two masters, an open with nothing wrong took as long as before and held as much. With 48,000 bad numbers it took about a tenth longer, and each place took about 250 bytes.
 - **2026-12-22. A folder of originals that is deleted on disk is written again at the next sync, and only `triage empty` removes it.** This doc had asked that a folder emptied in a linked copy stays empty. But `git clean -dX` and a fresh clone leave it out without anybody meaning it (`docs/design/originals.md`).
+- **2026-12-22. A folder of originals that is deleted on disk is written again at the next sync, and only `triage empty` removes it.** An emptying leaves a list of what went, so another copy does not bring it back. This doc had asked that a folder emptied in a linked copy stays empty. But `git clean -dX` and a fresh clone leave it out without anybody meaning it (`docs/design/originals.md`).
