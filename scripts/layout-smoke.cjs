@@ -30,7 +30,7 @@
 // after a click on an edge the arrow keys still move the selected points. A pane the agent opens or closes during a gesture
 // waits for its end, with every tool in both halves; a Zoom box let go through a resize shows what was drawn; a release over
 // a pane is heard, and one never reported ends at the next move with no button down or with the next press; with both halves
-// pressed the pane waits for the last; and Components' Back brings a zoomed view back as it was left, in its own half and
+// pressed the pane waits for the last; a drag that starts on text selected across the canvas is not cancelled; and Components' Back brings a zoomed view back as it was left, in its own half and
 // scene, and fits where that is gone.
 // The one-row tool bar check prints "skipped" where the interface font is too wide for it to prove anything.
 
@@ -1112,17 +1112,49 @@ async function panesInGestures(browser) {
     if (key === 'p') await page.keyboard.press('Escape');
     if (key === 'l') await page.mouse.click(at.left + 24, 150);
   }
-  // The release is kept from the page, as a system menu keeps it. No real menu can be opened in this browser.
-  await press('l');
-  await page.evaluate(() => { window.keepRelease = (e) => { e.stopImmediatePropagation(); window.kept = true; }; window.addEventListener('pointerup', window.keepRelease, { capture: true, once: true }); });
-  await size(1100);
+  // Text selected from a pane into the canvas takes the canvas in with it. A drag that starts there, after the pause a Mac
+  // asks for, is still the tool's and not the browser's drag and drop, which would cancel it.
+  const heading = await page.locator('[data-pane="find"] h2').first().boundingBox();
+  await page.keyboard.press('v');
+  await fitted('main');
+  at = await state('main');
+  await page.mouse.move(heading.x + 2, heading.y + heading.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at.left + 200, 300, { steps: 6 });
   await page.mouse.up();
+  const selected = await page.evaluate(() => { window.cancels = 0; window.addEventListener('pointercancel', () => { window.cancels++; }, true); return getSelection().containsNode(document.getElementById('input'), true); });
+  check(selected, 'a selection from a pane into the canvas should take the canvas in, or the next check proves nothing', selected);
+  await page.waitForTimeout(400); // past the double click
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.waitForTimeout(300);
+  await page.mouse.move(at.x + 40, at.y, { steps: 4 });
+  await page.mouse.up();
+  await settle();
+  now = await state('main');
+  check(await page.evaluate(() => window.cancels) === 0 && Math.abs(now.unit - at.unit - Math.round(40 / at.zoom)) <= 1, 'a point dragged while text is selected across the canvas should land under the pointer', { cancels: await page.evaluate(() => window.cancels), from: at.unit, landed: now.unit, want: at.unit + Math.round(40 / at.zoom) });
+  await page.evaluate(() => stemma.run('undo'));
+
+  // The release is kept from the page, as a system menu keeps it. No real menu can be opened in this browser.
+  await page.evaluate(() => { window.keepRelease = (e) => { e.stopImmediatePropagation(); window.kept = true; }; });
+  const keepNext = () => page.evaluate(() => { window.kept = false; window.addEventListener('pointerup', window.keepRelease, { capture: true, once: true }); });
+  /** Let go with the release kept from the page. It says so where the press was over before that, or the release was not kept, and leaves no listener for a later one. */
+  const letGoUnheard = async (what) => {
+    const held = await page.evaluate(() => stemma.halves.main.held);
+    await page.mouse.up();
+    const kept = await page.evaluate(() => { window.removeEventListener('pointerup', window.keepRelease, { capture: true }); return window.kept; });
+    check(held && kept, `${what}: the press should be held until its release is kept, or the next check proves nothing`, { held, kept });
+  };
+  await press('l');
+  await keepNext();
+  await size(1100);
+  await letGoUnheard('a window resized in a Measure press');
   await settle();
   const stuck = await state('main');
   await page.mouse.move(at.left + 50, 170);
   await settle();
   now = await state('main');
-  check(await page.evaluate(() => window.kept) && stuck.view === at.view && now.view !== at.view && now.view === await fitted('main'), 'a release never reported should end the hold at the next move with no button down', { at: at.view, stuck: stuck.view, now: now.view });
+  check(stuck.view === at.view && now.view !== at.view && now.view === await fitted('main'), 'a release never reported should end the hold at the next move with no button down', { at: at.view, stuck: stuck.view, now: now.view });
   // The same with no move: the waiting pane does not open under the next press, which lands on the point it was aimed at.
   await page.mouse.click(at.left + 50, 170); // lets Measure's slice go, and any press the check above found still held
   await page.keyboard.press('v');
@@ -1130,10 +1162,10 @@ async function panesInGestures(browser) {
   await fitted('main');
   at = await state('main');
   await page.mouse.move(at.x, at.y);
-  await page.evaluate(() => { window.addEventListener('pointerup', window.keepRelease, { capture: true, once: true }); });
+  await keepNext();
   await page.mouse.down();
   await agent('view --pane glyphs');
-  await page.mouse.up();
+  await letGoUnheard('a pane asked for in a press on a point');
   await page.waitForTimeout(400); // past the double click
   await page.mouse.down();
   await settle();
@@ -1253,7 +1285,7 @@ async function panesInGestures(browser) {
 
   check(!errors.length, 'page errors', errors);
   if (bad.length) fail(`panes in gestures:\n  ${bad.join('\n  ')}`);
-  else console.log("ok panes in gestures: a pane the agent opens or closes waits for the release with every tool in both halves; a Zoom box, a release over a pane and one never reported end as they should; and Components' Back brings a view back as it was left");
+  else console.log("ok panes in gestures: a pane the agent opens or closes waits for the release with every tool in both halves; a Zoom box, a release over a pane and one never reported end as they should; a drag that starts on selected text goes on; and Components' Back brings a view back as it was left");
   await context.close();
 }
 
