@@ -1,6 +1,8 @@
 // Shared spelling of a structured lookup. Action-specific validation runs in
 // the session before a collection is opened. Never put a lookup in a replay.
 export const LOOKUP_SUMMARY = '# lookupReference';
+/** Whether a text names the lookup, spelt as the command line reads a command: toLowerCase() makes a k of the Kelvin sign, which /k/i does not match. @param {string} text */
+export const namesLookup = (text) => text.toLowerCase().includes('lookupreference');
 
 const text = { type: 'string' };
 const strings = { type: 'array', items: text, minItems: 1 };

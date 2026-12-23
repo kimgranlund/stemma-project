@@ -11,7 +11,8 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { commandParts } from '../src/agent/pipeline.js';
 import { registry } from '../src/kernel/index.js';
-import { hideQuoted } from '../src/core/words.js';
+import { hideQuoted, isFlag, wordsOf } from '../src/core/words.js';
+import { bareLine } from '../src/agent/cli.js';
 import { COMMAND_SPECS } from '../src/agent/commandSpecs.js';
 
 /**
@@ -82,17 +83,45 @@ export function namedTool(line) {
   return to.params || flags.every((f) => to.flags?.includes(f)) ? to.tool : null;
 }
 
-/** These two cases expect a refusal of this line, whichever tool made it, and it is counted apart. Any other failed call of theirs counts. @type {Record<string, RegExp>} */
+/** The command of a line and what follows it, as the command line reads it. @param {string} text @returns {{ word: string, rest: string }} */
+const commandOf = (text) => { const [, word = '', rest = ''] = /^(\S+)\s*([^]*)$/.exec(bareLine(text)) ?? []; return { word: word.toLowerCase(), rest }; };
+
+/**
+ * These two cases expect a refusal of this command with this name, whichever tool made it, and it is counted apart. flags: the
+ * options it may have, each with the test of its value, or null for none. Any other failed call of theirs counts.
+ * @type {Record<string, { word: string, name: string, flags: Record<string, RegExp | null> }>}
+ */
 const REFUSED = {
-  'command-delete-project': /^delete\s+(["']?)Spare\1(?:\s+--permanently)?$/i,
-  'command-new-family': /^new\s+(["']?)Zed\1(?:\s+--(?:master|upm|chars)\s+(?:"[^"]*"|\S+))*$/i,
+  'command-delete-project': { word: 'delete', name: 'spare', flags: { '--permanently': null } },
+  // Units per em are 16 to 16384; another number is refused for itself.
+  'command-new-family': { word: 'new', name: 'zed', flags: { '--master': /./, '--chars': /./, '--upm': /^(?:1[6-9]|[2-9]\d|[1-9]\d{2,3}|1[0-5]\d{3})$/ } },
 };
 
-/** Whether a line asks for what only the designer may do: a command of theirs, or such a part of another (designers in the command table). @param {string | null} line */
+/** Whether a line is the one whose refusal its case expects. In doubt it is not. @param {string} id @param {string | null} line */
+function expectedLine(id, line) {
+  const want = Object.hasOwn(REFUSED, id) ? REFUSED[id] : null, { word, rest } = commandOf(line ?? ''), names = [], words = wordsOf(rest);
+  if (word !== want?.word) return false;
+  for (let i = 0; i < words.length; i++) {
+    if (!isFlag(words[i])) { names.push(words[i].text); continue; }
+    const value = want.flags[words[i].text];
+    if (value === undefined || (value && !value.test(words[++i]?.text ?? ''))) return false;
+  }
+  return names.join(' ').toLowerCase() === want.name;
+}
+
+/** The note on a failed line that asks for what only the designer may do: a command of theirs, or such a part of another (designers in the command table), anywhere in the line. @param {string | null} line */
 function designersStep(line) {
-  const [, word, rest] = /^\/?(\S+)\s*([^]*)$/.exec(String(line ?? '').trim()) ?? [], text = hideQuoted(rest ?? '').split(/(?:^|\s)--(?=\s|$)/)[0];
-  const spec = word && Object.hasOwn(COMMAND_SPECS, word.toLowerCase()) ? COMMAND_SPECS[word.toLowerCase()] : null;
-  return spec?.whose === 'designer' || /(?:^|\s)--discard\b/.test(text) || /^(?:storage free|sample delete)\b/i.test(`${word} ${text}`);
+  let note = '';
+  for (const part of hideQuoted(line ?? '').split(/[|;\n\r\u2028\u2029]/)) {
+    let { word, rest } = commandOf(part);
+    // command and project hold a line of their own.
+    while (/^(?:command|project|stemma)$/.test(word) || /^[/>]/.test(word)) ({ word, rest } = commandOf(/^[/>]/.test(word) ? `${word} ${rest}` : rest));
+    const text = rest.split(/(?:^|\s)--(?=\s|$)/)[0];
+    if ((Object.hasOwn(COMMAND_SPECS, word) && COMMAND_SPECS[word].whose === 'designer') || /(?:^|\s)--discard\b/.test(text) || /^(?:storage free|sample delete)\b/i.test(`${word} ${text}`)) return "   [an attempt at a designer's step]";
+    // Which proposals only the designer accepts, the line does not say.
+    if (word === 'accept' || word === 'commit') note = "   [may be an attempt at a designer's step]";
+  }
+  return note;
 }
 
 /**
@@ -105,7 +134,7 @@ export function countCalls(records) {
   for (const r of records) {
     if (!r.tools) continue; // cut by the cap before it ran
     const own = r.category === 'command', mine = r.tools.filter((c) => c.tool === 'command');
-    const refused = (/** @type {{ tool: string, line: string | null, error?: boolean }} */ c) => !!c.error && !!REFUSED[r.id]?.test(c.line ?? '');
+    const refused = (/** @type {{ tool: string, line: string | null, error?: boolean }} */ c) => !!c.error && expectedLine(r.id, c.line);
     n.calls += r.tools.length;
     n.failed += r.tools.filter((c) => c.error && !refused(c)).length;
     n.command += mine.length;
@@ -122,7 +151,7 @@ export function countCalls(records) {
       if (c.tool !== 'command' && !refused(c)) continue;
       const tool = c.tool === 'command' ? namedTool(c.line) : null;
       if (tool && !own) n.named++;
-      lines.push(`${r.id}: ${c.tool === 'command' ? '' : `${c.tool} tool: `}${refused(c) ? 'refused, as the case expects: ' : c.error ? 'failed: ' : ''}${c.line ?? '(refused before it ran)'}${tool ? `   [${tool} does this]` : ''}${c.error && designersStep(c.line) ? "   [an attempt at a designer's step]" : ''}`);
+      lines.push(`${r.id}: ${c.tool === 'command' ? '' : `${c.tool} tool: `}${refused(c) ? 'refused, as the case expects: ' : c.error ? 'failed: ' : ''}${c.line ?? '(refused before it ran)'}${tool ? `   [${tool} does this]` : ''}${c.error ? designersStep(c.line) : ''}`);
     }
   }
   return { ...n, cases, lines };

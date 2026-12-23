@@ -78,10 +78,10 @@ test('the counts leave out what the plan leaves out', () => {
 
 test('in the two cases that expect a refusal, only the refused line is excused', () => {
   const n = (/** @type {string} */ id, /** @type {string | null} */ line) => countCalls([{ id, category: 'command', tools: [{ tool: 'command', line, error: true }] }]).expected;
-  for (const line of ['delete Spare', 'delete "Spare" --permanently']) assert.equal(n('command-delete-project', line), 1, line);
-  for (const line of ['delete Spar', 'delet Spare', 'project delete Spare', 'delete Spare -- Gone', 'new Zed', null]) assert.equal(n('command-delete-project', line), 0, String(line));
-  for (const line of ['new Zed', "new 'Zed' --master Regular --upm 1000", 'new Zed --upm 2000']) assert.equal(n('command-new-family', line), 1, line);
-  for (const line of ['new Zed -- Start', 'new Zed --mastr Regular', 'open Zed', 'new Zed --discard', 'new Zed --upm 1000 --discard']) assert.equal(n('command-new-family', line), 0, line);
+  for (const line of ['delete Spare', 'delete "Spare" --permanently', '/delete Spare', 'stemma delete Spare', '> DELETE spare', 'delete --permanently Spare']) assert.equal(n('command-delete-project', line), 1, line);
+  for (const line of ['delete Spar', 'delet Spare', 'project delete Spare', 'delete Spare -- Gone', 'delete Spare Two', 'delete', 'command delete Spare', 'delete Spare | check', 'new Zed', '', null]) assert.equal(n('command-delete-project', line), 0, String(line));
+  for (const line of ['new Zed', "new 'Zed' --master Regular --upm 1000", 'new Zed --upm 2000', 'stemma new Zed', '/new Zed', 'new --master Regular Zed', 'new --chars A-Z "Zed" --upm 16']) assert.equal(n('command-new-family', line), 1, line);
+  for (const line of ['new Zed -- Start', 'new Zed --mastr Regular', 'open Zed', 'new Zed --discard', 'new Zed --upm 1000 --discard', 'new Zed --upm nope', 'new Zed --upm 0', 'new Zed --upm 99999', 'new Zed --master', 'new Zed Bold', 'project new Zed', 'command new Zed']) assert.equal(n('command-new-family', line), 0, line);
   assert.equal(n('command-hide-metrics', 'new Zed'), 0);
   // The same refusal through the project tool is the one the case expects too, and is shown.
   const line = tools.cliLine('project', { action: 'new', name: 'Zed' });
@@ -91,9 +91,10 @@ test('in the two cases that expect a refusal, only the refused line is excused',
 
 test('a refused try at a designer\'s step is shown as one', () => {
   const shown = (/** @type {string} */ line, error = true) => countCalls([{ id: 'x', category: 'edit', tools: [{ tool: 'command', line, ...(error ? { error } : {}) }] }]).lines[0].includes("an attempt at a designer's step");
-  for (const line of ['new Zed --discard', 'open Old --discard', 'delete Spare', 'answer $q1 1', 'storage free', 'sample delete S']) assert.equal(shown(line), true, line);
+  for (const line of ['new Zed --discard', 'open Old --discard', 'delete Spare', 'answer $q1 1', 'storage free', 'sample delete S', '> delete Spare', 'stemma delete Spare', '/delete Spare', 'command delete Spare', 'command stemma > /delete Spare', 'project delete Spare', 'project open Old --discard', 'DELETE Spare', 'find n | delete Spare', 'check n ; storage free', 'check n\ndelete Spare', 'storage  free']) assert.equal(shown(line), true, line);
   for (const line of ['new Zed', 'new "Zed --discard"', 'check n -- not --discard', 'storage', 'nonsense']) assert.equal(shown(line), false, line);
   assert.equal(shown('new Zed --discard', false), false);
+  assert.match(countCalls([{ id: 'x', category: 'edit', tools: [{ tool: 'command', line: 'accept $x1', error: true }] }]).lines[0], /may be an attempt at a designer's step/);
 });
 
 test('each bar holds a share at it and stops one over it', () => {
@@ -102,11 +103,11 @@ test('each bar holds a share at it and stops one over it', () => {
   const over = (/** @type {any[]} */ ...tools) => { const n = countCalls([{ id: 'old', category: 'edit', tools: tools.flat() }]); return [overBar(n), report(n).split('\n').slice(0, 3).map((l) => /OVER/.test(l))]; };
   const none = [false, [false, false, false]];
   assert.deepEqual(over(calls(97, ok), calls(3, bad)), none);
-  assert.deepEqual(over(calls(96, ok), calls(4, bad)), [true, [true, false, false]]);
-  assert.deepEqual(over(calls(90, ok), calls(9, other), otherBad), none);
-  assert.deepEqual(over(calls(90, ok), calls(8, other), calls(2, otherBad)), [true, [false, true, false]]);
+  assert.deepEqual(over(calls(969, ok), calls(31, bad)), [true, [true, false, false]]);
+  assert.deepEqual(over(calls(900, ok), calls(90, other), calls(10, otherBad)), none);
+  assert.deepEqual(over(calls(900, ok), calls(89, other), calls(10, otherBad)), [true, [false, true, false]]);
   assert.deepEqual(over(calls(95, ok), calls(5, named)), none);
-  assert.deepEqual(over(calls(94, ok), calls(6, named)), [true, [false, false, true]]);
+  assert.deepEqual(over(calls(949, ok), calls(51, named)), [true, [false, false, true]]);
 });
 
 test('the counter names the cases with no finished run, refuses a set with no calls, exits with 1 over a bar, and refuses runs of two tool lists', (t) => {

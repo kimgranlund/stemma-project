@@ -68,7 +68,7 @@
 import { registry } from '../kernel/index.js';
 import { vocab } from '../vocab/index.js';
 import { COMMANDS } from '../tools/commands.js';
-import { LOOKUP_SUMMARY } from '../tools/lookupSchema.js';
+import { LOOKUP_SUMMARY, namesLookup } from '../tools/lookupSchema.js';
 import { commandSpec, unknownFlags, unknownFlagError, takeFlags } from './commandSpecs.js';
 import { commandParts, splitTop, runPipeline, expandSetAlgebra, splitWhy } from './pipeline.js';
 import { explainLine } from './explain.js';
@@ -767,7 +767,6 @@ export const COMMAND_TABLE = {
     // scene show [PART on|off]        show or hide nodes, metrics, anchors, image or fill on the canvas (the View menu)
     // scene inspect [on|off]          the Masters scene's inspector (#65): order, first nodes, direction, the midpoint
     // scene inspect compare NAME|auto   the comparison source; scene inspect segments|landmarks on|off
-    refuseWhy('scene', rest);
     const sp2 = rest.indexOf(' ');
     const name = sp2 < 0 ? rest : rest.slice(0, sp2);
     if (name === 'features') {
@@ -807,6 +806,7 @@ export const COMMAND_TABLE = {
       const st = session.state;
       return { scene: st.scene, split: st.split, focus: st.focus };
     }
+    if (sceneById(name)?.id === 'proof') refuseWhy('scene', rest);
     let tail = sp2 < 0 ? '' : rest.slice(sp2 + 1).trim();
     // --at N comes after the text, outside its quotes: "vo --at o" is a text.
     const close = /^["']/.test(tail) ? tail.indexOf(tail[0], 1) : -1;
@@ -852,7 +852,7 @@ function notReplayed(session, cmd, rest) {
 }
 
 /** A command line without what may stand before its command: "/", ">" or "stemma". @param {string} line */
-const bareLine = (line) => line.trim().replace(/^[/>]\s*/, '').replace(/^stemma\s+/, '');
+export const bareLine = (line) => line.trim().replace(/^[/>]\s*/, '').replace(/^stemma\s+/, '');
 
 /**
  * The shell, Find and chat use the same echo even when a malformed stage never
@@ -860,7 +860,7 @@ const bareLine = (line) => line.trim().replace(/^[/>]\s*/, '').replace(/^stemma\
  * @param {string} line
  */
 export function commandEcho(line) {
-  if (!/lookupreference/i.test(line)) return line;
+  if (!namesLookup(line)) return line;
   // A tool's line can hold line ends. It is refused then, but its words must not stay in a record.
   if (LINE_END.test(line)) return line.split(new RegExp(LINE_END.source, 'g')).some((part) => commandEcho(part) === LOOKUP_SUMMARY) ? LOOKUP_SUMMARY : line;
   // Use the same splitter as dispatch first. An apostrophe inside a name
@@ -869,7 +869,7 @@ export function commandEcho(line) {
     let text = bareLine(stage);
     // explain and command hold a line of their own, which may again have what bareLine takes off.
     for (let m; (m = /^(?:explain|command)\s+/i.exec(text));) text = bareLine(text.slice(m[0].length));
-    return /^["']?lookupreference\b/i.test(text);
+    return /^["']?lookupreference\b/.test(text.toLowerCase());
   };
   if (splitTop(line, ';').some(part => splitTop(part, '|').some(isLookup))) return LOOKUP_SUMMARY;
   // Also catch a missing space or broken bracket that the normal splitter
@@ -879,7 +879,7 @@ export function commandEcho(line) {
 }
 
 /** The one line that may name the lookup: it asks help for it, and holds nothing else. @param {string} line */
-const asksForLookup = (line) => /^(?:help|describe|man|define)[ \t]+lookupreference$/i.test(bareLine(line));
+const asksForLookup = (line) => /^(?:help|describe|man|define)[ \t]+lookupreference$/.test(bareLine(line).toLowerCase());
 
 /**
  * Whether a line given to the command tool holds a lookup, or may hold one: then its words stay out of every record and
@@ -887,7 +887,7 @@ const asksForLookup = (line) => /^(?:help|describe|man|define)[ \t]+lookuprefere
  * arrives, when a quote that will close still looks open, and what was read as a lookup must stay one.
  * @param {string} line
  */
-export const holdsLookup = (line) => /lookupreference/i.test(line) && !asksForLookup(line);
+export const holdsLookup = (line) => namesLookup(line) && !asksForLookup(line);
 
 /**
  * Whether the input of a command call holds a lookup in any text of it, the names of its fields too. The one check for a
@@ -895,9 +895,11 @@ export const holdsLookup = (line) => /lookupreference/i.test(line) && !asksForLo
  * @param {string} json
  */
 export function inputHoldsLookup(json) {
-  const texts = [...json.matchAll(/"((?:\\.|[^"\\])*)"?/gs)].map((m) => m[1].replace(/\\(?:u([\da-f]{4})|(.))/gi, (_, hex, c) => (hex ? String.fromCharCode(parseInt(hex, 16)) : c)));
-  // Beside line and its text there is a stray field, which can hold the words of a lookup that the line only asks about.
-  return texts.some((t) => holdsLookup(t) || (texts.length > 2 && asksForLookup(t)));
+  const read = (/** @type {string} */ t) => t.replace(/\\(?:u([\da-f]{4})|(.))/gi, (_, hex, c) => (hex ? String.fromCharCode(parseInt(hex, 16)) : c));
+  if (![...json.matchAll(/"((?:\\.|[^"\\])*)"?/gs)].some((m) => namesLookup(read(m[1])))) return false;
+  // The help line is let through as the value of line in a call that holds nothing else.
+  const alone = /^\s*\{\s*"line"\s*:\s*"((?:\\.|[^"\\])*)"?\s*\}?\s*$/.exec(json);
+  return !alone || !asksForLookup(read(alone[1]));
 }
 
 /** The line of a command call for a transcript: a lookup's words left out, and on one line also when it was given on more. @param {string} line */

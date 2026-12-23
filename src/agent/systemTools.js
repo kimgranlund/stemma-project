@@ -136,7 +136,7 @@ export function systemTools(shared) {
         if (values && Object.keys(values).length) args.values = values;
         if (curve !== undefined) args.curve = curve;
         if (terminal !== undefined) args.terminal = terminal;
-        const label = why || `Set ${pairs({ ...values, ...(curve !== undefined ? { curve } : {}), ...(terminal !== undefined ? { terminal } : {}) })} in the system spec${where(kase, master)}`;
+        const label = why || `Set ${pairs({ ...values, ...(curve !== undefined ? { curve } : {}), ...(terminal !== undefined ? { terminal } : {}) })} in the system spec${where(kase, s.font.masters.find((/** @type {any} */ m) => m.id === master || m.name.toLowerCase() === master?.toLowerCase())?.name ?? master)}`;
         return shared.tools.edit([{ op: 'setSystem', args }], { toolSteps: true, why: label, propose, plan });
       }
       if (action === 'redraw') {

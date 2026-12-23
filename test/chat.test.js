@@ -405,6 +405,9 @@ test('a call of the command tool that names the lookup beside other words leaves
     ...['lookupReference', 'LOOKUPREFERENCE'].flatMap((name) => [{ line: 'check n', [name]: { action: 'interpret', phrase } }, { [name]: phrase, line: 'check n' }, { line: 'check n', args: { [name]: phrase } }]),
     // A quote that closes later hides nothing, and a stray field beside the help line may hold the words.
     { line: `scene proof "lookupReference ${phrase}"` }, { line: `scene proof 'lookupReference ${phrase}'` }, { line: `checkpoint 'a -- lookupReference's ${phrase}` }, { line: `edit setWidth width=710 -- lookupReference ${phrase}` },
+    { [`help lookupReference`]: phrase }, { [phrase]: 'help lookupReference' }, { note: 'help lookupReference', line: [phrase] }, { line: ['help lookupReference', phrase] },
+    // The Kelvin sign is a k to the command line, which reads its commands in small letters.
+    { line: `loo\u212aupReference ${phrase}` }, { line: `find n | LOO\u212aUPREFERENCE ${phrase}` },
     { line: 'help lookupReference', phrase }, { [phrase]: 1, line: 'help lookupReference' },
     { line: 'lookupReference', [phrase]: 1 }, { [phrase]: 1, line: 'check n | lookupReference' },
   ];
