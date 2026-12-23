@@ -3,10 +3,12 @@
 // addInstance read them), places added or deleted, the default master, and a proof of a glyph at
 // every named place after the edit, with its height and advance. On a height axis, when the
 // names of two places rank them by size (Short, Medium, Tall) and the measured heights disagree,
-// a warning asks for review. Stemma never renames them by inference.
+// a warning asks for review. Stemma never renames them by inference. Nothing blends where two masters,
+// or two layers of the glyph, sit at one place: the preview says so instead of a proof (#922).
 
 import { designAxes, readInstances, mapToUser } from '../store/ufo.js';
-import { glyphAt } from '../core/interpolate.js';
+import { glyphAt, glyphSources } from '../core/interpolate.js';
+import { normalizeValue } from '../core/variation.js';
 import { layerBounds, defaultMasterOf, componentPaths } from '../core/model.js';
 import { drawOutSmart } from '../core/smart.js';
 import { round2 } from '../core/geometry.js';
@@ -76,6 +78,21 @@ function heightTags(font) {
 }
 
 /**
+ * The masters and intermediate layers a glyph draws from that sit at one place, two by two, as the variation
+ * model finds them (designModel in src/core/variation.js): { key: their ids, text }. A glyph blends nowhere while there is one.
+ * @param {any} font @param {string} glyph @param {any[]} axes
+ */
+function meetingPairs(font, glyph, axes) {
+  /** @type {Map<string, any[]>} */
+  const places = new Map();
+  for (const s of glyphSources(font, font.glyphs[glyph])) {
+    const place = JSON.stringify(axes.map((a) => normalizeValue(s.location[a.tag] ?? a.default, [a.min, a.default, a.max])));
+    places.set(place, [...(places.get(place) ?? []), { id: s.target ?? s.masterId, what: s.target ? `the intermediate layer ${s.label}` : s.label }]);
+  }
+  return [...places.values()].flatMap((at) => at.flatMap((a, i) => at.slice(i + 1).map((b) => ({ key: `${a.id}|${b.id}`, text: `${a.what} and ${b.what} sit at the same location` }))));
+}
+
+/**
  * Pairs of places whose names rank them one way by height and whose proofs measure the other,
  * among places that differ on a height axis only. Each pair once: { a: taller-named, b }.
  */
@@ -108,16 +125,20 @@ const at = (p) => Object.entries(p.user).map(([t, v]) => `${t} ${v}`).join(', ')
 function proofsOf(font, preferred) {
   const { axes, list } = placesOf(font);
   const glyph = proofGlyph(font, preferred);
-  if (!glyph) return { glyph: null, proofs: [], pairs: [] };
+  if (!glyph) return { glyph: null, proofs: [], pairs: [], meeting: [] };
+  const meeting = meetingPairs(font, glyph, axes);
+  if (meeting.length) return { glyph, proofs: [], pairs: [], meeting };
   const def = defaultMasterOf(font).id;
   const proofs = list.map((p) => ({ glyph, name: p.name, kind: p.kind, default: p.kind === 'master' && p.id === def, location: p.location, user: p.user, ...measure(font, glyph, p.location, axes) }));
-  return { glyph, proofs, pairs: sizeOrderPairs(font, proofs, axes) };
+  return { glyph, proofs, pairs: sizeOrderPairs(font, proofs, axes), meeting };
 }
 
 /**
  * The preview, or null when the edit leaves the axes, places, their names and the default alone.
  * warnings are every size-order mismatch after the edit; held are those the edit made (the same
- * names measured in the same order before it are only warned about again, not held).
+ * names measured in the same order before it are only warned about again, not held). notProofed says
+ * what could not be drawn before or after the edit because two masters or layers sat at one place, so
+ * an edit that moves them apart goes through; an edit that puts two together is refused.
  * @param {any} before the font before the edit
  * @param {any} after the font after it
  * @param {string | null} glyph the glyph in view
@@ -146,7 +167,15 @@ export function designspacePreview(before, after, glyph) {
     || places.some(moved) || defaultMasterOf(before).id !== defaultMasterOf(after).id;
   if (!changed) return null;
   const now2 = proofsOf(after, glyph);
-  const prior = new Set(proofsOf(before, glyph).pairs.map((x) => `${x.a.name}|${x.b.name}`));
+  const was2 = proofsOf(before, glyph);
+  const made = now2.meeting.find((x) => !was2.meeting.some((y) => y.key === x.key));
+  if (made) throw new Error(`${made.text}, so ${now2.glyph} cannot be drawn between the masters. Give one of them another place.`);
+  const whichMeet = (/** @type {{ text: string }[]} */ meeting) => [...new Set(meeting.map((x) => x.text))].join('; ');
+  const notProofed = [
+    ...(was2.meeting.length ? [`before this edit, ${whichMeet(was2.meeting)}, so what ${was2.glyph} measured then could not be worked out or compared`] : []),
+    ...(now2.meeting.length ? [`after this edit, ${whichMeet(now2.meeting)}, so there is no proof of ${now2.glyph}`] : []),
+  ];
+  const prior = new Set(was2.pairs.map((x) => `${x.a.name}|${x.b.name}`));
   const message = ({ a, b }) => `${a.name} (${at(a)}) measures ${a.height} on ${now2.glyph}, shorter than ${b.name} (${at(b)}) at ${b.height}, though its name ranks it taller: review the names or the places; Stemma does not rename them`;
   return {
     axes,
@@ -154,6 +183,7 @@ export function designspacePreview(before, after, glyph) {
     defaultMaster: { before: defaultMasterOf(before).name, after: defaultMasterOf(after).name },
     proofs: now2.proofs,
     warnings: now2.pairs.map(message),
+    ...(notProofed.length ? { notProofed } : {}),
     held: now2.pairs.filter((x) => !prior.has(`${x.a.name}|${x.b.name}`)).map(message),
   };
 }

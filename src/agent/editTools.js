@@ -375,6 +375,10 @@ export function editTools(shared) {
         extra.designspace = ds;
         proposal.designspace = ds;
         proposal.warnings.push(...ds.warnings.map((message) => ({ code: 'sizeOrder', message, ids: [] })));
+        // What the preview could not work out, because two masters or layers sat at one place (#922).
+        const unproofed = ds.notProofed ?? [];
+        proposal.warnings.push(...unproofed.map((message) => ({ code: 'notProofed', message, ids: [] })));
+        warningText.push(...unproofed.map((w) => `notProofed: ${w}`));
         // Names that disagree with measured heights are the person's to review: never applied directly.
         warningText.push(...ds.warnings.map((w) => `sizeOrder: ${w}`));
         if (ds.held.length) { propose = true; proposeReason ??= `review: ${ds.held[0]}`; }
