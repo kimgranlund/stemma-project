@@ -12,7 +12,9 @@
 //                        layer): a UFO layer named `name` in its master's UFO at `layer` (its folder), placed at a full
 //                        design `location`; glyph.intermediates[id] holds a glyph's drawing there (docs/design/masters-and-axes.md)
 //   master.ufo           { dir, fontinfo, lib, layers: [[name, dir]], contents: { glyph: file }, sourceExtra: [xml], copyFrom?,
-//                          styleName? } { own, readAs }: the UFO's own styleName, when the designspace names the master otherwise (readAs)
+//                          sourceName?, styleName? } sourceName: its designspace <source>'s name, kept through a rename (sourceNames,
+//                          src/core/designspace.js). styleName { own, readAs }: the UFO's own styleName, when the designspace names
+//                          the master otherwise (readAs)
 //   master.zones         { metric: overshoot } signed alignment-zone sizes at the metrics, from and to
 //                        postscriptBlueValues / postscriptOtherBlues when every zone sits on a metric
 // Axes and instances are editable records (src/core/designspace.js); their ids live in the
@@ -34,7 +36,7 @@ export { designAxes, readInstances, resolveLocation, mapToUser } from '../format
 import { guessCategory } from '../core/unicode.js';
 import { zonesToBlues, BLUE_METRICS } from '../core/checks.js';
 import { defaultMasterOf } from '../core/model.js';
-import { userToDesign, axesOf, DESIGNSPACE_LIB_KEY } from '../core/designspace.js';
+import { userToDesign, axesOf, sourceNames, DESIGNSPACE_LIB_KEY } from '../core/designspace.js';
 import { fromElement, toPlistLines } from '../formats/plist.js';
 import { readInstance } from '../formats/designspace.js';
 import { drain } from '../core/slices.js';
@@ -277,9 +279,10 @@ function writeDesignspace(font, ufoDirs) {
     }
     out.push('  </axes>');
   }
+  const names = sourceNames(font);
   out.push('  <sources>');
   for (const m of font.masters) {
-    out.push(`    <source${attrString({ filename: ufoDirs.get(m.id), name: m.name, familyname: m.ufo?.fontinfo?.familyName ?? font.familyName, stylename: m.name })}>`);
+    out.push(`    <source${attrString({ filename: ufoDirs.get(m.id), name: names.get(m.id), familyname: m.ufo?.fontinfo?.familyName ?? font.familyName, stylename: m.name })}>`);
     out.push('      <location>');
     for (const a of axes) out.push(`        <dimension${attrString({ name: a.name, xvalue: formatNumber(m.location?.[a.tag] ?? userToDesign(a, a.default)) })}/>`);
     out.push('      </location>');
@@ -442,11 +445,11 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
   const sourceUnits = new Map(); // master id -> { file: its UFO, value: its unitsPerEm as read }
   const perMaster = [];
   let defaultId = null;
-  const usedIds = new Set();
+  const usedIds = new Set(['__proto__']); // no key of an object, as an id is of a glyph's layers
   for (const s of sources) {
     const ufo = join(dsDir, s.filename), before = report.problems.length;
     const r = yield* readUFO(tree, ufo, report, parsed, s.styleName);
-    let id = r.lib[MASTER_ID_KEY] ?? s.name ?? r.info.styleName ?? basename(ufo);
+    let id = r.lib[MASTER_ID_KEY] ?? (s.name || (r.info.styleName ?? basename(ufo)));
     while (usedIds.has(id)) id += '*';
     usedIds.add(id);
     for (let i = before; i < report.problems.length; i++) for (const place of report.problems[i].places) place.master = id;
@@ -458,10 +461,10 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
     if (zones) { delete infoRest.postscriptBlueValues; delete infoRest.postscriptOtherBlues; }
     if (familyName != null) sourceFamilies.set(id, familyName);
     if (r.unitsPerEm != null) sourceUnits.set(id, { file: ufo, value: r.unitsPerEm });
-    const name = s.styleName ?? styleName ?? s.name ?? id;
+    const name = s.styleName ?? styleName ?? (s.name || id);
     const master = {
       id, name, location: s.location, metrics, ...(zones ? { zones } : {}),
-      ufo: { dir: s.filename, fontinfo: infoRest, lib: libRest, layers: r.layers, contents: r.contents, ...(s.extra.length ? { sourceExtra: s.extra } : {}), ...(styleName != null && styleName !== name ? { styleName: { own: styleName, readAs: name } } : {}) },
+      ufo: { dir: s.filename, fontinfo: infoRest, lib: libRest, layers: r.layers, contents: r.contents, ...(s.name ? { sourceName: s.name } : {}), ...(s.extra.length ? { sourceExtra: s.extra } : {}), ...(styleName != null && styleName !== name ? { styleName: { own: styleName, readAs: name } } : {}) },
       ...(r.groups ? { groups: r.groups } : {}),
       ...(r.kerning ? { kerning: r.kerning } : {}),
     };

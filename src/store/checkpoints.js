@@ -28,6 +28,7 @@ import { ulid } from '../core/ids.js';
 import { shortPaths } from '../core/shortPaths.js';
 import { unreadableText } from './unreadable.js';
 import { guessCategory } from '../core/unicode.js';
+import { nameSources } from '../core/designspace.js';
 import { FIELD_HASH, PROJECT_FIELDS } from '../core/projectFields.js';
 
 export const objectPath = (hash) => `objects/${hash.slice(0, 2)}/${hash.slice(2)}.glif`;
@@ -53,6 +54,27 @@ async function snapshotProject(font) {
   if (record.system == null) delete record.system;
   const text = JSON.stringify(record, null, 2) + '\n';
   return { text, hash: await sha256Hex(text), record };
+}
+
+/**
+ * A checkpoint's project fields, with a name for the designspace source of each master that has none there (one made
+ * before 22 December 2026): the one the master has now, unless another master of the checkpoint holds it, else a new one.
+ * Null when the names are all that differs. @param {any} font @param {any} project @param {string} hash the checkpoint's
+ */
+async function withSourceNames(font, project, hash) {
+  const nameless = new Set(project.masters.filter((/** @type {any} */ m) => !m.ufo?.sourceName).map((/** @type {any} */ m) => m.id));
+  if (!nameless.size) return project;
+  const bare = (/** @type {any} */ m) => { const { ufo: { sourceName: _, ...ufo } = {}, ...rest } = m; return Object.keys(ufo).length ? { ...m, ufo } : rest; };
+  if ((await snapshotProject({ ...font, masters: font.masters.map((/** @type {any} */ m) => (nameless.has(m.id) ? bare(m) : m)) })).hash === hash) return null;
+  const now = new Map(font.masters.map((/** @type {any} */ m) => [m.id, m.ufo?.sourceName]));
+  const taken = new Set(project.masters.map((/** @type {any} */ m) => m.ufo?.sourceName));
+  const masters = project.masters.map((/** @type {any} */ m) => {
+    const sourceName = nameless.has(m.id) && now.get(m.id);
+    if (!sourceName || taken.has(sourceName)) return m;
+    taken.add(sourceName);
+    return { ...m, ufo: { ...m.ufo, sourceName } };
+  });
+  return { ...project, masters: nameSources({ ...font, masters }) };
 }
 export const proposalPath = (id) => `proposals/${id}.json`;
 
@@ -155,11 +177,9 @@ export async function planRestore(font, checkpoint, readObjects) {
     const path = projectObjectPath(checkpoint.project);
     const text = (await readObjects([path])).get(path);
     if (text == null) throw new Error(`restore: the checkpoint's project fields are missing from objects/ (${path})`);
-    if ((await snapshotProject(font)).hash !== checkpoint.project) {
-      project = JSON.parse(text);
-      // A checkpoint with no system spec had none, so restoring it clears the spec.
-      project.system ??= null;
-    }
+    if ((await snapshotProject(font)).hash !== checkpoint.project) project = await withSourceNames(font, JSON.parse(text), checkpoint.project);
+    // A checkpoint with no system spec had none, so restoring it clears the spec.
+    if (project) project.system ??= null;
   }
   // Masters come back with the project: every glyph is restored whole when the master set differs.
   const sameMasters = !project || project.masters.map((m) => m.id).join('\n') === ids.join('\n');
