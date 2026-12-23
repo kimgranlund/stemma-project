@@ -201,7 +201,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `variation.test.js` | The VariationModel port against fontTools 4.69.1's own results (test/fixtures/variation, made by running fontTools). |
 | `view.test.js` | The view tool (src/agent/viewTools.js): the agent and the CLI change what the canvas and the page show, the same calls a click makes, recorded in the script and never an undo step. |
 | `viewState.test.js` | The view state bridge (src/ui/viewState.js): the session stays synchronous and the source of truth; signals follow it one way, and effects rerun only for the roots they read. |
-| `vocab.test.js` | Tests `src/vocab/index.js`. |
+| `vocab.test.js` | Tests `src/vocab/index.js`, `src/agent/session.js`. |
 | `words.test.js` | One way to quote a word on the command line (#705): what a writer prints, every reader reads back. |
 | `workers.test.js` | Tests `src/workers/snapshot.js`, `src/workers/tasks.js`, `src/workers/pool.js`. |
 | `writeSkill.test.js` | The chat agent writes project skills (writeSkill): drafts, checks, and create, update and delete as proposals that only the person accepts. |
