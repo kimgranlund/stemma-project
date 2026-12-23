@@ -882,11 +882,11 @@ svg.proof { display: block; margin: var(--text-edge) auto var(--page-inset); ove
 .scene-table { border-collapse: collapse; width: 100%; background: var(--card-face); }
 /* A table row is a control height: a line of text, I above and below, and the rule. */
 .scene-table th, .scene-table td { text-align: start; padding: var(--inset) var(--text-edge) calc(var(--inset) - var(--border)); border-bottom: var(--border) solid var(--line); white-space: nowrap; }
-.scene-table thead th { z-index: var(--z-sticky); position: sticky; top: 0; background: var(--card-face); color: var(--muted); font-weight: 600; }
+.scene-table thead th { position: sticky; top: 0; background: var(--card-face); color: var(--muted); font-weight: 600; }
 /* Keep row identity visible when scrolling across multiple masters. */
 .scene-table th:first-child { position: sticky; inset-inline-start: 0; background: var(--card-face); }
 /* The corner must paint above the other sticky headers as they slide behind it. */
-.scene-table thead th:first-child { z-index: calc(var(--z-sticky) + 1); }
+.scene-table thead th:first-child { z-index: var(--z-sticky); }
 .scene-table tbody th { font-weight: 600; }
 .scene-table th .row-name { display: block; max-inline-size: min(26ch, 34cqi); white-space: normal; overflow-wrap: anywhere; }
 .scene-table tr[aria-selected="true"] th { background-image: linear-gradient(var(--row-selected), var(--row-selected)); box-shadow: inset var(--composite-edge) 0 0 var(--selection); }
