@@ -9,7 +9,7 @@
 // (src/ops/metrics.js) and are addressed by id, never by name.
 
 import { newId, layerBounds, defaultMasterOf } from '../core/model.js';
-import { componentsAt } from '../core/interpolate.js';
+import { componentsToEdit } from '../core/interpolate.js';
 import { valueFor } from './shape.js';
 import { perMasterNumber } from './util.js';
 /** @import { Registry } from '../core/registry.js' */
@@ -196,7 +196,7 @@ export function register(registry) {
         return { created };
       }
       // Centred on the ink as drawn at this layer: components on an intermediate layer as the font draws them there.
-      for (const d of defaultAnchors(glyph, layer, master, componentsAt(font, ctx.env.target, layer).font, side)) {
+      for (const d of defaultAnchors(glyph, layer, master, componentsToEdit(font, ctx.env.target, layer, ctx.fail), side)) {
         if (have.has(d.name)) continue;
         const a = { id: newId(layer, 'a'), name: d.name, x: d.x, y: d.y };
         (layer.anchors ??= []).push(a);

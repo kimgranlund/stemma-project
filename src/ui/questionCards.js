@@ -10,6 +10,8 @@
 
 import { escapeHtml as esc } from '../core/html.js';
 import { layerToD } from '../core/svgpath.js';
+import { layerInView, masterOfTarget } from '../core/model.js';
+import { standIns } from '../core/interpolate.js';
 import { quoteWord } from '../core/words.js';
 import { redrawScope } from './redraw.js';
 
@@ -96,18 +98,22 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
     }
   }
 
-  /** A close-up of one variant's outline: the proposal's live layer in the question's master. */
-  function thumb(q, pid) {
-    const p = session.state.proposals.get(pid);
-    const glyph = p?.after?.[q.glyph];
-    if (!glyph) return '<svg class="variant-thumb" viewBox="0 0 1 1"></svg>';
-    const layer = session.live(glyph.layers[q.master], q.master).layer;
+  /** A variant's drawing: the proposal's live layer in the question's master, or in the intermediate layer it names; null when the proposal has none. */
+  function drawingOf(q, pid) {
+    const layer = layerInView(session.state.proposals.get(pid)?.after?.[q.glyph], q.master);
+    return layer ? session.live(layer, q.master) : null;
+  }
+
+  /** A close-up of one variant's outline (drawingOf). */
+  function thumb(q, drawing) {
+    if (!drawing) return '<svg class="variant-thumb" viewBox="0 0 1 1"></svg>';
+    const { layer } = drawing;
     // A close-up around the point the question asks about, else the whole glyph.
     const at = session.questionMarks().find((x) => x.question === q.id);
     let box;
     if (at) box = `${at.x - CLOSE.w / 2} ${-at.y - CLOSE.h / 2} ${CLOSE.w} ${CLOSE.h}`;
     else {
-      const m = session.font.masters.find((x) => x.id === q.master)?.metrics ?? {};
+      const m = session.font.masters.find((x) => x.id === masterOfTarget(q.master))?.metrics ?? {};
       const top = (m.ascender ?? 800) + 40, bottom = (m.descender ?? -200) - 40;
       box = `-40 ${-top} ${layer.width + 80} ${top - bottom}`;
     }
@@ -116,10 +122,13 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
 
   function strip(q, d) {
     if (!q.variants.length) return '';
-    return `<div class="variant-strip" role="radiogroup" aria-label="Variants">${q.variants.map((pid, i) => `
-      <button type="button" class="variant" role="radio" aria-checked="${d.choice === i}" data-variant="${i}" title="${esc(q.choices[i])}">
-        ${thumb(q, pid)}<span>${LETTERS[i]}</span>
-      </button>`).join('')}</div>`;
+    return `<div class="variant-strip" role="radiogroup" aria-label="Variants">${q.variants.map((pid, i) => {
+      const drawing = drawingOf(q, pid), why = standIns(drawing?.problems);
+      return `
+      <button type="button" class="variant" role="radio" aria-checked="${d.choice === i}" data-variant="${i}" title="${esc(why ? `${q.choices[i]} (${why})` : q.choices[i])}">
+        ${thumb(q, drawing)}<span>${LETTERS[i]}</span>
+      </button>`;
+    }).join('')}</div>`;
   }
 
   function useLabel(q, d) {

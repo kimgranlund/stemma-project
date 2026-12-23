@@ -15,6 +15,7 @@ import { createWorkerPool } from '../src/workers/pool.js';
 import { readSources } from '../src/store/ufo.js';
 import { exportTargets, resolveExportTarget } from '../src/export/sources.js';
 import { compileVariable } from '../src/export/variable.js';
+import { compileTarget } from '../src/export/compile.js';
 import { designspaceProblems, designspaceFaults, newDesignspaceFaults } from '../src/core/designspace.js';
 
 const MAP = '<map input="300" output="20"/><map input="400" output="60"/><map input="700" output="180"/>';
@@ -229,14 +230,15 @@ test('interpolate: two layers of a glyph at one place are its own problem, and t
   font.designspace.intermediates.push({ ...im, id: 'twin', master: font.masters[1].id });
   font.glyphs.n.intermediates.twin = { ...structuredClone(font.glyphs.n.intermediates[im.id]), masterId: font.masters[1].id };
   const [place] = await pageAndPool(font, 'n', { at: ['wght=140'], design: true });
-  assert.match(place.problem, /two of its layers sit at the same location/);
+  assert.match(place.problem, /the intermediate layers \{100\} of Light and \{100\} of Bold of n sit at the same location; move or delete one of them/);
   const [line] = await pageAndPool(font, 'n', { at: ['wght=140'], design: true, text: 'on' });
-  assert.match(JSON.stringify(line), /two of its layers sit at the same location/);
+  assert.match(JSON.stringify(line), /the intermediate layers \{100\} of Light and \{100\} of Bold of n sit at the same location; move or delete one of them/);
   assert.ok(line.width > 0 || line.advance > 0, JSON.stringify(line).slice(0, 300));
   // Export never drops the layer without a word.
-  await assert.rejects(compileVariable(font), /same location/);
-  const { axes, targets } = exportTargets(font);
-  assert.throws(() => resolveExportTarget(font, /** @type {any} */ ({ ...targets[0], kind: 'instance', location: { wght: 140 } }), { axes }), /same location/);
+  await assert.rejects(compileVariable(font), /the intermediate layers .* of n sit at the same location/);
+  const { axes, targets } = exportTargets(font), instance = /** @type {any} */ ({ ...targets[0], kind: 'instance', styleName: 'Mid', location: { wght: 140 } });
+  assert.deepEqual(resolveExportTarget(font, instance, { axes }).problems.map((p) => [p.glyph, p.kind]), [['n', 'noModel']]);
+  await assert.rejects(compileTarget(font, instance, { axes }), /^Error: Mid: a glyph cannot be drawn between the masters: the intermediate layers .* of n sit at the same location/);
 });
 
 test('interpolate: instances are looked up by id, so shared names still draw at their own places', async () => {

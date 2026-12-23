@@ -18,7 +18,7 @@ import { registry } from '../src/kernel/index.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { checkGlyph } from '../src/core/checks.js';
 import { findPoint, findPath, masterById, pathDirection, layerMetrics, resolveTarget } from '../src/core/model.js';
-import { componentsAt } from '../src/core/interpolate.js';
+import { componentsAt, standIns } from '../src/core/interpolate.js';
 import { measures } from '../src/measure/index.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
@@ -564,7 +564,10 @@ export function assertOne(a, ctx) {
     // { metrics: 'K/Light', width, left, right, xMin, yMin, xMax, yMax }: advance width, sidebearings and bounds of one layer
     const { layer, target } = locate(font, a.metrics + '/');
     // On an intermediate layer, components count as the font draws them there (#251 follow-up).
-    const m = layerMetrics(layer, componentsAt(font, target, layer).font);
+    const at = componentsAt(font, target, layer);
+    // A base drawn as in its master is not what the font draws there, so its numbers are not graded (#934).
+    if (at.problems.length) return `${a.metrics} is not graded: ${standIns(at.problems)}`;
+    const m = layerMetrics(layer, at.font);
     for (const k of ['width', 'left', 'right']) {
       if (!(k in a)) continue;
       if (a[k] === null ? m[k] !== null : !(m[k] !== null && close(m[k], a[k], tol))) return `${a.metrics} ${k} is ${m[k]}, expected ${a[k]}`;

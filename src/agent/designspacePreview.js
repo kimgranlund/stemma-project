@@ -8,8 +8,7 @@
 // the preview says so instead of a proof (#922, #930).
 
 import { designAxes, readInstances, mapToUser } from '../store/ufo.js';
-import { glyphAt, glyphSources } from '../core/interpolate.js';
-import { normalizeValue } from '../core/variation.js';
+import { glyphAt, meetings as meetingsOn, notNumbers as notNumbersOn } from '../core/interpolate.js';
 import { layerBounds, defaultMasterOf, componentPaths } from '../core/model.js';
 import { drawOutSmart } from '../core/smart.js';
 import { round2 } from '../core/geometry.js';
@@ -87,45 +86,11 @@ function heightTags(font) {
   return [...new Set([...named, ...(used.has('HGHT') ? ['HGHT'] : [])])];
 }
 
-/**
- * What keeps every glyph of a font from being measured: a master's place, or else a limit of the axis, that is not a
- * number, one cause per axis; empty for none.
- * @param {any} font @param {'was' | 'is'} verb
- */
-function notNumbers(font, verb) {
-  return designAxes(font).flatMap((a) => {
-    const masters = font.masters.filter((/** @type {any} */ m) => m.location?.[a.tag] != null && !Number.isFinite(m.location[a.tag]));
-    if (masters.length) return masters.map((/** @type {any} */ m) => `the place of ${m.name} on ${a.tag} ${verb} not a number`);
-    const written = font.designspace?.axes?.find((/** @type {any} */ x) => x.tag === a.tag);
-    const limits = [a.min, a.default, a.max, ...(written ? [written.minimum, written.default, written.maximum] : [])];
-    return limits.every(Number.isFinite) ? [] : [`a limit of the axis ${a.tag} ${verb} not a number`];
-  }).join('; ');
-}
-
-/** @typedef {{ id: string, name: string }} Source a master or an intermediate layer, as a message names it */
-
-/**
- * The masters and intermediate layers a glyph draws from that sit at one place, a list per place, as the variation
- * model finds them (designModel in src/core/variation.js); of a glyph the font lacks, the masters. A glyph blends nowhere while there is one.
- * On an axis the model cannot normalise (notNumbers) the coordinates are compared as written: against a limit at
- * Infinity every value on that side would come out at 0, and so together.
- * @param {any} font @param {string} glyph @returns {Source[][]}
- */
-function meetings(font, glyph) {
-  const axes = designAxes(font);
-  /** @type {Map<string, Source[]>} */
-  const places = new Map();
-  for (const s of glyphSources(font, font.glyphs[glyph] ?? { layers: {} })) {
-    const place = axes.map((a) => {
-      const v = s.location[a.tag] ?? a.default;
-      const n = [a.min, a.default, a.max].every(Number.isFinite) ? normalizeValue(v, [a.min, a.default, a.max]) : NaN;
-      return Number.isFinite(n) ? n : `${v}`;
-    }).join();
-    const name = s.target ? `the intermediate layer ${s.label} of ${font.masters.find((m) => m.id === s.masterId)?.name ?? s.masterId}` : s.label;
-    places.set(place, [...(places.get(place) ?? []), { id: s.target ?? s.masterId, name }]);
-  }
-  return [...places.values()].filter((at) => at.length > 1);
-}
+/** @import { Source } from '../core/interpolate.js' */
+/** notNumbers in src/core/interpolate.js, on the axes as written too. @param {any} font @param {'was' | 'is'} verb */
+const notNumbers = (font, verb) => notNumbersOn(font, verb, designAxes(font), font.designspace?.axes);
+/** @param {any} font @param {string} glyph */
+const meetings = (font, glyph) => meetingsOn(font, glyph, designAxes(font));
 
 /** "A, B and C sat", or sit: each place where sources meet. @param {Source[][]} at @param {'sat' | 'sit'} verb */
 const whoMeet = (at, verb) => at.map((list) => `${list.slice(0, -1).map((x) => x.name).join(', ')} and ${list[list.length - 1].name} ${verb} at the same location`).join('; ');
@@ -146,28 +111,23 @@ function someOf(names) {
 
 /**
  * Refuse an edit that puts two sources of a glyph together, in view or not: afterwards no instance or variable font
- * exports, and the error names neither the glyph nor the layers. A new master may take the place of a layer that is not
- * in view, since the layer it was drawn from goes next: these come back as sentences. The glyph measured first is named first.
+ * exports. A new master may take the place of a layer, in view or not, since that is how a layer is made a
+ * master and the layer goes next: these come back as sentences. The glyph measured first is named first.
  * @param {any} before @param {any} after @param {string | undefined} first @returns {string[]}
  */
 function refuseMeetings(before, after, first) {
   const had = new Set(before.masters.map((/** @type {any} */ m) => m.id)), masters = new Set(after.masters.map((/** @type {any} */ m) => m.id));
   /** @type {Map<string, string[]>} */
   const refused = new Map(), added = new Map();
-  /** What to do instead, for who meets. @type {Map<string, string>} */
-  const instead = new Map();
   const axisGone = designAxes(before).length > designAxes(after).length;
   for (const g of new Set([...(first ? [first] : []), ...Object.keys(after.glyphs).filter((n) => after.glyphs[n].intermediates)])) {
     const met = newMeeting(meetings(before, g), meetings(after, g));
     if (!met) continue;
-    const isNew = met.some((x) => masters.has(x.id) && !had.has(x.id)), layer = met.find((x) => !masters.has(x.id));
-    const to = g !== first && isNew ? added : refused;
+    const to = met.some((x) => masters.has(x.id) && !had.has(x.id)) && met.some((x) => x.layer) ? added : refused;
     const who = `${met[0].name} and ${met[1].name}`;
-    instead.set(who, axisGone ? 'Move or delete one of them first'
-      : isNew && layer ? `Give one of them another place, or delete the layer in the same edit (deleteIntermediate id=${layer.id.split('~')[1]})` : 'Give one of them another place');
     to.set(who, [...(to.get(who) ?? []), g]);
   }
-  for (const [who, names] of refused) throw new Error(`This edit would put ${who} at the same location, so ${someOf(names)} could not be drawn between the masters. ${instead.get(who)}.`);
+  for (const [who, names] of refused) throw new Error(`This edit would put ${who} at the same location, so ${someOf(names)} could not be drawn between the masters. ${axisGone ? 'Move or delete one of them first' : 'Give one of them another place'}.`);
   return [...added].map(([who, names]) => `${who} sit at the same location after this edit, so ${someOf(names)} cannot be drawn between the masters, and no instance or variable font can be exported, until one of the two is moved or deleted`);
 }
 

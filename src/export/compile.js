@@ -8,7 +8,7 @@
 // src/export/cffWrite.js. No export loads opentype.js; the proof reader
 // (src/export/proof.js) does.
 
-import { exportTargets, resolveExportTarget, skipExportGlyphs, selectTargets, instanceTwins, fileNameClashes, skippedTreatments, featuresSource, featureSyntaxProblem, fileStemOf, targetNameInfo } from './sources.js';
+import { exportTargets, resolveExportTarget, refuseUnplaced, skipExportGlyphs, selectTargets, instanceTwins, fileNameClashes, skippedTreatments, featuresSource, featureSyntaxProblem, fileStemOf, targetNameInfo } from './sources.js';
 import { staticScalars } from './feaScalars.js';
 import { fontLayout } from './features.js';
 import { designAxes, fitsAxis } from '../formats/designspace.js';
@@ -362,6 +362,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
     resolved = { ...resolved, notdefAdded, layers: shearLayers(layers, recipe), info: { ...resolved.info, italicAngle: italicAngleOf(recipe) } };
     overlapsDone = recipe.overlap === 'remove';
   }
+  refuseUnplaced(resolved, target.styleName);
   if (resolved.problems.length) {
     const list = resolved.problems.slice(0, 5).map((p) => `${p.glyph} (${p.problem})`).join(', ');
     throw new Error(`${target.styleName}: ${resolved.problems.length} glyph${resolved.problems.length === 1 ? ' is' : 's are'} not compatible between the masters it interpolates: ${list}${resolved.problems.length > 5 ? ' ...' : ''}`);

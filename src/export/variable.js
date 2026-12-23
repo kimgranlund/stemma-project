@@ -22,7 +22,7 @@ import { parseXML, firstElement } from '../formats/xml.js';
 import { fromElement, num } from '../formats/plist.js';
 import { featureVariations, variationLookups } from './featureVars.js';
 import { flatPaths, directionFlips, reversed, segmentList, compositeOK, asF2Dot14 } from './outlines.js';
-import { perMasterReason } from '../core/interpolate.js';
+import { perMasterReason, layersMeet } from '../core/interpolate.js';
 import { pairingMismatch } from '../core/checks.js';
 import { designspaceProblems } from '../core/designspace.js';
 import { curvesToQuadratic } from './cu2qu.js';
@@ -282,6 +282,9 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const notes = new Set();
   const axes = variableAxes(font);
   const fvarAxes = axesForFvar(font, axes);
+  // First, before anything is built: a glyph whose layers sit at one place cannot vary, and without it the font would lack a character (#934).
+  const meet = Object.keys(font.glyphs).flatMap((name) => (font.glyphs[name].intermediates ? layersMeet(font, name, axes) ?? [] : []));
+  if (meet.length) throw new Error(`export variable: ${meet.length === 1 ? 'a glyph' : `${meet.length} glyphs`} cannot vary between the masters: ${meet.join('. ')}`);
   const { targets, problems: targetProblems } = exportTargets(font);
   targetProblems.forEach((p) => notes.add(p));
   const masterTargets = targets.filter((t) => t.kind === 'master');

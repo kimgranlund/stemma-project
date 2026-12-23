@@ -1067,9 +1067,12 @@ test('#930: a master moved onto an intermediate layer of a glyph that is not in 
   assert.deepEqual(r.designspace.notProofed, ['Mid and the intermediate layer {150} of Light sit at the same location after this edit, so o and x cannot be drawn between the masters, and no instance or variable font can be exported, until one of the two is moved or deleted']);
   assert.ok(r.warnings.some((w) => /^notProofed: Mid and the intermediate layer/.test(w)));
   assert.equal(editOf(bracedFont(['o', 'x']), [...add, { op: 'deleteIntermediate', args: { id: 'i1' } }]).r.designspace.notProofed, undefined);
-  // With the glyph in view the refusal says the step that passes.
+  // With the glyph in view too, since that is how a layer is made a master (#934).
+  const taken = createSession({ font: bracedFont(), glyph: 'o' }).tools.edit(add, { why: 'Mid' });
+  assert.ok(taken.applied);
+  assert.match(taken.designspace.notProofed[0], /^Mid and the intermediate layer \{150\} of Light sit at the same location after this edit, so o cannot be drawn between the masters, and no instance or variable font can be exported, until one of the two is moved or deleted$/);
+  assert.ok(taken.warnings.some((w) => /^notProofed: Mid and the intermediate layer/.test(w)));
   const seenAdd = createSession({ font: bracedFont(), glyph: 'o' });
-  assert.throws(() => seenAdd.tools.edit(add, { why: 'Mid' }), /so o could not be drawn between the masters\. Give one of them another place, or delete the layer in the same edit \(deleteIntermediate id=i1\)\.$/);
   assert.ok(seenAdd.tools.edit([...add, { op: 'deleteIntermediate', args: { id: 'i1' } }], { why: 'Mid' }).applied);
   // Without the axis that keeps a layer and a master apart neither can get another place on it.
   const wide = createSession({ font: bracedFont(), glyph: 'n' });
@@ -1080,9 +1083,7 @@ test('#930: a master moved onto an intermediate layer of a glyph that is not in 
   there.masters[1].location.wght = 150;
   assert.ok(editOf(there, [{ op: 'setMaster', args: { master: 'Bold', name: 'Heavy' } }]).r.applied);
   assert.ok(editOf(there, [move('Bold', 200)]).r.applied);
-  // In view the new master is refused too, as before; where nothing has ink it is still said.
-  const seen = createSession({ font: bracedFont(), glyph: 'o' });
-  assert.throws(() => seen.tools.edit(add, { why: 'Mid' }), /so o could not be drawn/);
+  // Where nothing has ink a new master is still told of.
   assert.match(editOf(blank, add).r.designspace.notProofed[0], /so o cannot be drawn/);
 });
 

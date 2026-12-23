@@ -1,6 +1,6 @@
 // The derive tool, split from files.js; the file service exposes it as derive.
 
-import { exportTargets, resolveExportTarget, skipExportGlyphs } from '../export/sources.js';
+import { exportTargets, resolveExportTarget, refuseUnplaced, skipExportGlyphs } from '../export/sources.js';
 import { derivedTargets, normalizeDerived, shearLayers, swapLayers, derivedSummary } from '../export/derive.js';
 import { layerToSVG } from '../core/svgpath.js';
 
@@ -38,7 +38,11 @@ export function createDerive(session) {
       const t = find();
       const recipe = normalizeDerived({ ...(recipes[t.id] ?? {}), ...rest, ...(angle != null ? { angle: Number(angle) } : {}) }, t);
       // Swaps are checked against the glyphs now, so a bad name is refused here and not only at export.
-      if (recipe.swaps) swapLayers(font, resolveExportTarget(font, t, {}).layers, recipe.swaps, { skip: skipExportGlyphs(font), styleName: recipe.styleName });
+      if (recipe.swaps) {
+        const resolved = resolveExportTarget(font, t, {});
+        refuseUnplaced(resolved, `derive ${t.styleName}`, recipe.swaps.flat());
+        swapLayers(font, resolved.layers, recipe.swaps, { skip: skipExportGlyphs(font), styleName: recipe.styleName });
+      }
       // One edit through the registry: one undo step, reviewed and saved like any edit (issue #60).
       const e = session.tools.edit([{ op: 'setDerivedStyle', args: { target: t.id, recipe } }], { why: `Derive ${recipe.styleName} from ${t.styleName} at ${recipe.angle}°` });
       const d = derivedTargets(session.font, targets).targets.find((x) => x.source.id === t.id);
@@ -56,6 +60,7 @@ export function createDerive(session) {
       const t = find();
       const recipe = normalizeDerived({ ...(recipes[t.id] ?? {}), ...rest, ...(angle != null ? { angle: Number(angle) } : {}) }, t);
       const resolved = resolveExportTarget(font, t, {});
+      refuseUnplaced(resolved, `derive preview ${t.styleName}`, [glyph, ...(recipe.swaps ?? []).flat()]);
       if (!resolved.layers[glyph]) throw new Error(`derive preview: ${t.styleName} has no glyph ${glyph}`);
       const swapped = swapLayers(font, resolved.layers, recipe.swaps, { skip: skipExportGlyphs(font), styleName: recipe.styleName });
       const sheared = shearLayers(swapped, recipe, { only: [glyph] })[glyph];

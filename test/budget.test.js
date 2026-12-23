@@ -15,6 +15,7 @@ import { createMemoryFS } from '../src/store/fs.js';
 import { saveProject } from '../src/store/project.js';
 import { modelFont } from './fixtures/modelFont.js';
 import { componentPaths, findPoint, makeLayer } from '../src/core/model.js';
+import { componentsAt } from '../src/core/interpolate.js';
 import { inline } from '../src/treatments/inline.js';
 import { checkCompatibility } from '../src/core/checks.js';
 
@@ -450,4 +451,16 @@ test('the first save of 3,000 glyphs finds what it would lose inside its budget,
     t.diagnostic(`the first save over files by ${who} took ${Math.round(ms)} ms, held to ${budget} ms`);
     assert.ok(ms < budget, `the first save over files by ${who} took ${Math.round(ms)} ms, over the ${budget} ms budget`);
   }
+});
+
+test('a composite whose base has two layers at one place draws inside the budget, its cause found again each frame (#934)', (t) => {
+  const font = modelFont(3000), [light, bold] = font.masters.map((m) => m.id), [base, host] = Object.keys(font.glyphs);
+  const location = Object.fromEntries(Object.keys({ ...font.masters[0].location, ...font.masters[1].location }).map((tag) => [tag, ((font.masters[0].location?.[tag] ?? 0) + (font.masters[1].location?.[tag] ?? 0)) / 2]));
+  font.designspace = { ...font.designspace, intermediates: ['i1', 'i2'].map((id, k) => ({ id, name: `{mid} ${k}`, master: [light, bold][k], location })) };
+  const own = structuredClone(font.glyphs[base].layers[light]);
+  font.glyphs[base] = { ...font.glyphs[base], intermediates: { i1: own, i2: { ...own, masterId: bold } } };
+  const layer = { ...structuredClone(font.glyphs[host].layers[light]), paths: [], components: [{ id: 'c1', base, transform: [1, 0, 0, 1, 0, 0] }] };
+  // A new font object each time, as after an edit: nothing is answered from what the last frame kept.
+  const ms = medianFrame(() => ({ ...font }), (f) => assert.equal(componentsAt(f, `${light}~i1`, layer).problems[0].kind, 'noModel'));
+  inside(t, 'a composite with a base that cannot be placed', ms);
 });

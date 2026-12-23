@@ -12,6 +12,7 @@ import { runKerning, explainPair, groupName } from '../core/kerning.js';
 import { textToGlyphs, textForNames, cmapOf, textCharacters } from '../core/text.js';
 import { applyCalt, caltRule } from '../core/alternates.js';
 import { layerToD } from '../core/svgpath.js';
+import { standIns } from '../core/interpolate.js';
 import { masterById, unitsPerEmOf, layerInView, masterOfTarget, targetLabel } from '../core/model.js';
 import { escapeHtml } from '../core/html.js';
 import { flush } from './viewState.js';
@@ -201,7 +202,10 @@ export function mountScenes({ session, root = document, storage = pageStorage(),
       const layerOf = (name) => (here && name === here.glyph ? here.layer : font.glyphs[name].layers[m.id]);
       // The glyph in view on its intermediate layer is drawn as that layer (its components as the font draws them there).
       const live = (name) => { try { return session.live(layerOf(name), here && name === here.glyph ? s.master : m.id).layer; } catch { return layerOf(name); } };
-      svg += `<text class="proof-master" x="0" y="${y + 14}">${escapeHtml(here ? targetLabel(font, s.master) : m.name)}</text>`;
+      // A base that cannot be blended at that layer is drawn as in its master: the row says so.
+      let why = '';
+      if (here) try { why = standIns(session.live(here.layer, s.master).problems); } catch { /* drawn below as the stored layer */ }
+      svg += `<text class="proof-master" x="0" y="${y + 14}">${escapeHtml(here ? `${targetLabel(font, s.master)}${why ? ` · ${why}` : ''}` : m.name)}${why ? `<title>${escapeHtml(why)}</title>` : ''}</text>`;
       y += 22;
       // Contextual alternates first (one glyph for one, so a run keeps its index), then kerning on what is drawn.
       /** @type {(typeof runs[number] & { input?: string })[]} */

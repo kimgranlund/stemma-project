@@ -9,7 +9,7 @@ import { anatomyOf } from '../measure/anatomy.js';
 import { layerToD } from '../core/svgpath.js';
 import { glyphAtInPool } from '../workers/jobs.js';
 import { designAxes, readInstances, resolveLocation, mapToUser } from '../store/ufo.js';
-import { glyphAtPlaces, mastersAt, componentsAt } from '../core/interpolate.js';
+import { glyphAtPlaces, mastersAt, componentsAt, standIns } from '../core/interpolate.js';
 import { flattenKerning } from '../core/kerning.js';
 import { textToGlyphs } from '../core/text.js';
 import { drawOutSmart } from '../core/smart.js';
@@ -224,15 +224,23 @@ export function outlineTools(shared) {
       const places = named.map((x) => resolveLocation(s.font, x, { axes, instances, design }));
       // Each master as the font draws it: live treatments drawn in, smart parts drawn out, components flattened.
       // An intermediate layer's components draw their bases as they are at its place, as on the canvas (componentsAt).
+      /** The bases drawn as in their master since they could not be blended at a layer's place, each once. @type {Set<string>} */
+      const problems = new Set();
       const draw = (layer, mid, target = mid) => {
         const d = drawOutSmart(s.font, { ...liveOf(layer, target).layer, masterId: mid });
-        return d.components?.length ? { ...d, paths: [...d.paths, ...componentPaths(d, componentsAt(s.font, target, layer).font)], components: [] } : d;
+        if (!d.components?.length) return d;
+        const at = componentsAt(s.font, target, layer);
+        for (const p of at.problems) problems.add(standIns([p]));
+        return { ...d, paths: [...d.paths, ...componentPaths(d, at.font)], components: [] };
       };
       const reportsOf = async (glyph) => (s.pool
         ? (await whileCurrent(() => glyphAtInPool(s.pool, s.font, glyph, places, { axes, draw }), 'interpolate')).reports
         : glyphAtPlaces(s.font, glyph, places, { axes, draw }));
       const axesOut = axes.map((a) => ({ tag: a.tag, min: round(mapToUser(a, a.min)), default: round(mapToUser(a, a.default)), max: round(mapToUser(a, a.max)) }));
-      if (text != null) return lineAt(String(text), named, { design, draw, axesOut, outline, kern });
+      if (text != null) {
+        const line = await lineAt(String(text), named, { design, draw, axesOut, outline, kern });
+        return problems.size ? { ...line, problems: [...problems] } : line;
+      }
       const reports = await reportsOf(glyphName);
       const collapsed = [];
       const out = reports.map((r, i) => {
@@ -250,7 +258,7 @@ export function outlineTools(shared) {
       });
       return {
         glyph: glyphName, axes: axesOut,
-        places: out, collapsed,
+        places: out, collapsed, ...(problems.size ? { problems: [...problems] } : {}),
         ranIn: s.pool ? 'workers' : 'main thread',
         note: 'Locations are user coordinates. areaRatio is a path\'s area over its smallest master area: near 0 means it collapses there although every master draws it. outside: an instance past an axis end, drawn at that end.',
       };
