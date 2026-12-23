@@ -9,7 +9,7 @@ import { render } from '../vendor/solid/web/web.js';
 import { Switch, Match, createMemo, untrack } from '../vendor/solid/solid-js/solid.js';
 import { tpl } from './panels/solid.js';
 import { infoModel } from './infoModel.js';
-import { findPoint, layerInView } from '../core/model.js';
+import { findPoint, layerInView, sourceTargets } from '../core/model.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
 
 /** The node types the type control offers, in the order Glyphs' context menu lists them, with the op's spelling.
@@ -38,16 +38,17 @@ export function inspectorTitle(m) {
 /**
  * Run a typed coordinate on the node, handle or component it was typed for, in the glyph and master it was typed for
  * (#926). By the time a field commits, the selection, the glyph or the master in view may be another, so at is taken
- * when the field is built, and the move is worked out from where the thing is now. Gone by then, nothing is written.
+ * when the field is built, and the move is worked out from where the thing is now. Gone by then, or with another font
+ * opened, nothing is written: history is the undo list of the open font, which only an open replaces.
  * @param {any} session
- * @param {{ glyphId: string | null, master: string, id: string }} at
+ * @param {{ history: any[], glyphId: string | null, master: string, id: string }} at
  * @param {'x' | 'y'} axis
  * @param {number} value
  * @returns {boolean} whether anything was written
  */
 export function setTypedPosition(session, at, axis, value) {
   const s = session.state;
-  const glyph = glyphNameOf(session.font, at.glyphId);
+  const glyph = at.history === s.undoStack ? glyphNameOf(session.font, at.glyphId) : null;
   const layer = glyph ? layerInView(session.font.glyphs[glyph], at.master) : undefined;
   if (!glyph || !layer) return false;
   const point = findPoint(layer, at.id)?.point;
@@ -59,7 +60,13 @@ export function setTypedPosition(session, at, axis, value) {
     : point.kind === 'handle' ? { op: 'moveHandle', args: { id: at.id, ...d } } : { op: 'moveNodes', args: { ids: [at.id], ...d } };
   // A gesture runs on the glyph and master in view; once the view has left, the step names its own through edit.
   if (glyph === s.glyph && at.master === s.master) session.canvas.commitSteps([step], 'Set position');
-  else session.act('edit', { steps: [{ ...step, glyph, master: at.master, ...(s.allMasters ? { scope: 'all' } : {}) }], why: 'Set position' });
+  else {
+    // All masters as the gesture has it: every source that holds the thing. The scope "all" would refuse one without it.
+    const drawing = session.font.glyphs[glyph];
+    const holds = (/** @type {string} */ t) => { const l = layerInView(drawing, t); return !!l && (point ? !!findPoint(l, at.id) : !!l.components?.some((c) => c.id === at.id)); };
+    const masters = s.allMasters ? sourceTargets(drawing).filter(holds) : [at.master];
+    session.act('edit', { steps: masters.map((master) => ({ ...step, glyph, master })), why: `Set position${s.allMasters ? ' (all masters)' : ''}` });
+  }
   return true;
 }
 
@@ -80,21 +87,22 @@ export function mountInspector({ ui, session, root, measure }) {
     });
     // Each section is built once per thing selected and its values follow the model in place, so a commit from a
     // field or the type control keeps that control (its focus, so Tab from X reaches Y); a new selection builds anew,
-    // and so does the same id in another glyph or master (the address names both), whose fields write elsewhere.
+    // and so does the same id in another glyph (by its id: a rename keeps the field), master or font, written elsewhere.
     const key = createMemo(() => {
-      const m = model();
-      if (m.kind === 'one') return `one ${m.address}`;
-      if (m.kind === 'component') return `component ${m.address}`;
+      const m = model(), at = `${glyphIdOf(session.font, session.state.glyph)} ${session.state.master}`;
+      if (m.kind === 'one') return `one ${at} ${m.point.id}`;
+      if (m.kind === 'component') return `component ${at} ${m.id}`;
       if (m.kind === 'many') return `many ${ui.selection().join(' ')}`;
       return m.kind;
     });
+    const history = createMemo(() => { ui.font(); return session.state.undoStack; });
     /** The model while it is still of this kind (a section being taken down may read it once more). @param {string} kind */
     const as = (kind) => () => { const m = model(); return /** @type {any} */ (m.kind === kind ? m : null); };
     return tpl`<${Switch}>
       <${Match} when=${() => model().kind === 'layer' || model().kind === 'none'}>${() => Empty(model())}</${Match}>
-      <${Match} when=${() => model().kind === 'one'}>${() => { key(); return untrack(() => One(as('one'))); }}</${Match}>
+      <${Match} when=${() => model().kind === 'one'}>${() => { key(); history(); return untrack(() => One(as('one'))); }}</${Match}>
       <${Match} when=${() => model().kind === 'many'}>${() => { key(); return untrack(() => Many(as('many'))); }}</${Match}>
-      <${Match} when=${() => model().kind === 'component'}>${() => { key(); return untrack(() => Component(as('component'))); }}</${Match}>
+      <${Match} when=${() => model().kind === 'component'}>${() => { key(); history(); return untrack(() => Component(as('component'))); }}</${Match}>
     </${Switch}>`;
   }
 
@@ -119,7 +127,7 @@ export function mountInspector({ ui, session, root, measure }) {
 
   /** What a section's fields write to: the thing it was built for, in the glyph and master in view then. @param {string} id */
   const typedInto = (id) => {
-    const at = { glyphId: glyphIdOf(session.font, session.state.glyph), master: session.state.master, id };
+    const at = { history: session.state.undoStack, glyphId: glyphIdOf(session.font, session.state.glyph), master: session.state.master, id };
     return (/** @type {'x' | 'y'} */ axis) => (/** @type {number} */ v) => { setTypedPosition(session, at, axis, v); };
   };
 

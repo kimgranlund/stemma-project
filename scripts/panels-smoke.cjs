@@ -97,6 +97,23 @@ async function typedAndLeft(page, scheme, nodeId) {
   check(!deleted.moved.length && deleted.steps === 1, // the delete itself
     `${scheme}: an x typed for a node deleted meanwhile is written nowhere`, JSON.stringify(deleted));
   await undoLast();
+  // A rename keeps the field. A value typed before a font is opened is not written into it; one typed after is, also
+  // where the same node is selected again at once.
+  await page.evaluate((id) => window.stemma.session.canvas.setSelection([id]), nodeId);
+  await page.focus(X);
+  await page.evaluate(([glyph, name]) => window.stemma.session.tools.edit([{ op: 'renameGlyph', args: { glyph, to: name } }], { why: 'Rename' }), ['n', 'n.kept']);
+  await page.waitForTimeout(50);
+  check(await page.evaluate((sel) => document.activeElement === document.querySelector(sel), X), `${scheme}: a rename of the glyph leaves the focus in the field`);
+  await undoLast();
+  const reopen = (ids) => page.evaluate((i) => { const s = window.stemma.session; s.loadFont({ ...s.font }, { glyph: 'n' }); s.canvas.setSelection(i); }, ids);
+  const opened = await typed(nodeId, () => reopen([]));
+  if (opened.moved.length) await undoLast();
+  await page.evaluate((id) => window.stemma.session.canvas.setSelection([id]), nodeId);
+  await page.waitForSelector(X);
+  await reopen([nodeId]);
+  const next = await typed(nodeId, () => page.press(X, 'Enter'));
+  check(!opened.moved.length && isRight(next), `${scheme}: an x typed before a font is opened is not written into it, and one typed after is`, JSON.stringify({ opened, next }));
+  if (next.steps) await undoLast(next.steps);
   await page.evaluate((id) => window.stemma.session.canvas.setSelection([id]), nodeId);
   await page.waitForFunction((i) => document.querySelector('#inspector h3')?.textContent.endsWith(` ${i}`), nodeId);
 }
