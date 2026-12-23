@@ -953,6 +953,139 @@ test('#922: the glyph in view refuses for its own layers, though another could s
   assert.deepEqual(e.held, [], 'the mismatch was there before, measured on i');
 });
 
+/** Light 0 and Bold 200 with n and the named glyphs, each of these with a layer at 150. @param {string[]} [names] */
+function bracedFont(names = ['o']) {
+  const font = placedFont([['Bold', 200]]);
+  for (const name of names) font.glyphs[name] = { ...structuredClone(font.glyphs.n), name, unicodes: [name.codePointAt(0)], layers: Object.fromEntries(Object.entries(font.glyphs.n.layers).map(([m, l]) => [m, { ...structuredClone(l), glyph: name }])) };
+  const s = createSession({ font, glyph: 'n' });
+  if (names.length) s.tools.edit(names.map((glyph) => ({ op: 'addIntermediate', args: { glyph, master: 'Light', location: { wght: 150 } } })), { why: 'Brace' });
+  return s.font;
+}
+
+test('#930: a retag takes the intermediate layers of every glyph with it, in view or not, in one undo step, and deleting an axis drops their place on it', async () => {
+  for (const view of ['n', 'o']) {
+    const s = createSession({ font: bracedFont(['o', 'x']), glyph: view });
+    const was = s.font.designspace;
+    const drawn = async (tag) => (await runCommand(s, `interpolate o ${tag}=150`)).places[0].weights;
+    assert.ok(s.tools.edit([{ op: 'setAxis', args: { axis: 'wght', tag: 'GRAD' } }], { why: 'Retag' }).applied);
+    assert.deepEqual(s.font.designspace.intermediates.map((x) => x.location), [{ GRAD: 150 }]);
+    assert.deepEqual(await drawn('GRAD'), { '{150}': 1 });
+    await runCommand(s, 'undo');
+    assert.deepEqual(s.font.designspace, was);
+    assert.deepEqual(await drawn('wght'), { '{150}': 1 });
+  }
+  const s = createSession({ font: bracedFont(), glyph: 'n' });
+  s.tools.edit([{ op: 'addAxis', args: { tag: 'wdth', minimum: 50, default: 100, maximum: 100 } }, { op: 'setIntermediate', args: { id: 'i1', location: { wdth: 80 } } }], { why: 'Widths' });
+  assert.deepEqual(s.font.designspace.intermediates[0].location, { wght: 150, wdth: 80 });
+  s.tools.edit([{ op: 'deleteAxis', args: { axis: 'wdth' } }], { why: 'No widths' });
+  assert.deepEqual(s.font.designspace.intermediates[0].location, { wght: 150 });
+});
+
+test('#930: what the designspace keeps as text names an axis by its name, and follows a retag or a rename', async () => {
+  const { readRules } = await import('../src/formats/designspace.js');
+  const { variableFontPlan } = await import('../src/export/variableFonts.js');
+  const make = () => {
+    const font = bracedFont([]);
+    font.designspace.axes[0].name = 'Wt & "x"';
+    font.designspace.axes.push({ id: 'axis2', tag: 'wdth', name: 'Width', minimum: 50, default: 100, maximum: 100, inner: '' });
+    font.designspace.extra = [
+      '<rules><rule name="Width"><conditionset><condition name="Wt &amp; &quot;x&quot;" minimum="100"/><condition minimum="60" name=\'Width\'/></conditionset><conditionset><condition name="wght" minimum="150"/></conditionset><sub name="n" with="n"/></rule></rules>',
+      '<variable-fonts><variable-font name="Width"><axis-subsets><axis-subset name="Wt &amp; &quot;x&quot;"/><axis-subset name="Width"/></axis-subsets></variable-font></variable-fonts>',
+    ];
+    font.designspace.extraSources = ['<source filename="Other.ufo" layer="z"><location><dimension name="Width" xvalue="100"/></location></source>'];
+    font.designspace.instances.push({ id: 'inst2', styleName: 'Odd', attrs: {}, unsupported: 'a yvalue (anisotropic location)', src: '<instance stylename="Width"><location><dimension name="Width" xvalue="60" yvalue="70"/></location></instance>' });
+    return font;
+  };
+  const conditions = (s) => { const r = readRules(s.font); assert.deepEqual(r.problems, []); return r.rules[0].conditionSets.map((set) => set.map((c) => c.tag)); };
+  const s = createSession({ font: make(), glyph: 'n' });
+  assert.deepEqual(conditions(s), [['wght', 'wdth'], ['wght']]);
+  s.tools.edit([{ op: 'setAxis', args: { axis: 'wght', tag: 'GRAD', name: 'Grade <y>' } }, { op: 'setAxis', args: { axis: 'wdth', name: "W'dth" } }], { why: 'Rename' });
+  assert.deepEqual(conditions(s), [['GRAD', 'wdth'], ['GRAD']]);
+  assert.equal(readRules(s.font).rules[0].name, 'Width', 'a rule of that name keeps it');
+  assert.deepEqual(variableFontPlan(s.font).fonts.map((f) => [f.name, f.problem, f.ranges.map((r) => r.tag)]), [['Width', undefined, ['GRAD', 'wdth']]]);
+  assert.match(s.font.designspace.extraSources[0], /<dimension name="W&apos;dth" xvalue="100"\/>/);
+  assert.equal(s.font.designspace.instances[1].src, '<instance stylename="Width"><location><dimension name="W&apos;dth" xvalue="60" yvalue="70"/></location></instance>');
+  // A tag alone: a condition that names the axis by its tag follows, unless another axis is called that.
+  const t = createSession({ font: make(), glyph: 'n' });
+  t.tools.edit([{ op: 'setAxis', args: { axis: 'wdth', name: 'wght' } }, { op: 'setAxis', args: { axis: 'wght', tag: 'GRAD' } }], { why: 'Names' });
+  assert.deepEqual(conditions(t), [['GRAD', 'wdth'], ['wdth']]);
+});
+
+test('#930: no name in the designspace\'s text is rewritten to one that reads as another axis; one that cannot follow is a problem that is listed', async () => {
+  const { readRules } = await import('../src/formats/designspace.js');
+  const { variableFontPlan } = await import('../src/export/variableFonts.js');
+  const AXES = /** @type {Record<string, any>} */ ({ wght: { id: 'axis1', tag: 'wght', name: 'Weight', minimum: 0, default: 0, maximum: 200, inner: '' }, wdth: { id: 'axis2', tag: 'wdth', name: 'Width', minimum: 50, default: 100, maximum: 100, inner: '' } });
+  /** The order of the axes, a name one has, the name in the text, the step, the axis a rule then reads (null: none), and the axes the variable font then varies along (null: listed as a problem). @type {[string[], Record<string, string>, string, any, string | null, string[] | null][]} */
+  const rows = [
+    [['wdth', 'wght'], {}, 'Weight', { axis: 'wght', name: 'Width' }, null, null],
+    // An axis with its registered name takes the new tag as its name, and wght is called GRAD already.
+    [['wght', 'wdth'], { wght: 'GRAD' }, 'wdth', { axis: 'wdth', tag: 'GRAD' }, null, null],
+    // One with a name of its own keeps it, and the rule then names it by that. (The variable font never named it.)
+    [['wght', 'wdth'], { wght: 'GRAD', wdth: 'Set' }, 'wdth', { axis: 'wdth', tag: 'GRAD' }, 'GRAD', null],
+    // A rule reads the first of two axes with one name, so there the name follows. A variable font would vary along both.
+    [['wght', 'wdth'], {}, 'Weight', { axis: 'wght', name: 'Width' }, 'wght', null],
+    // A variable font names an axis by its name alone, a rule by its tag too.
+    [['wght', 'wdth'], {}, 'wght', { axis: 'wght', tag: 'GRAD' }, 'GRAD', null],
+    [['wght', 'wdth'], {}, 'Weight', { axis: 'wght', tag: 'GRAD', name: 'Grade' }, 'GRAD', ['GRAD']],
+  ];
+  for (const [k, [order, names, name, args, tag, along]] of rows.entries()) {
+    const font = bracedFont([]);
+    font.designspace.axes = order.map((t) => ({ ...AXES[t], name: names[t] ?? AXES[t].name }));
+    font.designspace.extra = [`<rules><rule name="R"><conditionset><condition name="${name}" minimum="60"/></conditionset><sub name="n" with="n"/></rule></rules>`,
+      `<variable-fonts><variable-font name="V"><axis-subsets><axis-subset name="${name}"/></axis-subsets></variable-font></variable-fonts>`];
+    const { s, r } = editOf(font, [{ op: 'setAxis', args }]);
+    assert.ok(r.applied, `row ${k + 1}`);
+    const { rules, problems } = readRules(s.font);
+    if (tag) assert.equal(s.font.designspace.axes.find((/** @type {any} */ a) => a.tag === tag).id, AXES[args.axis].id);
+    assert.deepEqual([rules[0]?.conditionSets[0][0].tag ?? null, problems.length], [tag, tag ? 0 : 1], `row ${k + 1}`);
+    const [vf] = variableFontPlan(s.font).fonts;
+    assert.deepEqual(vf.problem ? null : vf.ranges.map((x) => x.tag), along, `row ${k + 1}: ${vf.problem}`);
+    if (tag === null) assert.ok(s.font.designspace.extra.every((/** @type {string} */ x) => x.includes(`"${name}"`)), 'left as it was');
+  }
+  // A place reads as the first axis with the name or the tag: here wght, though wdth is called that.
+  const font = bracedFont([]);
+  font.designspace.axes = [AXES.wght, { ...AXES.wdth, name: 'wght' }];
+  font.designspace.extraSources = ['<source filename="Other.ufo" layer="z"><location><dimension name="wght" xvalue="100"/></location></source>'];
+  assert.match(editOf(font, [{ op: 'setAxis', args: { axis: 'wght', tag: 'GRAD', name: 'Grade' } }]).s.font.designspace.extraSources[0], /<dimension name="Grade" /);
+});
+
+test('#930: a master moved onto an intermediate layer of a glyph that is not in view is refused, naming the glyphs; one that was there is not', () => {
+  const onto = [move('Bold', 150)];
+  const said = (names) => { try { editOf(bracedFont(names), onto); } catch (e) { return /** @type {Error} */ (e).message; } return null; };
+  assert.equal(said(['o']), 'This edit would put Bold and the intermediate layer {150} of Light at the same location, so o could not be drawn between the masters. Give one of them another place.');
+  assert.match(said(['o', 'x', 'i']) ?? '', /so o, x and i could not be drawn/);
+  assert.match(said([...'abcdef']) ?? '', /so a, b, c, d, e and 1 more glyph could not be drawn/);
+  assert.match(said([...'abcdefg']) ?? '', /so a, b, c, d, e and 2 more glyphs could not be drawn/);
+  // Also where no glyph can be measured, and where an axis that kept them apart goes.
+  const blank = bracedFont();
+  for (const g of Object.values(blank.glyphs)) g.layers = Object.fromEntries(Object.entries(g.layers).map(([m, l]) => [m, { ...l, paths: [] }]));
+  assert.throws(() => editOf(blank, onto), /so o could not be drawn/);
+  // A new master may take the place of a layer: it goes through and says what is left to do.
+  const add = [{ op: 'addMaster', args: { name: 'Mid', location: { wght: 150 }, copy: 'interpolate' } }];
+  const { r } = editOf(bracedFont(['o', 'x']), add);
+  assert.ok(r.applied);
+  assert.deepEqual(r.designspace.notProofed, ['Mid and the intermediate layer {150} of Light sit at the same location after this edit, so o and x cannot be drawn between the masters, and no instance or variable font can be exported, until one of the two is moved or deleted']);
+  assert.ok(r.warnings.some((w) => /^notProofed: Mid and the intermediate layer/.test(w)));
+  assert.equal(editOf(bracedFont(['o', 'x']), [...add, { op: 'deleteIntermediate', args: { id: 'i1' } }]).r.designspace.notProofed, undefined);
+  // With the glyph in view the refusal says the step that passes.
+  const seenAdd = createSession({ font: bracedFont(), glyph: 'o' });
+  assert.throws(() => seenAdd.tools.edit(add, { why: 'Mid' }), /so o could not be drawn between the masters\. Give one of them another place, or delete the layer in the same edit \(deleteIntermediate id=i1\)\.$/);
+  assert.ok(seenAdd.tools.edit([...add, { op: 'deleteIntermediate', args: { id: 'i1' } }], { why: 'Mid' }).applied);
+  // Without the axis that keeps a layer and a master apart neither can get another place on it.
+  const wide = createSession({ font: bracedFont(), glyph: 'n' });
+  wide.tools.edit([{ op: 'addAxis', args: { tag: 'wdth', minimum: 50, default: 100, maximum: 100 } }, { op: 'setIntermediate', args: { id: 'i1', location: { wght: 200, wdth: 80 } } }], { why: 'Widths' });
+  assert.throws(() => wide.tools.edit([{ op: 'deleteAxis', args: { axis: 'wdth' } }], { why: 'No widths' }), /would put Bold and the intermediate layer .* so o could not be drawn between the masters\. Move or delete one of them first\.$/);
+  // It sat there when the font was opened: an edit that leaves it goes through.
+  const there = structuredClone(bracedFont());
+  there.masters[1].location.wght = 150;
+  assert.ok(editOf(there, [{ op: 'setMaster', args: { master: 'Bold', name: 'Heavy' } }]).r.applied);
+  assert.ok(editOf(there, [move('Bold', 200)]).r.applied);
+  // In view the new master is refused too, as before; where nothing has ink it is still said.
+  const seen = createSession({ font: bracedFont(), glyph: 'o' });
+  assert.throws(() => seen.tools.edit(add, { why: 'Mid' }), /so o could not be drawn/);
+  assert.match(editOf(blank, add).r.designspace.notProofed[0], /so o cannot be drawn/);
+});
+
 /** Light at wght 300 and Bold at 700, with one compatible glyph, one that is not, kerning and anchors. */
 function weightFont() {
   const light = makeLayer('n', 'Light', 560, [rect(80, 0, 40, 500)]);
