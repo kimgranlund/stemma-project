@@ -410,7 +410,9 @@ test('every maker of a problem gives its places, also one written after this tes
   for (const f of files) {
     const code = readFileSync(new URL(f, store), 'utf8');
     makers += code.match(/\bplaces: /g)?.length ?? 0;
-    assert.deepEqual(withoutPlaces(code), [], `src/store/${f}: a problem without its places (src/core/problemIds.js)`);
+    // A checkpoint that is not whole is a line of the checkpoints command's list (#889), not something an open found.
+    const found = withoutPlaces(code).filter((m) => !(f === 'checkpointFiles.js' && m.startsWith("{ file, problem: 'This checkpoint is not whole")));
+    assert.deepEqual(found, [], `src/store/${f}: a problem without its places (src/core/problemIds.js)`);
   }
   assert.ok(makers > 25, `${makers}`);
   // The two makers outside the store, by name, since the rest of these files say other problems.
