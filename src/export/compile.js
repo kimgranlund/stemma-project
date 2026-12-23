@@ -103,14 +103,21 @@ export function plannedFiles(font, targets, format) {
   });
 }
 
+/** What a 16.16 number holds, as a message says it: the most is 2 ** 31 - 1 of its steps, and what rounds to that fits (fitsAxis). */
+export const FIXED_RANGE = 'rounded to 1/65536, from -32768 to 32767.99998';
+
 /**
- * Refuse font info that head or post would hold as another number: both are 16.16, as an axis value is, so one too large
- * would wrap round. Checked on the info a font is written with, not on every master's.
- * @param {{ version: string, fontRevision: number, italicAngle: number }} info @param {string} [before] what the message opens with
+ * Check the font info that head and post hold as 16.16: a number too large would wrap round to another one, so it is
+ * refused. A version that is no number is written as 0, and the note says so. Only the info a font is written with.
+ * @param {{ version: string, fontRevision: number, italicAngle: number }} info
+ * @param {{ version?: string, angle?: string, before?: string }} [words] where the version and the angle come from, and what a refusal opens with
+ * @returns {string[]} notes
  */
-export function checkFixedInfo(info, before = '') {
-  const bad = !fitsAxis(info.fontRevision) ? `${info.version[0].toLowerCase()}${info.version.slice(1)}` : !fitsAxis(info.italicAngle) ? `italic angle ${info.italicAngle}` : null;
-  if (bad) throw new Error(`${before}the ${bad} in the font info cannot be written: a font holds it as a number from -32768 to 32767.99998. Change it in the font info.`);
+export function checkFixedInfo(info, { version = 'the font info', angle = 'the font info', before = '' } = {}) {
+  const said = info.version.replace(/^Version /, 'version '), lost = Number.isNaN(info.fontRevision);
+  const bad = !lost && !fitsAxis(info.fontRevision) ? `${said} in ${version}` : !fitsAxis(info.italicAngle) ? `italic angle ${info.italicAngle} in ${angle}` : null;
+  if (bad) throw new Error(`${before}the ${bad} cannot be written: a font holds it ${FIXED_RANGE}. Change it in the file it comes from and open the font again.`);
+  return lost ? [`The ${said} in ${version} is not a number a font can hold, so the font revision is written as 0.`] : [];
 }
 
 /** Font info resolved with ufo2ft's fallbacks (fontInfoData.py). */
@@ -362,7 +369,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   const notes = new Set([...skippedTreatments(target.styleName, resolved.skipped, { omitSkipped }), ...(resolved.hints ?? []), ...derivedNotes]);
   const rule = weightRule(axes, font.masters.map((m) => m.location?.wght).filter((v) => v != null));
   const info = resolveInfo(font, target, { ...resolved, weightRule: rule });
-  checkFixedInfo(info);
+  checkFixedInfo(info).forEach((n) => notes.add(n));
   if (rule.note && !((target.kind === 'master' || target.source?.kind === 'master') && resolved.info.openTypeOS2WeightClass != null)) notes.add(rule.note);
   const maxErr = unitsPerEmOf(font) / 1000;
   const keep = target.kind === 'derived' ? target.recipe.overlap === 'keep' : keepOverlaps;
@@ -449,11 +456,11 @@ export function clashMessage(clashes) {
 export async function compileFonts(font, { format, tree = null, srcDir = '', only = null, masters = false, keepOverlaps = false, omitSkipped = false, autohint = false, now = Date.now() } = {}) {
   if (format !== 'otf' && format !== 'ttf') throw new Error(`compileFonts: format is otf or ttf, not ${format}`);
   if (autohint && format !== 'otf') throw new Error(AUTOHINT_TTF);
-  const { axes, targets: own, problems } = exportTargets(font);
+  const { axes, targets: own, problems, leftOut } = exportTargets(font);
   const derived = derivedTargets(font, own);
   for (const p of derived.problems) problems.push(p);
   const targets = [...own, ...derived.targets];
-  const chosen = selectTargets(targets, { only, masters });
+  const chosen = selectTargets(targets, { only, masters, leftOut });
   const fonts = [], failed = [], notes = new Set(problems);
   const twins = only || masters ? new Map() : instanceTwins(targets);
   if (twins.size) {

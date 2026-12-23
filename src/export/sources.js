@@ -33,20 +33,12 @@ export function exportTargets(font) {
     location: { ...Object.fromEntries(axes.map((a) => [a.tag, a.default])), ...(m.location ?? {}) },
     userLocation: Object.fromEntries(axes.map((a) => [a.tag, mapToUser(a, m.location?.[a.tag] ?? a.default)])),
   }));
-  const read = readInstances(font, axes), problems = read.problems;
-  // An instance whose place is text or missing its number (uservalue="wide") is nowhere to draw. A map would give it
-  // the axis's end, so the record is read, not the place made of it.
-  const records = new Map((font.designspace?.instances ?? []).map((/** @type {any} */ i) => [i.id, i]));
-  const instances = read.instances.filter((t) => {
-    const rec = records.get(t.instanceId);
-    const lost = axes.find((a) => {
-      const c = rec?.linkedMaster ? null : rec?.location?.[a.tag];
-      return !Number.isFinite(t.location[a.tag]) || (c && !Number.isFinite(c.design ?? c.user));
-    });
-    if (lost) problems.push(`Instance ${t.styleName} has a place on ${lost.name} (${lost.tag}) that is not a number, so it is not exported.`);
-    return !lost;
-  });
-  return { axes, targets: [...masters, ...instances], problems };
+  const read = readInstances(font, axes);
+  let { problems } = read;
+  // An instance whose place is no number is nowhere to draw. One of Infinity was also said to be drawn at the axis's end, which it is not.
+  const leftOut = read.instances.filter((t) => t.noPlace).map((t) => ({ ...t, problem: `Instance ${t.styleName} has a place on ${t.noPlace.on} that is not a number, so it is not exported.` }));
+  if (leftOut.length) problems = [...problems.filter((p) => !leftOut.some((t) => t.noPlace.said === p)), ...leftOut.map((t) => t.problem)];
+  return { axes, targets: [...masters, ...read.instances.filter((t) => !t.noPlace)], problems, leftOut };
 }
 
 // ---------------------------------------------------------------- kerning
@@ -389,9 +381,9 @@ function describeTarget(t) {
  * The targets an otf or ttf export builds. `only` picks one by id, or by style
  * name (any case) when exactly one target has it; a style name that two targets
  * share is refused with their ids, so the wrong font is never built. `masters`
- * keeps the masters only.
+ * keeps the masters only. leftOut: the instances with no place (exportTargets), so that naming one says why it is not there.
  */
-export function selectTargets(targets, { only = null, masters = false } = {}) {
+export function selectTargets(targets, { only = null, masters = false, leftOut = /** @type {any[]} */ ([]) } = {}) {
   if (masters && !only) return targets.filter((t) => t.kind === 'master' || t.source?.kind === 'master');
   if (!only) { const twins = instanceTwins(targets); return targets.filter((t) => !twins.has(t.id)); }
   const byId = targets.filter((t) => t.id === String(only));
@@ -400,9 +392,14 @@ export function selectTargets(targets, { only = null, masters = false } = {}) {
   if (byName.length > 1) {
     throw new Error(`export: "${only}" names ${byName.length} fonts: ${byName.map(describeTarget).join('; ')}. Choose one by id, as in --only ${byName[0].id}.`);
   }
+  const [lost] = byName.length ? [] : leftOutOf(leftOut, { only });
+  if (lost) throw new Error(`export: ${lost.problem}`);
   if (!byName.length) throw new Error(`export: no master or instance named "${only}". Fonts: ${targets.map(describeTarget).join('; ')}`);
   return byName;
 }
+
+/** Which of the left out instances an export with these options would have built. @param {any[]} leftOut @param {{ only?: string | null, masters?: boolean }} options */
+export const leftOutOf = (leftOut, { only = null, masters = false }) => leftOut.filter((t) => (only ? t.id === String(only) || t.styleName.toLowerCase() === String(only).toLowerCase() : !masters));
 
 /**
  * Masters whose font an instance would overwrite: the same file name (family and style, or PostScript

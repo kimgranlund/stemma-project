@@ -191,8 +191,7 @@ function subsetFont(font, vf) {
     const u = userOf(a.tag, loc?.[a.tag] ?? a.default);
     if (pin.has(a.tag)) return near(u, pin.get(a.tag));
     const r = range.get(a.tag);
-    // A place that is not a number is not outside: the build says what it is.
-    return !r || !Number.isFinite(u) || (u >= r.min - 1e-6 && u <= r.max + 1e-6);
+    return !r || (u >= r.min - 1e-6 && u <= r.max + 1e-6);
   });
   const trim = (loc) => Object.fromEntries(Object.entries(loc ?? {}).filter(([t]) => !pin.has(t)));
   const endless = endlessAxis(font, axes.filter((a) => range.has(a.tag)));
@@ -208,7 +207,8 @@ function subsetFont(font, vf) {
   // Named instances: kept where their resolved location is inside, their pinned coordinates dropped.
   const resolved = readInstances(font, axes).instances;
   const records = font.designspace?.instances ?? [];
-  const keptIds = new Set(resolved.filter((t) => inside(t.location)).map((t) => t.instanceId));
+  const keptIds = new Set(resolved.filter((t) => t.noPlace || inside(t.location)).map((t) => t.instanceId));
+  // One with no place stays: the build leaves it out and says so.
   const instances = records.filter((r) => keptIds.has(r.id)).map((r) => ({ ...r, location: trim(r.location) }));
   const droppedInstances = records.filter((r) => !keptIds.has(r.id)).map((r) => r.styleName ?? r.name);
   const intermediates = (font.designspace?.intermediates ?? []).filter((im) => masters.some((m) => m.id === im.master) && inside(im.location)).map((im) => ({ ...im, location: trim(im.location) }));
