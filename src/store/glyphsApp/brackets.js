@@ -135,12 +135,17 @@ function alignAlternates(glyphs, masterIds, formatVersion) {
  * @param {any[]} glyphs
  * @param {Set<string>} masterIds
  * @param {number} formatVersion
- * @param {(glyph: any, layer: any) => boolean} sound whether a bracket layer's range can be read; one that cannot is left out here, before a composite copies it
+ * @param {(glyph: any, layer: any, own: boolean) => boolean} sound whether a layer's range can be read. One that cannot is taken out here, before a
+ *   composite copies it: with its layer when that is a bracket layer (own), and alone from a smart or background layer, which only composites take it from.
  */
 export function preflightBrackets(glyphs, masterIds, formatVersion, sound) {
-  const ranged = (/** @type {any} */ g, /** @type {any} */ l) => l._rules && !(g.partsSettings?.length && l.partSelection) && !masterIds.has(String(l.layerId)) && masterIds.has(String(l.associatedMasterId ?? '')) && !String(l.name ?? '').includes('.background');
+  const withRange = (/** @type {any} */ g, /** @type {any} */ l) => {
+    if (!l._rules || masterIds.has(String(l.layerId)) || !masterIds.has(String(l.associatedMasterId ?? ''))) return [l];
+    const own = !(g.partsSettings?.length && l.partSelection) && !String(l.name ?? '').includes('.background');
+    return sound(g, l, own) ? [l] : own ? [] : [{ ...l, _rules: null }];
+  };
   const resolved = (formatVersion > 2 ? resolveReverse(glyphs, masterIds) : glyphs.map((g) => ({ ...g, layers: (g.layers ?? []).map((/** @type {any} */ l) => ({ ...l, _rules: axisRules(l, formatVersion) })) })))
-    .map((g) => ({ ...g, layers: g.layers.filter((/** @type {any} */ l) => !ranged(g, l) || sound(g, l)) }));
+    .map((g) => ({ ...g, layers: g.layers.flatMap((/** @type {any} */ l) => withRange(g, l)) }));
   return alignAlternates(resolved, masterIds, formatVersion);
 }
 

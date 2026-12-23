@@ -360,7 +360,7 @@ glyphs = ({ glyphname = A; unicode = 0041; layers = ({ layerId = m1; width = 1; 
       const s = setup(), opened = await s.files.openGlyphs({ bytes: new TextEncoder().encode(source(bad, bad, bad)), name: 'T.glyphs', discard: true });
       const said = opened.problems.filter((/** @type {any} */ p) => p.places[0].kind === 'unread');
       assert.deepEqual(said.map((/** @type {any} */ p) => p.problem), ['Bold', 'the instance Mid', 'the instance Mid'].map((what) => `${what}: the Weight value was ${bad}, which is not a number a font can hold, and is now 100. Set it again`));
-      const at = [['master', 'm2'], ['instance', '2'], ['instance', '3']].map((x) => ({ kind: 'unread', file: 'T.glyphs', at: [...x, 'axesValues', '1'], was: bad, used: 100 }));
+      const at = [['master', 'm2'], ['instance', '2'], ['instance', '3']].map((x) => ({ kind: 'unread', file: 'T.glyphs', at: [...x, ...(format === '3' ? ['axesValues', '1'] : [x[0] === 'master' ? 'weightValue' : 'interpolationWeight'])], was: bad, used: 100 }));
       assert.deepEqual(said.flatMap((/** @type {any} */ p) => p.places), [{ ...at[0], master: 'm2' }, at[1], at[2]]);
       const { masters, designspace } = s.session.font;
       assert.deepEqual(masters.map((/** @type {any} */ m) => m.location), [{ wght: 0 }, { wght: 100 }]);
@@ -380,10 +380,11 @@ test('the third axis of a Glyphs 2 file with no Axes parameter gets 0, so one ba
   assert.deepEqual(s.session.font.designspace.axes.map((/** @type {any} */ a) => a.tag), ['wght']);
 });
 
-test('a bad number in a variable font setting does not get into the designspace unsaid', async () => {
+test('a bad number in a variable font setting is left out and said', async () => {
   const source = `{ .formatVersion = 3; familyName = T; axes = ({ name = Weight; tag = wght; }); fontMaster = ({ id = m1; name = Light; axesValues = (0); }, { id = m2; name = Bold; axesValues = (100); });
 instances = ({ name = V; type = variable; customParameters = ({ name = panose; value = (2,x); }); }); glyphs = (); }`;
-  await assert.rejects(setup().files.openGlyphs({ bytes: new TextEncoder().encode(source), name: 'T.glyphs', discard: true }), /cannot write NaN/);
+  const { problems } = await setup().files.openGlyphs({ bytes: new TextEncoder().encode(source), name: 'T.glyphs', discard: true });
+  assert.deepEqual(problems.map((/** @type {any} */ p) => [p.problem, p.places]), [['the variable font setting V: the font info openTypeOS2Panose was NaN, which is not a number a font can hold, so it was left out. Set it again', [{ kind: 'unread', file: 'T.glyphs', at: ['instance', '1', 'openTypeOS2Panose'], was: 'x' }]]]);
 });
 
 test('places: a compiled font', async () => {

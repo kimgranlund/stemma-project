@@ -34,9 +34,9 @@
 // .glyphspackage folders through package.js, both as Glyphs 3-shaped data.
 
 import { parseOpenStep } from './openstep.js';
-import { designspaceAxes, designspaceInstances, variableFontSettings } from './axes.js';
+import { designspaceAxes, designspaceInstances, variableFontSettings, fitsAxis } from './axes.js';
 import { preflightBrackets, bracketGlyphs, expandKerning, BRACKET_LAYER_KEY } from './brackets.js';
-import { withAxisNumbers } from './axisNumbers.js';
+import { withAxisNumbers, finiteDesignspace, badDesign } from './axisNumbers.js';
 import { isGlyphs2, upgradeGlyphs2, numberOr, numberOrText } from './glyphs2.js';
 import { infoFromParams, GLYPHS_DEFAULT_INFO } from './customParams.js';
 import { convertVariableFeatures } from './variableFeatures.js';
@@ -64,13 +64,13 @@ const kernWord = (/** @type {string} */ side) => side.replace(/^public\.kern[12]
 const KNOWN_LAYER_KEYS = new Set(['layerId', 'associatedMasterId', 'width', 'shapes', 'anchors', 'name', 'partSelection']);
 
 
-/** Report a number that cannot be read. place.at: where in the Glyphs file, by its own names and ids; glyph is a name here. @typedef {(what: string, value: string, place: { at: string[], was: string, used?: number, glyph?: string, master?: string }, left?: string) => void} Unread left: what was left out, when it is more than the number */
+/** Report a number that cannot be read, or more of one thing. at: where in the Glyphs file, by its own names and ids; was: its text; said: what the line says for it, its text when left out; glyph is a name here. @typedef {(what: string, places: { at: string[], was: string, said?: string, used?: number, glyph?: string, master?: string }[], left?: string, layer?: boolean) => void} Unread left: what was left out, when it is more than the number; layer: whether that is a layer, which Stemma then does not have */
 
 /** A glyph's code points, without those that are none, each told to unread. @param {any} g @param {Unread} unread @returns {number[]} */
 const codePointsOf = (g, unread) => [g.unicode].flat().flatMap((u, i) => {
   const cp = u instanceof UnreadNumber || String(u).trim() === '' ? NaN : Number(u); // glyphs2.js marks what was no hexadecimal
   if (Number.isInteger(cp) && cp >= 0 && cp <= 0x10ffff) return [cp];
-  unread(`${g.glyphname}: a code point`, String(u) || 'empty', { at: ['glyph', String(g.glyphname), 'unicode', String(i + 1)], was: textOfNumber(u), glyph: String(g.glyphname) });
+  unread(`${g.glyphname}: a code point`, [{ at: ['glyph', String(g.glyphname), 'unicode', String(i + 1)], was: textOfNumber(typeof u === 'object' ? numberOrText(u) : u), glyph: String(g.glyphname) }]);
   return [];
 });
 
@@ -82,8 +82,11 @@ export function readGlyphs(text, { fileName = 'Font.glyphs' } = {}) {
   return readGlyphsData(parseOpenStep(text), { fileName });
 }
 
-/** The same, from parsed data (a .glyphs file, or a .glyphspackage put together by package.js). */
-export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
+/**
+ * The same, from parsed data (a .glyphs file, or a .glyphspackage put together by package.js).
+ * @param {any} doc @param {{ fileName?: string, asUser?: Set<string> }} [opts] asUser: for its own second reading, the tags of the axes that the first one gave a range no font can hold
+ */
+export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set() } = {}) {
   if (!doc || typeof doc !== 'object' || !Array.isArray(doc.fontMaster) || !doc.fontMaster.length) throw new Error(`${fileName} is not a .glyphs file.`);
   const formatVersion = isGlyphs2(doc) ? 2 : Number(doc['.formatVersion']);
   if (formatVersion !== 2 && formatVersion !== 3) throw new Error(`${fileName} is in Glyphs file format ${doc['.formatVersion']}; Stemma reads formats 2 and 3.`);
@@ -93,9 +96,15 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
   /** Numbers the file has that a font cannot hold, each left out or replaced. @type {import('../openingReport.js').OpeningProblem[]} */
   const unreadable = [];
   /** @type {Unread} */
-  const unread = (what, value, place, left = 'it was left out') => { unreadable.push({ file: fileName, problem: `${what} was ${value}, which is not a number a font can hold, ${place.used === undefined ? `so ${left}` : `and is now ${place.used}`}. Set it again`, fix: 'Set it in Stemma, or mend it in Glyphs and open the file again.', altered: true, places: [{ kind: 'unread', file: fileName, ...place }] }); };
-  const src = withAxisNumbers(given, unread);
-  for (const k of Object.keys(src)) if (!KNOWN_FONT_KEYS.has(k) && !k.startsWith('_')) skip(`font ${k}`);
+  const unread = (what, places, left = 'it was left out', layer = false) => {
+    const said = places.map(({ was, said: v = was }) => (v.trim() === '' ? 'empty' : v)).join(' and '), [{ used }] = places;
+    const problem = `${what} was ${said}, which ${places.length > 1 ? 'are not numbers' : 'is not a number'} a font can hold, ${used === undefined ? `so ${left}` : `and is now ${used}`}. Set it again${layer ? ' there' : ''}`;
+    unreadable.push({ file: fileName, problem, fix: layer ? 'Mend it in Glyphs and open the file again.' : 'Set it in Stemma, or mend it in Glyphs and open the file again.', altered: true, places: places.map(({ said: _, ...place }) => ({ kind: 'unread', file: fileName, ...place })) });
+  };
+  /** @param {any} obj @param {string} what */
+  const listed = (obj, what) => { if (Array.isArray(obj.customParameters ?? [])) return obj; skip(`${what} custom parameters that are no list`); return { ...obj, customParameters: undefined }; };
+  const src = withAxisNumbers({ ...listed(given, 'font'), fontMaster: given.fontMaster.map((/** @type {any} */ m) => listed(m, 'master')), ...(given.instances ? { instances: given.instances.map((/** @type {any} */ i) => listed(i, 'instance')) } : {}) }, unread, asUser);
+  for (const k of Object.keys(src)) if (!KNOWN_FONT_KEYS.has(k)) skip(`font ${k}`);
   const fontInfo = {};
   const fontMapped = infoFromParams(src.customParameters, fontInfo);
   for (const p of src.customParameters ?? []) if (!fontMapped.has(p.name) && !['Variable Font Origin', 'Axis Mappings', 'Feature for Feature Variations'].includes(p.name)) skip(`font custom parameter ${p.name}`);
@@ -125,7 +134,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
     const metrics = {};
     (m.metricValues ?? []).forEach((v, k) => { if (metricTypes[k]) metrics[metricTypes[k]] = numberOrText(v.pos); });
     const location = Object.fromEntries(axes.map((a, k) => [a.name, numberOr(m.axesValues?.[k])]));
-    for (const k of Object.keys(m)) if (!['id', 'name', 'axesValues', 'metricValues', 'iconName', 'visible', 'customParameters'].includes(k) && !k.startsWith('_')) skip(`master ${k}`);
+    for (const k of Object.keys(m)) if (!['id', 'name', 'axesValues', 'metricValues', 'iconName', 'visible', 'customParameters'].includes(k)) skip(`master ${k}`);
     const masterInfo = { ...GLYPHS_DEFAULT_INFO, ...fontInfo };
     const mapped = infoFromParams(m.customParameters, masterInfo);
     for (const p of m.customParameters ?? []) if (!mapped.has(p.name) && p.name !== 'Axis Location') skip(`master custom parameter ${p.name}`);
@@ -137,9 +146,12 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
   // User-space axes and instances, as glyphsLib builds them (axes.js).
   const srcMasters = src.fontMaster.map((m) => ({ ...m, id: String(m.id) }));
   const { axes: dsAxes, unmapped } = designspaceAxes(src, axes, srcMasters, srcMasters.find((m) => m.id === defaultMaster.id));
+  // An axis with no map has the masters' own values in the font, so those are read again by what a font can hold.
+  const tooFar = dsAxes.filter((a) => !asUser.has(a.tag) && !(fitsAxis(a.min) && fitsAxis(a.max)));
+  if (tooFar.length) return readGlyphsData(doc, { fileName, asUser: new Set([...asUser, ...tooFar.map((a) => a.tag)]) });
   const dsInstances = designspaceInstances(src, axes, dsAxes, unmapped, family);
   // Variable font settings (Glyphs 3 instances with type = variable) -> <variable-fonts> (#252).
-  const varFonts = variableFontSettings(src, dsAxes, family);
+  const varFonts = variableFontSettings(src, dsAxes, family).map((vf) => ({ ...vf, info: soundEntries(vf.info, (key, v, was) => unread(`the variable font setting ${vf.name}: the font info ${key}`, [{ at: ['instance', String(vf.number), key], was, said: v }])) }));
   for (const inst of src.instances ?? []) {
     const vf = inst.type === 'variable' ? varFonts.find((v) => v.name === String(inst.name ?? 'Regular')) : null;
     for (const p of inst.customParameters ?? []) {
@@ -158,13 +170,19 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
   // Smart parts (partsSettings) whose placements Stemma draws live: src/core/smart.js.
   const parts = new Set((src.glyphs ?? []).filter((g) => g.partsSettings?.length).map((g) => String(g.glyphname)));
   // Bracket layers, after glyphsLib's preflight: reverse brackets resolved, composites given their components' brackets.
-  /** @param {string} name @param {any} layer @param {[string, string]} what in words, and its key in the file @param {any[]} values @returns {boolean} whether the numbers that place the layer can be read; it is left out and said when not, since a made-up place would not show */
-  const placed = (name, layer, [what, key], values) => {
-    const bad = values.map((v) => numberOrText(v)).find((v) => v instanceof UnreadNumber), master = String(layer.associatedMasterId);
-    if (bad) unread(`${name}: ${what}${layer.name ? ` ${layer.name}` : ''} in ${masters.find((m) => m.id === master)?.name}`, bad.text, { at: ['glyph', name, 'layer', String(layer._from ?? layer.layerId), key], was: bad.text, glyph: name, master }, 'the layer was left out with its drawing, which is still in the Glyphs file');
-    return !bad;
+  // A layer's place is read only as far as the designspace has axes, and a layer with a bad number there is left out: at a made-up place nothing would show it.
+  /** @param {string} name @param {any} layer @param {string} what @param {{ v: any, at: string[] }[]} values @param {string} [left] @returns {boolean} whether the numbers that place the layer can be read; it is said when not */
+  const placed = (name, layer, what, values, left = 'the layer was left out with its drawing, which is still in the Glyphs file') => {
+    const master = String(layer.associatedMasterId);
+    const bad = values.flatMap(({ v, at }) => { const was = badDesign(v); return was === undefined ? [] : [{ at: ['glyph', name, 'layer', String(layer._from ?? layer.layerId), ...at], was, glyph: name, master }]; });
+    if (bad.length) unread(`${name}: ${what}${layer.name ? ` ${layer.name}` : ''} in ${masters.find((m) => m.id === master)?.name}`, bad, left, true);
+    return !bad.length;
   };
-  const pre = preflightBrackets(src.glyphs ?? [], masterIds, formatVersion, (g, l) => placed(String(g.glyphname), l, ['a limit of the bracket layer', 'axisRules'], (l._rules ?? []).flat()));
+  /** Where a number is in the file: in an attribute, or in the name of a Glyphs 2 layer. @param {string[]} attribute */
+  const inLayer = (...attribute) => (formatVersion > 2 ? attribute : ['name', ...attribute.slice(1, 2)]);
+  const pre = preflightBrackets(src.glyphs ?? [], masterIds, formatVersion, (g, l, own) => placed(String(g.glyphname), l, `a limit of the ${own ? 'bracket layer' : 'range of the layer'}`,
+    l._rules.slice(0, dsAxes.length).flatMap((/** @type {any[]} */ r, /** @type {number} */ k) => ['min', 'max'].map((end, side) => ({ v: r[side], at: inLayer('axisRules', String(k + 1), end) }))),
+    own ? undefined : `glyphs that use ${g.glyphname} get no bracket layer from it. The number is still in the Glyphs file`));
   const brackets = [];
   const masterLayers = new Map(); // glyph -> master id -> master layer, for implicit bracket layers
   const glyphLibs = new Map();
@@ -215,7 +233,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
       }
       const brace = masterIds.has(owner) && !masterIds.has(lid) && braceOf(layer, formatVersion);
       if (brace) {
-        if (!placed(name, layer, ['a coordinate of the brace layer', 'coordinates'], brace.coordinates)) continue;
+        if (!placed(name, layer, 'a coordinate of the brace layer', brace.coordinates.flatMap((v, k) => (dsAxes.some((a) => a.name === src.axes[k]?.name) ? [{ v, at: inLayer('coordinates', String(k + 1)) }] : [])))) continue;
         // A brace layer: one UFO layer per name in its master's UFO, and one sparse source each (glyphsLib to_ufo_layer, _to_designspace_source_layer).
         const key = `${owner}\u0000${brace.name}`;
         if (!braces.has(key)) braces.set(key, { master: owner, name: brace.name, coordinates: brace.coordinates, glifs: new Map() });
@@ -284,11 +302,11 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
     const location = Object.fromEntries(axes.map((a, k) => [a.name, k < b.coordinates.length ? b.coordinates[k] : m.location[a.name]]));
     return { ...b, dir: m.dir, sourceName: `${family} ${m.name} ${b.name}`, location, folder: `glyphs.${glyphFileName(b.name, new Set()).replace(/\.glif$/, '')}` };
   });
-  tree.set(dsPath, designspace(dsAxes, masters, dsInstances, dsRules, braceSources, variableFontsXML(varFonts)));
+  tree.set(dsPath, designspaceText({ axes: dsAxes, masters, instances: dsInstances, braceSources, ...dsRules }, variableFontsXML(varFonts), unread));
   for (const m of masters) {
     const ufo = m.dir;
     tree.set(`${ufo}/metainfo.plist`, writePlist({ creator: 'app.stemma', formatVersion: 3 }));
-    tree.set(`${ufo}/fontinfo.plist`, writePlist(soundEntries({ ...info, ...m.info, styleName: m.name, ...m.metrics }, (key, v, was) => unread(`${m.name}: ${METRIC_WORDS[key] ?? `the font info ${key}`}`, v, { at: ['master', m.id, key], was, master: m.id }))));
+    tree.set(`${ufo}/fontinfo.plist`, writePlist(soundEntries({ ...info, ...m.info, styleName: m.name, ...m.metrics }, (key, v, was) => unread(`${m.name}: ${METRIC_WORDS[key] ?? `the font info ${key}`}`, [{ at: ['master', m.id, key], was, said: v, master: m.id }]))));
     const lib = { 'public.glyphOrder': order, [MASTER_ID_KEY]: m.id };
     if (skipExport.length) lib['public.skipExportGlyphs'] = skipExport;
     tree.set(`${ufo}/lib.plist`, writePlist(lib));
@@ -378,15 +396,20 @@ function convertKerning(k, master, unread) {
   for (const [a, row] of Object.entries(k)) {
     const r = {};
     for (const [b, v] of Object.entries(row)) r[side(b, false)] = numberOrText(v);
-    out[side(a, true)] = soundEntries(r, (b, v, was) => unread(`${master.name}: the kerning of ${kernWord(side(a, true))} and ${kernWord(b)}`, v, { at: ['kerning', master.id, side(a, true), b], was, master: master.id }));
+    out[side(a, true)] = soundEntries(r, (b, v, was) => unread(`${master.name}: the kerning of ${kernWord(side(a, true))} and ${kernWord(b)}`, [{ at: ['kerning', master.id, side(a, true), b], was, said: v, master: master.id }]));
   }
   return out;
 }
 
-function designspace(axes, masters, instances, { rules = [], last = false, tag = null } = {}, braceSources = [], variableFonts = null) {
+/**
+ * The designspace file.
+ * @param {{ axes: any[], masters: any[], instances: any[], braceSources: any[], rules: any[], last: boolean, tag: string | null }} parts
+ * @param {string | null} variableFonts its <variable-fonts> @param {Unread} unread told each number the readers missed, which finiteDesignspace replaces or leaves out
+ */
+export function designspaceText(parts, variableFonts, unread) {
+  const { axes, masters, instances, braceSources, rules, last, tag } = finiteDesignspace(parts, unread);
   const lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<designspace format="5.0">'];
-  // Every number goes through here. The readers above have replaced or left out what the file has that is none, so this is for one they missed.
-  const n = (/** @type {any} */ v) => { if (!Number.isFinite(v)) throw new Error(`designspace: cannot write ${v} as a number`); return formatNumber(v); };
+  const n = formatNumber;
   if (axes.length) {
     lines.push('  <axes>');
     for (const a of axes) {
@@ -510,7 +533,7 @@ function layerGlif(name, unicodes, layer, withNote, skip, parts, unread, master)
   if (outline.length) out.push('\t<outline>', ...outline, '\t</outline>');
   if (Object.keys(ids.nodeTypes).length) glyphLib = { ...glyphLib, 'com.stemma.nodeTypes': ids.nodeTypes };
   if (Object.keys(values).length) glyphLib = { ...glyphLib, 'com.stemma.componentValues': values };
-  glyphLib = soundEntries(glyphLib, (key, v, was) => unread(`${name}: ${SETTING_WORDS[key] ?? 'one of its settings'}`, v, { at: ['glyph', name, 'layer', String(layer.layerId), key], was, glyph: name, master }));
+  glyphLib = soundEntries(glyphLib, (key, v, was) => unread(`${name}: ${SETTING_WORDS[key] ?? 'one of its settings'}`, [{ at: ['glyph', name, 'layer', String(layer.layerId), key], was, said: v, glyph: name, master }]));
   if (Object.keys(glyphLib).length) out.push('\t<lib>', ...toPlistLines(glyphLib, 2), '\t</lib>');
   out.push('</glyph>', '');
   return out.join('\n');

@@ -32,7 +32,7 @@ export const numberOr = (v, fallback = 0) => (v === undefined || v === null || v
 /** numberOr for a number that only soundEntries reads next: one that cannot be read comes with its text. @param {any} v @param {number} [fallback] @returns {any} */
 export const numberOrText = (v, fallback = 0) => {
   const n = v instanceof UnreadNumber ? v : numberOr(v, fallback);
-  return typeof n === 'number' && !Number.isFinite(n) ? new UnreadNumber(String(v), 'real', String(n)) : n;
+  return typeof n === 'number' && !Number.isFinite(n) ? new UnreadNumber(typeof v !== 'object' ? String(v) : Array.isArray(v) ? 'a list' : 'a dictionary', 'real', String(n)) : n;
 };
 const param = (list, name) => (list ?? []).find((p) => p.name === name && String(p.disabled) !== '1')?.value;
 const withoutParams = (list, names) => { const out = (list ?? []).filter((p) => !names.includes(p.name)); return out.length ? out : undefined; };
@@ -91,7 +91,7 @@ export function upgradeGlyphs2(src) {
     const extra = Object.fromEntries(Object.entries(m).filter(([k]) => !MASTER_USED.has(k)));
     return {
       ...extra,
-      axesValues: axes.map((a) => numberOrText(m[AXIS_KEYS[a.index]], a.def)), // readGlyphs.js mends one that cannot be read, as below
+      axesValues: axes.map((a) => numberOrText(m[AXIS_KEYS[a.index]], a.def)), // axisNumbers.js mends one that cannot be read, as below
       customParameters: withoutParams(m.customParameters, ['Master Name']),
       id: m.id,
       metricValues: [{ pos: numberOrText(m.ascender, 800) }, { pos: numberOrText(m.capHeight, 700) }, { pos: numberOrText(m.xHeight, 500) }, {}, { pos: numberOrText(m.descender, -200) }],
@@ -114,8 +114,8 @@ export function upgradeGlyphs2(src) {
     ...out,
     '.formatVersion': '3',
     '.upgradedFrom': '2',
-    // implicit: not a Glyphs key; the axis came from no Axes parameter, so glyphsLib may drop it (axes.js); missing: the design value of a master without one.
-    axes: axes.map((a) => ({ name: a.name, tag: a.tag, ...(a.hidden ? { hidden: '1' } : {}), ...(a.implicit != null ? { implicit: a.implicit, missing: a.def } : {}) })),
+    // implicit: not a Glyphs key; the axis came from no Axes parameter, so glyphsLib may drop it (axes.js); missing: the design value of a master without one; masterKey, instanceKey: the fields the values come from.
+    axes: axes.map((a) => ({ name: a.name, tag: a.tag, ...(a.hidden ? { hidden: '1' } : {}), ...(a.implicit != null ? { implicit: a.implicit, missing: a.def } : {}), masterKey: AXIS_KEYS[a.index], instanceKey: INSTANCE_AXIS_KEYS[a.index] })),
     customParameters: withoutParams(src.customParameters, ['Axes']),
     features: src.features?.map(({ name, ...f }) => ({ ...f, tag: name })),
     fontMaster,
