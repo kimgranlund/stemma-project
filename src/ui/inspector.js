@@ -55,17 +55,23 @@ export function sectionKey(session, m) {
 /**
  * The handlers of a field in a section that is taken down when something else is selected. Chromium fires a change
  * for the value typed in a field it removes; WebKit fires none (Playwright's WebKit, tried 23 December 2026), so there
- * the value is written once the section is down. Called while the section is built.
+ * the value is written once the section is down, unless it is blank or the one shown. Called while the section is built.
  * @param {(input: HTMLInputElement) => void} write
+ * @param {() => any} shown the value the field shows when nothing is typed
  */
-export function typedField(write) {
+export function typedField(write, shown) {
   /** @type {{ input: HTMLInputElement, text: string } | null} */
   let typed = null;
   // Not in the clean-up itself, which runs inside the redraw. A value put back by an edit meanwhile is not the typed one.
   onCleanup(() => queueMicrotask(() => { if (typed && typed.input.value === typed.text) write(typed.input); }));
   return {
-    input: (/** @type {any} */ e) => { typed = { input: e.currentTarget, text: e.currentTarget.value }; },
+    input: (/** @type {any} */ e) => {
+      const input = e.currentTarget, text = input.value;
+      typed = text.trim() === '' || text === String(shown()) ? null : { input, text };
+    },
     change: (/** @type {any} */ e) => { typed = null; write(e.currentTarget); },
+    // Left with no change: nothing waits. Still the active element, it is the window that lost the focus.
+    blur: (/** @type {any} */ e) => { if (e.currentTarget.isConnected && document.activeElement !== e.currentTarget) typed = null; },
   };
 }
 
@@ -153,8 +159,8 @@ export function mountInspector({ ui, session, root, measure }) {
       const v = input.value.trim() === '' ? NaN : Number(input.value);
       if (Number.isFinite(v)) set(v);
       input.value = String(value());
-    });
-    return tpl`<label class="field-in"><span class="field-label">${label}</span><input type="number" step="1" data-axis=${axis} aria-label=${`${label} position`} value=${value} onInput=${on.input} onChange=${on.change} /></label>`;
+    }, value);
+    return tpl`<label class="field-in"><span class="field-label">${label}</span><input type="number" step="1" data-axis=${axis} aria-label=${`${label} position`} value=${value} onInput=${on.input} onChange=${on.change} onBlur=${on.blur} /></label>`;
   };
 
   /** What a section's fields write to: the thing it was built for, in the glyph and master in view then. @param {string} id */

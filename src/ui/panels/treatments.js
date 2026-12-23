@@ -182,6 +182,7 @@ export default {
         const at = typedFor, now = picks();
         typedFor = null;
         if (!at || (at.history === now.history && at.cuts === now.cuts)) change(name, field.value, field, value);
+        else field.value = value; // still here for the next cut: show its own
       };
       const settle = (reject) => run(() => {
         const p = preview();

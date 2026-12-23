@@ -98,8 +98,10 @@ export function mountInfo({ ui, session, root, measure }) {
   function Fields(id, at) {
     const from = { ...typedHere(session), id };
     return /** @type {const} */ (['x', 'y']).map((axis) => {
-      const on = typedField((input) => { setTypedPosition(session, from, axis, Number(input.value)); });
-      return tpl`<span class="muted">${axis}</span><span><input data-axis=${axis} type="number" step="1" value=${() => at()[axis]} onInput=${on.input} onChange=${on.change} /></span>`;
+      // A memo, so an edit elsewhere in the font leaves a value being typed: only a new value here is drawn over it.
+      const shown = createMemo(() => at()[axis]);
+      const on = typedField((input) => { setTypedPosition(session, from, axis, Number(input.value)); }, shown);
+      return tpl`<span class="muted">${axis}</span><span><input data-axis=${axis} type="number" step="1" value=${shown} onInput=${on.input} onChange=${on.change} onBlur=${on.blur} /></span>`;
     });
   }
 

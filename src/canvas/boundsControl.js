@@ -27,18 +27,26 @@ export function mountBoundsControl({ session, root, onStatus, signal }) {
   const pivot = /** @type {HTMLSelectElement} */ (root.querySelector('select'));
 
   let cancelled = false;
-  // What each field was last filled from: a value typed over it is for those points, in that glyph, master and font, though
-  // others are selected by the time the field is left (#951).
+  // What was in view when each field was last filled or typed in: its value is for those points, in that glyph, master and
+  // font, though others are selected by the time the field is left (#951).
   /** @type {Record<string, { text: string, history: any[], glyphId: string | null, master: string, ids: string[] }>} */
   const from = {};
+  const spanOf = (/** @type {any} */ b, /** @type {string} */ axis) => fmt(axis === 'width' ? b.points.xMax - b.points.xMin : b.points.yMax - b.points.yMin);
+  /** @param {string} axis @param {any} b the selection's boxes */
+  const keep = (axis, b) => {
+    const s = session.state;
+    from[axis] = { text: spanOf(b, axis), history: s.undoStack, glyphId: glyphIdOf(session.font, s.glyph), master: s.master, ids: [...s.selection].filter((id) => findPoint(session.layer, id)) };
+  };
   function resize(axis) {
     const el = axis === 'width' ? w : h;
     const v = Number(el.value), at = from[axis], s = session.state;
-    // Escape, a blank, or the value shown: nothing to do.
-    if (cancelled || !at || el.value.trim() === '' || fmt(v) === at.text) { cancelled = false; update(); return; }
+    // Escape or a blank: nothing to do.
+    if (cancelled || !at || el.value.trim() === '') { cancelled = false; update(); return; }
     const name = at.history === s.undoStack ? glyphNameOf(session.font, at.glyphId) : null;
     const glyph = name ? session.font.glyphs[name] : null, layer = layerInView(glyph, at.master);
     if (!name || !layer || !at.ids.every((id) => findPoint(layer, id))) { update(); return; } // gone: written nowhere
+    const b = selectionBounds(layer, new Set(at.ids));
+    if (!b || fmt(v) === spanOf(b, axis)) { update(); return; } // the size they have
     // All masters means every source of the glyph, its intermediate layers too, the layer in view first (#251).
     const masters = s.allMasters ? [at.master, ...sourceTargets(glyph).filter((id) => id !== at.master)] : [at.master];
     const r = resizeSteps(session.font, glyph, new Set(at.ids), { [axis]: v, pivot: pivot.value }, masters);
@@ -57,6 +65,7 @@ export function mountBoundsControl({ session, root, onStatus, signal }) {
       if (e.key === 'Enter') { e.preventDefault(); el.blur(); }
       else if (e.key === 'Escape') { e.stopPropagation(); cancelled = true; el.blur(); }
     }, { signal });
+    el.addEventListener('input', () => { const b = selectionBounds(session.layer, session.state.selection); if (b) keep(axis, b); }, { signal });
     el.addEventListener('blur', () => resize(axis), { signal });
   }
 
@@ -65,11 +74,10 @@ export function mountBoundsControl({ session, root, onStatus, signal }) {
     const b = editingInView(s) ? selectionBounds(session.layer, s.selection) : null;
     if (!b) { root.hidden = true; return; }
     root.hidden = false;
-    const P = b.points;
-    for (const [el, axis, span] of /** @type {[HTMLInputElement, string, number][]} */ ([[w, 'width', P.xMax - P.xMin], [h, 'height', P.yMax - P.yMin]])) {
+    for (const [el, axis] of /** @type {[HTMLInputElement, string][]} */ ([[w, 'width'], [h, 'height']])) {
       if (document.activeElement === el && el.value !== from[axis]?.text) continue; // being typed in
-      el.value = fmt(span);
-      from[axis] = { text: el.value, history: s.undoStack, glyphId: glyphIdOf(session.font, s.glyph), master: s.master, ids: [...s.selection].filter((id) => findPoint(session.layer, id)) };
+      keep(axis, b);
+      el.value = from[axis].text;
     }
     ink.textContent = b.ink ? `Ink ${fmt(b.ink.xMax - b.ink.xMin)} × ${fmt(b.ink.yMax - b.ink.yMin)} · Points` : 'Points';
   }

@@ -18,7 +18,8 @@
 // same row after a click, a Shift-click and a move by the keyboard, and a Shift-click takes a
 // selected path out with its handles; Cuts' Bake and Remove keep focus in the section; a closed pane leaves nothing behind; there are no page errors;
 // a coordinate typed in Selection and not entered is written to what it was typed for, and nowhere once that is gone;
-// and so are Info's fields, the width of the selected points, a pair's kerning and a cut's parameter;
+// and so are Info's fields, the width of the selected points, a pair's kerning and a cut's parameter,
+// where a value put back, reset or typed over leaves nothing behind for the next; a slider held while its component leaves the view writes nothing;
 // Spacing's fields take every key they name and dim a field that is off; Kerning says which record wins in words, and in
 // forced colours underlines the sorted header; hidden words below the fold never make the page itself scroll;
 // and all visible text in each pane keeps 4.5:1 contrast.
@@ -185,6 +186,60 @@ async function typedElsewhere(browser) {
     const wrote = leave === font ? after.undo : after.undo - before.undo - own;
     const wanted = Object.keys(want).length && !what.startsWith('Info, an undo') ? 1 : 0;
     check(JSON.stringify(changed) === JSON.stringify(want) && wrote === wanted && !errors.length, `a value typed and left: ${what}`, JSON.stringify({ changed, want, wrote, errors }));
+    errors.length = 0;
+  }
+  // A value put back, reset or typed over is over: what is typed next is for what is in view then. A step is a text to
+  // type, a key in brackets, or what changes meanwhile; the sliders are held while it does.
+  const P = '[data-subpane="kerning"] tr[data-kern-pair="n v"] input', S = '#info input[data-smart-axis="Tall"]';
+  const kern = (s) => s.tools.edit([['o', -10, 'm-light'], ['o', -20, 'm-bold'], ['v', -40, 'm-bold']].map(([second, value, m]) => ({ op: 'setKerningPair', args: { first: 'n', second, value, masters: [m] } })), { why: 'Kern' });
+  const lone = (s) => s.tools.edit([{ op: 'setKerningPair', args: { first: 'n', second: 'o', value: -10, masters: ['m-light'] } }, { op: 'setKerningPair', args: { first: 'n', second: 'v', value: -40, masters: ['m-bold'] } }], { why: 'Kern' });
+  const wider = (s) => { s.tools.edit([{ op: 'moveNodes', args: { ids: ['n7'], dx: 50, dy: 0 } }], { why: 'Wider' }); s.canvas.setSelection(['n2', 'n7']); };
+  const away = (s) => s.tools.edit([{ op: 'moveNodes', args: { ids: ['n4'], dx: 5, dy: 0 } }], { why: 'The agent moves another node' });
+  const smart = (s) => {
+    s.tools.edit([{ op: 'addGlyphAxis', args: { glyph: 'o', name: 'Tall', min: 0, max: 100 } }], { why: 'Axis' });
+    s.tools.edit([{ op: 'addSmartLayer', args: { glyph: 'o', location: { Tall: 0 } } }], { why: 'Smart layer' });
+    for (const glyph of ['n', 'v']) s.tools.edit([{ op: 'addComponent', args: { base: 'o', transform: [1, 0, 0, 1, 900, 0] } }], { glyph, allMasters: true, why: 'Place o' });
+    s.canvas.setSelection([]);
+  };
+  const toV = (s) => s.canvas.setGlyph('v'), unplace = (s) => s.tools.edit([{ op: 'deleteComponent', args: { id: s.layer.components[0].id } }], { why: 'Delete', allMasters: true });
+  const stay = () => {}, next = (s) => s.canvas.setSelection(['n4']);
+  /** @type {[string, string | null, Function, string, (string | Function)[], Record<string, unknown>, string?][]} */
+  const again = [
+    ['kerning put back, then another master', 'kerning', kern, K, ['-77', '-10', '[blur]', bold, '-50', '[Enter]'], { 'm-bold n o': -50 }],
+    ['kerning reset by another master', 'kerning', kern, K, ['-77', bold, '-50', '[Enter]'], { 'm-bold n o': -50 }],
+    ['kerning put back, then another font', 'kerning', kern, K, ['-77', '-10', '[blur]', font, '-50', '[Enter]'], { 'm-light n o': -50 }],
+    ['kerning of a row that went, then another pair', 'kerning', lone, K, ['-77', bold, '-33', '[Enter]'], { 'm-light n o': -77, 'm-bold n v': -33 }, P],
+    ['Info put back, then another node', null, point, X, ['777', '80', '[blur]', next, '555', '[Enter]'], { 'n/m-light/n4': 555 }],
+    ['Info, another node moved meanwhile', null, point, X, ['777', away, '[blur]'], { 'n/m-light/n2': 777, 'n/m-light/n4': 'moved' }],
+    ['width put back, then another master', null, two, W, ['333', '200', '[blur]', bold, '300', '[Enter]'], { 'n/m-bold/n2': 'moved', 'n/m-bold/n7': 'moved' }],
+    ['width typed over in another master', null, two, W, ['333', bold, '300', '[Enter]'], { 'n/m-bold/n2': 'moved', 'n/m-bold/n7': 'moved' }],
+    ['width as it was before an undo', null, wider, W, ['300', undo, '250', '[Enter]'], { 'n/m-light/n2': 'moved', 'n/m-light/n7': 'moved' }],
+    ['cut put back, then another cut', 'treatments', fills, A, ['33', '0', '[blur]', nextCut, '8', '[Enter]'], { proposal: 1 }, A.replace('angle', 'weight')],
+    ...[['let go', stay, 1], ['another glyph', toV, 0], ['another master', bold, 0], ['another font', font, 0], ['the component deleted', unplace, 0]].map(([w, leave, n]) => [`slider, ${w}`, null, smart, S, ['[down]', leave, '[up]'], { sliders: n }]),
+  ];
+  for (const [what, pane, prepare, field, steps, want, then] of again) {
+    await page.goto(url);
+    await page.waitForFunction(() => window.stemma?.session);
+    if (pane) await openPane(page, pane);
+    const act = (fn) => page.evaluate(`(async () => { await (${fn})(window.stemma.session); })()`);
+    await act(prepare);
+    await page.waitForTimeout(60);
+    const before = await now(), sets = () => page.evaluate(() => window.stemma.session.state.undoStack.filter((e) => e.label.startsWith('Set Tall')).length);
+    let into = field;
+    for (const step of steps) {
+      if (typeof step === 'function') { await act(step); if (then) into = then; }
+      else if (step === '[blur]') await page.evaluate(() => document.activeElement?.blur());
+      else if (step === '[Enter]') await page.keyboard.press('Enter');
+      else if (step === '[up]') await page.mouse.up();
+      else if (step === '[down]') { const b = await page.locator(field).boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.mouse.move(b.x + b.width / 4, b.y + b.height / 2, { steps: 3 }); }
+      else { await page.locator(into).click(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type(step); }
+      await page.waitForTimeout(60);
+    }
+    const after = await now();
+    const keys = Object.keys(after.at).filter((k) => before.at[k] !== after.at[k]);
+    const got = 'sliders' in want ? { sliders: await sets() } : 'proposal' in want ? { proposal: keys.length } : Object.fromEntries(keys.map((k) => [k, want[k] === 'moved' ? 'moved' : after.at[k]]));
+    const same = (o) => JSON.stringify(Object.entries(o).sort());
+    check(same(got) === same(want) && !errors.length, `a value typed again: ${what}`, JSON.stringify({ got, want, errors }));
     errors.length = 0;
   }
   await page.close();

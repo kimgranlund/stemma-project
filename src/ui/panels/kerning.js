@@ -158,7 +158,8 @@ function Pane({ ui, session, head }) {
       return true;
     } catch (err) { setNote({ text: err instanceof Error ? err.message : String(err), warn: true }); return false; }
   };
-  // What a value is being typed for: a change can come after another master or font is in view (#951).
+  // What the last text typed is for: a change can come after another master or font is in view (#951). Taken anew at each
+  // input, since a value put back or reset ends with no change to say so.
   /** @type {{ history: any[], master: string } | null} */
   let typedFor = null;
   /** The master to write a typed value in, or null when its font was closed or its pair is gone. @param {KernRow} r */
@@ -250,7 +251,7 @@ function Pane({ ui, session, head }) {
             const stored = () => byKey().get(key)?.value ?? r.value;
             return tpl`<tr data-kern-key=${key} data-kern-pair=${pair}><td><code>${r.left}</code></td><td><code>${r.right}</code></td>
               <td class="num"><input type="number" step="any" size="5" data-act="value" aria-label=${`Kerning of ${pair}`} value=${stored}
-                onInput=${() => { typedFor ??= { history: session.state.undoStack, master: list().id }; }}
+                onInput=${() => { typedFor = { history: session.state.undoStack, master: list().id }; }}
                 onChange=${(e) => {
                   const field = e.currentTarget, value = parseKernValue(field.value), master = typedIn(r);
                   if (value === null || master === null || !commit(kernPairSteps(r, master, value), `Kern ${pair}`)) field.value = String(stored());
