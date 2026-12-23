@@ -17,6 +17,7 @@ import { handleTask } from '../src/workers/tasks.js';
 import { createWorkerPool } from '../src/workers/pool.js';
 import { hitComponent } from '../src/canvas/hittest.js';
 import { createSelectTool } from '../src/canvas/selectTool.js';
+import { IS_MAC } from '../src/canvas/keymap.js';
 import { drawOutline } from '../src/canvas/render.js';
 import { createKeyed } from '../src/canvas/keyed.js';
 import { pathToD } from '../src/core/svgpath.js';
@@ -52,14 +53,14 @@ const L = 'm-light', B = 'm-bold';
 const offset = (s, glyph = 'bar', mid = L) => s.font.glyphs[glyph].layers[mid].components[0].transform.slice(4, 6);
 
 /** A Select tool on a fake stage, zoom 1, font y 0 at screen y 1000. Events in font units. */
-function harness(s) {
+function harness(s, options = {}) {
   globalThis.window ??= /** @type {any} */ (new EventTarget());
   const input = /** @type {any} */ (new EventTarget());
   input.setPointerCapture = () => {};
   input.ownerSVGElement = { getBoundingClientRect: () => ({ left: 0, top: 0 }) };
   const status = [];
   const view = createView({ zoom: 1, tx: 0, ty: 1000 });
-  const tool = createSelectTool({ session: s, view, input, requestRender() {}, onStatus: (m) => status.push(m) });
+  const tool = createSelectTool({ session: s, view, input, requestRender() {}, onStatus: (m) => status.push(m), ...options });
   // A clock the test moves: each press comes a second after the last, so two clicks are a double-click only when asked (quick).
   let clock = 0;
   const realNow = performance.now;
@@ -380,4 +381,27 @@ test('the Info panel counts points and components apart when several are selecte
   const id = s.layer.components[0].id;
   const m = infoModel({ font: s.font, glyph: 'bar', master: L, layer: s.layer, selection: [id, s.layer.paths[0].points[0].id], measure: measureLayer });
   assert.deepEqual(m, { kind: 'many', count: 2, components: 1, byAgent: false, size: null });
+});
+
+// ------------------------------------------------------------------ Select all, Copy and Paste with another tool in hand
+
+test('with another tool in hand Select all, Copy and Paste work on the outline as with Select, in one undo step', () => {
+  const run = (/** @type {any} */ options) => {
+    const s = createSession({ font: createSampleFont(), glyph: 'n' });
+    const h = harness(s, options);
+    /** @type {string[]} */
+    const taken = [];
+    const key = (/** @type {string} */ k) => h.key(k, { metaKey: IS_MAC, ctrlKey: !IS_MAC, preventDefault() { taken.push(k); } });
+    const points = () => s.layer.paths.flatMap((/** @type {any} */ p) => p.points).length;
+    const before = points(), undo = s.state.undoStack.length;
+    try { for (const k of ['a', 'c', 'v']) key(k); } finally { h.dispose(); }
+    return { taken: taken.join(''), grew: points() / before, steps: s.state.undoStack.slice(undo).map((/** @type {any} */ u) => u.label), picked: s.state.selection.size / before, layers: JSON.stringify(s.glyph.layers) };
+  };
+  const select = run({}), other = run({ isActive: () => false });
+  assert.deepEqual([select.taken, select.grew, select.picked, select.steps.length], ['acv', 2, 1, 1]);
+  assert.deepEqual(other, select);
+  const proof = run({ shown: () => false });
+  assert.deepEqual([proof.taken, proof.grew, proof.picked, proof.steps.length], ['', 1, 0, 0], 'no outline shows');
+  const drag = run({ held: () => true });
+  assert.deepEqual([drag.taken, drag.grew, drag.steps.length], ['a', 1, 0], 'a press is in progress');
 });

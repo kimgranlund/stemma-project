@@ -57,6 +57,7 @@ export function createStageHalf({ name, svg, session, scene, focused, tool, requ
     isActive: () => focused() && (tool() === 'select' || tool() === 'lasso'),
     hasKeys: focused,
     shown: () => Boolean(scene()),
+    held: () => presses.held,
     lasso: () => tool() === 'lasso',
     onZoom: (to) => zoomKey(to),
   });

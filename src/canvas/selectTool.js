@@ -16,6 +16,7 @@ import { canvasKey, yieldsToControl, inPageText, onKeyboardControl, ALT_NAME } f
 
 /**
  * shown: false while the half shows Proof, Grid or Table, where Select all is for their text;
+ * held: a pointer pressed on this stage is still down;
  * isActive: false while another tool (Pen, Measure) has the pointer; panning,
  * zooming and undo work whatever the tool. hasKeys: false while this stage's
  * half of a split is not the focused one, so one key press acts once, in the
@@ -23,7 +24,7 @@ import { canvasKey, yieldsToControl, inPageText, onKeyboardControl, ALT_NAME } f
  * (Shift-V) is in hand, so a drag on empty canvas draws a free-form outline. onZoom:
  * a zoom key (in, out, fit, actual) for the half this tool's stage is in.
  */
-export function createSelectTool({ session, view, input, requestRender, onStatus, onEmptyClick, isActive = () => true, hasKeys = () => true, shown = () => true, lasso = () => false, onZoom = (/** @type {string} */ _to) => {} }) {
+export function createSelectTool({ session, view, input, requestRender, onStatus, onEmptyClick, isActive = () => true, hasKeys = () => true, shown = () => true, held = () => false, lasso = () => false, onZoom = (/** @type {string} */ _to) => {} }) {
   const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
   const { signal } = ac;
   let drag = null; // { kind, start, startGlyph, hit, step, moved, ... }
@@ -339,10 +340,16 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       if (m) { e.preventDefault(); if (m.id !== session.state.master) session.canvas.setMaster(m.id); } // from an intermediate layer, its master's key goes back to the master
       return;
     }
-    // Select all is a command of the Edit menu in Glyphs, not of a tool (Handbook, Anchors, read 22 December 2026), so it
-    // takes the points with any tool in hand. The browser's own would take the page's text, the stage with it.
+    // Select all, Copy and Paste are commands of the Edit menu in Glyphs, not of a tool (Handbook, Anchors and Duplicating
+    // Paths, read 22 December 2026), so they work on the outline with any tool in hand. The browser's own Select all would
+    // take the page's text, the stage with it. A Pen draft is not in the glyph yet: it is not copied, and a paste leaves it.
+    const edit = k.cmd === 'selectAll' || k.cmd === 'copy' || k.cmd === 'paste';
+    if (edit && (!shown() || inPageText(e.target))) return;
+    // Text selected on the page (a question on the canvas, the log) copies as text, not as outline. A press in progress
+    // keeps the glyph it began on.
+    if (k.cmd === 'copy') { if (!held() && sel().size && !String(window.getSelection?.() ?? '')) { e.preventDefault(); copy(); } return; }
+    if (k.cmd === 'paste') { if (!held() && clipboard) { e.preventDefault(); paste(); } return; }
     if (k.cmd === 'selectAll') {
-      if (!shown() || inPageText(e.target)) return;
       e.preventDefault();
       dropPageText();
       session.canvas.setSelection(layer().paths.flatMap((p) => p.points.map((q) => q.id)));
@@ -351,9 +358,6 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (!isActive()) return;
     const cutMode = session.state.cutMode;
     switch (k.cmd) {
-      // Text selected on the page (the chat, the log) copies as text, not as outline.
-      case 'copy': if (sel().size && !String(window.getSelection?.() ?? '')) { e.preventDefault(); copy(); } return;
-      case 'paste': if (clipboard) { e.preventDefault(); paste(); } return;
       case 'union': e.preventDefault(); unionSelected(); return;
       case 'splitCorner': if (!cutMode) { e.preventDefault(); splitOrJoin(); } return;
       case 'cutMode':
