@@ -12,7 +12,8 @@
 //
 // Node only (node:fs), so it lives outside src/, whose code also runs in the page.
 
-import { readFile, writeFile, mkdir, rm, rename, readdir, stat, lstat, realpath } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rm, rename, readdir, stat, lstat, realpath, access, chmod, constants } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { join, resolve, basename, dirname, extname, sep } from 'node:path';
 import { nodeCollections } from './collections.mjs';
 import { createSession } from '../src/agent/session.js';
@@ -24,6 +25,37 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { useSurface } from '../src/surfaces/index.js';
 import { hashBytes } from '../src/formats/filePaths.js';
 import { findProjectRoot } from '../src/store/project.js';
+
+/** A file replaceFile was writing, by its path: a dot, eight digits and the ending a save's own unfinished files have (src/store/project.js, TMP). */
+const UNFINISHED = /(^|\/)\.[0-9a-f]{8}\.stemma-tmp$/;
+/** Refusals of a new file or a rename beside a file that may itself be written: the folder's permissions, another program's lock, a mount, a path with no room for the new file's name. */
+const NO_RENAME = new Set(['EACCES', 'EPERM', 'EBUSY', 'EXDEV', 'ENAMETOOLONG']);
+
+/**
+ * Write a file so that a stop at any point leaves the old one or the new one, never a part (#900): the bytes go to a new
+ * file in the same folder, which then takes the name. A link stays a link, and the file it leads to is replaced; the
+ * permissions stay, and a file that may not be written is refused as before. Where the folder takes no new file or
+ * rename, the file is written in place, and put back as it was (a new one removed) when that fails.
+ * @param {string} path @param {string | Uint8Array} data
+ */
+async function replaceFile(path, data) {
+  const abs = await realpath(path).catch(() => path);
+  const was = await stat(abs).catch(() => null);
+  if (was) await access(abs, constants.W_OK);
+  // A short name of its own: a glyph's file name can be as long as a name may be.
+  const tmp = join(dirname(abs), `.${randomUUID().slice(0, 8)}.stemma-tmp`);
+  try {
+    await writeFile(tmp, data, { flag: 'wx' });
+    if (was) await chmod(tmp, was.mode & 0o777);
+    await rename(tmp, abs);
+  } catch (err) {
+    const { code } = /** @type {any} */ (err);
+    if (code !== 'EEXIST') await rm(tmp, { force: true }).catch(() => {}); // one that was there is not this write's; the write's own error is the one to report
+    if (!NO_RENAME.has(code)) throw err;
+    const old = was && await readFile(abs);
+    try { await writeFile(abs, data); } catch (e) { await (old ? writeFile(abs, old) : rm(abs, { force: true })).catch(() => {}); throw e; }
+  }
+}
 
 /**
  * The file system adapter (src/store/fs.js) over a folder on disk. Every path stays inside
@@ -97,7 +129,9 @@ export function createNodeFS(root) {
       try { return new Uint8Array(await readFile(await inside(at(p)))); } catch (err) { if (/** @type {any} */ (err).code === 'ENOENT' || /** @type {any} */ (err).code === 'EISDIR') return null; throw err; }
     },
     /** @param {string} p @param {string | Uint8Array} data */
-    async write(p, data) { const abs = await inside(at(p)); await mkdir(dirname(abs), { recursive: true }); await writeFile(abs, data); },
+    async write(p, data) { const abs = await inside(at(p)); await mkdir(dirname(abs), { recursive: true }); await replaceFile(abs, data); },
+    /** Remove a file a stopped process left unfinished. One younger than a minute may be another process's, still at work. @param {string} p */
+    async sweep(p) { const abs = await inside(at(p)), s = await stat(abs).catch(() => null); if (s && Date.now() - s.mtimeMs > 60_000) await rm(abs, { force: true }); },
     /** @param {string} p */
     async remove(p) { await rm(await inside(at(p)), { force: true }); },
     /** @param {string} prefix */
@@ -123,11 +157,15 @@ function bufferedFS(disk) {
   const pending = new Map();
   /** @type {Map<string, string | null>} */
   const seen = new Map();
+  /** @type {Array<[string, string | null]>} */
+  const done = [];
   const bytesOf = (/** @type {string | Uint8Array} */ d) => (typeof d === 'string' ? new TextEncoder().encode(d) : d);
   return {
     list: disk.list, rename: disk.rename, removeTree: disk.removeTree,
     /** Each file the sync read from disk, with its hash as read then (null: not there). */
     seen,
+    /** Each path flush has written or removed, also when it then failed, with the hash of what was written (null: removed). */
+    done,
     /** @param {string} p */
     async read(p) {
       if (pending.has(p)) { const d = pending.get(p); return d == null ? null : bytesOf(d); }
@@ -140,14 +178,11 @@ function bufferedFS(disk) {
     /** @param {string} p */
     async remove(p) { pending.set(p, null); },
     /**
-     * Write what was held, except the paths skip names; returns each path written or removed, with the hash
-     * of what was written (null: removed).
+     * Write what was held, except the paths skip names; returns done.
      * @param {(p: string) => boolean} [skip]
      * @returns {Promise<Array<[string, string | null]>>}
      */
     async flush(skip = () => false) {
-      /** @type {Array<[string, string | null]>} */
-      const done = [];
       for (const [p, d] of pending) { if (skip(p)) continue; await (d == null ? disk.remove(p) : disk.write(p, d)); done.push([p, d == null ? null : hashBytes(bytesOf(d))]); }
       pending.clear();
       return done;
@@ -169,11 +204,13 @@ function bufferedFS(disk) {
  * the last is a conflict. With none, the files Stemma changed are written; with any, nothing is. Then
  * link.reload reads the folder again, so the session, the store's copy and the baseline are the folder as
  * it is: a later save can never write this session's older copy of a file over a newer one.
- * A save that is refused, or whose reload fails, leaves the baseline saying what is in the folder: as it
+ * A save that is refused, that stops part way in the folder, or whose reload fails, leaves the baseline saying what is in the folder: as it
  * was, plus the files this save did write. The store's sync alone would record every file it meant to write.
  * @param {any} store
  * @param {{ list: (prefix?: string) => Promise<string[]>, write: (path: string, data: string) => Promise<void> }} mem the file system the store keeps its projects in
- * @param {{ reload: null | ((found: { changed: string[], conflicts: string[], baseline: Record<string, string> }) => Promise<Reloaded>), synced: () => void }} link set by openHost once the session exists
+ * @param {{ reload: null | ((found: { changed: string[], conflicts: string[], baseline: Record<string, string> }) => Promise<Reloaded>), synced: () => void, stopped: boolean, partly: boolean, wrote: boolean }} link set by openHost once the session exists; stopped: the last sync
+ *   did not finish, so the folder may lack changes the session counts as saved; partly: some of its files
+ *   were written; wrote: a sync has written to the folder
  */
 function linkingStore(store, mem, link) {
   /** Write the baseline of a project in the store. @param {string} projectId @param {Record<string, string>} state */
@@ -187,22 +224,35 @@ function linkingStore(store, mem, link) {
     async syncLinked({ projectId, handle }) {
       /** @type {Record<string, string>} */
       const baseline = JSON.parse((await store.readFiles({ projectId, paths: ['cache/linked.json'] }))[0]?.[1] ?? '{}');
-      const onDisk = new Map((await readFolder(handle)).map(([p, d]) => [p, hashBytes(d)]));
+      link.stopped = true; // until this sync ends well, or the session holds what the folder holds
+      const partly = link.partly;
+      const onDisk = new Map((await readFolder(handle, '', { sweep: true })).map(([p, d]) => [p, hashBytes(d)]));
       const buffer = bufferedFS(handle);
       const r = await store.syncLinked({ projectId, linkedFS: buffer });
+      /** The baseline with what this save has written to the folder. */
+      const written = () => {
+        const state = { ...baseline };
+        for (const [p, h] of buffer.done) { if (h == null) delete state[p]; else state[p] = h; }
+        return state;
+      };
+      // A write that fails leaves the rest of the files for the next save, which would else take them for deleted there (#889).
+      const flush = (/** @type {((p: string) => boolean) | undefined} */ skip) => buffer.flush(skip)
+        .catch(async (err) => { link.partly ||= buffer.done.length > 0; await setBaseline(projectId, written()); throw err; })
+        .finally(() => { link.wrote ||= buffer.done.length > 0; });
       // The sync read each file it compares after the folder was read above. Where one changed in that
       // moment, the later reading is the one that counts, so such a file is compared like any other.
       for (const [p, h] of buffer.seen) { if (h == null) onDisk.delete(p); else onDisk.set(p, h); }
       const changed = [...new Set([...Object.keys(baseline), ...onDisk.keys()])].filter((p) => (onDisk.get(p) ?? null) !== (baseline[p] ?? null)).sort();
-      if (!link.reload) { await buffer.flush(); link.synced(); return r; } // the folder as openHost just made it
+      if (!link.reload) { await flush(); link.synced(); link.stopped = link.partly = false; return r; } // the folder as openHost just made it
       // A folder without its manifest is not a project: reading it again would open it as a font to copy,
       // unlinked, so it is refused before anything is written, and the baseline stays as it was.
       if (!onDisk.has('stemma.json')) { await setBaseline(projectId, baseline); throw new Error(noProjectText(handle.root)); }
       if (!changed.length) {
         // The folder is as this session left it; a sync conflict then cannot be, and is refused all the same.
         if (r.conflicts.length) { await setBaseline(projectId, baseline); throw new Error(`Not saved to ${handle.root}: ${r.conflicts.join(', ')} changed on disk while this save ran, so nothing was written. Save again.`); }
-        await buffer.flush();
+        await flush();
         link.synced();
+        link.stopped = link.partly = false;
         return r;
       }
       // The store's copy of each changed file, as this save left it: the same as the baseline when Stemma did not touch it.
@@ -212,10 +262,8 @@ function linkingStore(store, mem, link) {
       const conflicts = [...new Set([...differs, ...r.conflicts.filter((/** @type {string} */ p) => !changed.includes(p))])].sort();
       // With no conflict, Stemma's own changes are written; a file changed on disk alone is left as it is there
       // (the sync would write the store's older copy back where the designer deleted a file).
-      const flushed = conflicts.length ? [] : await buffer.flush((p) => changed.includes(p));
-      const written = flushed.map(([p]) => p);
-      const state = { ...baseline };
-      for (const [p, h] of flushed) { if (h == null) delete state[p]; else state[p] = h; }
+      const flushed = conflicts.length ? [] : await flush((p) => changed.includes(p));
+      const state = written();
       await setBaseline(projectId, state);
       if (!conflicts.length) link.synced();
       let reloaded;
@@ -225,13 +273,14 @@ function linkingStore(store, mem, link) {
         // The store took the folder's files before one failed to parse, and lost its baseline with them.
         await setBaseline(projectId, state);
         await store.freeStorage().catch(() => {});
-        throw new Error(unreadText(handle.root, { changed, conflicts, written }, /** @type {Error} */ (err)));
+        throw new Error(unreadText(handle.root, { changed, conflicts, written: flushed.map(([p]) => p) }, /** @type {Error} */ (err)));
       }
+      link.stopped = link.partly = false;
       // Reading the folder again moved the store's older copy of the project to its trash (importFiles):
       // empty it, so a server that runs for days does not keep one copy per reload.
       await store.freeStorage().catch(() => {});
-      if (conflicts.length) throw new Error(conflictText(handle.root, conflicts, reloaded));
-      return { ...r, written, conflicts: [], reloaded };
+      if (conflicts.length) throw new Error(conflictText(handle.root, conflicts, reloaded, partly));
+      return { ...r, written: flushed.map(([p]) => p), conflicts: [], reloaded };
     },
   };
 }
@@ -253,12 +302,12 @@ function proposalLines(r) {
   return out;
 }
 
-/** Why a save with a conflict wrote nothing, and where the session stands now. @param {string} root @param {string[]} conflicts @param {Reloaded} r */
-function conflictText(root, conflicts, r) {
+/** Why a save with a conflict wrote nothing, and where the session stands now. @param {string} root @param {string[]} conflicts @param {Reloaded} r @param {boolean} partly an earlier save had stopped part way */
+function conflictText(root, conflicts, r, partly) {
   return [
     `Not saved to ${root}: ${some(conflicts)} changed on disk since this session read the folder (the app, the shell or git, say) and this session changed ${conflicts.length === 1 ? 'it' : 'them'} too, so nothing was written.`,
     'The session now holds the font as it is on disk.',
-    r.edits.length ? `Its edits since the last save are not in the folder and were dropped: ${some(r.edits)}. Redo them on the font as it is now.` : '',
+    r.edits.length ? `Its edits since the last save ${partly ? 'are only partly in the folder, since a save before this one stopped part way,' : 'are not in the folder'} and were dropped: ${some(r.edits)}. ${partly ? 'Look at the font as it is now, and redo what is missing.' : 'Redo them on the font as it is now.'}` : '',
     ...proposalLines(r),
     'Handles from before ($c sets, $q questions) are gone. Save again to write the open proposals.',
   ].filter(Boolean).join(' ');
@@ -282,10 +331,10 @@ function unreadText(root, { changed, conflicts, written }, err) {
   return `${wrote} The folder had changed on disk (${some(changed)}) and could not be read again: ${err.message}. The session still holds the font as it was before the save, with its edits and open proposals, and not what changed on disk. Fix that file and save again.`;
 }
 
-/** The files of a folder as [path, bytes] pairs, relative to it, cache/ left out. @param {ReturnType<typeof createNodeFS>} fs @param {string} [prefix] */
-async function readFolder(fs, prefix = '') {
+/** The files of a folder as [path, bytes] pairs, relative to it, cache/ and unfinished files left out; sweep: those are removed. @param {ReturnType<typeof createNodeFS>} fs @param {string} [prefix] @param {{ sweep?: boolean }} [opts] */
+async function readFolder(fs, prefix = '', { sweep = false } = {}) {
   const out = [];
-  for (const p of await fs.list()) if (!/(^|\/)(cache\/|\.DS_Store$)/.test(p)) out.push([prefix ? `${prefix}/${p}` : p, /** @type {Uint8Array} */ (await fs.read(p))]);
+  for (const p of await fs.list()) if (UNFINISHED.test(p)) { if (sweep) await fs.sweep(p); } else if (!/(^|\/)(cache\/|\.DS_Store$)/.test(p)) out.push([prefix ? `${prefix}/${p}` : p, /** @type {Uint8Array} */ (await fs.read(p))]);
   return out;
 }
 
@@ -305,7 +354,7 @@ export async function openHost({ folder, from = null, family = null, surface = '
   const target = resolve(folder);
   if (!target.endsWith('.stemma')) throw new Error(`${folder}: give a .stemma folder, such as Brisa.stemma; to bring in a UFO or a .glyphs file, give it with --from`);
   /** @type {Parameters<typeof linkingStore>[1]} */
-  const link = { reload: null, synced: () => {} };
+  const link = { reload: null, synced: () => {}, stopped: false, partly: false, wrote: false };
   const mem = createMemoryFS();
   const store = linkingStore(createProjectStore(mem, { locks: null }), mem, link);
   const { collectionContext, readCollection } = nodeCollections(target);
@@ -400,6 +449,8 @@ export async function openHost({ folder, from = null, family = null, surface = '
   };
   return {
     session, files, opened, exported, folder: target,
+    /** What the folder lacks: unsaved, the session has changes that are not all in it; stopped, since a save did not finish; wrote, a save has written to it. */
+    folderState: () => ({ unsaved: files.dirty() || link.stopped, stopped: link.stopped, wrote: link.wrote }),
     /**
      * Run one command line as this host's caller, until it settles.
      * @param {string} line

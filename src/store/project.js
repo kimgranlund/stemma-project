@@ -35,6 +35,7 @@ import { storedId, codeName, mapTreatmentKeys } from './storedIds.js';
 import { writeGlifBytes } from './glif.js';
 import { eachFile, holdsFile } from './fs.js';
 import { glyphFilesOnDisk } from './glyphFiles.js';
+import { parseCheckpoint } from './checkpoints.js';
 import { drain } from '../core/slices.js';
 import { shortPaths } from '../core/shortPaths.js';
 
@@ -417,7 +418,12 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
       if (m && p.startsWith(root + '/') && now - Date.parse(m[1]) > keep * DAY && !files.has(p)) removals.push(p);
     }
   }
-  for (const [p, data] of Object.entries(extraFiles ?? {})) files.set(join(root, p), data);
+  for (const [p, data] of Object.entries(extraFiles ?? {})) {
+    // A checkpoint that is there came with an earlier try at this save, as a history line does: it stays as it is (#889).
+    // One that is not whole counts as not there.
+    if (/^history\/checkpoints\//.test(p) && existing.has(join(root, p)) && parseCheckpoint(await fs.read(join(root, p)))) continue;
+    files.set(join(root, p), data);
+  }
   for (const p of removeFiles ?? []) if (existing.has(join(root, p)) && !files.has(join(root, p))) removals.push(join(root, p));
   // Glyph files Stemma wrote or read that no glyph uses now; a file no contents.plist listed stays (glyphFiles.js).
   for (const p of onDisk.unused(files)) removals.push(p);

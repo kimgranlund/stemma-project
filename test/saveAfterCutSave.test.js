@@ -3,6 +3,11 @@
 // and a save tried again puts no history line and no word count on disk twice.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createNodeFS, openHost } from '../bin/host.mjs';
+import { withStops } from './fixtures/folderStops.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createDirectoryFS, createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
@@ -162,6 +167,207 @@ test('a save whose recovery fails writes nothing of its own and keeps the first 
     await q.files.save();
     assert.deepEqual([q.onDisk(), left(q.fs)], [{ index: 1, session: 1, count: 7 }, []]);
   }
+});
+
+/** The checkpoints in a store's files, each with its path's id, once its objects are seen to be there and no other object is. @param {Map<string, any>} files */
+function checkpointsIn(files) {
+  const found = [...files].filter(([f]) => /history\/checkpoints\/[^/]*\.json$/.test(f)).map(([f, d]) => ({ ...JSON.parse(text(d)), path: f }));
+  for (const c of found) assert.ok(c.path.endsWith(`/${c.id}.json`), c.path);
+  const named = found.flatMap((c) => [c.project, ...Object.values(c.glyphs).flatMap((/** @type {any} */ g) => Object.values(g.masters))]);
+  assert.deepEqual([...new Set(named)].sort(), [...files.keys()].flatMap((f) => (/objects\/(..)\/([^./]*)\.(?:glif|json)$/.exec(f) ?? []).slice(1).join('') || []).sort(), 'the objects are the checkpoints\'');
+  return found;
+}
+
+test('a checkpoint made again after its save stopped at any step is there once, with its own id and time, whoever finished the first', async () => {
+  const between = {
+    'at once': async () => {},
+    'after words were used': async (/** @type {any} */ p) => { p.word(3); },
+    'after an undo and a redo': async (/** @type {any} */ p) => { p.run('undo'); p.run('redo'); },
+    'after a save': async (/** @type {any} */ p) => { await p.files.save(); },
+    'after another tab opened the project': async (/** @type {any} */ p) => { await createProjectStore(p.fs, { locks: null }).load({ projectId: p.id }); },
+    'after another tab saved': async (/** @type {any} */ p) => { const s = createProjectStore(p.fs, { locks: null }); await s.save({ font: (await s.load({ projectId: p.id })).font }); },
+    'after a second stop': async (/** @type {any} */ p, /** @type {number} */ at) => { return !(await until(p.stop, (at * 7) % 40, () => p.files.checkpoint({ name: 'Mine', why: 'why' }))); },
+    'after the store worker stopped': async (/** @type {any} */ p) => { p.worker().onerror({ message: 'gone' }); },
+  };
+  const bad = [];
+  let late = 0;
+  for (const [how, act] of Object.entries(between)) {
+    for (let at = 0, more = true; more; at++) {
+      const p = await edited();
+      more = !(await until(p.stop, at, () => p.files.checkpoint({ name: 'Mine', why: 'why' })));
+      if (!more) break;
+      if (await act(p, at) === false) continue; // the second one went through, so a third is another
+      try {
+        // What is there, or will be once the project is next opened.
+        const copy = createMemoryFS(p.fs.files);
+        await createProjectStore(copy, { locks: null }).load({ projectId: p.id });
+        const [first, ...rest] = checkpointsIn(copy.files);
+        assert.deepEqual(rest, [], 'after the failure');
+        if (first) late++;
+        const again = await p.files.checkpoint({ name: 'Mine', why: 'why' });
+        const [c, ...more] = checkpointsIn(p.fs.files);
+        assert.deepEqual(more.length, 0, 'one checkpoint');
+        assert.deepEqual([again.id, again.checkpoint], [c.id, 'Mine'], 'the answer');
+        if (first) assert.deepEqual(c, first, 'the first one');
+        // The first was undone: the same id, which holds the time of the first try, and the time of this one.
+        else assert.ok(Date.parse(c.t) > [...c.id.slice(0, 10)].reduce((n, ch) => n * 32 + '0123456789ABCDEFGHJKMNPQRSTVWXYZ'.indexOf(ch), 0), 'its own time');
+        assert.deepEqual((await p.files.checkpoints()).map((/** @type {any} */ x) => [x.id, x.t]), [[c.id, c.t]], 'the list');
+        const { index, session } = p.onDisk();
+        assert.deepEqual([index, session], [1, 1], 'the history');
+        assert.deepEqual(left(p.fs), []);
+      } catch (err) { bad.push(`${how}, ${at}: ${/** @type {Error} */ (err).message.split('\n')[0]}`); }
+    }
+  }
+  assert.ok(late > 100, `${late} finished later`);
+  assert.deepEqual([bad.length, bad.slice(0, 5)], [0, []]);
+});
+
+/** A page whose checkpoint, made with opts, failed once its journal was ready. @param {any} [opts] */
+async function late(opts = { name: 'Mine' }) {
+  const p = await edited();
+  p.stop.fail = (s) => /^remove .*journal\.jsonl$/.test(s);
+  await assert.rejects(p.files.checkpoint(opts), /stopped/);
+  p.stop.fail = () => false;
+  return p;
+}
+
+test('what is not the same checkpoint made again is another one', async () => {
+  const names = (/** @type {any} */ p) => checkpointsIn(p.fs.files).map((c) => c.name).sort();
+  const p = await late();
+  p.session.tools.edit([{ op: 'nudge', args: { ids: ['n/Light/p1/n2'], dx: 5, dy: 0 } }], { why: 'Move it again' });
+  await p.files.checkpoint({ name: 'Mine' });
+  assert.deepEqual(names(p), ['Mine', 'Mine'], 'the font changed');
+  p.run('undo');
+  const held = await p.files.checkpoint({ name: 'Mine' });
+  assert.equal(names(p).length, 2, 'and changed back: the one that failed');
+  assert.equal(held.id, (await p.files.checkpoints())[0].id);
+  await p.files.checkpoint({ name: 'Mine' });
+  assert.equal(names(p).length, 3, 'one more by hand, now that it was answered');
+  await p.files.checkpoint({ name: 'Mine' });
+  assert.equal(names(p).length, 4);
+
+  const f = await late();
+  f.session.font.familyName = 'Renamed';
+  await f.files.checkpoint({ name: 'Mine' });
+  assert.equal(names(f).length, 2, 'a project field changed');
+
+  const q = await late();
+  await q.files.checkpoint({ name: 'Other' });
+  await q.files.checkpoint({ name: 'Mine', why: 'another reason' });
+  assert.deepEqual(names(q), ['Mine', 'Mine', 'Other']);
+  await q.files.checkpoint({ name: 'Mine' });
+  assert.equal(names(q).length, 3, 'the one that failed, others since or not');
+
+  const r = await late(), fresh = page(r.fs);
+  await fresh.files.open({ project: r.id });
+  await fresh.files.checkpoint({ name: 'Mine' });
+  assert.deepEqual(names(r), ['Mine', 'Mine'], 'on a page loaded since, which knows of no failure');
+});
+
+test('a checkpoint with no name keeps the name it was first given, and the project opened again on the page keeps one', async () => {
+  const p = await late({});
+  const [made] = checkpointsIn(p.fs.files), first = { ...made, name: 'Checkpoint 2025-12-11 14:59' };
+  // Its name holds the minute it was made in; the second try comes in a later one.
+  p.fs.files.set([...p.fs.files.keys()].find((f) => f.endsWith(`checkpoints/${made.id}.json`)), new TextEncoder().encode(JSON.stringify(first)));
+  const again = await p.files.checkpoint({});
+  assert.deepEqual([again.id, again.checkpoint], [first.id, first.name]);
+
+  const q = await late();
+  await q.files.open({ project: q.id, discard: true });
+  await q.files.checkpoint({ name: 'Mine' });
+  assert.equal(checkpointsIn(q.fs.files).length, 1);
+});
+
+test('a restore tried again after its own checkpoint failed late keeps one of those', async () => {
+  const p = await edited();
+  await p.files.checkpoint({ name: 'Mine' });
+  p.session.tools.edit([{ op: 'nudge', args: { ids: ['n/Light/p1/n2'], dx: 5, dy: 0 } }], { why: 'Move it again' });
+  p.stop.fail = (s) => /^remove .*journal\.jsonl$/.test(s);
+  await assert.rejects(p.files.restore({ checkpoint: 'Mine', caller: 'person' }), /stopped/);
+  p.stop.fail = () => false;
+  assert.equal((await p.files.restore({ checkpoint: 'Mine', caller: 'person' })).safety, 'Before restore Mine');
+  assert.deepEqual(checkpointsIn(p.fs.files).map((c) => c.name).sort(), ['Before restore Mine', 'Mine']);
+});
+
+test('a checkpoint saved in the browser, whose linked folder could not be written, is there once when it is made again', async () => {
+  const p = await edited();
+  const folder = dirHandle();
+  p.worker().onerror({ message: 'gone' }); // a handle of this kind cannot be posted to a worker
+  await p.files.link(folder, 'folder');
+  const { getDirectoryHandle } = folder;
+  folder.getDirectoryHandle = async () => { throw new Error('no folder'); };
+  await assert.rejects(p.files.checkpoint({ name: 'Mine' }), /no folder/);
+  folder.getDirectoryHandle = getDirectoryHandle;
+  await p.files.checkpoint({ name: 'Mine' });
+  assert.equal(checkpointsIn(p.fs.files).length, 1);
+});
+
+test('the binary: a checkpoint whose write to the folder stopped inside any file, twice, is there once and whole when it is made again', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'stemma-checkpoint-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const bad = [];
+  let stops = 0;
+  // Every stop in a folder nobody else changed; in the others one in six, each from its own first.
+  const ways = /** @type {const} */ ([['claude-code', false, 0, 1], ['claude-code', true, 1, 6], ['mcp', false, 3, 6], ['mcp', true, 5, 6]]);
+  for (const [surface, elsewhere, from, step] of ways) for (let at = from, more = true; more; at += step) {
+    const folder = join(dir, `${surface}-${elsewhere}-${at}.stemma`);
+    await (await openHost({ folder, family: 'T' })).files.save();
+    const host = await openHost({ folder, surface, caller: surface === 'mcp' ? 'mcp' : 'shell' });
+    host.session.tools.edit([{ op: 'setWidth', args: { width: 640 } }], { glyph: 'A', why: 'Widen' });
+    const make = () => host.run('checkpoint Mine');
+    /** The folder's files, once every checkpoint in it is whole and has its objects. */
+    const whole = async () => {
+      const disk = createNodeFS(folder), files = new Map();
+      for (const f of await disk.list()) files.set(f, await disk.read(f));
+      // Objects with no checkpoint yet are no harm; a checkpoint without one of its objects is.
+      for (const [f, d] of files) if (f.startsWith('history/checkpoints/')) {
+        const c = JSON.parse(new TextDecoder().decode(d));
+        const hashes = [c.project, ...Object.values(c.glyphs).flatMap((/** @type {any} */ g) => Object.values(g.masters))];
+        for (const h of hashes) assert.ok(files.has(`objects/${h.slice(0, 2)}/${h.slice(2)}.${h === c.project ? 'json' : 'glif'}`), 'an object the checkpoint lists');
+      }
+      return files;
+    };
+    const first = await withStops(folder, { at }, make);
+    more = !!first.error;
+    if (more) stops++;
+    try {
+      await whole();
+      if (elsewhere) await writeFile(join(folder, 'NOTES.txt'), 'theirs');
+      let again = first.value;
+      if (more) {
+        const second = await withStops(folder, { at: at % 4 }, make);
+        await whole();
+        again = second.error ? await make() : second.value;
+      }
+      const files = await whole();
+      const [c, ...others] = checkpointsIn(files);
+      assert.deepEqual([again.id, others], [c.id, []]);
+      assert.equal(files.has('NOTES.txt'), elsewhere);
+      if (!elsewhere) assert.equal(host.session.state.undoStack.length, 1, 'the folder is not taken for changed by somebody else, and read again');
+      assert.match(new TextDecoder().decode(files.get('sources/T-Regular.ufo/glyphs/A_.glif')), /width="640"/, 'the edit');
+      assert.equal(new TextDecoder().decode(files.get('history/index.jsonl')).split('"why":"Widen"').length, 2, 'the history');
+    } catch (err) { bad.push(`${surface}, ${elsewhere}, ${at}: ${/** @type {Error} */ (err).message.split('\n')[0]}`); }
+  }
+  assert.ok(stops > 40, `${stops} stops`);
+  assert.deepEqual([bad.length, bad.slice(0, 6)], [0, []]);
+});
+
+test('a checkpoint file that is not whole is named, stops no other one, and is written again by the checkpoint it was for', async () => {
+  const p = await late();
+  const path = [...p.fs.files.keys()].find((f) => /history\/checkpoints\//.test(f)) ?? '';
+  assert.ok(path);
+  const file = path.slice(path.indexOf('history/'));
+  for (const half of ['{ "id": "01', '{}', 'null', '']) {
+    p.fs.files.set(path, new TextEncoder().encode(half));
+    assert.deepEqual((await p.files.checkpoints()).map((/** @type {any} */ c) => [c.file, /not whole/.test(c.problem)]), [[file, true]], half);
+    await assert.rejects(p.files.restore({ checkpoint: 'Mine', caller: 'person' }), (/** @type {Error} */ err) => /no checkpoint "Mine"/.test(err.message) && err.message.includes(`Not whole, so not restorable: ${file}`));
+  }
+  const { id } = await p.files.checkpoint({ name: 'Mine' });
+  assert.deepEqual((await p.files.checkpoints()).map((/** @type {any} */ c) => [c.id, c.name]), [[id, 'Mine']]);
+  assert.ok(path.includes(id));
+  p.fs.files.set(path.replace(id, 'broken'), new TextEncoder().encode('{'));
+  assert.equal((await p.files.checkpoints()).length, 2);
+  assert.equal((await p.files.restore({ checkpoint: 'Mine', caller: 'person' })).restored, 'Mine');
 });
 
 test('landed: an error says whether what the save sent will be on disk', async () => {

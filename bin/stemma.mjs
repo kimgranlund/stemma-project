@@ -236,8 +236,13 @@ if (mcp) {
   };
   // With nobody to answer, the server ends as it does when its stdin closes.
   process.stdout.on('error', () => { process.exitCode = 1; process.stdin.destroy(); });
-  try { for await (const line of linesOf(process.stdin)) answer(line); } catch (err) { if (/** @type {any} */ (err).code !== 'ERR_STREAM_PREMATURE_CLOSE') throw err; }
-  if (host.files.dirty()) tell('stemma mcp: unsaved changes were dropped; an MCP client saves with project action save.');
+  /** The lines not answered yet. @type {Set<Promise<void>>} */
+  const answers = new Set();
+  try { for await (const line of linesOf(process.stdin)) { const a = answer(line).finally(() => answers.delete(a)); answers.add(a); } } catch (err) { if (/** @type {any} */ (err).code !== 'ERR_STREAM_PREMATURE_CLOSE') throw err; }
+  await Promise.all(answers); // a save still running when the client left decides what is said here
+  const { unsaved, stopped } = host.folderState();
+  if (stopped) tell(`stemma mcp: a save did not finish, so not all changes are in ${host.folder}; the rest were dropped.`);
+  else if (unsaved) tell('stemma mcp: unsaved changes were dropped; an MCP client saves with project action save.');
 } else {
   let failed = false;
   /** Run one line and print what it returned. @param {string} line */
@@ -260,8 +265,10 @@ if (mcp) {
   }
   const skipped = values.save && !values['save-anyway'] && failed;
   if (values['save-anyway'] || (values.save && !failed)) await one('save');
-  if (skipped) tell(`stemma: --save skipped because a line failed, so nothing in ${host.folder} was written; fix it and run again, or use --save-anyway.`);
-  else if (!ci && host.files.dirty()) tell(`stemma: unsaved changes in ${host.folder} were not written; add a save line or --save.`);
+  const { unsaved, stopped, wrote } = host.folderState();
+  if (skipped) tell(`stemma: --save skipped because a line failed, so ${!stopped && !wrote ? `nothing in ${host.folder} was written` : unsaved ? `not all changes are in ${host.folder}` : `it wrote nothing more to ${host.folder}`}; fix it and run again, or use --save-anyway.`);
+  else if (stopped) tell(`stemma: a save did not finish, so not all changes are in ${host.folder}; make sure it can be written, and run again.`);
+  else if (!ci && unsaved) tell(`stemma: unsaved changes in ${host.folder} were not written; add a save line or --save.`);
   for (const p of host.exported) tell(`wrote ${p}`);
   await finish(failed ? 1 : 0);
 }
