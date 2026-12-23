@@ -155,15 +155,21 @@ const isName = (w, first) => !w.text.startsWith('--') || (w.quoted && first);
 function bodyAndWhy(cmd, rest, { bare = false } = {}) {
   const [head = '', why] = `${bare ? ' ' : ''}${rest}`.split(/\s+--\s+/);
   const body = head.trim();
-  const once = () => { if (why !== undefined) throw new Error(`${cmd}: give one why, after --why or after --, not both`); };
+  // open: the first " -- " is read as the start of the why, also inside the quotes of --why "a -- b", which it leaves open.
+  const once = (open = false) => {
+    if (why === undefined) return;
+    throw new Error(`${cmd}: ${open ? 'a why cannot hold " -- ", which starts one. Write a comma or a dash (–) there.' : 'give one why, after --why or after --, not both'}`);
+  };
   if (/^(edit|propose)$/.test(cmd) && /^[[{]/.test(body)) {
     const m = /^([^]*\S)\s+--why\s+("[^"]*"|'[^']*'|[^\s"'\]}]+)$/.exec(body);
     if (m) once();
+    else if (/\s--why\s+("[^"]*|'[^']*)$/.test(body.replace(/"(?:[^"\\]|\\.)*"/g, '""'))) once(true);
     return m ? { body: m[1], why: unquote(m[2]) } : { body, why };
   }
   const read = wordsOf(body), at = read.findIndex((w) => isFlag(w) && w.text === '--why');
   if (at < 0) return { body, why };
-  once();
+  const next = read[at + 1];
+  once(!!next && !next.quoted && /^["']/.test(next.text));
   const said = valueAfter(cmd, read, at);
   return { body: (body.slice(0, read[at].from) + body.slice(read[at + 1].to)).trim(), why: said };
 }
@@ -861,6 +867,7 @@ export function findLine(line) {
  * @param {any} session @param {string} line @param {{ record?: boolean, inner?: boolean } & Partial<LineCaller>} [opts]
  */
 export async function runCommand(session, line, { record = true, inner = false, by, turn = null } = {}) {
+  if (by !== undefined && !CALLER_KINDS.includes(by)) throw new Error(`runCommand: no caller kind ${JSON.stringify(by)}; give one of ${CALLER_KINDS.join(', ')}`);
   const text = bareLine(line);
   // "# …" is a comment: a script's notes, such as the image a request carried ("# image sha256:…").
   // "# request: …" and "# end of request" bracket a chat turn: unknown words queue only from the request's words.
@@ -883,7 +890,7 @@ export async function runCommand(session, line, { record = true, inner = false, 
   // A CI run, an MCP client or a web page that reads "# by shell" is no shell; the designer's and the
   // shell's own rows are the loosest, so their replays take every mark as before.
   const mark = !inner && typeof session.asCaller === 'function' ? session.takeHeld?.() ?? null : null;
-  const running = by ? { by, turn } : callerOf(session);
+  const running = by !== undefined ? { by, turn } : callerOf(session);
   const held = mark && noLooser(mark, running.by) ? mark : null;
   try {
     // A replayed held act runs under its caller's row until it settles; nothing else runs during a replay.

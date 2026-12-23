@@ -244,7 +244,7 @@ Outside the page (the CLI, tests) there is no manifest: `context.view` has the s
 
 ### What only the person does
 
-Every model tool has a CLI line, but not every CLI line has a model tool. A few steps cannot be undone, or speak for the designer, so only the person takes them; the agent names the command and the person runs it or clicks. This table is the one home of whose step each is. The caller decides, never the spelling: the session's methods refuse each step, as a tool call and as a command line, to every caller for which the policy table does not make every edit direct (`asksDesigner` in `src/agent/commitTools.js`: today the agent, an MCP client and a web page). Each is refused with a teaching error, and in the session script each is a comment (`# delete Atlas --permanently (deletes a project; not replayed)`), whether it was typed or clicked, so a replay never repeats it. Answering a question and confirming tags stay the person's own lines, since they replay safely.
+Every model tool has a CLI line, but not every CLI line has a model tool. A few steps cannot be undone, or speak for the designer, so only the person takes them; the agent names the command and the person runs it or clicks. This table is the one home of whose step each is. The caller decides, never the spelling: the session's methods refuse each step, as a tool call and as a command line, to every caller for which the policy table does not make every edit direct and that can change the font (`asksDesigner` in `src/agent/commitTools.js`: today the agent, an MCP client and a web page; a CI run has refusals of its own and keeps `answer` and `sample delete`). Each is refused with a teaching error, and in the session script each is a comment (`# delete Atlas --permanently (deletes a project; not replayed)`), whether it was typed or clicked, so a replay never repeats it. Answering a question and confirming tags stay the person's own lines, since they replay safely.
 
 | Step | Person's command | Why it stays theirs |
 |---|---|---|
@@ -492,7 +492,7 @@ Added on 12 December 2026, after the operation list outgrew the tool result cap:
     - A JSON list in quotes is the list in `--ids`, `--glyphs`, `--except`, `--clear`, `--select`, `--swap` and the targets of `tune`. A bare one is one name, as before.
     - An empty text is passed on: `derive set Light --style ""` is refused, as it is live, and `derive clear ""` passes the empty name on. A parameter that is a JSON string in quotes (`--shape '"x"'`) is its text.
 
-    - A flag spelled with a code inside quotes is the flag: `recipes "\u002d-build"` reads as `--build`.
+    - A flag spelled with a code inside quotes is no flag in `recipes`: `recipes "\u002d-build"` was `--build`, and is a recipe of that text now.
     - Text saved by an earlier build that holds the six characters `\u2028` or `\u2029` in a quoted value now reads as the character.
 
     Found by reading 29,373 lines with both readers: the recorded runs, the tests, the docs, typed variants and the lines main writes for 17,889 calls. No recorded line reads differently. Other options read from raw text (`--master`, `--glyph`, `--full`, `--as`, `--propose` in `edit`), and the ` -- ` before a why (`checkpoint "before -- test"`), are still found inside quotes, as before; a line that a tool writes never has ` --` inside a value.

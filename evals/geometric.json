@@ -13218,6 +13218,267 @@
      "afterError": true
     }
    ]
+  },
+  {
+   "id": "line-agent-save",
+   "category": "doors",
+   "request": "(The agent runs a command line) Save the font.",
+   "setup": [
+    "edit setWidth width=640 -- Wider"
+   ],
+   "calls": [
+    {
+     "line": "save",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "result": "saved",
+     "matches": "\\.stemma$"
+    },
+    {
+     "unchanged": true,
+     "glyph": "n"
+    },
+    {
+     "undoDepth": 1
+    }
+   ]
+  },
+  {
+   "id": "line-agent-projects",
+   "category": "doors",
+   "request": "(The agent runs a command line) Which fonts are saved?",
+   "setup": [
+    "save"
+   ],
+   "calls": [
+    {
+     "line": "projects",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "result": "0.name",
+     "equals": "Stemma Test"
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-open",
+   "category": "doors",
+   "request": "(The agent runs a command line) Open the font called Spare, which I saved with nothing left unsaved.",
+   "setup": [
+    "save",
+    "save --as Spare",
+    "open \"Stemma Test\""
+   ],
+   "calls": [
+    {
+     "line": "open Spare",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "result": "opened",
+     "equals": "Spare"
+    }
+   ]
+  },
+  {
+   "id": "line-agent-new",
+   "category": "doors",
+   "request": "(The agent runs a command line) Start a new family called Zed; nothing is unsaved.",
+   "setup": [
+    "save"
+   ],
+   "calls": [
+    {
+     "line": "new Zed",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "result": "opened",
+     "equals": "Zed"
+    },
+    {
+     "undoDepth": 0
+    }
+   ]
+  },
+  {
+   "id": "line-agent-storage",
+   "category": "doors",
+   "request": "(The agent runs a command line) How much room do the saved fonts take?",
+   "setup": [
+    "save"
+   ],
+   "calls": [
+    {
+     "line": "storage",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "result": "projects",
+     "equals": 1
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-checkpoint",
+   "category": "doors",
+   "request": "(The agent runs a command line) Keep the letters as they are now, before the serifs.",
+   "calls": [
+    {
+     "line": "checkpoint \"Before serifs\" -- Safe",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "result": "checkpoint",
+     "equals": "Before serifs"
+    },
+    {
+     "unchanged": true,
+     "glyph": "n"
+    },
+    {
+     "undoDepth": 0
+    }
+   ]
+  },
+  {
+   "id": "line-agent-checkpoints",
+   "category": "doors",
+   "request": "(The agent runs a command line) Which checkpoints are there?",
+   "setup": [
+    "checkpoint Start"
+   ],
+   "calls": [
+    {
+     "line": "checkpoints",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "result": "0.name",
+     "equals": "Start"
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-restore",
+   "category": "doors",
+   "request": "(The agent runs a command line) Go back to the checkpoint.",
+   "setup": [
+    "checkpoint Start",
+    "edit setWidth width=640 -- Wider"
+   ],
+   "calls": [
+    {
+     "line": "restore Start",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "undoDepth": 2
+    },
+    {
+     "metrics": "n/Light",
+     "width": 560
+    }
+   ]
+  },
+  {
+   "id": "line-agent-export",
+   "category": "doors",
+   "request": "(The agent runs a command line) Export the font as OTF.",
+   "calls": [
+    {
+     "line": "export otf",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "result": "proposal",
+     "matches": "^\\$p"
+    },
+    {
+     "result": "reason",
+     "matches": "review"
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-project-export",
+   "category": "doors",
+   "request": "(The agent runs a command line) Export the font as OTF, in the tool's spelling.",
+   "calls": [
+    {
+     "line": "project export otf",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "result": "proposal",
+     "matches": "^\\$p"
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-writeskill",
+   "category": "doors",
+   "request": "(The agent runs a command line) Write a skill for the traps.",
+   "calls": [
+    {
+     "line": "writeSkill {\"action\": \"create\", \"why\": \"Traps\", \"text\": \"---\\nname: zz-traps\\ndescription: Does a thing.\\ntags: [treatment:ink-trap]\\ntools: [find]\\n---\\nStep one.\\n\"}",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "result": "proposal",
+     "matches": "^\\$p"
+    },
+    {
+     "skill": "zz-traps",
+     "exists": false
+    },
+    {
+     "skillProposal": "zz-traps",
+     "action": "create"
+    },
+    {
+     "unchanged": true
+    }
+   ]
   }
  ]
 }
