@@ -216,20 +216,21 @@ test('a press whose release was never heard ends with proof that the pointer is 
 });
 
 /** A half's Select tool and Pen on a fake stage that can move, hide or change its scene: zoom 0.5, so 20 px are 40 units. */
-function pressRig() {
+function pressRig({ font = /** @type {any} */ (createSampleFont()), before = (/** @type {any} */ _s) => {} } = {}) {
   const kept = { window: globalThis.window, document: globalThis.document };
   const page = new EventTarget(), doc = { documentElement: { dataset: {} }, querySelector: () => null };
   Object.assign(globalThis, { window: page, document: doc });
   const ac = new AbortController();
   const home = { left: 288, top: 44 };
-  const s = createSession({ font: createSampleFont(), glyph: 'n' });
-  const now = { rect: home, tool: 'select', clicks: 0 };
+  const s = createSession({ font, glyph: 'n' });
+  const now = { rect: home, tool: 'select', lasso: false, clicks: 0 };
+  before(s);
   const scene = () => (sceneById(s.state.scene)?.canvas ? s.state.scene : null);
   const input = /** @type {any} */ (Object.assign(new EventTarget(), { ownerDocument: doc, setPointerCapture() {}, getBoundingClientRect: () => now.rect }));
   const place = pressPlace({ input, svg: input, session: s, scene, held: () => presses.held, signal: ac.signal });
   const view = createView({ zoom: 0.5, tx: 100, ty: 500, away: place.away });
   const shared = { session: s, view, input, requestRender() {} };
-  const select = createSelectTool({ ...shared, isActive: () => now.tool === 'select', onEmptyClick: () => { now.clicks++; } });
+  const select = createSelectTool({ ...shared, isActive: () => now.tool === 'select', lasso: () => now.lasso, onEmptyClick: () => { now.clicks++; } });
   const pen = createPenTool({ .../** @type {any} */ (shared), isActive: () => now.tool === 'pen' && scene() !== null, signal: ac.signal });
   const presses = holdPresses(input, page, () => {}, ac.signal);
   /** One event at a page point. id: the mouse is 1, a first finger 2, a second 3. */
@@ -329,6 +330,206 @@ test('a stage that shifts by less than a pixel is no move, and by a pixel it is 
       assert.equal(view.holding, held, `${left}, ${top}`);
     } finally { dispose(); }
   }
+});
+
+/** The kinds of drag, each on something n has and o or v has too: what is pressed, and where it is in a layer. */
+const LETTER_DRAGS = {
+  'a point': ['n2', (/** @type {any} */ l) => findPoint(l, 'n2')?.point],
+  'a segment': ['n3', (/** @type {any} */ l) => findPoint(l, 'n3')?.point],
+  'a handle': ['h6', (/** @type {any} */ l) => findPoint(l, 'h6')?.point],
+  'an anchor': ['a1', (/** @type {any} */ l) => l.anchors?.find((/** @type {any} */ a) => a.id === 'a1')],
+  'a component': ['c1', (/** @type {any} */ l) => { const t = l.components?.find((/** @type {any} */ c) => c.id === 'c1')?.transform; return t && { x: t[4], y: t[5] }; }],
+};
+
+/** pressRig with an anchor in every glyph and a component in n and v, of the same ids, on open space, so that a drag has somewhere wrong to land. */
+function letterRig() {
+  const font = /** @type {any} */ (createSampleFont());
+  for (const name of ['n', 'o', 'v']) for (const layer of Object.values(font.glyphs[name].layers)) {
+    layer.anchors = [{ id: 'a1', name: 'top', x: 900, y: 650 }];
+    if (name !== 'o') layer.components = [{ id: 'c1', base: 'o', transform: [1, 0, 0, 1, 1200, 0] }];
+  }
+  const rig = pressRig({ font }), { s } = rig;
+  const [light, bold] = s.font.masters.map((/** @type {any} */ m) => m.id);
+  const layer = (/** @type {string} */ glyph, /** @type {string} */ master) => s.font.glyphs[glyph].layers[master];
+  return { ...rig, light, bold, layer, undone: () => s.state.undoStack.length };
+}
+
+/** Where the view goes in the middle of a drag of n in Light. */
+const VIEW_LEAVES = {
+  'Bold': (/** @type {any} */ s, /** @type {string} */ bold) => s.canvas.setMaster(bold), 'v': (/** @type {any} */ s) => s.canvas.setGlyph('v'), 'o': (/** @type {any} */ s) => s.canvas.setGlyph('o'),
+};
+const home = (/** @type {any} */ s, /** @type {string} */ light) => { s.canvas.setGlyph('n'); s.canvas.setMaster(light); };
+
+test('a drag edits only the glyph and master it began in, with what it had when another came into view (issue #963)', () => {
+  for (const [what, [id, find]] of Object.entries(LETTER_DRAGS)) for (const [to, leave] of Object.entries(VIEW_LEAVES)) for (const then of ['let go', 'dragged on', 'back at once', 'back']) {
+    const where = `${what} of n, ${to} in view, ${then}`;
+    const { s, light, bold, layer, undone, send, at, dispose } = letterRig();
+    try {
+      const was = find(layer('n', light)), { x, y } = what === 'a component' ? at(1200 + 70, 250) : what === 'a segment' ? at(100, 0) : at(was.x, was.y);
+      const others = () => JSON.stringify([layer('n', bold), s.font.glyphs.v, s.font.glyphs.o]), before = others();
+      send('pointerdown', x, y);
+      assert.ok(s.state.selection.has(id) && s.state.selection.size === (what === 'a segment' ? 2 : 1), `${where}: pressed`);
+      send('pointermove', x + 20, y);
+      const shown = find(s.layer);
+      leave(s, bold);
+      assert.equal(s.state.preview, null, `${where}: nothing of it is drawn in what came into view`);
+      if (then !== 'back at once' && then !== 'let go') send('pointermove', x + 40, y);
+      assert.equal(s.state.preview, null, where);
+      if (then.startsWith('back')) {
+        home(s, light);
+        assert.deepEqual(find(s.layer), shown, `${where}: what it had shows again`);
+        send('pointermove', x + 60, y);
+      }
+      const view = [s.state.glyph, s.state.master];
+      send('pointerup', x + 40, y);
+      const now = find(layer('n', light));
+      assert.deepEqual([now.x, now.y, undone()], [Math.round(shown.x), Math.round(shown.y), 1], where);
+      assert.notEqual(now.x, was.x, where);
+      assert.ok(others() === before, `${where}: nothing else is edited`);
+      assert.deepEqual([s.state.glyph, s.state.master, s.state.preview], [...view, null], `${where}: the view stays`);
+      s.tools.history('undo');
+      assert.deepEqual(find(layer('n', light)), was, `${where}: one undo takes it back`);
+    } finally { dispose(); }
+  }
+});
+
+test('a drag let go with another glyph in view is the edit it would have been, in all masters too (issue #963)', () => {
+  const labels = [], glyphs = [];
+  for (const away of [false, true]) {
+    const { s, send, at, dispose } = letterRig();
+    try {
+      // A master without the node is left out, as the gesture leaves it out.
+      const { proposal } = s.tools.edit([{ op: 'deleteNodes', args: { ids: ['n16'] }, glyph: 'n', master: 'Bold', scope: 'this' }], { why: 'none in Bold' });
+      s.tools.commit(proposal);
+      s.canvas.setAllMasters(true);
+      for (const id of ['n2', 'n16', 'h6', 'a1']) {
+        const q = findPoint(s.layer, id)?.point ?? s.layer.anchors[0], { x, y } = at(q.x, q.y);
+        send('pointerdown', x, y); send('pointermove', x + 20, y + 6);
+        if (away) s.canvas.setGlyph('v');
+        send('pointerup', x + 20, y + 6);
+        s.canvas.setGlyph('n');
+      }
+      labels.push(s.state.undoStack.slice(-4).map((/** @type {any} */ u) => u.label));
+      glyphs.push(JSON.stringify(s.font.glyphs.n.layers));
+    } finally { dispose(); }
+  }
+  assert.deepEqual(labels[1], labels[0]);
+  assert.deepEqual(labels[0], ['Move (all masters)', 'Move (all masters)', 'Move handle (all masters)', 'Move anchor (all masters)']);
+  assert.equal(glyphs[1], glyphs[0]);
+});
+
+test('a drag whose glyph, master or font is gone by the release writes nothing (issue #963)', () => {
+  const GONE = {
+    'glyph deleted': (/** @type {any} */ s) => s.tools.edit([{ op: 'deleteGlyph', args: { glyph: 'n' } }], { why: 'gone' }),
+    'master deleted': (/** @type {any} */ s) => s.tools.edit([{ op: 'deleteMaster', args: { master: 'Bold' } }], { why: 'gone' }),
+    'glyph left, then deleted': (/** @type {any} */ s) => { s.canvas.setGlyph('v'); s.tools.edit([{ op: 'deleteGlyph', args: { glyph: 'n' } }], { why: 'gone' }); },
+    'glyph left, then the point deleted': (/** @type {any} */ s) => { s.canvas.setGlyph('v'); return s.tools.edit([{ op: 'deleteNodes', glyph: 'n', args: { ids: ['n2'] } }], { why: 'gone' }); },
+    'the same font opened again': (/** @type {any} */ s) => s.loadFont(s.font),
+  };
+  for (const [name, go] of Object.entries(GONE)) for (const more of [false, true]) {
+    const { s, send, at, node, dispose } = pressRig();
+    try {
+      s.canvas.setMaster(s.font.masters[1].id); // Bold: the default master cannot be deleted
+      const { x, y } = at(...node('n2'));
+      send('pointerdown', x, y); send('pointermove', x + 20, y);
+      assert.ok(s.state.preview, name);
+      const r = go(s);
+      assert.ok(!r?.proposal, `${name}: ${JSON.stringify(r)}`);
+      const font = s.font;
+      if (more) send('pointermove', x + 40, y);
+      send('pointerup', x + 40, y);
+      assert.ok(s.font === font && !s.state.preview, name);
+    } finally { dispose(); }
+  }
+});
+
+test('what is no change of glyph or master leaves a drag going (issue #963)', () => {
+  const move = (/** @type {string} */ glyph, /** @type {string} */ id, dy = 10) => [{ op: 'moveNodes', args: { ids: [id], dx: 0, dy }, glyph }];
+  const MEANWHILE = {
+    'an edit of another glyph': (/** @type {any} */ s) => s.tools.edit(move('v', 'n2'), { why: 'agent' }),
+    'an edit of this one': (/** @type {any} */ s) => s.tools.edit(move('n', 'n20'), { why: 'agent' }),
+    'an undo elsewhere': (/** @type {any} */ s) => { s.tools.edit(move('v', 'n2'), { why: 'agent' }); s.tools.history('undo'); },
+    'a rename of this glyph': (/** @type {any} */ s) => s.tools.edit([{ op: 'renameGlyph', args: { glyph: 'n', to: 'n.alt' } }], { why: 'agent' }),
+    'a selection': (/** @type {any} */ s) => s.canvas.setSelection(['n3'], { byAgent: true }),
+    'the split half in another scene': (/** @type {any} */ s) => s.canvas.setSplit('masters'),
+  };
+  for (const [name, act] of Object.entries(MEANWHILE)) {
+    const { s, view, send, at, node, dispose } = pressRig();
+    try {
+      s.canvas.setSplit('letter');
+      const [fx, fy] = node('n2'), { x, y } = at(fx, fy);
+      send('pointerdown', x, y); send('pointermove', x + 20, y);
+      act(s);
+      send('pointermove', x + 40, y);
+      assert.ok(!view.holding && s.state.preview, name);
+      send('pointerup', x + 40, y);
+      assert.deepEqual(node('n2'), [fx + 80, fy], name);
+    } finally { dispose(); }
+  }
+  // Both land when the agent moves the node that is being dragged.
+  const { s, send, at, node, dispose } = pressRig();
+  try {
+    const [fx, fy] = node('n2'), { x, y } = at(fx, fy);
+    send('pointerdown', x, y); send('pointermove', x + 20, y);
+    s.tools.edit(move('n', 'n2'), { why: 'agent' });
+    send('pointermove', x + 40, y); send('pointerup', x + 40, y);
+    assert.deepEqual([...node('n2'), s.state.undoStack.length], [fx + 80, fy + 10, 2]);
+  } finally { dispose(); }
+});
+
+test('a marquee, a Lasso and a press on empty canvas end with their glyph (issue #963)', () => {
+  for (const lasso of [false, true]) for (const back of [false, true]) {
+    const { s, now, send, at, dispose } = pressRig();
+    try {
+      now.lasso = lasso;
+      const a = at(-50, 700), b = at(700, -50);
+      send('pointerdown', a.x, a.y); send('pointermove', b.x, a.y);
+      s.canvas.setGlyph('v');
+      if (back) s.canvas.setGlyph('n');
+      for (const [x, y] of [[b.x, b.y], [a.x, b.y], [a.x, a.y]]) send('pointermove', x, y);
+      send('pointerup', a.x, a.y);
+      assert.deepEqual([...s.state.selection], [], `lasso ${lasso}, back ${back}: nothing of the other glyph is selected`);
+      send('pointerdown', a.x, a.y); s.canvas.setGlyph('o'); send('pointerup', a.x, a.y);
+      assert.equal(now.clicks, 0, 'a click on the glyph that was there opens none that is there now');
+    } finally { dispose(); }
+  }
+});
+
+test('the Pen closes no path in a glyph it did not draw in (issue #963)', () => {
+  for (const [to, leave] of Object.entries(VIEW_LEAVES)) {
+    const { s, now, pen, send, at, dispose } = pressRig();
+    try {
+      now.tool = 'pen';
+      const font = s.font, first = at(700, 100);
+      for (const p of [first, at(800, 100), at(800, 300)]) { send('pointerdown', p.x, p.y); send('pointerup', p.x, p.y); }
+      send('pointerdown', first.x, first.y); // the first node again: letting go closes the path
+      leave(s, s.font.masters[1].id);
+      send('pointerup', first.x, first.y); // before the next frame, where the overlay would have dropped it
+      assert.ok(s.font === font && !pen.drawing, to);
+    } finally { dispose(); }
+  }
+});
+
+test('a second finger ends the first one\'s drag, and what that showed goes with it (issue #963)', () => {
+  const { s, send, at, node, dispose } = pressRig();
+  try {
+    const font = s.font, n16 = at(...node('n16')), empty = at(700, 700);
+    send('pointerdown', n16.x, n16.y, 2); send('pointermove', n16.x + 20, n16.y, 2);
+    assert.ok(s.state.preview);
+    send('pointerdown', empty.x, empty.y, 3);
+    assert.equal(s.state.preview, null);
+    send('pointerup', empty.x, empty.y, 3); send('pointerup', n16.x + 20, n16.y, 2);
+    assert.ok(s.font === font && !s.state.preview);
+  } finally { dispose(); }
+});
+
+test('a half that is disposed of leaves no subscription behind (rule P7)', () => {
+  const heard = new Set(), rig = pressRig({ before: (s) => {
+    const { subscribe } = s;
+    s.subscribe = (/** @type {any} */ fn) => { heard.add(fn); const off = subscribe(fn); return () => { heard.delete(fn); off(); }; };
+  } });
+  try { assert.equal(heard.size, 2, 'the press rule and the Select tool'); } finally { rig.dispose(); }
+  assert.equal(heard.size, 0);
 });
 
 test('a second finger is read where it lands, not where the first one is held (issue #958)', () => {
