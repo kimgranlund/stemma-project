@@ -26,7 +26,7 @@
 // non-default UFO layers (backgrounds), whose folders are kept as they are.
 
 import { parseXML, elements, firstElement, sourceOf, attrString, formatNumber } from '../formats/xml.js';
-import { parsePlist, writePlist, num, UnreadNumber } from '../formats/plist.js';
+import { parsePlist, writePlist, num } from '../formats/plist.js';
 import { readGlif, writeGlif, glyphFileName, sortKeys, glyphSourceMaster, dropGlyphOwned } from './glif.js';
 import { join, dirname, basename, safeName, toText } from '../formats/filePaths.js';
 import { mapToDesign } from '../formats/designspace.js';
@@ -43,6 +43,7 @@ import { drain } from '../core/slices.js';
 import { soundEntries, textOfNumber, unreadableProblem } from './unreadable.js';
 import { sourcesAtDefault, soundAxis, soundPlace, instanceProblems, ruleProblems, namedDefault, sayMapFirst } from './designspaceNumbers.js';
 import { unlistedGlyphFiles } from './glyphFiles.js';
+import { dictAtTop, filesListed, isDict, isList, isNumber, isText, kindOf, layersListed, rightTypes, textOfValue, wrongTypeProblem } from './plistTypes.js';
 
 /** @import { Master } from '../core/types.js' */
 
@@ -51,6 +52,11 @@ export const MASTER_ID_KEY = 'com.stemma.masterId';
 export const SMART_LAYER = 'com.stemma.smart.';
 const AXIS_NAMES = { wght: 'Weight', wdth: 'Width', opsz: 'Optical size', ital: 'Italic', slnt: 'Slant' };
 const METRIC_KEYS = ['ascender', 'descender', 'xHeight', 'capHeight'];
+
+const TEXT = { is: isText, wanted: 'a text' }, NUMBER = { is: isNumber, wanted: 'a number' }, LIST = { is: isList, wanted: 'a list' }, NUMBERS = { is: (/** @type {any} */ v) => isList(v) && v.every(isNumber), wanted: 'a list of numbers' }, DICT = { is: isDict, wanted: 'a dictionary' };
+/** The types of what the reader itself uses; any other key is kept as it is. unitsPerEm is settled on its own (settleUnits). */
+const INFO_TYPES = new Map(/** @type {[string, { is: (v: any) => boolean, wanted: string }][]} */ ([['familyName', TEXT], ['styleName', TEXT], ...METRIC_KEYS.map((k) => [k, NUMBER]), ['postscriptBlueValues', NUMBERS], ['postscriptOtherBlues', NUMBERS]]));
+const LIB_TYPES = new Map(/** @type {[string, { is: (v: any) => boolean, wanted: string }][]} */ ([[MASTER_ID_KEY, TEXT], ['public.glyphOrder', LIST]]));
 
 /** Where <instances> sat among the designspace's other top-level elements. */
 const INSTANCES_SLOT = '<!-- stemma:instances -->';
@@ -161,10 +167,11 @@ function styleNameOf(m) {
  * wrote for a layer it has seen before (project.js, savedState). takenIn gives the lower-case file names a
  * folder holds that are not Stemma's to write over (glyphFiles.js); a new glyph file gets another name.
  * mayKeepName says whether a glyph's file may have the name it was read with. ufoDirs: each master's folder.
+ * layerFolder gives the folder a UFO on disk lists for a layer; isFolderTaken says whether one is there that is not Stemma's.
  * @param {any} font @param {string} dir
- * @param {{ glif?: typeof writeGlif, takenIn?: (folder: string) => Iterable<string>, mayKeepName?: (folder: string, file: string) => boolean, ufoDirs?: Map<string, string> }} [opts]
+ * @param {{ glif?: typeof writeGlif, takenIn?: (folder: string) => Iterable<string>, mayKeepName?: (folder: string, file: string) => boolean, ufoDirs?: Map<string, string>, layerFolder?: (ufo: string, name: string) => string | undefined, isFolderTaken?: (folder: string) => boolean }} [opts]
  */
-export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], mayKeepName = () => true, ufoDirs = ufoDirsOf(font) } = {}) {
+export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], mayKeepName = () => true, ufoDirs = ufoDirsOf(font), layerFolder = () => undefined, isFolderTaken = () => false } = {}) {
   const files = new Map();
   const family = safeName(font.familyName, 'Font');
   const dsFile = font.designspace?.file ?? `${family}.designspace`;
@@ -192,10 +199,20 @@ export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], 
     const smartLayers = Array.from({ length: smartCount }, (_, i) => [`${SMART_LAYER}${i + 1}`, `glyphs.${SMART_LAYER}${i + 1}`]);
     const ims = (font.designspace?.intermediates ?? []).filter((im) => im.master === m.id);
     const usedFolders = new Set([...smartLayers, ...(m.ufo?.layers ?? [])].map(([, f]) => f.toLowerCase()));
+    // A layer keeps the folder it was read from or last saved to; the others then take one that is free (#935). Without case, as some disks compare names.
+    const folders = new Map();
+    for (const [im, own] of [...ims.map((im) => [im, im.layer]), ...ims.map((im) => [im, im.layer ?? layerFolder(ufo, im.name)])]) {
+      if (own == null || folders.has(im) || usedFolders.has(own.toLowerCase())) continue;
+      usedFolders.add(own.toLowerCase());
+      folders.set(im, own);
+    }
     const imLayers = ims.map((im) => {
-      let folder = im.layer ?? `glyphs.${glyphFileName(im.name, new Set()).replace(/\.glif$/, '')}`;
-      while (usedFolders.has(folder.toLowerCase())) folder += '_';
-      usedFolders.add(folder.toLowerCase());
+      let folder = folders.get(im);
+      if (folder == null) {
+        folder = im.layer ?? `glyphs.${glyphFileName(im.name, new Set()).replace(/\.glif$/, '')}`;
+        while (usedFolders.has(folder.toLowerCase()) || isFolderTaken(join(ufo, folder))) folder += '_';
+        usedFolders.add(folder.toLowerCase());
+      }
       return [im.name, folder];
     });
     const layers = [['public.default', 'glyphs'], ...smartLayers, ...imLayers, ...(m.ufo?.layers ?? [])];
@@ -410,7 +427,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
   const axisEls = axesEl ? elements(axesEl, 'axis') : [];
   const atDefault = sourcesAtDefault(text, axisEls, masterEls);
   // The default master as it will be: the one a save named, by the id in its UFO, or the first at the default.
-  const idIn = (/** @type {any} */ el) => { const p = join(dsDir, el.attrs.filename, 'lib.plist'), t = toText(tree.get(p)); return (parsed?.get(p) ?? (t == null ? {} : parsePlist(t)))[MASTER_ID_KEY] ?? el.attrs.name; };
+  const idIn = (/** @type {any} */ el) => { const lib = plistAt(tree, join(dsDir, el.attrs.filename, 'lib.plist'), parsed), id = isDict(lib) ? lib[MASTER_ID_KEY] : undefined; return isText(id) ? id : el.attrs.name; };
   const home = (ids.defaultMaster === undefined ? undefined : masterEls.find((el) => idIn(el) === ids.defaultMaster)) ?? atDefault[0] ?? masterEls[0];
   const axes = axisEls.map((el, i) => {
     const id = ids.axisIds?.[i] ?? `axis${i + 1}`;
@@ -582,15 +599,10 @@ function settleUnits(masters, defaultMaster, read) {
   return { value: used, problems };
 }
 
-/** A plist value where a number belongs, as a place keeps it: the file's text, or a list's or dictionary's XML as Stemma writes it. @param {any} v */
-const textOfValue = (v) => (typeof v === 'string' ? v : v && typeof v === 'object' && !(v instanceof UnreadNumber) && !('$real' in v) ? toPlistLines(v).join('\n') : textOfNumber(num(v)));
-
 /** A plist value where a number belongs, as a report says it. @param {any} v */
 function valueText(v) {
   if (typeof v === 'string') return v === '' ? 'an empty text' : `the text "${v}"`;
-  if (Array.isArray(v)) return 'a list';
-  if (v && typeof v === 'object' && !(v instanceof UnreadNumber) && !('$real' in v)) return '$date' in v ? 'a date' : '$data' in v ? 'data' : 'a dictionary';
-  return String(num(v));
+  return isNumber(v) || typeof v === 'boolean' ? String(num(v)) : kindOf(v);
 }
 
 /**
@@ -616,11 +628,27 @@ function glifAt(tree, path, parsed) {
   return t == null ? null : readGlifAt(path, t);
 }
 
+/** A plist's value, with the text of a number that cannot be read, or as given in parsed (readSources); undefined when the tree does not hold it. @param {Map<string, any>} tree @param {string} path @param {Map<string, any> | null} parsed @returns {any} */
+function plistAt(tree, path, parsed) {
+  if (parsed?.has(path)) return parsed.get(path);
+  const t = toText(tree.get(path));
+  return t == null ? undefined : parsePlist(t, { keepText: true });
+}
+
+/** What the contents.plist of a layer lists, glyph name -> file name; what is there of another type is said and left out. @param {Map<string, any>} tree @param {string} folder @param {{ problems: any[] }} report @param {Map<string, any> | null} parsed @param {string} [master] its id */
+function contentsAt(tree, folder, report, parsed, master) {
+  const path = join(folder, 'contents.plist'), value = plistAt(tree, path, parsed);
+  /** @type {import('./plistTypes.js').WrongType[]} */
+  const wrong = [];
+  const listed = value === undefined ? {} : filesListed(value, wrong);
+  if (wrong.length) report.problems.push(wrongTypeProblem(path, wrong, master));
+  return listed;
+}
+
 /** The glyphs of one UFO layer folder: name -> readGlif result. where: what the report calls the layer; master: its id. */
 function readLayerGlyphs(tree, ufo, dir, report, parsed, where, master) {
-  const t = toText(tree.get(join(ufo, dir, 'contents.plist')));
   const glyphs = new Map();
-  for (const [name, file] of Object.entries(t == null ? {} : parsePlist(t))) {
+  for (const [name, file] of Object.entries(contentsAt(tree, join(ufo, dir), report, parsed, master))) {
     const g = glifAt(tree, join(ufo, dir, file), parsed);
     if (g == null) { report.problems.push({ file: join(ufo, dir, file), problem: `layer ${dir} lists ${name} but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.', altered: true, places: [{ kind: 'missing', file: join(ufo, dir, file), at: [name], glyph: name, master }] }); continue; }
     if (g.unreadable) report.problems.push(unreadableProblem(name, where, g.unreadable, join(ufo, dir, file), master));
@@ -631,31 +659,34 @@ function readLayerGlyphs(tree, ufo, dir, report, parsed, where, master) {
 
 /** styleName: the master's name in the designspace, when it gives one. */
 function* readUFO(tree, ufo, report, parsed, styleName) {
-  // keepText: a number that cannot be read comes with its text, for sound below to say and take out.
-  const plist = (p, fallback, keepText = false) => {
-    if (parsed?.has(join(ufo, p))) return parsed.get(join(ufo, p));
-    const t = toText(tree.get(join(ufo, p)));
-    return t == null ? fallback : parsePlist(t, { keepText });
+  const plist = (/** @type {string} */ p) => plistAt(tree, join(ufo, p), parsed);
+  /** A plist through a reader that takes out what is of another type than it needs, which is said; undefined with no file. @template T @param {string} p @param {(value: any, wrong: import('./plistTypes.js').WrongType[]) => T} read @returns {T | undefined} */
+  const typed = (p, read) => {
+    const value = plist(p), wrong = /** @type {import('./plistTypes.js').WrongType[]} */ ([]);
+    if (value === undefined) return undefined;
+    const right = read(value, wrong);
+    if (wrong.length) report.problems.push(wrongTypeProblem(join(ufo, p), wrong));
+    return right;
   };
   if (!tree.has(join(ufo, 'metainfo.plist'))) throw new Error(`The UFO ${ufo} is missing or has no metainfo.plist.`);
-  const meta = plist('metainfo.plist', {}, true);
+  const meta = plist('metainfo.plist') ?? {}; // an empty one gives no format, which is said
   if (num(meta.formatVersion) !== 3) report.problems.push({ file: ufo, problem: `UFO format ${num(meta.formatVersion)}; Stemma reads UFO 3`, fix: 'Convert it with ufoLib or fontmake first.', altered: true, places: [{ kind: 'format', file: join(ufo, 'metainfo.plist'), at: ['formatVersion'], ...(meta.formatVersion == null ? {} : { was: textOfValue(meta.formatVersion) }) }] });
   // The units per em are the font's, so they are settled, and said, once every master is read (settleUnits).
-  const { unitsPerEm, ...rawInfo } = plist('fontinfo.plist', {}, true);
+  const { unitsPerEm, ...rawInfo } = typed('fontinfo.plist', (v, wrong) => rightTypes(dictAtTop(v, wrong), (k) => INFO_TYPES.get(k), wrong)) ?? {};
   const master = styleName ?? rawInfo.styleName ?? basename(ufo);
   // master and the glyphs' ids are not known here: readSourcesSteps and settlePlaces put them in the places.
   /** @param {any} record @param {string} what @param {string} file the plist @param {string[]} [at] what the keys are under */
   const sound = (record, what, file, at = []) => soundEntries(record, (key, value, was) => report.problems.push({ file: ufo, problem: `${master}: ${what}${key} was ${value}, which is not a number a font can hold, so it was left out. Set it again`, fix: 'The next save writes the file without it.', altered: true, places: [{ kind: 'unread', file: join(ufo, file), at: [...at, key], was }] }));
   const info = sound(rawInfo, 'the font info ', 'fontinfo.plist');
-  const lib = sound(plist('lib.plist', {}, true), 'the lib entry ', 'lib.plist');
-  const layerList = plist('layercontents.plist', [['public.default', 'glyphs']]);
+  const lib = sound(typed('lib.plist', (v, wrong) => rightTypes(dictAtTop(v, wrong), (k) => LIB_TYPES.get(k), wrong)) ?? {}, 'the lib entry ', 'lib.plist');
+  const layerList = typed('layercontents.plist', layersListed) ?? [['public.default', 'glyphs']];
   const defaultLayer = layerList.find(([n]) => n === 'public.default') ?? layerList[0];
-  const isSmartLayer = ([n]) => n.startsWith(SMART_LAYER) && /^\d+$/.test(n.slice(SMART_LAYER.length));
+  const isSmartLayer = (/** @type {string[]} */ [n]) => n.startsWith(SMART_LAYER) && /^\d+$/.test(n.slice(SMART_LAYER.length));
   const layers = layerList.filter((l) => l !== defaultLayer && !isSmartLayer(l));
   // Smart layers, in layer order: glyph name -> [layer].
   const smart = new Map();
   for (const [n, dir] of layerList.filter(isSmartLayer).sort((a, b) => Number(a[0].slice(SMART_LAYER.length)) - Number(b[0].slice(SMART_LAYER.length)))) {
-    for (const [name, file] of Object.entries(plist(join(dir, 'contents.plist'), {}))) {
+    for (const [name, file] of Object.entries(contentsAt(tree, join(ufo, dir), report, parsed))) {
       const g = glifAt(tree, join(ufo, dir, file), parsed);
       if (g == null) { report.problems.push({ file: join(ufo, dir, file), problem: `smart layer ${n} of ${name} is listed but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.', altered: true, places: [{ kind: 'missing', file: join(ufo, dir, file), at: [name], glyph: name }] }); continue; }
       if (g.unreadable) report.problems.push(unreadableProblem(name, `${master} smart layer ${n.slice(SMART_LAYER.length)}`, g.unreadable, join(ufo, dir, file)));
@@ -663,7 +694,7 @@ function* readUFO(tree, ufo, report, parsed, styleName) {
     }
   }
   const glyphDir = join(ufo, defaultLayer[1]);
-  const contents = plist(join(defaultLayer[1], 'contents.plist'), {});
+  const contents = contentsAt(tree, glyphDir, report, parsed);
   const glyphs = new Map();
   for (const [name, file] of Object.entries(contents)) {
     const g = glifAt(tree, join(glyphDir, file), parsed);
@@ -674,10 +705,10 @@ function* readUFO(tree, ufo, report, parsed, styleName) {
     yield;
   }
   // Kerning groups and pairs (groups.plist also holds any other groups, kept as they are).
-  const rawGroups = plist('groups.plist', undefined, true);
+  const rawGroups = typed('groups.plist', (v, wrong) => rightTypes(dictAtTop(v, wrong), () => LIST, wrong));
   const groups = rawGroups && sound(rawGroups, 'the group ', 'groups.plist');
-  const rawKerning = plist('kerning.plist', undefined, true);
-  const kerning = rawKerning && Object.fromEntries(Object.entries(rawKerning).map(([l, row]) => [l, sound(Object.fromEntries(Object.entries(row ?? {}).map(([r, v]) => [r, num(v)])), `the kerning of ${l} and `, 'kerning.plist', [l])]));
+  const rawKerning = typed('kerning.plist', (v, wrong) => Object.fromEntries(Object.entries(rightTypes(dictAtTop(v, wrong), () => DICT, wrong)).map(([l, row]) => [l, rightTypes(row, () => NUMBER, wrong, [l])])));
+  const kerning = rawKerning && Object.fromEntries(Object.entries(rawKerning).map(([l, row]) => [l, sound(Object.fromEntries(Object.entries(row).map(([r, v]) => [r, num(v)])), `the kerning of ${l} and `, 'kerning.plist', [l])]));
   return { info, unitsPerEm, lib, layers, contents, glyphs, smart, groups, kerning };
 }
 

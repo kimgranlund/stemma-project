@@ -6,6 +6,7 @@
 
 import { join, dirname, basename, toText } from '../formats/filePaths.js';
 import { parsePlist } from '../formats/plist.js';
+import { filesListed, layersListed } from './plistTypes.js';
 
 const SMART_FOLDER = /\.ufo\/glyphs\.com\.stemma\.smart\.\d+$/;
 
@@ -17,11 +18,17 @@ function listingOf(data) {
   if (!data) return new Map();
   const known = typeof data === 'string' ? undefined : listings.get(data);
   if (known) return known;
-  let dict = {};
-  try { dict = parsePlist(toText(data)) ?? {}; } catch { /* lists nothing, so every file beside it is kept */ }
-  const listing = new Map(Object.entries(dict).map(([name, file]) => [name, String(file)]));
+  /** @type {Record<string, string>} */
+  let files = {};
+  try { files = filesListed(parsePlist(toText(data))); } catch { /* lists nothing, so every file beside it is kept */ }
+  const listing = new Map(Object.entries(files));
   if (typeof data !== 'string') listings.set(data, listing);
   return listing;
+}
+
+/** The layers a UFO's layercontents.plist lists, [name, folder] each; none when it is missing or cannot be read. @param {Uint8Array | string | null | undefined} data @returns {string[][]} */
+function layersOf(data) {
+  try { return data ? layersListed(parsePlist(toText(data))) : []; } catch { return []; }
 }
 
 /** For the files a save writes: the glyphs whose layer a .glif file is, by the contents.plist beside it. @param {Map<string, any>} files @returns {(path: string) => string[]} */
@@ -57,9 +64,9 @@ function glifsByFolder(paths) {
  * by now (saveProject), so contents.plist and the files agree.
  * @param {{ read: (path: string) => Promise<Uint8Array | null> }} fs
  * @param {Set<string>} existing every path in the project
- * @param {{ sourcesDir: string, masterDirs: Iterable<string>, disk: Map<string, Uint8Array> | null }} at masterDirs: the masters' UFO folders, in sourcesDir; disk: bytes known to be on disk
+ * @param {{ sourcesDir: string, masterDirs: Iterable<string>, disk: Map<string, Uint8Array> | null, isOurs?: (path: string) => boolean }} at masterDirs: the masters' UFO folders, in sourcesDir; disk: bytes known to be on disk; isOurs: whether a save of this open wrote a file
  */
-export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, disk }) {
+export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, disk, isOurs = () => false }) {
   /** @type {string[]} */
   const inSources = [], lists = [];
   for (const p of existing) {
@@ -70,11 +77,16 @@ export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, d
   const folders = glifsByFolder(inSources);
   /** @type {Map<string, Uint8Array | null>} */
   const contents = new Map();
-  for (const p of lists) {
-    const known = disk?.get(p);
-    contents.set(dirname(p), known?.length ? known : await fs.read(p)); // bytes posted away look empty
-  }
-  const defaults = [...masterDirs].map((dir) => join(sourcesDir, dir, 'glyphs'));
+  const bytesOf = async (/** @type {string} */ p) => { const known = disk?.get(p); return known?.length ? known : fs.read(p); }; // bytes posted away look empty
+  for (const p of lists) contents.set(dirname(p), await bytesOf(p));
+  const ufos = [...masterDirs].map((dir) => join(sourcesDir, dir)), defaults = ufos.map((ufo) => join(ufo, 'glyphs'));
+  /** @type {Map<string, string[][]>} */
+  const layers = new Map();
+  for (const ufo of ufos) { const p = join(ufo, 'layercontents.plist'); if (existing.has(p)) layers.set(ufo, layersOf(await bytesOf(p))); }
+  /** A smart layer's folder that its UFO does not list was never read, so nothing in it is Stemma's (#935). @param {string} dir */
+  const isUnlistedSmart = (dir) => SMART_FOLDER.test(dir) && !layers.get(dirname(dir))?.some(([, folder]) => folder === basename(dir));
+  /** Every folder in a UFO, in lower case: made when a layer needs a new one. @type {Set<string> | null} */
+  let folderNames = null;
   const wasRead = (/** @type {string} */ name) => defaults.some((dir) => {
     const file = listingOf(contents.get(dir)).get(name);
     return file !== undefined && existing.has(join(dir, file));
@@ -85,12 +97,23 @@ export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, d
     let files = kept.get(dir);
     if (!files) {
       files = new Set(folders.get(dir));
-      if (files.size) for (const [name, file] of listingOf(contents.get(dir))) if (files.has(file) && wasRead(name)) files.delete(file);
+      if (files.size && !isUnlistedSmart(dir)) for (const [name, file] of listingOf(contents.get(dir))) if (files.has(file) && wasRead(name)) files.delete(file);
       kept.set(dir, files);
     }
     return files;
   };
   return {
+    /** The folder this UFO lists for a layer of this name, if it does. @param {string} ufo @param {string} name */
+    layerFolder: (ufo, name) => layers.get(ufo)?.find(([n]) => n === name)?.[1],
+    /**
+     * Whether a layer that has no folder yet must leave this one alone: something is there, in any case of its name, and no
+     * save of this open wrote it (an undo takes a layer out of the listing, and a redo wants its folder back).
+     * @param {string} folder
+     */
+    isFolderTaken(folder) {
+      folderNames ??= new Set(inSources.flatMap((p) => { const m = /^.*?\.ufo\/[^/]+(?=\/|$)/i.exec(p); return m ? [m[0].toLowerCase()] : []; }));
+      return folderNames.has(folder.toLowerCase()) && !isOurs(join(folder, 'contents.plist'));
+    },
     /** The names a new glyph file in this folder may not take, in lower case. @param {string} dir */
     takenIn: (dir) => [...keptIn(dir)].map((file) => file.toLowerCase()),
     /**
@@ -110,9 +133,9 @@ export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, d
      */
     unused(files) {
       const out = [];
-      const ufos = new Set([...files.keys()].filter((p) => p.endsWith('.ufo/metainfo.plist')).map(dirname));
+      const written = new Set([...files.keys()].filter((p) => p.endsWith('.ufo/metainfo.plist')).map(dirname));
       for (const dir of new Set([...folders.keys(), ...contents.keys()])) {
-        const smartUnused = SMART_FOLDER.test(dir) && ufos.has(dirname(dir)) && !files.has(join(dir, 'contents.plist'));
+        const smartUnused = SMART_FOLDER.test(dir) && !isUnlistedSmart(dir) && written.has(dirname(dir)) && !files.has(join(dir, 'contents.plist'));
         if (!smartUnused && !files.has(join(dir, 'contents.plist'))) continue;
         const kept = keptIn(dir);
         for (const file of folders.get(dir) ?? []) if (!kept.has(file) && !files.has(join(dir, file))) out.push(join(dir, file));
