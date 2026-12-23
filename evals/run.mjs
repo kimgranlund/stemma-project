@@ -93,7 +93,7 @@ const stripSeq = (l) => { if (!l) return l; const { seq, ...rest } = l; return r
 
 /**
  * Check one assertion; null when it holds, else a sentence saying what is wrong.
- * ctx: { font, last, error, startFont, session, reply }. Shared with evals/agent-run.mjs,
+ * ctx: { font, last, error, startFont, session, reply, tools, files }. Shared with evals/agent-run.mjs,
  * which scores the live agent on the font-state assertions only.
  */
 export function assertOne(a, ctx) {
@@ -172,6 +172,30 @@ export function assertOne(a, ctx) {
     if (!r) return 'exists' in a ? null : `${a.derived} has no derived italic`;
     if ('angle' in a && !close(r.angle, a.angle, 1e-6)) return `${a.derived} italic slants ${r.angle}°, expected ${a.angle}°`;
     if ('styleName' in a && r.styleName !== a.styleName) return `${a.derived} italic is called ${r.styleName}, expected ${a.styleName}`;
+    return null;
+  }
+  if ('system' in a) {
+    // { system: 'upper', master: 'Light', values: { stem: 90 } }: what the font's system spec sets for a case in one master
+    const m = masterById(font, a.master);
+    if (!m) return `no master ${a.master}`;
+    const set = font.settings?.font?.system?.masters?.[m.id]?.[a.system] ?? {};
+    for (const [k, v] of Object.entries(a.values)) if (set[k] !== v) return `the system's ${a.system} ${k} in ${m.name} is ${set[k] ?? 'not set'}, expected ${v}`;
+    return null;
+  }
+  if ('project' in a) {
+    // { project: 'Spare', exists } or { project: 'Stemma Test', glyph: 'n', master: 'Light', width: 640 }: what is saved, read
+    // from the files themselves. glyph is a name its file has unchanged, so a lower-case one. Only runs with a store (evals/agent-run.mjs) have files.
+    if (!ctx.files) return 'this run keeps no files, so no project can be checked';
+    const read = (/** @type {string} */ path) => new TextDecoder().decode(ctx.files.get(path));
+    const manifest = [...ctx.files.keys()].find((p) => /^projects\/[^/]+\/[^/]+\/stemma\.json$/.test(p) && JSON.parse(read(p)).name === a.project);
+    if ('exists' in a && !!manifest !== a.exists) return `the project ${a.project} ${a.exists ? 'is gone' : 'is still there'}`;
+    if (!manifest) return 'exists' in a ? null : `no saved project ${a.project}`;
+    if ('width' in a) {
+      const root = manifest.slice(0, -'stemma.json'.length);
+      const glif = [...ctx.files.keys()].find((p) => p.startsWith(root) && p.endsWith(`-${a.master}.ufo/glyphs/${a.glyph}.glif`));
+      const width = glif ? Number(read(glif).match(/<advance width="([^"]+)"/)?.[1]) : null;
+      if (width !== a.width) return `${a.glyph} is saved ${width ?? 'nowhere'} wide in ${a.project}'s ${a.master}, expected ${a.width}`;
+    }
     return null;
   }
   if ('unchanged' in a) {
@@ -287,6 +311,10 @@ export function assertOne(a, ctx) {
     }
     return bad.length ? `changed outside the request: ${bad.join(', ')}` : null;
   }
+  if ('called' in a) {
+    // { called: true }: at least one tool call ran without an error, by the record's list of them (evals/agent-run.mjs)
+    return (ctx.tools ?? []).some((t) => !t.error) === a.called ? null : `${a.called ? 'no' : 'a'} tool call ran`;
+  }
   if ('reply' in a) {
     return new RegExp(a.reply, 'i').test(ctx.reply ?? '') ? null : `the reply does not match /${a.reply}/`;
   }
@@ -376,12 +404,13 @@ export function assertOne(a, ctx) {
     const now = {
       scene: st.scene, split: st.split ?? 'off', glyph: st.glyph, master: masterById(font, st.master)?.name ?? st.master,
       proofText: st.proofText, kerning: st.proofKerning, calt: st.proofFeatures?.calt !== false, zones: !!st.showZones,
-      allMasters: !!st.allMasters, inspect: !!st.inspect, selection: [...st.selection].sort(),
+      allMasters: !!st.allMasters, inspect: !!st.inspect, selection: [...st.selection].sort(), hidden: [...(st.hidden ?? [])].sort(),
       pane: st.ui?.pane ?? null, tab: st.ui?.tab ?? null, tool: st.ui?.tool ?? null,
     };
     for (const [k, want] of Object.entries(a.screen)) {
-      const got = k === 'selection' ? JSON.stringify(now.selection) : now[k];
-      const exp = k === 'selection' ? JSON.stringify([...want].sort()) : want;
+      const list = k === 'selection' || k === 'hidden';
+      const got = list ? JSON.stringify(now[k]) : now[k];
+      const exp = list ? JSON.stringify([...want].sort()) : want;
       if (!(k in now)) return `screen has no field ${k}; fields: ${Object.keys(now).join(', ')}`;
       if (got !== exp) return `screen ${k} is ${JSON.stringify(got)}, expected ${JSON.stringify(exp)}`;
     }
