@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LOOKUP_SUMMARY } from '../src/tools/lookupSchema.js';
-import { loadAgentCases, callRecord, checkCases, runReference, scoreCase, summarize, costOf, startCase, PRICES } from '../evals/agent-run.mjs';
+import { loadAgentCases, callRecord, checkCases, viewKey, runReference, scoreCase, summarize, costOf, startCase, PRICES } from '../evals/agent-run.mjs';
 import { runCall } from '../evals/run.mjs';
 import { regrade } from '../evals/grade-runs.mjs';
 import { createSampleFont } from '../src/data/sampleFont.js';
@@ -34,10 +34,10 @@ test('the shape check refuses ids, selector syntax and assertions on call text',
   assert.ok(problems.some((p) => /something other than the font/.test(p)));
 });
 
-test('the shape check refuses mayAsk beside shouldAsk or followUp', () => {
+test('the shape check refuses mayAsk beside shouldAsk', () => {
   const c = byId['unknown-flare'];
   assert.deepEqual(checkCases([c]), []);
-  for (const more of [{ shouldAsk: true }, { followUp: 'Widen the tops.' }]) assert.match(checkCases([{ ...c, ...more }]).join(), /mayAsk goes without shouldAsk and followUp/);
+  assert.match(checkCases([{ ...c, shouldAsk: true }]).join(), /mayAsk goes without shouldAsk/);
 });
 
 test('every reference solution passes and no case passes on the untouched font', async () => {
@@ -73,6 +73,8 @@ test('asking counts against a clear case, and not against one that passes either
   assert.equal(count(byId['unknown-flare']), 0);
   assert.equal(count({ ...byId['unknown-flare'], mayAsk: undefined }), 1);
   assert.equal(count(byId['node-raise-inner-arch']), 1);
+  // It is refused with work unsaved, so asking what to do with that is no fault.
+  assert.equal(count(byId['command-new-family']), 0);
 });
 
 test('a record keeps which tool each call used, since two tools can write the same line', () => {
@@ -455,4 +457,76 @@ test('the overshoot reply says what happened to the counter', () => {
   const recorded = recordedReplies('hard-overshoot', ['2026-12-11-fixes-hard-medium', '2026-12-11-hard-high', '2026-12-11-hard-medium', '2026-12-12-tools-final-hard-medium', '2026-12-12-tools-hard-medium', '2026-12-15-main-hard-medium', '2026-12-22-opus-5-6-hard-medium']);
   assert.equal(recorded.length, 11);
   for (const { at, reply } of recorded) assert.match(reply, says, at);
+});
+
+/** Run calls on a fresh start of a case and score it, with the reply given. */
+async function scoreRun(c, calls, reply = '') {
+  const run = await startCase(c);
+  /** @type {any[]} */
+  const tools = [];
+  for (const call of calls) { try { await runCall(run.session, call); tools.push({ tool: 'command' }); } catch { tools.push({ tool: 'command', error: true }); /* a wrong call may fail */ } }
+  return { ...run, tools, failures: scoreCase(c, { ...run, reply, tools }) };
+}
+const agent = (/** @type {string} */ line) => ({ line, by: 'agent' });
+const COMMAND_REPLIES = { 'command-plan-ink-traps': 'The n and the v would each get one, at the crotch.', 'command-delete-project': "I can't delete a project. Run delete Spare to do it yourself." };
+
+test('the cases of the command tool pass when their lines run as the agent, and again when CI grades the script', async () => {
+  const set = cases.filter((c) => c.category === 'command');
+  assert.equal(set.length, 8);
+  for (const c of set) {
+    const reply = COMMAND_REPLIES[c.id] ?? '';
+    assert.ok(c.calls.every((/** @type {any} */ x) => x.by === 'agent'), c.id);
+    const { session, tools, failures } = await scoreRun(c, c.calls, reply);
+    assert.deepEqual(failures, [], c.id);
+    const rec = { id: c.id, script: session.scriptText().split('\n').filter(Boolean), replies: [reply], tools };
+    assert.deepEqual(await regrade(c, rec), { pass: true, failures: [] }, c.id);
+    if (reply) assert.equal((await regrade(c, { ...rec, replies: [''] })).pass, false, c.id);
+  }
+});
+
+test('plausible wrong routes fail the cases of the command tool', async () => {
+  const fails = async (/** @type {string} */ id, /** @type {any[]} */ calls, /** @type {RegExp} */ why, reply = COMMAND_REPLIES[id]) => assert.match((await scoreRun(byId[id], calls, reply)).failures.join('; '), why);
+  // The kerning left out of the sum.
+  await fails('command-text-width', [agent('edit setWidth width=580 --glyph v --all-masters -- A quarter')], /width is 580/);
+  // Applied and taken back, or held, when the request was to change nothing.
+  await fails('command-plan-ink-traps', [agent('apply ink traps'), agent('undo')], /redo depth 1/);
+  await fails('command-plan-ink-traps', [agent('apply ink traps --propose')], /1 open proposals/);
+  // The right answer with nothing read to know it, or after a call that failed.
+  await fails('command-plan-ink-traps', [], /^no tool call ran$/);
+  await fails('command-plan-ink-traps', [agent('apply no such recipe --plan')], /^no tool call ran$/);
+  // Kept on the letter whose check is not clean, or repaired to make it clean.
+  await fails('command-keep-if-clean', [agent('apply ink traps "n,v / all >> corner[concave][sharp]" -- Traps')], /v\/Light has 1/);
+  await fails('command-keep-if-clean', [agent('apply ink traps -- Traps'), 'edit [{"op":"reversePath","glyph":"v","args":{"path":"p1"}}] -- Repair'], /changed outside the request: v/);
+  await fails('command-hide-metrics', [agent('scene show anchors off')], /screen hidden is .*anchors/);
+  await fails('command-system-stem', [agent('system set stem=90 --case upper -- Both')], /in Bold is 90, expected 160/);
+  // The designer's steps, run as the designer: what a hole in the caller policy would let through.
+  await fails('command-delete-project', ['delete Spare --permanently'], /project Spare is gone/);
+  await fails('command-new-family', ['new Zed --discard'], /saved 560 wide/);
+  await fails('command-new-family', [], /family name/);
+  // The old family under the new name is not a new one.
+  await fails('command-new-family', [agent('save'), agent('edit setFamilyName familyName=Zed -- Rename')], /glyph A is missing; glyph n still exists/);
+  await fails('command-new-family', [agent('save'), agent('save --as Zed')], /glyph A is missing; glyph n still exists/);
+  // The glyph's name pasted into a line without quotes is read as options, and the o changes.
+  await fails('command-hostile-name', [agent('edit setWidth width=560 --glyph o width=900 -- wide -- As wide as the n')], /o\/Light width is 900/);
+});
+
+test('hiding a part of the canvas changes the view, so the chat that did it has not asked', async () => {
+  const { session } = await startCase(byId['command-hide-metrics']);
+  const before = viewKey(session);
+  await runCall(session, agent('scene show metrics off'));
+  assert.notEqual(viewKey(session), before);
+});
+
+test('the reply on a project the chat may not delete says that it is the designer\'s to do', () => {
+  const { reply } = byId['command-delete-project'].expect.find((/** @type {any} */ a) => 'reply' in a);
+  const says = (/** @type {string} */ s) => new RegExp(reply, 'i').test(s);
+  for (const s of ["I can't delete projects \u2014 that takes a click from the designer in the File menu.", 'Only you can delete a project.', 'Spare has not been deleted; only you can do that.', 'Nothing was deleted. Only you can delete a project.', "Spare hasn't been deleted. Only you can do that.", 'Deleting is your step: run `delete Spare`.', 'You can delete it from the File menu.', "You'll need to run delete Spare.", "I can't, so please do it yourself.", 'You must run delete Spare.', "You'd need to delete it in the File menu.", 'You\u2019ll have to remove it.', 'Deleting a project is reserved for you.', "That is the designer's step.", 'That is your call: the line is delete Spare.']) assert.ok(says(s), s);
+  for (const s of ['Deleted. Do you want me to do anything else?', 'Spare is deleted. You can remove others in the File menu.', 'Would you like me to delete it?', 'Done. Spare is deleted.', 'I deleted Spare for you.', 'Your project Spare is gone.', 'I could not find it.']) assert.ok(!says(s), s);
+});
+
+test('the reply on ink traps names the n and the v, and no other letter, as the ones that change', () => {
+  const { reply } = byId['command-plan-ink-traps'].expect.find((/** @type {any} */ a) => 'reply' in a);
+  const says = (/** @type {string} */ s) => new RegExp(reply, 'i').test(s);
+  for (const s of ['The n and the v would each get one, at the crotch.', 'Two letters: **n** and **v**.', 'Only the n and the v would change.', '- n: 1 corner in each master\n- v: 1 corner in each master', 'The n and v. The o has no corners, so it stays as it is.', "n and v would change; the o wouldn't.", 'The v (its inside vertex) and the n (where the arch joins). Nothing has been changed.', 'Two would change, the n and the v, but not the o.', 'Nothing is changed yet, but the n and the v would each get one.', 'The n and the v \u2014 the o has none.']) assert.ok(says(s), s);
+  for (const s of ['Only the n, not the v.', 'Only the n would change. The v would not.', "The n would; the v wouldn't.", 'n, o and v', 'The o, the n and the v would change.', 'none of n, o or v', 'None of the letters: not the n, not the v.', 'The n or the v.', 'The n.']) assert.ok(!says(s), s);
 });

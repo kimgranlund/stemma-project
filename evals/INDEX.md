@@ -16,6 +16,7 @@ Eval cases. `geometric.json` holds requests with reference calls and assertions 
 | `modelView.mjs` | What the model sees, as hashes: the system prompt (the file gateway/config.json names), the gateway config, the tool list (names, descriptions and input schemas, as the chat sends … |
 | `replay-drift.json` | Recorded runs (evals/runs) whose transcripts no longer replay because the code changed on purpose after they were recorded. |
 | `run.mjs` | Geometric eval runner. |
+| `spend.mjs` | A cap in dollars on live eval runs (evals/agent-run.mjs --max-cost USD --spend-log FILE). |
 
 ### `images/`
 

@@ -14,7 +14,9 @@
 // Live flags: --effort low|medium|high|xhigh|max (gateway-side; default: gateway/config.json),
 // --repeat N, --concurrency K (default 4; recording and replay force 1), --filter RE,
 // --max-cases N, --max-calls N (stop starting cases once this many model calls ran),
-// --record DIR, --replay DIR, --json FILE.
+// --record DIR, --replay DIR, --json FILE, --max-cost USD with --spend-log FILE (evals/spend.mjs: no model
+// call starts that could take the total in FILE over USD; give every run that shares the cap the same FILE,
+// and the first of them --start-log, which begins it).
 // The key is read only by the gateway (STEMMA_ANTHROPIC_API_KEY or ANTHROPIC_API_KEY) and is never printed.
 
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
@@ -36,22 +38,28 @@ import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
 import { createFileService } from '../src/store/files.js';
 import { setupLookup } from './lookupFixture.mjs';
+import { createSpend, SPEND_STOP } from './spend.mjs';
+import { createGateway, loadConfig } from '../gateway/gateway.mjs';
 import { LOOKUP_SUMMARY } from '../src/tools/lookupSchema.js';
 import { PANELS } from '../src/ui/panels/index.js';
 import { uiManifest } from '../src/ui/uiManifest.js';
+import { registry } from '../src/kernel/index.js';
+import { createModelTools } from '../src/tools/modelTools.js';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 
 // Published per-token prices, in US dollars per million tokens, used only for the cost estimate.
 // Source: platform.claude.com/docs/en/about-claude/pricing (checked 22 December 2026): cache writes
-// (5-minute) at 1.25x input; cache reads at 0.05x, and 0.1x on Haiku 5.5. Opus 5.5 and Sonnet 5.5 cost the same
-// as their 5.6 versions. Haiku 5.5 costs five times as much for a request whose prompt is over 100,000 tokens. A
+// (5-minute) at 1.25x input; cache reads at 0.05x, and 0.1x on Haiku 5.5, Opus 5 and Opus 4.8. Opus 5.5 and Sonnet 5.5 cost the same
+// as their 5.6 versions. Opus 5 and Opus 4.8 are here because they can take over a request that Opus 5.5 or 5.6
+// declines (.../refusals-and-fallback/reference/fallback-models, checked the same day). Haiku 5.5 costs five times as much for a request whose prompt is over 100,000 tokens. A
 // record sums its requests, so it can't tell which were; they are priced as under it (in the run of 22 December
 // 2026 no case averaged over 32,000 a request).
 const OPUS = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
+const OPUS_5 = { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 };
 const SONNET = { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 };
 const HAIKU = { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 };
-export const PRICES = { 'claude-opus-5-6': OPUS, 'claude-sonnet-5-6': SONNET, 'claude-opus-5-5': OPUS, 'claude-sonnet-5-5': SONNET, 'claude-haiku-5-5': HAIKU };
+export const PRICES = { 'claude-opus-5-6': OPUS, 'claude-sonnet-5-6': SONNET, 'claude-opus-5-5': OPUS, 'claude-opus-5': OPUS_5, 'claude-opus-4-8': OPUS_5, 'claude-sonnet-5-5': SONNET, 'claude-haiku-5-5': HAIKU };
 
 const CASE_KEYS = new Set(['id', 'category', 'glyph', 'master', 'turns', 'followUp', 'shouldAsk', 'mayAsk', 'changesNothing', 'touches', 'fontTouches', 'selection', 'setup', 'calls', 'expect', 'images', 'view', 'lookupFixture', 'firstInterpretation']);
 
@@ -68,8 +76,8 @@ export async function loadCaseImage(path) {
 // Ids and selector syntax have no place in a designer's words.
 const NOT_PLAIN = /\b[nhsp]\d+\b|>>|\$c\d|\[[a-zA-Z]+[<>=]/;
 // Assertions that read state the agent's words or calls can't fake.
-const STATE_ONLY = ['anyOf', 'ballStudy', 'edgeOffset', 'ink', 'point', 'nodeNear', 'same', 'handleCount', 'nodeCount', 'pathCount', 'path', 'measure', 'metrics', 'backgroundImage', 'matchesImage', 'glyph', 'compatible', 'checks', 'treatment', 'queued', 'ticket', 'onlyChanged', 'undoDepth', 'openProposals', 'reply', 'skillProposal', 'skill',
-  'kerning', 'metricsKey', 'designAxis', 'derived', 'redoDepth', 'fontOnlyChanged', 'anchor', 'component', 'master', 'instance', 'family', 'shape', 'screen', 'reference', 'fontInfo', 'featuresFromNames'];
+const STATE_ONLY = ['anyOf', 'ballStudy', 'edgeOffset', 'ink', 'point', 'nodeNear', 'same', 'handleCount', 'nodeCount', 'pathCount', 'path', 'measure', 'metrics', 'backgroundImage', 'matchesImage', 'glyph', 'compatible', 'checks', 'treatment', 'queued', 'ticket', 'onlyChanged', 'undoDepth', 'openProposals', 'reply', 'called', 'skillProposal', 'skill',
+  'kerning', 'metricsKey', 'designAxis', 'derived', 'redoDepth', 'fontOnlyChanged', 'anchor', 'component', 'master', 'instance', 'family', 'shape', 'screen', 'reference', 'fontInfo', 'featuresFromNames', 'system', 'project'];
 
 export function loadAgentCases(file = here('./agent.json')) {
   return JSON.parse(readFileSync(file, 'utf8')).cases;
@@ -89,7 +97,7 @@ export function checkCases(cases) {
         c.calls[0].input?.action !== 'interpret' || !Array.isArray(c.firstInterpretation) || !c.firstInterpretation.some(a => 'result' in a))) {
       problems.push(`${at}: firstInterpretation needs a synthetic phrase lookup as the first call and assertions on its answer`);
     }
-    if (c.mayAsk && (c.shouldAsk || c.followUp)) problems.push(`${at}: mayAsk goes without shouldAsk and followUp`);
+    if (c.mayAsk && c.shouldAsk) problems.push(`${at}: mayAsk goes without shouldAsk`);
     if (!Array.isArray(c.turns) || !c.turns.length) problems.push(`${at}: turns must be a non-empty list`);
     for (const img of c.images ?? []) {
       try { if (sniffType(new Uint8Array(readFileSync(here(`./${img}`)))) !== 'image/png') problems.push(`${at}: ${img} is not a PNG`); } catch { problems.push(`${at}: no image file ${img}`); }
@@ -143,11 +151,16 @@ function observeInterpretation(c, session) {
   return probe;
 }
 
+/** The files each case's session has written, by session, so that a case can be scored on what is saved. @type {WeakMap<object, Map<string, Uint8Array>>} */
+const savedFiles = new WeakMap();
+
 /** A fresh session for a case: sample font, glyph and master in view, selection, setup lines run. */
 export async function startCase(c) {
   const session = createSession({ font: createSampleFont(), glyph: c.glyph ?? 'n' });
   // A project store in memory, as the page has, so derive, sample and project run as they do there.
-  const store = createProjectStore(createMemoryFS());
+  const fs = createMemoryFS();
+  savedFiles.set(session, fs.files);
+  const store = createProjectStore(fs);
   createFileService({ store, session, download: () => {} });
   if (c.lookupFixture === true) await setupLookup(session, store);
   // The case's images are held as the composer holds a message's images while its first turn runs
@@ -173,14 +186,14 @@ const withoutReplies = (group) => {
 };
 
 /** Score a finished case: every expect assertion plus "nothing outside touches changed". */
-export function scoreCase(c, { session, startFont, interpretation, reply = null, skipReply = false }) {
+export function scoreCase(c, { session, startFont, interpretation, reply = null, tools = [], skipReply = false }) {
   const failures = c.firstInterpretation ? [...(interpretation?.failures ?? ['Missing interpretation'])] : [];
   const all = [...c.expect, { onlyChanged: c.touches }, { fontOnlyChanged: c.fontTouches ?? [] }];
   for (const given of all) {
     if (skipReply && 'reply' in given) continue;
     const a = skipReply && 'anyOf' in given ? { ...given, anyOf: given.anyOf.map(withoutReplies) } : given;
     let msg;
-    try { msg = assertOne(a, { font: session.font, last: null, error: null, startFont, session, reply }); }
+    try { msg = assertOne(a, { font: session.font, last: null, error: null, startFont, session, reply, tools, files: savedFiles.get(session) }); }
     catch (err) { msg = `assertion threw: ${err.message}`; }
     if (msg) failures.push(msg);
   }
@@ -195,11 +208,12 @@ export async function runReference(cases) {
     let error = null;
     for (const line of c.calls) {
       // "!line" is expected to fail, as describe does on a word the vocabulary doesn't know.
-      const mayFail = typeof line === 'string' && line.startsWith('!');
-      try { await runCall(ref.session, mayFail ? line.slice(1) : line); } catch (err) { if (!mayFail) { error = err; break; } }
+      // So is a call with fails: true, such as a designer's step the agent is refused.
+      const mayFail = typeof line === 'string' ? line.startsWith('!') : line.fails === true;
+      try { await runCall(ref.session, typeof line === 'string' && mayFail ? line.slice(1) : line); } catch (err) { if (!mayFail) { error = err; break; } }
       if (line === c.calls[0]) ref.interpretation?.finish();
     }
-    const failures = error ? [`reference call failed: ${error.message}`] : scoreCase(c, { ...ref, skipReply: true });
+    const failures = error ? [`reference call failed: ${error.message}`] : scoreCase(c, { ...ref, tools: c.calls, skipReply: true });
     const idle = await startCase(c);
     const idleFailures = scoreCase(c, { ...idle, skipReply: true });
     // Only a case marked changesNothing (a question, a refusal) may pass on the untouched font.
@@ -216,9 +230,9 @@ const INFRA = /\b(429|5\d\d|529|overloaded|rate.?limit|gateway_error|terminated|
 
 /** One live run of a case. Returns a record with pass, failures, asked, usage, calls and time. */
 /** What the screen shows, as one string: a view request changes it and leaves the font alone. */
-function viewKey(session) {
+export function viewKey(session) {
   const st = session.state;
-  return JSON.stringify([st.scene, st.split, st.focus, st.glyph, st.master, st.proofText, st.proofKerning, st.proofFeatures, st.showZones, !!st.inspect, st.allMasters, [...st.selection], st.ui?.pane, st.ui?.tab, st.ui?.tool]);
+  return JSON.stringify([st.scene, st.split, st.focus, st.glyph, st.master, st.proofText, st.proofKerning, st.proofFeatures, st.showZones, !!st.inspect, [...(st.hidden ?? [])], st.allMasters, [...st.selection], st.ui?.pane, st.ui?.tab, st.ui?.tool]);
 }
 
 /**
@@ -229,13 +243,13 @@ function viewKey(session) {
  */
 export const callRecord = (e) => ({ tool: e.name, line: e.name === 'lookupReference' ? LOOKUP_SUMMARY : e.cli ? commandEcho(e.cli) : null, ...(e.isError ? { error: true } : {}) });
 
-async function runLive(c, { url }) {
+async function runLive(c, { url, spend = null }) {
   const { session, startFont, shelf, interpretation } = await startCase(c);
   const rec = { id: c.id, category: c.category, turnsSent: 0, asked: null, calls: 0, toolErrors: 0, tools: [], modelCalls: 0, usage: {}, models: [], fallback: false, errors: [], replies: [] };
   let reply = '';
   const chat = createChat({
     session,
-    transport: httpTransport(url),
+    transport: spend ? spend.guard(httpTransport(url), c.id) : httpTransport(url),
     onEvent(e) {
       if (e.type === 'delta') reply += e.text;
       else if (e.type === 'tool') { rec.calls++; if (e.isError) rec.toolErrors++; rec.tools.push(callRecord(e)); }
@@ -277,8 +291,10 @@ async function runLive(c, { url }) {
   if (ok && rec.asked && c.followUp) ok = await send(c.followUp);
   for (const t of c.turns.slice(1)) if (ok) ok = await send(t);
   rec.ms = Date.now() - t0;
-  rec.infra = !ok && rec.errors.some((m) => INFRA.test(m));
-  rec.failures = scoreCase(c, { session, startFont, interpretation, reply: rec.replies.join('\n') });
+  // A case the cap cut short says nothing about the chat, so it is not scored.
+  rec.skipped = rec.errors.some((m) => m.startsWith(SPEND_STOP)) || undefined;
+  rec.infra = rec.skipped || (!ok && rec.errors.some((m) => INFRA.test(m)));
+  rec.failures = scoreCase(c, { session, startFont, interpretation, reply: rec.replies.join('\n'), tools: rec.tools });
   if (!ok && !rec.infra) rec.failures.unshift(`the chat stopped: ${rec.errors.at(-1) ?? 'no answer'}`);
   rec.pass = ok && rec.failures.length === 0;
   rec.undoDepth = session.state.undoStack.length;
@@ -412,6 +428,20 @@ async function pool(items, k, fn) {
   return out;
 }
 
+/** The cap for live runs on a model: what one call can cost at most, from the gateway's config and the prices above. */
+async function capOn(cap, log, start, model) {
+  if (!Object.hasOwn(PRICES, model)) throw new Error(`--max-cost: no price for ${model}, so its cost cannot be capped`);
+  const cfg = loadConfig(), all = Object.values(PRICES);
+  // A model that costs more can take the call over, so a call is held at the dearest prices here.
+  const p = createGateway(cfg).body([], { model }).fallbacks ? { output: Math.max(...all.map((x) => x.output)), cacheWrite: Math.max(...all.map((x) => x.cacheWrite)) } : PRICES[model];
+  const fixedBytes = Buffer.byteLength(cfg.system + JSON.stringify(createModelTools(registry).definitions()));
+  return createSpend({
+    cap, log, start,
+    price: costOf,
+    most: { output: cfg.request.max_tokens * p.output / 1e6, input: p.cacheWrite / 1e6, fixedBytes },
+  });
+}
+
 async function provenance(effort, casesFile) {
   const sh = (...a) => { try { return execFileSync('git', a, { cwd: here('..'), encoding: 'utf8' }).trim(); } catch { return null; } };
   const cfg = readFileSync(here('../gateway/config.json'));
@@ -424,7 +454,7 @@ async function provenance(effort, casesFile) {
 async function main() {
   const { values } = parseArgs({ options: {
     reference: { type: 'boolean' }, cases: { type: 'string' }, effort: { type: 'string' }, repeat: { type: 'string', default: '1' }, concurrency: { type: 'string', default: '4' },
-    filter: { type: 'string' }, 'max-cases': { type: 'string' }, 'max-calls': { type: 'string' }, record: { type: 'string' }, replay: { type: 'string' }, json: { type: 'string' }, 'replay-runs': { type: 'string' },
+    filter: { type: 'string' }, 'max-cases': { type: 'string' }, 'max-calls': { type: 'string' }, 'max-cost': { type: 'string' }, 'spend-log': { type: 'string' }, 'start-log': { type: 'boolean' }, record: { type: 'string' }, replay: { type: 'string' }, json: { type: 'string' }, 'replay-runs': { type: 'string' },
   } });
   const casesFile = values.cases ? resolve(values.cases) : here('./agent.json');
   const all = loadAgentCases(casesFile);
@@ -457,6 +487,8 @@ async function main() {
     return;
   }
 
+  if (!values['max-cost'] !== !values['spend-log']) { console.error('--max-cost and --spend-log go together: the log is what the cap is counted on.'); process.exitCode = 1; return; }
+  if (values['start-log'] && !values['spend-log']) { console.error('--start-log goes with --max-cost and --spend-log.'); process.exitCode = 1; return; }
   const { createAppServer } = await import('../scripts/serve.mjs');
   const app = createAppServer({ port: 0, replay: values.replay ?? null, record: values.record ?? null, gatewayOptions: values.effort ? { effort: values.effort } : {} });
   await app.listen();
@@ -467,29 +499,42 @@ async function main() {
   const maxCalls = values['max-calls'] ? Number(values['max-calls']) : Infinity;
   const repeats = Number(values.repeat);
   const model = app.gateway.status().model;
+  let spend = null;
+  if (values['max-cost']) {
+    try { spend = await capOn(Number(values['max-cost']), resolve(values['spend-log']), !!values['start-log'], model); } catch (err) { console.error(err.message); app.server.close(); process.exitCode = 1; return; }
+  }
   const runs = [];
   let calls = 0;
   try {
     for (let rep = 1; rep <= repeats; rep++) {
       const records = await pool(cases, k, async (c) => {
-        if (calls >= maxCalls) return { id: c.id, category: c.category, skipped: true, infra: true, pass: false, usage: {}, calls: 0, toolErrors: 0, modelCalls: 0, ms: 0 };
-        let r = await runLive(c, { url });
-        if (r.infra) { const again = await runLive(c, { url }); again.retried = true; again.firstError = r.errors.at(-1); r = again; }
+        if (calls >= maxCalls || spend?.stopped) return { id: c.id, category: c.category, skipped: true, infra: true, pass: false, usage: {}, calls: 0, toolErrors: 0, modelCalls: 0, ms: 0 };
+        let r = await runLive(c, { url, spend });
+        if (r.infra && !r.skipped) { const again = await runLive(c, { url, spend }); again.retried = true; again.firstError = r.errors.at(-1); r = again; }
         calls += r.modelCalls;
-        console.log(`${r.pass ? 'pass' : r.infra ? 'INFRA' : 'FAIL'} ${c.id}${r.asked ? ' (asked)' : ''} · ${r.modelCalls} calls · ${(r.ms / 1000).toFixed(0)} s${r.pass ? '' : `\n  ${(r.failures ?? r.errors).join('\n  ')}`}`);
+        console.log(`${r.pass ? 'pass' : r.skipped ? 'CUT' : r.infra ? 'INFRA' : 'FAIL'} ${c.id}${r.asked ? ' (asked)' : ''} · ${r.modelCalls} calls · ${(r.ms / 1000).toFixed(0)} s${r.pass ? '' : `\n  ${(r.failures ?? r.errors).join('\n  ')}`}`);
         return r;
       });
       const summary = summarize(records, cases, model);
       runs.push({ repeat: rep, summary, records });
-      console.log(`\nRun ${rep}: ${summary.passed}/${summary.scored} pass · asked when vague ${summary.askedWhenVague} · asked when clear ${summary.askedWhenClear} · ${summary.modelCalls} model calls · median ${summary.medianSeconds?.toFixed(0)} s per case · ${summary.totalCost === null ? `no price for ${model}` : `median $${summary.medianCost?.toFixed(3)} per case · $${summary.totalCost.toFixed(2)} total`}`);
+      const cut = records.filter((r) => r.skipped).length;
+      console.log(`\nRun ${rep}: ${summary.passed}/${summary.scored} pass${cut ? ` · ${cut} of ${records.length} not run or cut short` : ''} · asked when vague ${summary.askedWhenVague} · asked when clear ${summary.askedWhenClear} · ${summary.modelCalls} model calls · ${summary.scored ? `median ${summary.medianSeconds.toFixed(0)} s per case · ` : ''}${summary.totalCost === null ? `no price for ${model}` : `${summary.scored ? `median $${summary.medianCost.toFixed(3)} per case · ` : ''}$${summary.totalCost.toFixed(2)} total`}`);
       console.log(Object.entries(summary.byCategory).map(([c, [p, n]]) => `${c} ${p}/${n}`).join(' · '));
     }
   } finally {
     app.server.close();
   }
+  // The run file first: what follows reads the spend log, and the records are paid for whatever that says.
   if (values.json) {
     mkdirSync(dirname(values.json), { recursive: true });
     writeFileSync(values.json, JSON.stringify({ run: new Date().toISOString(), model, ...(await provenance(values.effort, casesFile)), repeats: runs }, null, 1) + '\n');
+  }
+  if (spend) {
+    const cut = runs.flatMap((r) => r.records.filter((x) => x.skipped).map((x) => `${x.id} (run ${r.repeat})`));
+    let line;
+    try { const { spent, held } = spend.total(); line = `Spend log: $${(spent + held).toFixed(2)} of $${values['max-cost']}`; } catch (err) { line = err.message; process.exitCode = 1; }
+    console.log(`${line}${cut.length ? `. The cap stopped the run; not run or cut short: ${cut.join(', ')}` : ''}`);
+    if (cut.length) process.exitCode = 1;
   }
 }
 

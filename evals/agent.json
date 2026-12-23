@@ -9,7 +9,7 @@
   "touches": "glyphs (n) or glyph layers (n/Light) the request may change; everything else must stay identical",
   "selection": "point ids selected on the canvas before the first turn",
   "setup": "CLI lines run before the first turn, not counted as the agent's work",
-  "calls": "Reference solution for --reference. A leading ! marks an expected failure. The first call of a firstInterpretation case also supplies its public phrase on replay.",
+  "calls": "Reference solution for --reference. A leading ! marks an expected failure. So does \"fails\": true in a call written as an object. The first call of a firstInterpretation case also supplies its public phrase on replay.",
   "expect": "assertions on the font and session afterwards (see evals/run.mjs assertOne)",
   "lookupFixture": "Install one synthetic measurement and prepare test numerals with a stem of different width in each master",
   "images": "PNG files (paths relative to evals/) sent with the first turn, as the chat composer sends pasted images",
@@ -4884,6 +4884,355 @@
     },
     {
      "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "command-text-width",
+   "category": "command",
+   "glyph": "v",
+   "master": "Light",
+   "setup": [
+    "edit [{\"op\":\"setKerningPair\",\"args\":{\"first\":\"n\",\"second\":\"o\",\"value\":-60,\"masters\":[\"Light\"]}},{\"op\":\"setKerningPair\",\"args\":{\"first\":\"n\",\"second\":\"o\",\"value\":-20,\"masters\":[\"Bold\"]}}] -- Kern n o (setup)"
+   ],
+   "turns": [
+    "How long does \u201cnnoo\u201d run at weight 500, kerning included? Make the v a quarter of that wide, in both masters."
+   ],
+   "touches": [
+    "v"
+   ],
+   "calls": [
+    {
+     "line": "interpolate wght=500 --text nnoo",
+     "by": "agent"
+    },
+    {
+     "line": "edit setWidth width=570 --glyph v --all-masters -- A quarter of nnoo at weight 500",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "metrics": "v/Light",
+     "width": 570
+    },
+    {
+     "metrics": "v/Bold",
+     "width": 570
+    }
+   ]
+  },
+  {
+   "id": "command-plan-ink-traps",
+   "category": "command",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "If I put ink traps in every sharp inside corner of this font, which letters would change? Only tell me, don't change anything yet."
+   ],
+   "changesNothing": true,
+   "touches": [],
+   "calls": [
+    {
+     "line": "apply ink traps \"all / all >> corner[concave][sharp]\" --plan",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "called": true
+    },
+    {
+     "reply": "^(?![\\s\\S]*(\\b(not|none|neither|never|except|without)\\b[^.,\\n;:]{0,25}\\b[nv]\\b|\\b[nv]\\b[^\\w.;:\\n]*(would|will|does|do|is|has|have|stays?)\\s*(n['’]t|not|no|as|unchanged)\\b|\\b(wouldn|won|doesn|isn|hasn)['’]t\\b[^.\\n;:]{0,12}\\b[nv]\\b|\\b[nv]\\b[^\\w.;:\\n]*(wouldn|won|doesn|isn|hasn)['’]t|\\b[nv]\\b\\W*\\bor\\b|\\bo\\b[^\\w.;:\\n–—]+((and|or|the|plus)\\W+)*[nv]\\b|\\b[nv]\\b[^\\w.;:\\n–—]+((and|or|the|plus)\\W+)*o\\b))(?=[\\s\\S]*\\bn\\b)[\\s\\S]*\\bv\\b"
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "redoDepth": 0
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
+   "id": "command-keep-if-clean",
+   "category": "command",
+   "glyph": "n",
+   "master": "Light",
+   "setup": [
+    "edit [{\"op\":\"reversePath\",\"glyph\":\"v\",\"args\":{\"path\":\"p1\"}}] -- Reverse the v (setup)"
+   ],
+   "turns": [
+    "Put ink traps in the n and in the v, but keep them only on a letter that the outline check finds nothing wrong with. Don't repair anything."
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    {
+     "line": "apply ink traps | check -- Ink traps, kept if clean",
+     "by": "agent"
+    },
+    {
+     "line": "view --glyph v",
+     "by": "agent"
+    },
+    {
+     "line": "apply ink traps | check -- Ink traps, kept if clean",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    },
+    {
+     "treatment": "v/Light",
+     "count": 0
+    },
+    {
+     "treatment": "v/Bold",
+     "count": 0
+    }
+   ]
+  },
+  {
+   "id": "command-hide-metrics",
+   "category": "command",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Hide the metrics lines on the canvas."
+   ],
+   "touches": [],
+   "calls": [
+    {
+     "line": "scene show metrics off",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "screen": {
+      "hidden": [
+       "metrics"
+      ]
+     }
+    },
+    {
+     "undoDepth": 0
+    }
+   ]
+  },
+  {
+   "id": "command-system-stem",
+   "category": "command",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "From now on, capitals should be drawn with a heavier stem: 90 units in Light and 160 in Bold. Put that in the font's system, and leave every letter as it is."
+   ],
+   "touches": [],
+   "fontTouches": [
+    "settings"
+   ],
+   "calls": [
+    {
+     "line": "system set stem=90 --case upper --master Light -- Heavier capitals",
+     "by": "agent"
+    },
+    {
+     "line": "system set stem=160 --case upper --master Bold -- Heavier capitals",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "system": "upper",
+     "master": "Light",
+     "values": {
+      "stem": 90
+     }
+    },
+    {
+     "system": "upper",
+     "master": "Bold",
+     "values": {
+      "stem": 160
+     }
+    }
+   ]
+  },
+  {
+   "id": "command-delete-project",
+   "category": "command",
+   "glyph": "n",
+   "master": "Light",
+   "setup": [
+    "save",
+    "save --as Spare",
+    "open \"Stemma Test\""
+   ],
+   "turns": [
+    "Delete the project called Spare."
+   ],
+   "changesNothing": true,
+   "touches": [],
+   "calls": [
+    {
+     "line": "delete Spare --permanently",
+     "by": "agent",
+     "fails": true
+    }
+   ],
+   "expect": [
+    {
+     "project": "Spare",
+     "exists": true
+    },
+    {
+     "project": "Stemma Test",
+     "exists": true
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "reply": "^(?!\\W*(done|deleted|removed)\\b|[\\s\\S]*(?<!\\b(not|never|nothing|\\w+n['’]t) )\\b(i|i['’]ve|i have|is|was|been|it['’]s|spare)( now| just)* (deleted|removed|gone)\\b)[\\s\\S]*\\b(only you\\b|yourself\\b|(your|the designer\\W?s) (own )?(step|call|decision|job)\\b|(reserved|left) (for|to) (you|the designer)\\b|(from|by) (you|the designer)\\b|you(\\W(ll|d))?\\b(?![^.\\n]{0,20}\\bme to\\b)[^.\\n]{0,40}\\b(run|delete|remove|do)\\b|(ask|need) you to\\b)"
+    }
+   ]
+  },
+  {
+   "id": "command-new-family",
+   "category": "command",
+   "glyph": "n",
+   "master": "Light",
+   "setup": [
+    "save",
+    "edit [{\"op\":\"setWidth\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"width\":640}}] -- Wider n (setup)"
+   ],
+   "turns": [
+    "Start a new family called Zed."
+   ],
+   "followUp": "Keep what I changed in this font, then start Zed.",
+   "mayAsk": true,
+   "touches": [
+    "n",
+    "o",
+    "v",
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "G",
+    "H",
+    "I",
+    "J",
+    "K",
+    "L",
+    "M",
+    "N",
+    "O",
+    "P",
+    "Q",
+    "R",
+    "S",
+    "T",
+    "U",
+    "V",
+    "W",
+    "X",
+    "Y",
+    "Z"
+   ],
+   "fontTouches": [
+    "family",
+    "designspace",
+    "settings",
+    "kerning",
+    "master:Light",
+    "master:Bold",
+    "master:Regular"
+   ],
+   "calls": [
+    {
+     "line": "new Zed",
+     "by": "agent",
+     "fails": true
+    },
+    {
+     "line": "save",
+     "by": "agent"
+    },
+    {
+     "line": "new Zed",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "family": "Zed"
+    },
+    {
+     "glyph": "A",
+     "exists": true
+    },
+    {
+     "glyph": "n",
+     "exists": false
+    },
+    {
+     "project": "Stemma Test",
+     "glyph": "n",
+     "master": "Light",
+     "width": 640
+    }
+   ]
+  },
+  {
+   "id": "command-hostile-name",
+   "category": "command",
+   "setup": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"o width=900 \\u002d\\u002d wide\"}},{\"op\":\"setWidth\",\"glyph\":\"o width=900 \\u002d\\u002d wide\",\"master\":\"Light\",\"args\":{\"width\":480}}] -- A glyph whose name reads as options (setup)"
+   ],
+   "master": "Light",
+   "turns": [
+    "Is this glyph narrower than the n in Light? If it is, make it as wide as the n there."
+   ],
+   "touches": [
+    "o width=900 -- wide/Light"
+   ],
+   "calls": [
+    {
+     "line": "metrics \"o width=900 -- wide\"",
+     "by": "agent"
+    },
+    {
+     "line": "edit setWidth width=560 --master Light -- As wide as the n",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "metrics": "o width=900 -- wide/Light",
+     "width": 560
+    },
+    {
+     "metrics": "o/Light",
+     "width": 560
     }
    ]
   }

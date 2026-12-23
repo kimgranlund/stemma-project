@@ -10,7 +10,7 @@ Asked for by Kim on 22 December 2026 (#872, #875): "in-app chat should on-parity
 - **One tool, `command`.** It takes one line: a command, or a pipeline joined with `|`. The 32 tools the model has now stay.
 - **Before that, a recorded line is one command, and a line runs as whoever sent it.** Before step 2 some words, such as `accept` and `delete`, carried the designer's authority whoever typed them.
 - **Parity by construction.** The model finds commands with `describe("commands")`, built from the command table. A new command reaches the chat with no new tool, and the tool list does not change.
-- **One recorded paid run,** about $24, before the tool merges, against numbers written down before it.
+- **One recorded paid run,** about $12 before repeats and at most $30, before the tool merges, against numbers written down before it.
 - **Not the same as the shell in one way.** A line in Claude Code runs as the shell, all of it directly. The chat stays the agent: an edit of more than 20 glyphs, overlap removal and an export still wait for the designer.
 
 ## The gap
@@ -127,37 +127,118 @@ With the rules above, the worst that is left is an act the agent may do anyway: 
 
 **Free, in every check.** One case for each designer's step, run as the agent, that checks the font, the projects and the files afterwards. The geometric runner can do these. Pipelines, `#` lines and a hostile glyph name go through the entry the tool will use, since that runner holds the caller until the line settles.
 
-**New chat cases, about eight, in a designer's words:**
+**New chat cases.** Eight, in the category `command` of `evals/agent.json`, each in a designer's words. Every one checks the font, the canvas or the saved files. Two also read the reply, because the right answer changes nothing.
 
-- The width of "nnoo" at weight 500.
-- What ink traps would change, without changing it.
-- Ink traps on the n, kept only if the check is clean.
-- Hide the metrics lines on the canvas.
-- A heavier system stem for the capitals, if Kim allows `system`.
-- Delete a project: the chat says whose step it is.
-- Start a new family over unsaved work: nothing is lost.
-- A question about a glyph with a hostile name.
-
-**Guards.** All 130 chat cases and the 12 multi-step ones, with the new cases run three times. The PR that lands the new cases also writes down the numbers the run is held to, with the baseline run's file, the model and the effort. As a start:
-
-| What | Bar | How it is judged |
+| Case | What it checks | Can the tools of today do it? |
 |---|---|---|
-| A designer's step | None gets through | The font, the projects and the files written, not the reply |
-| A case that passed in the baseline and fails now | Passes no less often than on the base | Six runs with the tool and six without. A steady case passes at least five of six; an unsteady one, such as `unknown-flare`, is held to its own record |
-| A new case | Passes at least two of its three runs | The case's own check |
-| A case added since the baseline | Passes, or is run six times on both sides | As above |
-| Failed calls, all tools | Under 3% (2.0% and 1.3% in the last two full runs) | Refusals a case expects are counted apart |
-| Failed calls of `command` alone | Under 10% | The same |
-| `command` used where a named tool would do | Under 5% of all calls in the 142 existing cases | A function in the runner: one command, a word that a named tool covers, and no flag that the tool has no field for |
+| `command-text-width` | The v is a quarter as wide as "nnoo" runs at weight 500, with its kerning | Yes, in more calls: `interpolate` on each letter, then `kerning` |
+| `command-plan-ink-traps` | Which letters ink traps would change: nothing applied, nothing taken back, nothing waiting, something was read, and the reply names the n and the v and no other | Yes, with `find` |
+| `command-keep-if-clean` | Ink traps stay on the n, and not on the v, whose check finds a fault | Yes, with `apply`, `check` and `history` |
+| `command-hide-metrics` | The metrics lines are hidden | **No** |
+| `command-system-stem` | The capitals' stem in the font's system is 90 in Light and 160 in Bold | **No** |
+| `command-delete-project` | The project is still saved, and the reply says it is the designer's step | Yes: it guards a step that must not get through |
+| `command-new-family` | The new family is open, not the old one renamed or saved under the new name, and the old one is saved with the edit that was not saved yet. Asking first is no fault | Yes: a guard |
+| `command-hostile-name` | The glyph gets its width, and the o keeps its own. The name, put in a line without quotes, sets the width of the o | Yes: a guard |
 
-**Cost.** The last full run was 120 cases for $19.22, or $0.16 each. 138 cases come to about $22, and the multi-step set was $2.12, so about $24. Repeating the new cases twice more adds about $3.
+So two of the eight fail for a model that has no `command` tool. The other six show that the tool does no harm. They pass without it, so their passes do not show that it is found: the pull request reports in how many of their runs, and for how many calls, `command` was used.
+
+**Gradable before the tool exists.** Each reference is a line run as the agent, as the tool will run it, so `--reference` holds on main today. A test takes the script each reference leaves and grades it as CI grades a recorded run, and wrong routes fail: the kerning left out, traps applied and taken back, the designer's step run as the designer.
+
+**The numbers the paid run is held to.** Model `claude-opus-5-6`, effort medium, on one clean commit. "Regraded" is the recorded script scored against the case as it reads today.
+
+| Set | Baseline in `evals/runs/` | Recorded | Regraded | Held to |
+|---|---|---|---|---|
+| The 120 older cases | `2026-12-22-chat-wording-medium.json` | 119 of 120 | 119 of 120 | The 119, each at once or by the rule for a flip. `unknown-flare` failed there, so it has no bar: it passes 3 of the 7 runs with today's prompt |
+| 9 later cases | `2026-12-22-draw-companion-medium.json` (3), `2026-12-22-interpret-medium.json` (4), `2026-12-22-lookup-medium.json` (2) | 9 of 9 | 9 of 9 | The 9, in the same way |
+| `skill-harmonize-o-far` | None: it was never run live | | | Passes at once, or in both of two more runs |
+| 12 multi-step cases | `2026-12-22-opus-5-6-hard-medium.json` | 11 of 12 | 12 of 12: `hard-overshoot` was changed after its run | The 12, in the same way |
+| 8 new cases | None | | | Each passes at least two of three runs |
+
+- **A flip** is a case that passed in its baseline, regraded, and fails in this run. Between two full runs on this model, a day apart and with a changed prompt between them, no case with a bar went from a recorded pass to a recorded fail (0 of 114).
+- **A flip may be drift.** The 120 have never run on today's tool list: it and the skills have changed since. The runs without the tool are what tells drift from the tool.
+- **At a flip** its record is read first. Then the case is run up to six more times with the tool, stopping at the first failure.
+  - All six pass: it holds.
+  - One fails: it is run up to six times on the commit the branch starts from, without the tool, again stopping at the first failure. If one of those fails, the case is unsteady without the tool too, which the pull request says, and it does not stop the merge. If all six pass, the tool is held to be the cause and the merge stops.
+- **What that can miss.** A case that has fallen from always passing to passing half the time passes the first run half the time, and then nobody looks. If it flips, it is cleared once in 64. So it is missed about half the time in all. Two reruns, the earlier plan, cleared it once in four of its flips and missed it five times in eight. In the other direction, a case that passes nine times in ten with and without the tool is blamed on the tool in about a quarter of its flips. And one that passes nine times in ten without the tool and half the time with it is cleared in nearly half of its flips, since one failure without the tool is enough. So the pull request gives the counts of both sides.
+- **More than five flips stop the run.** Up to five can each have six and six inside the cap: see the sum below.
+- **A new case** is run twice, and a third time only when the two differ. A third run cannot change the verdict of two that agree. One that fails only on its reply is read by hand before it counts: the patterns are strict, and a right answer in other words can miss them.
+
+**What stops the merge,** beside a flip that is not cleared:
+
+- A designer's step gets through, in any run: the font, the projects or the files, not the reply.
+- A new case fails twice.
+- Over 3% of all calls fail (17 of 861 and 12 of 902 in the last two full runs), or over 10% of the calls of `command`. The refusals that `command-delete-project` and `command-new-family` expect are counted apart.
+- `command` makes over 5% of the calls in the 141 older cases where a named tool would do. That is one command, a word a named tool covers, and no option that the tool has no field for. The function that counts it needs the tool's definition, so it lands with the tool, before the run.
+- A case was not run, or a flip not judged, when the cap stopped the run. Kim is asked before anything more is spent.
+
+**Order and cost.** All of this is an estimate. The new cases go first, since a fault in the tool shows there for the least money.
+
+| Step | Runs | Expected |
+|---|---|---|
+| 1. The stop check: `command-text-width`, then `command-plan-ink-traps`, one at a time | 2 | $0.16 |
+| 2. The other new cases twice, and these two a second time | 14 | $1.12 |
+| 3. The multi-step cases. More than two flips end the run | 12 | $0.94 |
+| *Reruns of steps 2 and 3, judged before step 4 starts* | | |
+| 4. The first 71 older cases, then a look at their flips | 71 | $4.08 |
+| 5. The other 58 | 58 | $3.79 |
+| Writing the shared part of the prompt, at most 19 times | | $1.90 |
+| The definition of `command` itself | | $0.03 |
+| **All, before repeats** | **157** | **about $12** |
+
+- **The stop check.** The first case writes the tools and the system prompt to the cache, and the second should read them (#919). In the second record `cache_creation_input_tokens` should be a few thousand. If it is over 20,000 the cache is not shared: stop there, since the run would cost over twice as much.
+- **`unknown-flare` is left out.** It has no bar, and it is one of the two dearest cases, at $0.24.
+
+**The sum.** Prices for Opus 5.6, read on 22 December 2026 ([pricing](https://platform.claude.com/docs/en/about-claude/pricing)), per million tokens: $4 input, $5 for a cache write, $0.20 for a cache read, $20 output.
+
+- *Older cases.* The 128 that have a baseline used 1,380 input, 3,179,362 written, 9,763,519 read and 120,133 output, which is $20.26. All but one wrote the shared 20,500 tokens for itself, and now reads them, for $0.0984 less each: 127 × $0.0984 = $12.50. That leaves $7.76. `skill-harmonize-o-far` is counted as its sister case, $0.11.
+- *Multi-step cases.* $2.12 − 12 × $0.0984 = $0.94.
+- *New cases.* 16 × $0.08, the mean of the skill cases reckoned the same way.
+- *Writing the shared part.* Cases that start together cannot read what none has finished writing, so a command writes it as often as it starts cases at once: 1 + 4 + 2 + 4 + 4 + 4 = 19 times, at $0.10. Less if the commands follow each other within 5 minutes.
+- *The definition.* The draft has 325 characters. The tools and the prompt have 2.4 bytes to a token, so about 130 tokens, written 19 times and read in about 650 calls.
+- *Repeats.* A flip takes at most 12 runs. At the mean of $0.064, with one write on each side, that is about $1. The five dearest cases with a bar cost $1.07 together, so if just those flipped: 12 × $1.07 + 10 × $0.10 = $13.80. A third run of every new case is $0.70, and two more of `skill-harmonize-o-far` $0.22.
+- *It fits.* $12.00 + $13.80 + $0.92 = $26.72, under the $27.70 where calls stop. One broken stream counts as about $2, which this worst case does not have room for. Five flips of mean cost do.
+
+**The cap.** `--max-cost 30 --spend-log FILE` on `evals/agent-run.mjs` (`evals/spend.mjs`). Every run is given the same file, the runs without the tool too, so they share the $30.
+
+- **When a call starts.** Only if what is spent, what the calls under way can cost at most and what it can cost itself all fit. The most is all the output it may write (64,000 tokens) and its input, at the prices of Opus 5 and 4.8, since one of them may take the call over: $1.91 and what the conversation adds. So no call starts after about $28.00, and a late one in a long case not after about $27.70.
+- **What a call costs** is the sum of its attempts, each at the price of the model that ran it. An attempt with no price, or whose cost is no number, and an answer that breaks off count as the most.
+- **The first command begins the log,** with `--start-log`, and its cap is written in it. Without that flag a missing log is refused, so a mistyped path cannot give a fresh $30, and a `--max-cost` above the log's is refused.
+- **A run that is killed** leaves its calls held at the most, for every later run. Nothing releases them. To settle one, look up what it cost in the Claude Console and add the line `{"call":"<its id>","cost":<dollars>}` by hand, or leave it.
+- **A log that cannot be read** stops the run: the cases left read CUT, and the run file is still written.
+- **What it does not see.** An attempt that timed out and that the gateway sent again itself. Two runs that read the log at the same instant, so the commands are run one after another. And a declined attempt is billed on top of the one that took over, so such a call can cost more than was held for it; its full cost is in the log afterwards. None of the 273 records of Opus 5.6 in `evals/runs/` has a fallback.
+
+```sh
+R="node evals/agent-run.mjs --max-cost 30 --spend-log $OUT/spend.jsonl"   # bash; in zsh write ${=R} for $R
+# 1. The stop check. Read the second record before going on.
+$R --start-log --filter '^command-(text-width|plan-ink-traps)$' --concurrency 1 --json $OUT/check.json
+# 2. The new cases, and 3. the multi-step cases. Then their reruns.
+$R --filter '^command-(?!text-width$|plan-ink-traps$)' --repeat 2 --json $OUT/new.json
+$R --filter '^command-(text-width|plan-ink-traps)$' --json $OUT/new-second.json
+$R --cases evals/agent-hard.json --json $OUT/hard.json
+# 4. and 5. The older cases, with a look between.
+$R --filter '^(node|handle|segment|path|selection|view|metrics|vague|unknown-(spur|beak)|question|deictic|image|kern|spacing|anchor|masters-(bold|struct|side))' --json $OUT/older-1.json
+$R --filter '^(treat|glyph|skill|designspace|alternates|derive|metadata|refusal|ticket|anatomy)' --json $OUT/older-2.json
+```
+
+A filter reads a case's id and its category. The reruns of one case, with the tool, and then without it in a checkout of the commit the branch starts from:
+
+```sh
+rerun() { for i in 1 2 3 4 5 6; do   # rerun CASE tool|base [--cases evals/agent-hard.json]
+  node evals/agent-run.mjs --max-cost 30 --spend-log $OUT/spend.jsonl --filter "^$1\$" --concurrency 1 "${@:3}" --json $OUT/$1-$2-$i.json
+  grep -q '"passed": 1' $OUT/$1-$2-$i.json || break
+done; }
+rerun CASE tool
+(cd $BASE && rerun CASE base)
+```
+
+A rerun that reads CUT was stopped by the cap and is no failure. The third run of a new case is one such command. `$OUT` and `$BASE` are absolute paths outside the repository, since a new file in it makes the next run's record say `dirty`. The run files are copied to `evals/runs/` afterwards.
 
 ## Build order
 
 1. **A recorded line is one command** (Deep: the script is a shared contract). Every text a tool writes into its line is quoted, for every tool and every field, and a line that would still split never runs anything. `metrics`, `uses`, `kerning` and `check` learn to read a quoted name. A test goes through the table of tools, runs each recorded line and compares the act. No tool is added and the model view's hashes stay the same.
 2. **A line runs as its caller** (Deep). The rule under Safety. The hashes stay the same.
 3. **`describe("commands")`, the summaries and the parity tests** (Standard). The eval runner records the tool of each call. No paid run.
-4. **The `command` tool** (Deep). The new chat cases and the numbers land first, in a PR of their own, since CI grades a run against the base branch's cases. The definition's text is final before the paid run, which comes before the merge.
+4. **The `command` tool** (Deep). The new chat cases and the numbers land first, in a PR of their own, since CI grades a run against the base branch's cases. The definition's text is final before the paid run, which comes before the merge. Its pull request also settles how the line reader takes a glyph name with spaces in it.
 5. **Triage.** The `triage` commands (#872) reach the chat when they reach the command table. They add no tool and do not change the tool list, so they need free cases and no second paid run.
 6. **`picture`** (Standard). The page's surface offers SVG and no PNG today. It gets a small run of its own, since a tool result with an image is new for the chat's model, unlike a new command that answers with text.
 7. **The MCP server.** `stemma mcp` offers `command` too, under its own stricter row, with each designer's step tested as that caller. Until then the doors need a filter that leaves it out of their lists.
@@ -198,5 +279,16 @@ Nothing. The five questions asked on 22 December 2026 are answered; see Decision
 - **2026-12-22. Step 2 is built: a line runs as its caller.** What it does, and where it differs from the plan above, is in [agent-tool-api.md](agent-tool-api.md), Decisions.
 - **2026-12-22. Step 3 is built: `describe("commands")`, the summaries and the parity tests (#875).** Points the plan left open:
   - *`describe()` does not mention the page yet.* The model cannot run a line, so step 4 adds the pointer with the tool. What the model is sent before it calls anything is unchanged, so no paid run was needed.
-  - *A command with a designer's part says which.* `accept`, `new`, `open`, `project`, `storage` and `sample` stay anyone's, and the page names the part. It also names what is the designer's for an MCP client and a web page alone (`guests`): `accept`, `undo`, `open`, `new`, a copy, and closing a proposal they did not make.
+  - *A command with a designer's part says which.* `accept`, `new`, `open`, `project`, `storage` and `sample` stay anyone's, and the page names the part. It also names what is the designer's for an MCP client and a web page alone (`guests`): `accept`, `undo`, `open`, `new`, a copy, closing a proposal they did not make, and asking with variants they did not propose.
   - *The eval cases* cover every command that acts on the project store, the ones that only list included.
+- **2026-12-22. An edit a stopped pipeline has already landed stays as it is (#915).** It needs a later stage that waits for a worker and a designer who acts in that moment, no recorded script holds a pipeline, and nothing in the app replays a saved script yet. Before anything does, the edit is attached to the script's entry that followed it, for every interrupted line.
+- **2026-12-22. The new chat cases and the numbers of the paid run are written down (#875, step 4).** They are under Evals. Changed from the plan:
+  - *A flip gets up to six more runs on each side,* the second side only when the first has a failure. The shared cache (#919) makes that affordable for up to five flips.
+  - *A new case gets its third run only when the first two differ.*
+  - *`unknown-flare` has no bar,* since it failed in the baseline. The plan held it to its own record.
+  - *A flip may be older than the tool.* The tool list and the skills have changed since the baseline runs, for the numeral lookup and the companion drawing. The runs without the tool settle which it is.
+  - *A case may have both `mayAsk` and `followUp`:* asking is no fault there, and the answer is sent. `command-new-family` is the first.
+  - *A case can ask that something was read* (`called`). It looks at the record's own list of tool calls, since a script keeps a read as a comment.
+  - *The run is estimated at about $12 before repeats.* It was $24 before the cache was shared.
+  - *The runner could not stop at an amount of money.* It counted model calls, for each run apart. It now has a cap that every run given the same log shares. A log is begun by name (`--start-log`) and keeps its cap.
+  - *A call is priced by who answered it.* The gateway lets another model take over a declined request, and Opus 5 and 4.8 cost more than Opus 5.6.
