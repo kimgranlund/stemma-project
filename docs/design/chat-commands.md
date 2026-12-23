@@ -161,7 +161,7 @@ So two of the eight fail for a model that has no `command` tool. The other six s
   - One fails: it is run up to six times on the commit the branch starts from, without the tool, again stopping at the first failure. If all six pass, the tool is held to be the cause and the merge stops.
   - One of those fails too: the case is unsteady without the tool, and both sides are run out to six, the tool's remaining runs first. The merge stops if the tool passed three or more fewer than the runs without it. If not, the flip is cleared, and the pull request gives both counts.
   - The failure that made it a flip is not one of the six.
-  - Only a pass or a failure counts as a run, and a failure only when the run file holds that one case, scored, with at least one model call. A run that the network or the account cut short counts as INFRA too, also after its first model call, when the runner itself says FAIL. An INFRA run is made again once. The runner tries again itself what it calls INFRA, so that is four attempts at most, and then the flip is not judged. A run that reads CUT, does not start or finds no such case leaves it not judged at once.
+  - Only a pass or a failure counts as a run, and a failure only when the run file holds that one case, scored, with at least one model call. A run that the network or the account cut short counts as INFRA too, also after its first model call, when the runner itself says FAIL. An INFRA run is made again once. The runner tries again itself what it calls INFRA, so that is four attempts at most, or two where the runner says FAIL, and then the flip is not judged. A run that reads CUT, does not start or finds no such case leaves it not judged at once.
 - **What that can miss.** A case that has fallen from always passing to passing half the time passes the first run half the time, and then nobody looks. If it flips, it is cleared once in 64. So it is missed about half the time in all. Two reruns, the earlier plan, cleared it once in four of its flips and missed it five times in eight. How often a flip stops the merge, by how often the case passes with the tool and without it:
 
   | With the tool | Without it | Stopped |
@@ -223,7 +223,7 @@ So two of the eight fail for a model that has no `command` tool. The other six s
 
 - `$OUT`, a folder outside the repository, since a new file in it makes the next run's record say `dirty`.
 - `$BASE`, a checkout of the commit the branch starts from, without the tool.
-- `$KEYS`, the `.env` of the main checkout. It is git-ignored, so neither checkout of the run has one. Node gives it to the runner's environment, where the gateway looks first, so the key is not printed, copied or committed. Where the key is in the environment already, as in the cloud, it is `/dev/null`. Node gives the runner every variable in the file. The runner and the gateway read four, `ANTHROPIC_API_KEY`, `ANTHROPIC_WORKSPACE_ID` and each with `STEMMA_` before it, and Node reads its own (`NODE_OPTIONS`). What else is in the file has not been looked at. Before the run, this prints the names alone: `grep -oE '^(export )?[A-Za-z_]+=' "$KEYS"`.
+- `$KEYS`, the `.env` of the main checkout. It is git-ignored, so neither checkout of the run has one. Node gives it to the runner's environment, where the gateway looks first, so the key is not printed, copied or committed. Where the key is in the environment already, as in the cloud, it is `/dev/null`. Node gives the runner every variable in the file. The runner and the gateway read four, `ANTHROPIC_API_KEY`, `ANTHROPIC_WORKSPACE_ID` and each with `STEMMA_` before it, and Node reads its own (`NODE_OPTIONS`). This prints the names alone: `grep -oE '^ *(export )?[A-Za-z_][A-Za-z0-9_]*=' "$KEYS"`.
 
 `live` first, then the runs in the order of the table: one line for step 1, two for step 2, and one each for steps 3, 4 and 5. The second record of step 1 is read before going on, the reruns of steps 2 and 3 come before step 4, and the flips of step 4 are looked at before step 5.
 
@@ -239,7 +239,7 @@ live --filter '^(treat|glyph|skill|designspace|alternates|derive|metadata|refusa
 
 A filter reads a case's id and its category. A flip is judged by `flip CASE`, from the tool's checkout, with `--cases evals/agent-hard.json` after a multi-step case:
 
-- `judge FILE CASE` reads a run file. It exits with 10 for a pass, 11 for a failure and 12 for INFRA. Any other code is not judged. An error in the record that is not one of the chat's own stops is INFRA.
+- `judge FILE CASE` reads a run file. It exits with 10 for a pass, 11 for a failure and 12 for INFRA. Any other code is not judged. The chat's own stops, and the gateway's limits on a chat, are failures, also where the runner says INFRA because a number in the message looks like a status, and where its second try passed. Any other error is INFRA. That includes a crash in the chat's own code, whose message can look like a broken stream. So after "not judged" the `errors` in the run files are read by hand, and a crash with the tool is taken as a failure.
 - `try tool|base N CASE [...]` makes one run that counts. It returns 0 for a pass, 1 for a failure and 2 for not judged. Every run keeps its file, so a second `flip` of a case deletes nothing. It starts from zero.
 - `flip` refuses paths that are not absolute, a `$BASE` whose commit is not an earlier one of this branch, so swapped checkouts too, and two checkouts that give the model the same tools. It asks `evals/modelView.mjs`, which writes the `tools` hash of the run files, before anything is spent.
 
@@ -248,8 +248,10 @@ judge() {
   node -e 'const all = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).repeats.flatMap((x) => x.records);
     const r = all[0];
     if (all.length !== 1 || r.id !== process.argv[2] || r.skipped) process.exit(2);
-    const own = /^(Stopped after|The answer was cut off|The model declined)/;
-    process.exit(r.infra || (r.errors || []).some((m) => !own.test(m)) ? 12 : r.modelCalls > 0 ? (r.pass ? 10 : 11) : 2);' "$1" "$2"
+    const own = (m) => /^(Stopped(:| after)|The answer was cut off|The model declined|This chat |A request holds more than )/.test(m);
+    if (own(r.firstError || "")) process.exit(11);
+    const e = r.errors || [];
+    process.exit((e.length ? !e.every(own) : r.infra) ? 12 : r.modelCalls > 0 ? (r.pass ? 10 : 11) : 2);' "$1" "$2"
 }
 tools() { (cd "$1" && node evals/modelView.mjs) | grep -o '"tools":"[^"]*"'; }
 try() {
