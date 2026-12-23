@@ -2,7 +2,7 @@
 // pure (a key event's fields in, a command out), so the shortcuts are tested
 // without a DOM and the Select tool only carries the command out.
 //
-//   canvasKey(e, { mac })  -> { cmd, ...params } | null
+//   canvasKey(e, { mac, inView })  -> { cmd, ...params } | null; one that edits only with a letter canvas in view
 //   cmdKey(e, mac)         Cmd on a Mac, Ctrl elsewhere
 //   IS_MAC                 which of the two this is, for the labels too (src/ui/keyLabels.js)
 //   ALT_NAME               the Alt key's name here: Option on a Mac
@@ -30,13 +30,26 @@ export const cmdKey = (e, mac = IS_MAC) => !!(mac ? e.metaKey : e.ctrlKey);
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 
 /**
- * What a key press asks of the canvas, or null when it is not a canvas shortcut.
+ * The commands that need no letter canvas in view: those that change the view, the selection, the mode or the history,
+ * and Copy and Paste (#920). Any other edits the outline, and a new one counts as such until it is named here.
+ */
+const ANYWHERE = new Set(['undo', 'redo', 'copy', 'paste', 'zoom', 'master', 'selectAll', 'deselectAll', 'invertSelection', 'nextPoint', 'cutMode', 'escape']);
+
+/**
+ * What a key press asks of the canvas, or null when it is not a canvas shortcut. With only Proof, Grid or Table on
+ * screen (inView false) a key that edits the outline is none, so the page gets it (issue #950).
  * State (a selection, the cut mode, a clipboard) is the caller's to check.
  * @param {KeyLike} e
- * @param {{ mac?: boolean }} [o]
+ * @param {{ mac?: boolean, inView?: boolean }} [o] inView: a letter canvas (Letter, Line or Masters) shows, in either half
  * @returns {Record<string, any> | null}
  */
-export function canvasKey(e, { mac = IS_MAC } = {}) {
+export function canvasKey(e, { mac = IS_MAC, inView = true } = {}) {
+  const k = commandOf(e, mac);
+  return k && (inView || ANYWHERE.has(k.cmd)) ? k : null;
+}
+
+/** @param {KeyLike} e @param {boolean} mac @returns {Record<string, any> | null} */
+function commandOf(e, mac) {
   const cmd = cmdKey(e, mac);
   const { altKey: alt = false, shiftKey: shift = false, ctrlKey: ctrl = false } = e;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;

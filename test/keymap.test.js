@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canvasKey, yieldsToControl, onKeyboardControl, inPageText } from '../src/canvas/keymap.js';
+import { canvasKey, IS_MAC, yieldsToControl, onKeyboardControl, inPageText } from '../src/canvas/keymap.js';
 import { nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from '../src/canvas/selectionActions.js';
 import { pointsInPolygon } from '../src/canvas/hittest.js';
 import { zoomBox } from '../src/canvas/navTool.js';
@@ -13,6 +13,11 @@ import { createView } from '../src/canvas/view.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { registry } from '../src/kernel/index.js';
 import { makeLayer } from '../src/core/model.js';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createSession } from '../src/agent/session.js';
+import { createSelectTool } from '../src/canvas/selectTool.js';
+import { createPenTool } from '../src/canvas/penTool.js';
+import { editingInView } from '../src/core/scenes.js';
 
 const mac = (e) => canvasKey(e, { mac: true });
 const pc = (e) => canvasKey(e, { mac: false });
@@ -182,6 +187,76 @@ test("The tool keys are Glyphs': V Select, Shift-V Lasso, P Pen, L Measure, H Ha
 test("The agent's view tool can pick every tool in the palette", () => {
   const view = createModelTools(registry).definitions().find((t) => t.name === 'view');
   assert.deepEqual(view.input_schema.properties.tool.enum, TOOLS.map((t) => t.id));
+});
+
+/** Every key press the map could read, with every set of modifiers. */
+const everyPress = () => {
+  const keys = [...'abcdefghijklmnopqrstuvwxyz'].map((k) => [k, `Key${k.toUpperCase()}`]).concat([...'0123456789'].map((k) => [k, `Digit${k}`]),
+    ['Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].map((k) => [k, k]), [['=', 'Equal'], ['-', 'Minus']]);
+  return keys.flatMap(([k, code]) => [...Array(16).keys()].map((m) => key(k, code, { metaKey: !!(m & 1), ctrlKey: !!(m & 2), altKey: !!(m & 4), shiftKey: !!(m & 8) })));
+};
+
+test('with only Proof, Grid or Table on screen, every key that edits the outline is no shortcut (issue #950)', () => {
+  // A new command that must work there is added to this list and to ANYWHERE in keymap.js; any other waits for a letter canvas.
+  const anywhere = ['copy', 'cutMode', 'deselectAll', 'escape', 'invertSelection', 'master', 'nextPoint', 'paste', 'redo', 'selectAll', 'undo', 'zoom'];
+  for (const onMac of [true, false]) {
+    const inView = new Set(), without = new Set();
+    for (const e of everyPress()) {
+      const k = canvasKey(e, { mac: onMac, inView: true }), off = canvasKey(e, { mac: onMac, inView: false });
+      if (k) inView.add(k.cmd);
+      if (off) { without.add(off.cmd); assert.deepEqual(off, k, 'a key that works there means the same'); }
+    }
+    assert.deepEqual([...without].sort(), anywhere);
+    assert.deepEqual([...inView].filter((c) => !without.has(c)).sort(), ['correctDirection', 'delete', 'fitCurve', 'nodeType', 'nudge', 'splitCorner', 'tidyPaths', 'union']);
+  }
+});
+
+test('the Select tool and the Pen leave those keys to the page there, and take them beside a letter canvas (issue #950)', () => {
+  const kept = { window: globalThis.window, document: globalThis.document };
+  const page = new EventTarget(), doc = { documentElement: { dataset: {} }, querySelector: () => null };
+  Object.assign(globalThis, { window: page, document: doc });
+  const ac = new AbortController();
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const input = /** @type {any} */ (Object.assign(new EventTarget(), { ownerDocument: doc, setPointerCapture() {}, getBoundingClientRect: () => ({ left: 0, top: 0 }) }));
+  const shared = { session: s, input, requestRender() {}, view: createView() };
+  let hand = 'select';
+  const select = createSelectTool({ ...shared, isActive: () => hand === 'select', shown: () => editingInView(s.state) });
+  const pen = createPenTool({ .../** @type {any} */ (shared), isActive: () => hand === 'pen', signal: ac.signal });
+  /** What a press did: whether the font changed or a proposal came, and whether the page still has the key. */
+  const press = (/** @type {any} */ e) => {
+    const font = s.font, proposals = s.state.proposals.size;
+    const event = Object.assign(new Event('keydown', { cancelable: true }), { metaKey: false, ctrlKey: false, altKey: false, shiftKey: false }, e);
+    page.dispatchEvent(event);
+    return { edited: s.font !== font || s.state.proposals.size > proposals, taken: event.defaultPrevented };
+  };
+  const views = [['proof', null], ['grid', null], ['table', null], ['proof', 'table'], ['letter', null], ['letter', 'proof'], ['grid', 'masters']];
+  try {
+    s.canvas.commitSteps([{ op: 'addRectangle', args: { x: 60, y: 200, width: 200, height: 60 } }], 'A bar across n');
+    const cmd = IS_MAC ? { metaKey: true } : { ctrlKey: true };
+    const presses = [
+      [key('ArrowLeft', 'ArrowLeft'), ['n16']], [key('Enter', 'Enter'), ['n10']], [key('Backspace', 'Backspace'), ['n16']], [key('1', 'Digit1', { ctrlKey: true, altKey: true }), ['h5']],
+      [key('r', 'KeyR', { ...cmd, shiftKey: true }), []], [key('o', 'KeyO', { ...cmd, shiftKey: true }), s.layer.paths.flatMap((p) => p.points.map((q) => q.id))],
+    ];
+    for (const [scene, split] of views) {
+      s.canvas.setSplit(null); s.canvas.setScene(scene); if (split) s.canvas.setSplit(split);
+      const on = [scene, split].some((x) => x === 'letter' || x === 'masters'), where = `${scene} ${split}`;
+      hand = 'select';
+      for (const [e, ids] of presses) {
+        if (e.code === 'KeyR') s.canvas.commitSteps([{ op: 'reversePath', args: { path: s.layer.paths[0].id } }], 'Turned');
+        s.canvas.setSelection(ids);
+        assert.deepEqual(press(e), { edited: on, taken: on }, `${where}: ${e.code}`);
+        for (const id of [...s.state.proposals.keys()]) s.tools.commit(id, { reject: true });
+        while (s.state.undoStack.length > 1) s.tools.history('undo');
+      }
+      hand = 'pen';
+      for (const [clientX, clientY] of [[0, 0], [90, 0], [90, 90]]) for (const type of ['pointerdown', 'pointerup']) input.dispatchEvent(Object.assign(new Event(type), { button: 0, clientX, clientY }));
+      assert.ok(pen.drawing);
+      assert.deepEqual(press(key('Enter', 'Enter')), { edited: on, taken: on }, `${where}: Enter with the Pen`);
+      assert.equal(pen.drawing, !on, `${where}: the draft waits`);
+      pen.cancel();
+      while (s.state.undoStack.length > 1) s.tools.history('undo');
+    }
+  } finally { select.dispose(); ac.abort(); Object.assign(globalThis, kept); }
 });
 
 test('a control reached by the keyboard keeps Enter, Delete and the bare arrows; modified keys stay the canvas’s (issue #396)', () => {

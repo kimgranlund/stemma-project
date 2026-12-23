@@ -15,7 +15,7 @@ import { canvasKey, yieldsToControl, inPageText, onKeyboardControl, ALT_NAME } f
 
 
 /**
- * shown: false while the half shows Proof, Grid or Table, where Select all is for their text;
+ * shown: false while the half shows Proof, Grid or Table, where Select all is for their text and no key edits the outline;
  * held: a pointer pressed on this stage is still down;
  * keepsText: true while a press only moves the view (Hand, Zoom), so text selected elsewhere stays selected;
  * clipboard: what Cmd-C copied, one for both halves of a split;
@@ -328,7 +328,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       if (onControl ? t.dataset?.focusBy !== 'pointer' : document.documentElement.dataset.pointerIn !== 'canvas') return;
     }
     if (!hasKeys()) return;
-    const k = canvasKey(e);
+    // The keys go to a half with a letter canvas where there is one (workHalf, src/app.js), so none shown here is none in view.
+    const k = canvasKey(e, { inView: shown() });
     if (!k) return;
     // A control reached by the keyboard keeps Enter, Delete and the arrows (keymap.js, yieldsToControl; issue #396).
     if (onKeyboardControl(e.target) && yieldsToControl(k, e)) return;

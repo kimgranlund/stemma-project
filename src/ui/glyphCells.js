@@ -236,7 +236,7 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
     const name = c?.dataset.glyph;
     if (!c || !name) return;
     // A cell focused by a click leaves its keys to the canvas, as any clicked control does (ui-components.md, decision
-    // of 15 December 2026): Space pans, and the arrows nudge. Only a grid reached by the keyboard takes them.
+    // of 15 December 2026): Space pans, and the arrows nudge while a letter canvas shows (keymap.js). Only a grid reached by the keyboard takes them.
     if (c.dataset.focusBy === 'pointer') return;
     if (e.key === 'Enter' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); open(name); return; }
     if (e.key === ' ' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); select(name); return; }
