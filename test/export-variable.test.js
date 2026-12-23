@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 import { readSources } from '../src/store/ufo.js';
 import { compileVariable } from '../src/export/variable.js';
+import { compileVariableFonts } from '../src/export/variableFonts.js';
 import { packDeltas } from '../src/export/vartables.js';
 import { designModel } from '../src/core/variation.js';
 import { curvesToQuadratic } from '../src/export/cu2qu.js';
@@ -666,4 +667,42 @@ test('#88: Width to Height in a project copy: one-edit retag and swap, HGHT 25/6
   const wide = describeAt((await compileVariable(original, { now: NOW })).font.bytes, { wdth: 100 }).glyphs.i;
   assert.deepEqual([wide.advance, Math.round(wide.bounds[3])], [600, 500], 'and its Wide drawing is the wide one');
   assert.deepEqual(original.designspace.instances.map((i) => i.familyName), ['Widths', 'Widths']);
+});
+
+test('variable export: an axis value fvar cannot hold is refused with the axis and the value, never written as another number (#923)', async () => {
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const { createSession } = await import('../src/agent/session.js'), { runCommand } = await import('../src/agent/cli.js');
+  const font = createSampleFont();
+  font.designspace = { axes: [{ id: 'axis1', tag: 'wght', name: 'Weight', minimum: 300, default: 300, maximum: 700, inner: '' }], instances: [], extra: [], extraSources: [] };
+  const s = createSession({ font });
+  const edit = (op, args) => runCommand(s, `edit ${JSON.stringify([{ op, args }])} -- Far`);
+  // Minimum, default and maximum as signed 16.16, which readFvar does not read.
+  const fvar = async () => {
+    const b = readSfnt((await compileVariable(s.font, { now: NOW })).font.bytes).tables.get('fvar'), v = new DataView(b.buffer, b.byteOffset);
+    return [4, 8, 12].map((o) => v.getInt32(v.getUint16(4) + o) / 65536);
+  };
+  const [, def] = await fvar();
+  const to = async (wght) => { await edit('setMaster', { master: 'Bold', location: { wght } }); };
+  await to(40000);
+  await assert.rejects(compileVariable(s.font, { now: NOW }), /the Weight axis \(wght\) has the user value 40000, which a variable font cannot hold/);
+  // One of several variable fonts is reported as every other fault of one is, and the wrapped font is not among the built.
+  await edit('setAxis', { axis: 'wght', maximum: 40000 });
+  const described = { ...s.font, designspace: { ...s.font.designspace, extra: [...(s.font.designspace.extra ?? []), '<variable-fonts><variable-font name="Far"><axis-subsets><axis-subset name="Weight"/></axis-subsets></variable-font></variable-fonts>'] } };
+  const several = await compileVariableFonts(described);
+  assert.equal(several.fonts.length, 0);
+  assert.match(several.failed[0].reason, /^the Weight axis \(wght\) has the user value 40000/);
+  await edit('setAxis', { axis: 'wght', maximum: 700 });
+  // The ends of 16.16: 32768 is one too many, and so is a value that rounds to it.
+  for (const v of [32768, 32767.999999]) { await to(v); await assert.rejects(compileVariable(s.font, { now: NOW }), (/** @type {Error} */ e) => e.message.includes(`has the user value ${v}, which`), String(v)); }
+  await to(32767.5);
+  assert.deepEqual(await fvar(), [def, def, 32767.5]);
+  // The low end, set on the axis itself.
+  await edit('setAxis', { axis: 'wght', minimum: -32769 });
+  await assert.rejects(compileVariable(s.font, { now: NOW }), /user value -32769/);
+  await edit('setAxis', { axis: 'wght', minimum: -32768 });
+  assert.deepEqual(await fvar(), [-32768, def, 32767.5]);
+  // A design value that large is fine behind a map whose user values fit.
+  await edit('setAxis', { axis: 'wght', minimum: def, maximum: 900, map: [[def, def], [900, 40000]] });
+  await to(40000);
+  assert.deepEqual(await fvar(), [def, def, 900]);
 });

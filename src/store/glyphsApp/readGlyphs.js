@@ -34,13 +34,14 @@
 // .glyphspackage folders through package.js, both as Glyphs 3-shaped data.
 
 import { parseOpenStep } from './openstep.js';
-import { designspaceAxes, designspaceInstances, variableFontSettings, fitsAxis } from './axes.js';
+import { designspaceAxes, designspaceInstances, variableFontSettings } from './axes.js';
 import { preflightBrackets, bracketGlyphs, expandKerning, BRACKET_LAYER_KEY } from './brackets.js';
 import { withAxisNumbers, finiteDesignspace, badDesign } from './axisNumbers.js';
 import { isGlyphs2, upgradeGlyphs2, numberOr, numberOrText } from './glyphs2.js';
 import { infoFromParams, GLYPHS_DEFAULT_INFO } from './customParams.js';
 import { convertVariableFeatures } from './variableFeatures.js';
 import glyphData from '../../vendor/glyphdata/nonspacing-marks.json' with { type: 'json' };
+import { fitsAxis } from '../../formats/designspace.js';
 import { writePlist, toPlistLines, UnreadNumber } from '../../formats/plist.js';
 import { escapeAttr, escapeText, formatNumber } from '../../formats/xml.js';
 import { LABEL_COLORS, labelOfGlyphsColor, markColorOfRgba } from '../../core/glyphProperties.js';
