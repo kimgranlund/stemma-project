@@ -572,8 +572,8 @@ function settleUnits(masters, defaultMaster, read) {
   return { value: used, problems };
 }
 
-/** A plist value where a number belongs, as a place keeps it. @param {any} v */
-const textOfValue = (v) => (typeof v === 'string' ? v : v && typeof v === 'object' && !(v instanceof UnreadNumber) && !('$real' in v) ? JSON.stringify(v) : textOfNumber(num(v)));
+/** A plist value where a number belongs, as a place keeps it: the file's text, or a list's or dictionary's XML as Stemma writes it. @param {any} v */
+const textOfValue = (v) => (typeof v === 'string' ? v : v && typeof v === 'object' && !(v instanceof UnreadNumber) && !('$real' in v) ? toPlistLines(v).join('\n') : textOfNumber(num(v)));
 
 /** A plist value where a number belongs, as a report says it. @param {any} v */
 function valueText(v) {
@@ -712,7 +712,7 @@ function* reportIncompatibleLayers(font, report) {
     const sigs = Object.entries(g.layers).map(([mid, l]) => [mid, l.paths.map((p) => p.id + ':' + p.points.map((pt) => pt.id).join(',')).join('|')]);
     if (sigs.length < 2) continue;
     const odd = sigs.filter(([, s]) => s !== sigs[0][1]).map(([mid]) => mid);
-    if (odd.length) report.problems.push({ glyph: g.name, problem: `node ids differ between masters (${[sigs[0][0], ...odd].join(', ')})`, fix: 'Edits that run in every master will not line up until the masters are made compatible.', places: odd.map((master) => ({ kind: 'masters-differ', file: '', at: ['point ids'], glyph: g.name, master })) });
+    if (odd.length) report.problems.push({ glyph: g.name, problem: `node ids differ between masters (${[sigs[0][0], ...odd].join(', ')})`, fix: 'Edits that run in every master will not line up until the masters are made compatible.', places: odd.map((master) => ({ kind: 'masters-differ', file: '', at: ['point ids', g.name], glyph: g.name, master })) });
   }
 }
 

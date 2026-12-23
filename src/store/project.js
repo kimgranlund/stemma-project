@@ -186,7 +186,7 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
   const { missing, repeated: all } = await (drive ?? drain)(assignGlyphIds(font, mint ?? (() => ulid())));
   const repeated = all.filter(([name]) => !r.sharing.has(name)); // the line about the file they share says it
   if (missing.length) {
-    report.problems.push({ problem: `${missing.length} glyph${missing.length === 1 ? '' : 's'} had no Stemma glyph id`, fix: 'Ids were assigned and are written on the next save.', places: missing.filter((name) => !r.sharing.has(name)).map((name) => ({ kind: 'no-glyph-id', ...idPlace(font, name) })) });
+    report.problems.push({ problem: `${missing.length} glyph${missing.length === 1 ? '' : 's'} had no Stemma glyph id`, fix: 'Ids were assigned and are written on the next save.', places: missingIdPlaces(font, missing) });
   }
   if (repeated.length) {
     const some = repeated.slice(0, 5).map(([name, first]) => `${name} had ${first}'s`).join(', ');
@@ -204,6 +204,18 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
 const GLYPH_ID_AT = ['lib', 'com.stemma.glyphId'];
 /** @param {any} font @param {string} name */
 const idPlace = (font, name) => ({ file: '', at: GLYPH_ID_AT, glyph: name, master: font.glyphs[name].layers[font.defaultMaster] ? font.defaultMaster : Object.keys(font.glyphs[name].layers)[0] });
+
+/** The place of each missing id: one for glyphs that are read from one file, the first glyph's. @param {any} font @param {string[]} names @returns {import('../core/problemIds.js').ProblemPlace[]} */
+function missingIdPlaces(font, names) {
+  const contents = new Map(font.masters.map((/** @type {any} */ m) => [m.id, m.ufo.contents])), seen = new Set();
+  const places = [];
+  for (const name of names) {
+    const place = idPlace(font, name), file = `${place.master}/${contents.get(place.master)?.[name] ?? name}`;
+    if (!seen.has(file)) places.push({ kind: /** @type {const} */ ('no-glyph-id'), ...place });
+    seen.add(file);
+  }
+  return places;
+}
 
 export { ensureGlyphIds };
 

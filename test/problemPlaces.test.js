@@ -20,6 +20,8 @@ import { KINDS, LIGHT, PLIST, SMART, openBroken, richFont, withLayer } from './s
 const BOLD = LIGHT.replace('Light', 'Bold'), MEDIUM = LIGHT.replace('Light', 'Medium'), N = `${LIGHT}glyphs/n.glif`, NN = `${LIGHT}glyphs/nn.glif`;
 const width = (/** @type {string} */ t) => t.replace(/<advance width="[^"]*"/, '<advance width="1e999"');
 const units = (/** @type {string} */ to) => (/** @type {string} */ t) => t.replace('<integer>1000<', `<integer>${to}<`);
+const noId = (/** @type {string} */ t) => t.replace(/<key>com\.stemma\.glyphId<\/key>\s*<string>[^<]*<\/string>/, '');
+const unlist = (/** @type {string} */ t) => t.replace(/<key>o<\/key>\s*<string>o\.glif<\/string>/, '');
 const noLastPoint = (/** @type {string} */ t) => t.replace(/<point[^>]*\/>\s*(?=<\/contour>)/, '');
 const instance = (/** @type {string} */ name, file = '') => `<instance name="${name}" familyname="Stemma Test" stylename="${name}"${file && ` filename="${file}"`}><location><dimension name="Weight" xvalue="500"/></location></instance>`;
 const skill = (/** @type {string} */ name, /** @type {string[]} */ ...lines) => `---\nname: ${name}\ndescription: What it does\n${lines.join('\n')}\n---\n\nSteps.\n`;
@@ -36,6 +38,10 @@ const MORE = [
   ['two masters of other units per em', { [`${MEDIUM}fontinfo.plist`]: units('500'), [`${BOLD}fontinfo.plist`]: units('2048') }],
   ['one file for two glyphs in two masters', { [`${LIGHT}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>v.glif<'), [`${BOLD}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>v.glif<') }],
   ['one file for three glyphs', { [`${LIGHT}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>nn.glif<').replace('>v.glif<', '>nn.glif<') }],
+  ['a glyph with no id that shares a file in another master only', { [`${LIGHT}glyphs/o.glif`]: noId, [`${BOLD}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>n.glif<') }],
+  ['two glyphs of one file with no id', { [N]: noId, [`${LIGHT}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>n.glif<') }],
+  ['a glyph only one master has, listed with another\'s file', { [`${LIGHT}glyphs/contents.plist`]: unlist, [`${MEDIUM}glyphs/contents.plist`]: unlist, [`${BOLD}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>n.glif<') }],
+  ['a list and a dictionary for the units per em', { [`${LIGHT}fontinfo.plist`]: (t) => t.replace('<integer>1000</integer>', '<array><real>1OO</real></array>'), [`${BOLD}fontinfo.plist`]: (t) => t.replace('<integer>1000</integer>', '<dict><key>a</key><integer>1</integer></dict>') }],
   ['two files nobody lists', { [`${LIGHT}glyphs/x1.glif`]: () => '<glyph/>', [`${LIGHT}glyphs/x2.glif`]: () => '<glyph/>' }],
   ['a newer format', { 'stemma.json': (t) => t.replace(/"formatVersion": "[^"]*"/, '"formatVersion": "9.0"') }],
   ['an intermediate layer\'s glyph with no file', { [`${LIGHT}glyphs.wght500/contents.plist`]: (t) => t.replace('<dict>', '<dict><key>o</key><string>gone.glif</string>') }],
@@ -78,7 +84,7 @@ const EXPECTED = {
   'proof samples that are not JSON': ['not-json | proof/samples.json |  |  |'],
   'a glyph file nobody lists': ['unlisted | Light glyphs/mine.glif |  |  | m-light'],
   'a glyph with no id': ['no-glyph-id | Light glyphs/o.glif | lib com.stemma.glyphId |  | o m-light'],
-  'masters whose nodes differ': ['masters-differ | Bold glyphs/o.glif | point ids |  | o m-bold'],
+  'masters whose nodes differ': ['masters-differ | Bold glyphs/o.glif | point ids o |  | o m-bold'],
   'build receipts that are not JSON': ['not-json | proof/builds.json |  |  |'],
   'a reference record that is not JSON': ['not-json | references/abc.json |  |  |'],
   'collection pins that are not JSON': ['not-json | settings/collections.json |  |  |'],
@@ -101,8 +107,8 @@ const EXPECTED = {
     'unread | Light glyphs/n.glif | point place 2 x | "1e999" > 0 | n m-light n22',
     'unread | Light glyphs/n.glif | point id n4 x | "1e999" > 0 | n m-light n4',
     'unread | Light glyphs/n.glif | point id h5 x | "1e999" > 0 | n m-light h5',
-    'masters-differ | Medium glyphs/n.glif | point ids |  | n m-medium',
-    'masters-differ | Bold glyphs/n.glif | point ids |  | n m-bold',
+    'masters-differ | Medium glyphs/n.glif | point ids n |  | n m-medium',
+    'masters-differ | Bold glyphs/n.glif | point ids n |  | n m-bold',
   ],
   'treatments and a lib entry in a glyph': [
     'unread | Light glyphs/n.glif | lib com.stemma.treatments id t1 | "1e999" > undefined | n m-light',
@@ -118,19 +124,43 @@ const EXPECTED = {
   'one file for two glyphs in two masters': [
     'shared-file | Light glyphs/contents.plist | v | "v.glif" > undefined | v m-light',
     'shared-file | Bold glyphs/contents.plist | v | "v.glif" > undefined | v m-bold',
-    'masters-differ | Medium glyphs/o.glif | point ids |  | o m-medium',
+    'masters-differ | Medium glyphs/o.glif | point ids o |  | o m-medium',
     'unlisted | Bold glyphs/o.glif |  |  | m-bold',
     'unlisted | Light glyphs/o.glif |  |  | m-light',
   ],
   'one file for three glyphs': [
     'shared-file | Light glyphs/contents.plist | v | "nn.glif" > undefined | v m-light',
     'shared-file | Light glyphs/contents.plist | nn | "nn.glif" > undefined | nn m-light',
-    'masters-differ | Medium glyphs/o.glif | point ids |  | o m-medium',
-    'masters-differ | Bold glyphs/o.glif | point ids |  | o m-bold',
-    'masters-differ | Medium glyphs/v.glif | point ids |  | v m-medium',
-    'masters-differ | Bold glyphs/v.glif | point ids |  | v m-bold',
+    'masters-differ | Medium glyphs/o.glif | point ids o |  | o m-medium',
+    'masters-differ | Bold glyphs/o.glif | point ids o |  | o m-bold',
+    'masters-differ | Medium glyphs/v.glif | point ids v |  | v m-medium',
+    'masters-differ | Bold glyphs/v.glif | point ids v |  | v m-bold',
     'unlisted | Light glyphs/o.glif |  |  | m-light',
     'unlisted | Light glyphs/v.glif |  |  | m-light',
+  ],
+  'a glyph with no id that shares a file in another master only': [
+    'shared-file | Bold glyphs/contents.plist | o | "n.glif" > undefined | o m-bold',
+    'masters-differ | Bold glyphs/n.glif | point ids o |  | o m-bold',
+    'unlisted | Bold glyphs/o.glif |  |  | m-bold',
+    'no-glyph-id | Light glyphs/o.glif | lib com.stemma.glyphId |  | o m-light',
+  ],
+  'two glyphs of one file with no id': [
+    'shared-file | Light glyphs/contents.plist | o | "n.glif" > undefined | o m-light',
+    'masters-differ | Medium glyphs/o.glif | point ids o |  | o m-medium',
+    'masters-differ | Bold glyphs/o.glif | point ids o |  | o m-bold',
+    'unlisted | Light glyphs/o.glif |  |  | m-light',
+    'no-glyph-id | Light glyphs/n.glif | lib com.stemma.glyphId |  | n m-light',
+  ],
+  'a glyph only one master has, listed with another\'s file': [
+    'shared-file | Bold glyphs/contents.plist | o | "n.glif" > undefined | o m-bold',
+    'unlisted | Bold glyphs/o.glif |  |  | m-bold',
+    'unlisted | Light glyphs/o.glif |  |  | m-light',
+    'unlisted | Medium glyphs/o.glif |  |  | m-medium',
+    'no-glyph-id | Bold glyphs/n.glif | lib com.stemma.glyphId |  | o m-bold',
+  ],
+  'a list and a dictionary for the units per em': [
+    'unread | Light fontinfo.plist | unitsPerEm | "<array>\\n\\t<real>1OO</real>\\n</array>" > 1000 | m-light',
+    'unread | Bold fontinfo.plist | unitsPerEm | "<dict>\\n\\t<key>a</key>\\n\\t<integer>1</integer>\\n</dict>" > 1000 | m-bold',
   ],
   'two files nobody lists': [
     'unlisted | Light glyphs/x1.glif |  |  | m-light',
@@ -143,8 +173,8 @@ const EXPECTED = {
     'unread | Light glyphs.wght500/n.glif | advance width | "1e999" > 0 | n m-light',
   ],
   'smart layers of another shape in two masters': [
-    'masters-differ | Light glyphs/n.glif | smart layers |  | n m-light',
-    'masters-differ | Medium glyphs/n.glif | smart layers |  | n m-medium',
+    'masters-differ | Light glyphs/n.glif | smart layers n |  | n m-light',
+    'masters-differ | Medium glyphs/n.glif | smart layers n |  | n m-medium',
   ],
   'two glyphs that list one missing file': [
     'missing | Light glyphs/gone.glif | o |  | o m-light',
@@ -170,10 +200,10 @@ const EXPECTED = {
     'left-out | skills/fine.md | tags blorptangle |  |',
     'left-out | skills/fine.md | tags zimwaddle |  |',
   ],
-  'a smart layer of another shape': ['masters-differ | Light glyphs/n.glif | smart layers |  | n m-light'],
+  'a smart layer of another shape': ['masters-differ | Light glyphs/n.glif | smart layers n |  | n m-light'],
   'a glyph that differs in two masters': [
-    'masters-differ | Medium glyphs/o.glif | point ids |  | o m-medium',
-    'masters-differ | Bold glyphs/o.glif | point ids |  | o m-bold',
+    'masters-differ | Medium glyphs/o.glif | point ids o |  | o m-medium',
+    'masters-differ | Bold glyphs/o.glif | point ids o |  | o m-bold',
   ],
   'export names that clash, and one no disk can hold': [
     'export-name | sources/StemmaTest.designspace | instance:Book instance:Book:2 |  |',
@@ -227,6 +257,16 @@ test('a difference between masters keeps its id when another master is mended, w
   assert.deepEqual(await idsOf({ [medium]: noLastPoint }), { 'm-medium': both['m-medium'] });
   // Light, which the others are compared with, is the odd one: mending it mends all three.
   assert.deepEqual(await idsOf({ [`${LIGHT}glyphs/o.glif`]: noLastPoint }), both);
+});
+
+test('two glyphs one master lists with one file: each differs by an id of its own, and a bad number in the file is one place', async () => {
+  const listed = { [`${BOLD}glyphs/contents.plist`]: (/** @type {string} */ t) => t.replace('>o.glif<', '>n.glif<') }, file = `${BOLD}glyphs/n.glif`;
+  const of = async (/** @type {import('./support/problemKinds.js').Edits} */ edits, /** @type {string} */ kind) => problemIds(placesOf((await openBroken({ ...listed, ...edits }, richFont())).opened.problems).filter((p) => p.kind === kind && p.file === file));
+  const differ = await of({ [file]: noLastPoint }, 'masters-differ'), unread = await of({ [file]: width }, 'unread');
+  assert.equal(differ.length, 2);
+  assert.notEqual(differ[0], differ[1]);
+  assert.equal(unread.length, 2);
+  assert.equal(unread[0], unread[1], 'one fault in one file, said for both glyphs');
 });
 
 /** What an import finds, and its places in lines: the same at two imports, with the same ids. @param {(files: any) => Promise<any>} open */

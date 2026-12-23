@@ -66,7 +66,7 @@ A line of the opening report stays as it is, and the save's notice still counts 
 | One file is listed for two glyphs | the `contents.plist`, one place for each that lists it so | the glyph that gets a copy |
 | Masters differ in units per em, or one has none a font can use | the `fontinfo.plist` of each master whose value changes | the key |
 | A UFO of another format | its `metainfo.plist` | the key |
-| Point ids or counts that differ between masters, or smart layers that do not match | the `.glif` in each master that differs from the first one, one place for each, so mending one leaves the others' ids | the kind of difference |
+| Point ids or counts that differ between masters, or smart layers that do not match | the `.glif` in each master that differs from the first one, one place for each, so mending one leaves the others' ids | the kind of difference and the glyph |
 | Export names that clash, or that no disk can hold | the designspace | the targets that clash, or the instance |
 | Settings, samples, a skill, a proposal, a reference or the manifest | that file | the key, and for a skill the tag, tool or operation; none when it is not JSON or the app gives only a sentence |
 | What a Glyphs file or a compiled font leaves out or changes | the name of the file that was brought in | what was left out or changed |
@@ -158,8 +158,8 @@ repair    edit [{"op":"moveNodes","glyph":"n","master":"Light","args":{"ids":["n
   - What an open answers does not show places. They are on each problem, where JSON, a copy and a comparison do not see them, so no line, count or command output changed. This was compared with the base on every kind of problem, from the app, the binary, its JSON, MCP and a folder read again, and for folders, Glyphs files and a compiled font.
   - A difference between masters is one place for each master that differs from the first. The first differing master alone, as this doc had it, would have given a new id when that one was mended.
   - An element without an id in its file goes by its place in the file. A save gives it an id, so a place found again after a save can have another id.
-  - Two complaints about one key of a skill, such as its name, have one id between them. Two about its tags or tools each name the tag or tool. A skill that is taken with a tag dropped is `left-out` or `changed`, not `refused`.
-  - The old text is the file's own, also when it is empty or only spaces, though the line says "empty". A Glyphs file's widths and coordinates are the exception: they are read from the `.glif` it was converted to.
+  - Two complaints about one key of a skill, such as its name, have one id between them. Two about its tags or tools each name the tag or tool. A bad number, or a missing glyph id, in a file that one master lists for two glyphs is one fault with one id too. A skill that is taken with a tag dropped is `left-out` or `changed`, not `refused`.
+  - The old text is the file's own, also when it is empty or only spaces, though the line says "empty". A Glyphs file's widths and coordinates are the exception: they are read from the `.glif` it was converted to. So is a list or a dictionary where the units per em belong: it is kept as XML in Stemma's own layout.
   - The ids of a difference between masters change when the designspace's sources are reordered, since the first one is what the others are compared with.
   - A renamed glyph gets another file at the next save, and so another id. Step 3 therefore matches a recorded place on its glyph and master, not on its id alone.
   - The copy of the report that crosses to the page costs about 50 ms and 27 MB at 48,000 places (measured in Fable's review).
