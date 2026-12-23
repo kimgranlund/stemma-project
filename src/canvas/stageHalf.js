@@ -84,8 +84,9 @@ export function createStageHalf({ name, svg, session, scene, focused, tool, requ
  *
  * A browser can keep a release to itself (a system menu opened by the press, another window in front). The press is over
  * once the same kind of pointer moves with no button down, or a first pointer of that kind is pressed: only one is primary
- * at a time (Pointer Events 3, 4.1.1 and 4.1.2, https://www.w3.org/TR/pointerevents3/, read 22 December 2026). A contextmenu
- * or a blur proves neither, since both can come in the middle of a drag that goes on.
+ * at a time (Pointer Events 3, 4.1.1 and 4.1.2, https://www.w3.org/TR/pointerevents3/, read 22 December 2026). That new
+ * press takes over the hold, wherever it is, so that nothing moves under it before it is let go. A contextmenu or a blur
+ * proves neither, since both can come in the middle of a drag that goes on.
  * @param {EventTarget} input
  * @param {EventTarget} page
  * @param {() => void} onRelease
@@ -98,10 +99,12 @@ export function holdPresses(input, page, onRelease, signal) {
   const release = (/** @type {any} */ e) => { if (down.delete(e.pointerId) && !down.size) onRelease(); };
   const lost = (/** @type {any} */ e) => {
     if (!down.size || (e.type === 'pointerdown' ? !e.isPrimary : e.buttons !== 0)) return;
+    const before = down.size;
     for (const [id, kind] of down) if (kind === e.pointerType) down.delete(id);
-    if (!down.size) onRelease();
+    if (e.type === 'pointerdown') { if (down.size < before) press(e); }
+    else if (!down.size) onRelease();
   };
-  // Captured, so that a new press finds the view fitted before a tool reads it.
+  // Captured, so that a listener that stops the event hides nothing.
   page.addEventListener('pointerdown', lost, { capture: true, signal });
   page.addEventListener('pointermove', lost, { capture: true, signal });
   input.addEventListener('pointerdown', press, { signal });

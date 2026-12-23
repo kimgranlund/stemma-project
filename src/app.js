@@ -323,10 +323,19 @@ function barCovers(half) {
   return bar ? Math.max(0, half.svg.getBoundingClientRect().bottom - bar.top) : 0;
 }
 
-/** Put back a view a panel kept. One left fitted is fitted to the half as it is now; another is held through the glyph effect's own fit. */
-function restoreView(/** @type {{ zoom: number, tx: number, ty: number, fitted?: boolean }} */ v) {
-  if (v.fitted) { fit(); return; }
-  const half = workHalf();
+/** The view of the half in work for a panel to keep, with where it was: a zoom means nothing in another half or scene. @returns {import('./ui/panels/index.js').KeptView} */
+function keptView() {
+  const half = workHalf(), { zoom, tx, ty } = half.view;
+  return { zoom, tx, ty, fitted: stillFitted(half), half: half.name, scene: half.scene(), split: !!session.state.split };
+}
+/**
+ * Put back a view a panel kept, in its own half and scene. One left fitted is fitted to the half as it is now, and so is
+ * one whose place is gone, or where Split has opened or closed since, which fits a zoomed view anyway. Another is
+ * held through the glyph effect's own fit.
+ */
+function restoreView(/** @type {import('./ui/panels/index.js').KeptView} */ v) {
+  const half = halves[v.half];
+  if (v.fitted || !v.scene || half.scene() !== v.scene || !!session.state.split !== v.split) { fit(); return; }
   half.view.set(v);
   keepView = half;
   requestAnimationFrame(() => { keepView = null; }); // the effect reads it before the next frame; with the same glyph in view it never runs
@@ -531,7 +540,7 @@ let problems = null; // mounted below; the saved tab can be Problems, so onTab m
 layout = mountLayout({
   panels: PANELS,
   // A panel that navigates (Components' Back) puts the viewport back as the designer left it.
-  panelContext: { session, ui, viewport: { get: () => { const half = workHalf(), v = half.view; return { zoom: v.zoom, tx: v.tx, ty: v.ty, fitted: stillFitted(half) }; }, set: restoreView, fit: () => fit() } },
+  panelContext: { session, ui, viewport: { get: keptView, set: restoreView, fit: () => fit() } },
   onPane(name) {
     latePane = undefined; // the last pane asked for wins, whoever asked
     session.canvas.setUi({ pane: name });

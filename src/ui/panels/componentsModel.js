@@ -70,12 +70,23 @@ export function placementsModel(font, glyph, masterId) {
 }
 
 /**
+ * @typedef {object} KeptView  the canvas's zoom and pan, and where they were taken (src/app.js keptView)
+ * @property {number} zoom
+ * @property {number} tx
+ * @property {number} ty
+ * @property {boolean} fitted   nobody had zoomed or panned it since its last fit
+ * @property {'main' | 'split'} half
+ * @property {string | null} scene   the scene that half showed
+ * @property {boolean} split   whether Split was open
+ */
+
+/**
  * @typedef {object} TrailStop  a place to come back to, held by id (.claude/rules/ids.md)
  * @property {string | null} glyphId
  * @property {string} master          master id
  * @property {string[]} selection     selected point ids
  * @property {boolean} byAgent        whether the agent made that selection
- * @property {{ zoom: number, tx: number, ty: number, fitted?: boolean } | null} viewport
+ * @property {KeptView | null} viewport
  */
 
 /** How many stops the trail keeps; older ones fall off. */
@@ -85,7 +96,7 @@ export const TRAIL_LIMIT = 20;
  * A stop for the place in view, taken before going to a host or a source.
  * @param {any} font
  * @param {{ glyph: string, master: string, selection?: Iterable<string>, agentSelection?: boolean }} at
- * @param {{ zoom: number, tx: number, ty: number, fitted?: boolean } | null} [viewport]
+ * @param {KeptView | null} [viewport]
  * @returns {TrailStop}
  */
 export function trailStop(font, { glyph, master, selection = [], agentSelection = false }, viewport = null) {
@@ -113,8 +124,8 @@ export function resolveTrail(font, trail) {
 
 /**
  * @typedef {object} Viewport  the canvas zoom and pan (the panel context's viewport)
- * @property {() => { zoom: number, tx: number, ty: number, fitted?: boolean }} get   fitted: nobody has zoomed or panned it since its last fit
- * @property {(v: { zoom: number, tx: number, ty: number, fitted?: boolean }) => void} set
+ * @property {() => KeptView} get
+ * @property {(v: KeptView) => void} set   puts it back where it was taken, else fits
  * @property {() => void} [fit]
  */
 

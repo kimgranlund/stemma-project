@@ -206,7 +206,11 @@ test('a press whose release was never heard ends with proof that the pointer is 
   send(page, 'pointerdown', 21, { pointerType: 'touch', isPrimary: false });
   assert.deepEqual(state(), [true, 1], 'a second finger is not the first one coming back');
   send(page, 'pointerdown', 22, { pointerType: 'touch' });
-  assert.deepEqual(state(), [false, 2], 'a first finger is down again, so the lost one is up');
+  assert.deepEqual(state(), [true, 1], 'a first finger is down again, so the lost one is up, and nothing moves under the new press');
+  send(page, 'pointerup', 22, { pointerType: 'touch' });
+  assert.deepEqual(state(), [false, 2], 'the end of the new press ends the hold');
+  send(page, 'pointerdown', 23, { pointerType: 'touch' });
+  assert.equal(presses.held, false, 'with nothing held, a press elsewhere holds nothing');
 });
 
 test('a drag frame that redraws two editing halves stays inside the frame budget', () => {

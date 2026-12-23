@@ -29,8 +29,9 @@
 // the only one that takes a zoom; with CI set, a skip fails). A gesture on the canvas holds the view until it ends, and
 // after a click on an edge the arrow keys still move the selected points. A pane the agent opens or closes during a gesture
 // waits for its end, with every tool in both halves; a Zoom box let go through a resize shows what was drawn; a release over
-// a pane is heard, and one never reported ends at the next move with no button down; and Components' Back brings a zoomed
-// view back as it was left.
+// a pane is heard, and one never reported ends at the next move with no button down or with the next press; with both halves
+// pressed the pane waits for the last; and Components' Back brings a zoomed view back as it was left, in its own half and
+// scene, and fits where that is gone.
 // The one-row tool bar check prints "skipped" where the interface font is too wide for it to prove anything.
 
 const { chromium } = require('playwright');
@@ -1122,7 +1123,44 @@ async function panesInGestures(browser) {
   await settle();
   now = await state('main');
   check(await page.evaluate(() => window.kept) && stuck.view === at.view && now.view !== at.view && now.view === await fitted('main'), 'a release never reported should end the hold at the next move with no button down', { at: at.view, stuck: stuck.view, now: now.view });
+  // The same with no move: the waiting pane does not open under the next press, which lands on the point it was aimed at.
+  await page.mouse.click(at.left + 50, 170); // lets Measure's slice go, and any press the check above found still held
   await page.keyboard.press('v');
+  await agent('view --pane closed');
+  await fitted('main');
+  at = await state('main');
+  await page.mouse.move(at.x, at.y);
+  await page.evaluate(() => { window.addEventListener('pointerup', window.keepRelease, { capture: true, once: true }); });
+  await page.mouse.down();
+  await agent('view --pane glyphs');
+  await page.mouse.up();
+  await page.waitForTimeout(400); // past the double click
+  await page.mouse.down();
+  await settle();
+  const again = await state('main');
+  await page.mouse.move(at.x + 40, at.y, { steps: 2 });
+  await page.mouse.up();
+  await settle();
+  now = await state('main');
+  check(again.pane === null && again.left === at.left && now.pane === 'glyphs' && Math.abs(now.unit - at.unit - Math.round(40 / at.zoom)) <= 1, 'a press after a release never reported should land where it was aimed, and the pane open when it ends', { at, again, now });
+  await page.evaluate(() => stemma.run('undo'));
+
+  // A finger on each half: the pane waits for the last of them.
+  await agent('view --split letter');
+  await agent('view --pane closed');
+  const both = await Promise.all(['main', 'split'].map(state)), touch = await context.newCDPSession(page);
+  const fingers = both.map((h, i) => ({ x: Math.round(h.left + 24), y: 150, id: i }));
+  const touches = async (type, touchPoints) => { await touch.send('Input.dispatchTouchEvent', { type, touchPoints }); await settle(); };
+  const holds = () => page.evaluate(() => [stemma.halves.main.held, stemma.halves.split.held, !document.getElementById('left-pane').hidden].join(' '));
+  await touches('touchStart', [fingers[0]]);
+  await touches('touchStart', fingers);
+  await agent('view --pane glyphs');
+  const two = await holds();
+  await touches('touchEnd', [fingers[0]]);
+  const one = await holds();
+  await touches('touchEnd', []);
+  check(two === 'true true false' && one === 'false true false' && await holds() === 'false false true', 'with both halves pressed the pane should wait for the last release', { two, one, none: await holds() });
+  await agent('view --split off');
 
   // Components' Back: a zoomed view comes back as it was left, and a fitted one fitted, to the window as it is now.
   const go = async () => { await page.click('[data-subpane="components"] [data-source="n"]'); await page.waitForFunction(() => stemma.session.state.glyph === 'n'); await settle(); };
@@ -1142,6 +1180,66 @@ async function panesInGestures(browser) {
   await size(1060);
   now = await back();
   check(now === await fitted('main'), 'Back to a view left fitted should fit it to the window as it is', { now, fit: (await state('main')).view });
+  // It comes back where it was left: in its own half and scene, whatever has the focus now, and nowhere else.
+  await size(1440);
+  const zoomBy = (half) => page.evaluate((h) => { stemma.halves[h].view.zoomAt(1.5, 200, 200); stemma.requestRender(); }, half);
+  const pair = async () => [(await state('main')).view, (await state('split')).view];
+  const focusOn = async (half) => { const h = await state(half); await page.mouse.click(h.left + 12, 120); await settle(); check(await page.evaluate(() => stemma.session.state.focus) === half, `a click in the ${half} half should give it the focus`, half); };
+  await agent('view --split masters');
+  await fitted('split');
+  const plain = await (async () => { await fitted('main'); return pair(); })();
+  await zoomBy('main');
+  const left = await pair();
+  await go();
+  await focusOn('split');
+  await back();
+  now = await pair();
+  check(left[0] !== plain[0] && now[0] === left[0] && now[1] === plain[1], 'Back with the other half in focus should bring the view back in its own half', { plain, left, now });
+  // Two stops deep, each half's own.
+  await page.evaluate(() => { const s = stemma.session; s.canvas.setGlyph('n'); s.tools.edit([{ op: 'addComponent', args: { base: 'v' } }]); s.canvas.setGlyph('o'); s.canvas.setFocus('main'); });
+  await settle();
+  await fitted('main');
+  await zoomBy('main');
+  const first = await pair();
+  await go();
+  await focusOn('split');
+  await zoomBy('split');
+  const second = await pair();
+  await page.click('[data-subpane="components"] [data-source="v"]');
+  await page.waitForFunction(() => stemma.session.state.glyph === 'v');
+  await settle();
+  await focusOn('main');
+  await page.click('[data-components-back]');
+  await page.waitForFunction(() => stemma.session.state.glyph === 'n');
+  await settle();
+  const backOnce = await pair();
+  await back();
+  now = await pair();
+  check(backOnce[1] === second[1] && now[0] === first[0], 'Back twice should bring each view back in its own half', { first, second, backOnce, now });
+  // Another scene in that half, or Split closed or opened since: the view is fitted.
+  await page.evaluate(() => stemma.session.canvas.setFocus('main'));
+  for (const [what, open, change, undo] of [
+    ['another scene', 'off', 'scene line nov', 'scene letter'],
+    ['Split opened', 'off', 'view --split masters', 'view --split off'],
+    ['Split closed', 'masters', 'view --split off', 'view --split off'],
+  ]) {
+    await agent(`view --split ${open}`);
+    await fitted('main');
+    await zoomBy('main');
+    await go();
+    await agent(change);
+    now = await back();
+    check(now === await fitted('main'), `Back after ${what} should fit the view`, { now, fit: (await state('main')).view });
+    await agent(undo);
+  }
+  // The view of a half that is gone.
+  await agent('view --split masters');
+  await fitted('split');
+  await zoomBy('split');
+  await go();
+  await agent('view --split off');
+  now = await back();
+  check(now === await fitted('main'), 'Back to the view of a closed half should fit the one that is left', { now, fit: (await state('main')).view });
   // Back to the glyph already in view changes no glyph, so nothing may be left waiting for the next one.
   await page.evaluate(() => { stemma.view.zoomAt(1.5, 200, 200); });
   await go();
