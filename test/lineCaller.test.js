@@ -434,9 +434,9 @@ test('a tool\'s line is one command or one pipeline, and not a command whose ans
   const refused = Object.entries(COMMAND_SPECS).filter(([, spec]) => typeof spec.whose === 'object').map(([cmd]) => cmd);
   assert.deepEqual(refused.sort(), ['command', 'diagnostics', 'explain', 'gesture', 'lookupreference', 'reference', 'render', 'report']);
   for (const cmd of refused) for (const line of [cmd, cmd.toUpperCase(), `/${cmd} x`, `> ${cmd} x`, `stemma ${cmd} {"action":"compare"}`, `find n / all >> corner | ${cmd}`, `find n / all >> corner | ${cmd.toUpperCase()} $_`]) {
-    assert.match(String(await errorOf(() => runToolLine(s, line, { by: 'agent' }))), new RegExp(`^${cmd} does not run in this tool: `), line);
+    assert.match(String(await errorOf(() => runToolLine(s, line, { by: 'agent' }))), new RegExp(`^${cmd} does not run in this tool: `, 'i'), line);
   }
-  assert.match(String(await errorOf(() => runToolLine(s, 'explain lookupReference {"q":"secret"}', { by: 'agent' }))), /^lookupreference does not run/);
+  assert.match(String(await errorOf(() => runToolLine(s, 'explain lookupReference {"q":"secret"}', { by: 'agent' }))), /^lookupReference does not run/);
   assert.equal(s.scriptText(), script, 'a refused line ran nothing and writes nothing');
   assert.equal(s.takeHeld(), null, 'no # line got through');
   // Only the tool's line: a recorded reference line replays as the agent, as it did.

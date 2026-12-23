@@ -84,7 +84,8 @@ test('in the two cases that expect a refusal, only the refused line is excused',
   for (const line of ['new Zed -- Start', 'new Zed --mastr Regular', 'open Zed', 'new Zed --discard', 'new Zed --upm 1000 --discard']) assert.equal(n('command-new-family', line), 0, line);
   assert.equal(n('command-hide-metrics', 'new Zed'), 0);
   // The same refusal through the project tool is the one the case expects too, and is shown.
-  const viaProject = countCalls([{ id: 'command-new-family', category: 'command', tools: [{ tool: 'project', line: 'new Zed', error: true }, { tool: 'project', line: 'new Zed' }] }]);
+  const line = tools.cliLine('project', { action: 'new', name: 'Zed' });
+  const viaProject = countCalls([{ id: 'command-new-family', category: 'command', tools: [{ tool: 'project', line, error: true }, { tool: 'project', line }] }]);
   assert.deepEqual([viaProject.failed, viaProject.expected, viaProject.lines], [0, 1, ['command-new-family: project tool: refused, as the case expects: new Zed']]);
 });
 

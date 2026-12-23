@@ -878,24 +878,27 @@ export function commandEcho(line) {
   return visible.split(/[|;]/).some(isLookup) ? LOOKUP_SUMMARY : line;
 }
 
+/** The one line that may name the lookup: it asks help for it, and holds nothing else. @param {string} line */
+const asksForLookup = (line) => /^(?:help|describe|man|define)[ \t]+lookupreference$/i.test(bareLine(line));
+
 /**
  * Whether a line given to the command tool holds a lookup, or may hold one: then its words stay out of every record and
- * it does not run. Beyond what commandEcho finds, the name counts before a brace anywhere, and outside quotes and the
- * why. Only a line that asks help for the name, and holds nothing else, is let through.
+ * it does not run. Any other mention of the name counts, in quotes and in the why too: a line is also read while it
+ * arrives, when a quote that will close still looks open, and what was read as a lookup must stay one.
  * @param {string} line
  */
-export function holdsLookup(line) {
-  if (!/lookupreference/i.test(line) || /^(?:help|describe|man|define)[ \t]+lookupreference$/i.test(bareLine(line))) return false;
-  if (commandEcho(line) === LOOKUP_SUMMARY || /lookupreference\W*\{/i.test(line)) return true;
-  return line.split(new RegExp(LINE_END.source, 'g')).some((part) => /lookupreference/i.test(hideQuoted(splitWhy(part).body)));
-}
+export const holdsLookup = (line) => /lookupreference/i.test(line) && !asksForLookup(line);
 
 /**
  * Whether the input of a command call holds a lookup in any text of it, the names of its fields too. The one check for a
  * call that runs and for one that is still arriving, so it reads the JSON as text, which may break off anywhere.
  * @param {string} json
  */
-export const inputHoldsLookup = (json) => [...json.matchAll(/"((?:\\.|[^"\\])*)"?/gs)].some((m) => holdsLookup(m[1].replace(/\\(?:u([\da-f]{4})|(.))/gi, (_, hex, c) => (hex ? String.fromCharCode(parseInt(hex, 16)) : { n: '\n', r: '\r', t: '\t' }[c] ?? c))));
+export function inputHoldsLookup(json) {
+  const texts = [...json.matchAll(/"((?:\\.|[^"\\])*)"?/gs)].map((m) => m[1].replace(/\\(?:u([\da-f]{4})|(.))/gi, (_, hex, c) => (hex ? String.fromCharCode(parseInt(hex, 16)) : c)));
+  // Beside line and its text there is a stray field, which can hold the words of a lookup that the line only asks about.
+  return texts.some((t) => holdsLookup(t) || (texts.length > 2 && asksForLookup(t)));
+}
 
 /** The line of a command call for a transcript: a lookup's words left out, and on one line also when it was given on more. @param {string} line */
 export const toolLineEcho = (line) => (holdsLookup(line) ? LOOKUP_SUMMARY : line.replace(/[\n\r\u2028\u2029]+/g, ' ⏎ '));
@@ -962,7 +965,8 @@ export async function runToolLine(session, line, { record = true, by = 'agent', 
   const text = bareLine(line);
   if (LINE_END.test(text) || commandParts(text, ';')) throw new Error('Give one command, or one pipeline joined with |. Run the next one in a call of its own.');
   if (!text || text.startsWith('#')) throw new Error('Give a command, such as check n. A # line is a note for the session script and runs nothing.');
-  const stages = holdsLookup(text) ? ['lookupreference'] : commandParts(text, '|') ?? [text];
+  if (holdsLookup(text)) throw new Error('lookupReference does not run in this tool: its words stay out of the records. Call the lookupReference tool, or leave the name out of the line, its why too.');
+  const stages = commandParts(text, '|') ?? [text];
   for (const stage of stages) {
     const cmd = stage.split(/\s/)[0].toLowerCase(), rest = stage.slice(cmd.length).trim();
     const spec = Object.hasOwn(COMMAND_TABLE, cmd) ? commandSpec(cmd) : /** @type {import('./commandSpecs.js').CommandSpec} */ ({ whose: 'anyone' }); // a word that is no command gets runCommand's error

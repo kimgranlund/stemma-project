@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { createChat, httpTransport, EMPTY_TURN } from '../src/agent/chat.js';
-import { runCommand } from '../src/agent/cli.js';
+import { inputHoldsLookup, runCommand } from '../src/agent/cli.js';
 import { replayScript } from '../src/agent/scriptFile.js';
 import { registry } from '../src/kernel/index.js';
 import { checkMessages, loadConfig } from '../gateway/gateway.mjs';
@@ -403,9 +403,18 @@ test('a call of the command tool that names the lookup beside other words leaves
     ...['\n', '\r', '\r\n', '\u2028', '\u2029', ' ', ' -- '].flatMap((gap) => ['help', 'describe'].map((help) => ({ line: `${help} lookupReference${gap}${phrase}` }))),
     { line: `${phrase}\nhelp lookupReference` }, { line: `check "n\nlookupReference ${phrase}"` },
     ...['lookupReference', 'LOOKUPREFERENCE'].flatMap((name) => [{ line: 'check n', [name]: { action: 'interpret', phrase } }, { [name]: phrase, line: 'check n' }, { line: 'check n', args: { [name]: phrase } }]),
+    // A quote that closes later hides nothing, and a stray field beside the help line may hold the words.
+    { line: `scene proof "lookupReference ${phrase}"` }, { line: `scene proof 'lookupReference ${phrase}'` }, { line: `checkpoint 'a -- lookupReference's ${phrase}` }, { line: `edit setWidth width=710 -- lookupReference ${phrase}` },
+    { line: 'help lookupReference', phrase }, { [phrase]: 1, line: 'help lookupReference' },
     { line: 'lookupReference', [phrase]: 1 }, { [phrase]: 1, line: 'check n | lookupReference' },
   ];
   const edit = turnEvents([{ type: 'tool_use', id: 'e', name: 'edit', input: { steps: [{ op: 'setWidth', args: { width: 700 } }], why: 'Wider' } }], { stopReason: 'tool_use' });
+  for (const input of [...inputs, { line: 'help lookupReference' }, { line: 'check n' }]) {
+    // What a part of the call was read as, the whole is read as too.
+    const json = JSON.stringify(input), whole = inputHoldsLookup(json);
+    assert.equal(whole, inputs.includes(input), json);
+    if (!whole) for (let k = 0; k < json.length; k++) assert.equal(inputHoldsLookup(json.slice(0, k)), false, json.slice(0, k));
+  }
   for (const input of inputs) for (const broken of [false, true]) {
     const call = turnEvents([{ type: 'tool_use', id: 'a', name: 'command', input }], { stopReason: 'tool_use' });
     const { chat, session, events } = run([edit, ...(broken ? [call.slice(0, -2)] : [call, turnEvents([{ type: 'text', text: 'No.' }])])]);
