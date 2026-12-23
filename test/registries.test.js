@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, readdirSync, mkdtempSync, cpSync, mkdirSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, mkdtempSync, realpathSync, cpSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -67,7 +67,8 @@ test('the app reads the generated lists', () => {
 
 test('--check fails on a stale registry and passes once rebuilt', () => {
   // A copy of src/ and the builder, so the committed files are never touched while other tests read them.
-  const dir = mkdtempSync(join(tmpdir(), 'stemma-registries-'));
+  // Its real path: a Mac's temp folder is reached through a link, and the builder runs only when argv and its module URL agree.
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'stemma-registries-')));
   try {
     cpSync(fileURLToPath(new URL('../src', import.meta.url)), join(dir, 'src'), { recursive: true });
     mkdirSync(join(dir, 'scripts'));
