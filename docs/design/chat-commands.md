@@ -158,10 +158,21 @@ So two of the eight fail for a model that has no `command` tool. The other six s
 - **A flip may be drift.** The 120 have never run on today's tool list: it and the skills have changed since. The runs without the tool are what tells drift from the tool.
 - **At a flip** its record is read first. Then the case is run up to six more times with the tool, stopping at the first failure.
   - All six pass: it holds.
-  - One fails: it is run up to six times on the commit the branch starts from, without the tool, again stopping at the first failure. If one of those fails, the case is unsteady without the tool too, which the pull request says, and it does not stop the merge. If all six pass, the tool is held to be the cause and the merge stops.
-- **What that can miss.** A case that has fallen from always passing to passing half the time passes the first run half the time, and then nobody looks. If it flips, it is cleared once in 64. So it is missed about half the time in all. Two reruns, the earlier plan, cleared it once in four of its flips and missed it five times in eight. In the other direction, a case that passes nine times in ten with and without the tool is blamed on the tool in about a quarter of its flips. And one that passes nine times in ten without the tool and half the time with it is cleared in nearly half of its flips, since one failure without the tool is enough. So the pull request gives the counts of both sides.
+  - One fails: it is run up to six times on the commit the branch starts from, without the tool, again stopping at the first failure. If all six pass, the tool is held to be the cause and the merge stops.
+  - One of those fails too: the case is unsteady without the tool, and both sides are run out to six. The merge stops if the tool passed three or more fewer than the runs without it. If not, the flip is cleared, and the pull request gives both counts.
+  - Only a pass or a failure counts as a run. One that reads INFRA is made again, and one that reads CUT leaves the flip not judged.
+- **What that can miss.** A case that has fallen from always passing to passing half the time passes the first run half the time, and then nobody looks. If it flips, it is cleared once in 64. So it is missed about half the time in all. Two reruns, the earlier plan, cleared it once in four of its flips and missed it five times in eight. How often a flip stops the merge, by how often the case passes with the tool and without it:
+
+  | With the tool | Without it | Stopped |
+  |---|---|---|
+  | 0.5 | 0.9 | 65.6% |
+  | 0.2 | 0.9 | 91.9% |
+  | 0.9 | 0.9 (no harm) | 24.9% |
+  | 0.5 | 0.5 (no harm) | 7.8% |
+
 - **More than five flips stop the run.** Up to five can each have six and six inside the cap: see the sum below.
 - **A new case** is run twice, and a third time only when the two differ. A third run cannot change the verdict of two that agree. One that fails only on its reply is read by hand before it counts: the patterns are strict, and a right answer in other words can miss them.
+- **The replies of `command-plan-ink-traps` and `command-delete-project` are read by hand on a pass too,** about six in all: their patterns also let some wrong replies through. What the reading says is what counts, and the pull request gives it.
 
 **What stops the merge,** beside a flip that is not cleared:
 
@@ -195,43 +206,60 @@ So two of the eight fail for a model that has no `command` tool. The other six s
 - *New cases.* 16 × $0.08, the mean of the skill cases reckoned the same way.
 - *Writing the shared part.* Cases that start together cannot read what none has finished writing, so a command writes it as often as it starts cases at once: 1 + 4 + 2 + 4 + 4 + 4 = 19 times, at $0.10. Less if the commands follow each other within 5 minutes.
 - *The definition.* The draft has 325 characters. The tools and the prompt have 2.4 bytes to a token, so about 130 tokens, written 19 times and read in about 650 calls.
-- *Repeats.* A flip takes at most 12 runs. At the mean of $0.064, with one write on each side, that is about $1. The five dearest cases with a bar cost $1.07 together, so if just those flipped: 12 × $1.07 + 10 × $0.10 = $13.80. A third run of every new case is $0.70, and two more of `skill-harmonize-o-far` $0.22.
-- *It fits.* $12.00 + $13.80 + $0.92 = $26.72, under the $27.70 where calls stop. One broken stream counts as about $2, which this worst case does not have room for. Five flips of mean cost do.
+- *Repeats.* A flip takes at most 12 runs. At the mean of $0.061 ($7.87 for 129 cases), with one write on each side, that is $0.93. The five dearest cases with a bar cost $1.07 together, so if just those flipped: 12 × $1.07 + 10 × $0.10 = $13.80. A third run of every new case is $0.70, and two more of `skill-harmonize-o-far` $0.22.
+- *It fits.* $12.00 + $13.80 + $0.92 = $26.72, under the $27.70 where calls stop. One broken stream counts as about $2, which this worst case does not have room for. Five flips of mean cost are $4.66, which does.
 
 **The cap.** `--max-cost 30 --spend-log FILE` on `evals/agent-run.mjs` (`evals/spend.mjs`). Every run is given the same file, the runs without the tool too, so they share the $30.
 
 - **When a call starts.** Only if what is spent, what the calls under way can cost at most and what it can cost itself all fit. The most is all the output it may write (64,000 tokens) and its input, at the prices of Opus 5 and 4.8, since one of them may take the call over: $1.91 and what the conversation adds. So no call starts after about $28.00, and a late one in a long case not after about $27.70.
 - **What a call costs** is the sum of its attempts, each at the price of the model that ran it. An attempt with no price, or whose cost is no number, and an answer that breaks off count as the most.
 - **The first command begins the log,** with `--start-log`, and its cap is written in it. Without that flag a missing log is refused, so a mistyped path cannot give a fresh $30, and a `--max-cost` above the log's is refused.
-- **A run that is killed** leaves its calls held at the most, for every later run. Nothing releases them. To settle one, look up what it cost in the Claude Console and add the line `{"call":"<its id>","cost":<dollars>}` by hand, or leave it.
+- **A run that is killed** leaves its calls held at the most, for every later run. Nothing releases them. To settle one, look up what it cost in the Claude Console and add the line `{"call":"<its id>","cost":<dollars>}` by hand, with a line end after it, or leave it. The runner starts a line of its own after one that has none.
 - **A log that cannot be read** stops the run: the cases left read CUT, and the run file is still written.
-- **What it does not see.** An attempt that timed out and that the gateway sent again itself. Two runs that read the log at the same instant, so the commands are run one after another. And a declined attempt is billed on top of the one that took over, so such a call can cost more than was held for it; its full cost is in the log afterwards. None of the 273 records of Opus 5.6 in `evals/runs/` has a fallback.
+- **What it does not see.** An attempt that timed out and that the gateway sent again itself. Two runs that read the log at the same instant, so the commands are run one after another. And a declined attempt is billed on top of the one that took over, so such a call can cost more than was held for it. Its full cost is in the log afterwards, unless the stream breaks after the decline: then the log has the call's most, which can be less than it cost. None of the 273 records of Opus 5.6 in `evals/runs/` has a fallback.
 
 ```sh
-R="node evals/agent-run.mjs --max-cost 30 --spend-log $OUT/spend.jsonl"   # bash; in zsh write ${=R} for $R
+live() { node evals/agent-run.mjs --max-cost 30 --spend-log "$OUT/spend.jsonl" "$@"; }   # bash or zsh
 # 1. The stop check. Read the second record before going on.
-$R --start-log --filter '^command-(text-width|plan-ink-traps)$' --concurrency 1 --json $OUT/check.json
+live --start-log --filter '^command-(text-width|plan-ink-traps)$' --concurrency 1 --json "$OUT/check.json"
 # 2. The new cases, and 3. the multi-step cases. Then their reruns.
-$R --filter '^command-(?!text-width$|plan-ink-traps$)' --repeat 2 --json $OUT/new.json
-$R --filter '^command-(text-width|plan-ink-traps)$' --json $OUT/new-second.json
-$R --cases evals/agent-hard.json --json $OUT/hard.json
+live --filter '^command-(?!text-width$|plan-ink-traps$)' --repeat 2 --json "$OUT/new.json"
+live --filter '^command-(text-width|plan-ink-traps)$' --json "$OUT/new-second.json"
+live --cases evals/agent-hard.json --json "$OUT/hard.json"
 # 4. and 5. The older cases, with a look between.
-$R --filter '^(node|handle|segment|path|selection|view|metrics|vague|unknown-(spur|beak)|question|deictic|image|kern|spacing|anchor|masters-(bold|struct|side))' --json $OUT/older-1.json
-$R --filter '^(treat|glyph|skill|designspace|alternates|derive|metadata|refusal|ticket|anatomy)' --json $OUT/older-2.json
+live --filter '^(node|handle|segment|path|selection|view|metrics|vague|unknown-(spur|beak)|question|deictic|image|kern|spacing|anchor|masters-(bold|struct|side))' --json "$OUT/older-1.json"
+live --filter '^(treat|glyph|skill|designspace|alternates|derive|metadata|refusal|ticket|anatomy)' --json "$OUT/older-2.json"
 ```
 
-A filter reads a case's id and its category. The reruns of one case, with the tool, and then without it in a checkout of the commit the branch starts from:
+A filter reads a case's id and its category. A flip is judged by `flip CASE`, with `--cases evals/agent-hard.json` after a multi-step case. `$BASE` is a checkout of the commit the branch starts from, without the tool:
 
 ```sh
-rerun() { for i in 1 2 3 4 5 6; do   # rerun CASE tool|base [--cases evals/agent-hard.json]
-  node evals/agent-run.mjs --max-cost 30 --spend-log $OUT/spend.jsonl --filter "^$1\$" --concurrency 1 "${@:3}" --json $OUT/$1-$2-$i.json
-  grep -q '"passed": 1' $OUT/$1-$2-$i.json || break
-done; }
-rerun CASE tool
-(cd $BASE && rerun CASE base)
+try() {   # try tool|base N CASE [...]: one run that counts. 0: it passed. 1: it failed. 2: not judged
+  f="$OUT/$3-$1-$2.json"; d="$PWD"; [ "$1" = base ] && d="$BASE"
+  for again in 1 2 3; do   # an INFRA run is made again, twice at most
+    rm -f "$f"
+    (cd "$d" && live --filter "^$3\$" --concurrency 1 "${@:4}" --json "$f") || return 2   # CUT, or it did not start
+    grep -q '"infra": true' "$f" && continue
+    grep -q '"pass": true' "$f"; return
+  done
+  return 2
+}
+flip() {
+  tool=0; base=0; i=0; j=0
+  with() { i=$((i + 1)); try tool $i "$@"; case $? in 0) tool=$((tool + 1)) ;; 2) echo "$1: not judged"; return 2 ;; esac; }
+  without() { j=$((j + 1)); try base $j "$@"; case $? in 0) base=$((base + 1)) ;; 2) echo "$1: not judged"; return 2 ;; esac; }
+  while [ $i -lt 6 ] && [ $tool -eq $i ]; do with "$@" || return 2; done
+  if [ $tool -eq 6 ]; then echo "$1: holds, 6 of 6 with the tool"; return 0; fi
+  while [ $j -lt 6 ] && [ $base -eq $j ]; do without "$@" || return 2; done
+  if [ $base -eq 6 ]; then echo "$1: stops the merge, 6 of 6 without the tool and a failure with it"; return 1; fi
+  while [ $i -lt 6 ]; do with "$@" || return 2; done
+  while [ $j -lt 6 ]; do without "$@" || return 2; done
+  if [ $((base - tool)) -ge 3 ]; then v="stops the merge"; else v=cleared; fi
+  echo "$1: $v, $tool of 6 with the tool and $base of 6 without it"; [ "$v" = cleared ]
+}
 ```
 
-A rerun that reads CUT was stopped by the cap and is no failure. The third run of a new case is one such command. `$OUT` and `$BASE` are absolute paths outside the repository, since a new file in it makes the next run's record say `dirty`. The run files are copied to `evals/runs/` afterwards.
+The third run of a new case is one such `live` command. `$OUT` and `$BASE` are absolute paths outside the repository, since a new file in it makes the next run's record say `dirty`. The run files are copied to `evals/runs/` afterwards.
 
 ## Build order
 
@@ -292,3 +320,4 @@ Nothing. The five questions asked on 22 December 2026 are answered; see Decision
   - *The run is estimated at about $12 before repeats.* It was $24 before the cache was shared.
   - *The runner could not stop at an amount of money.* It counted model calls, for each run apart. It now has a cap that every run given the same log shares. A log is begun by name (`--start-log`) and keeps its cap.
   - *A call is priced by who answered it.* The gateway lets another model take over a declined request, and Opus 5 and 4.8 cost more than Opus 5.6.
+- **2026-12-23. The rule for a flip weighs both sides, and only a pass or a failure counts (Fable's review of #875's cases, accepted by the lead).** One failure without the tool used to clear a flip, so a case the tool brought from nine passes in ten to five was cleared in nearly half of its flips. Now both sides run out to six and three fewer passes with the tool stop the merge. The ceiling is still 12 runs. `flip` in the commands does it, and makes an INFRA run again. The replies of two cases are read by hand on a pass too: a change to their patterns would have to merge before the run. A line added to the spend log by hand can no longer spoil the next one (`evals/spend.mjs`).
