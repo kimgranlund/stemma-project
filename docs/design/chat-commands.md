@@ -70,7 +70,7 @@ Some tools also lack options their command has:
 - **An edit needs a why.** The `edit` tool requires one. Step 2 refuses an `edit` or `propose` line without `-- why` from the agent, an MCP client or a web page, or the undo step would carry the operation's name. The designer and the shell may leave it out, as now.
 - **One command or one pipeline a call.** `;`, line breaks and `#` lines are refused.
 - **The script** holds the line itself, written once, as the agent's. A `--plan` stays a comment and a file step stays a file step, as for a typed line.
-- **Replay** sees no difference between the two routes, so the eval runner must record which tool each call used. It does not today.
+- **Replay** sees no difference between the two routes, so the eval runner records which tool each call used, with its line (`tools` in a record).
 - **Streaming** is as for every tool: the line runs when the model's message is complete.
 - **Errors** are the command's own teaching errors. Three rounds in a row where every call fails end the answer, so the run watches the error count.
 - **Output** is cut at 16,000 characters, as now. `describe()` takes 12,343 of them, so the commands get a page of their own.
@@ -99,7 +99,7 @@ In `a ; b` and `a | b`, parts after the first wait ran as the designer.
 - `runCommand` takes the caller and the chat's request number once. It sets them again for each part of a line and each stage of a pipeline, and not across a wait, since a drag the designer makes meanwhile would be recorded as the agent's. Under a `# by` mark that tightens, the marked caller is the one set again, never the looser one that runs the line. The shell, CI and a replay go on holding their caller until the line settles.
 - **A held act is marked.** A line held for the agent is written after `# by agent`, as a tool call is, so that a replay holds it again.
 - **Refusals sit in the session's methods,** where the caller is known and every door passes, and are derived from the policy table, as in "every column is direct", not from a list of callers. A new column in the table would go first and alone. Steps that are part of a command count too: `sample delete`, `storage free`, `--discard`, and accepting an export.
-- **A command must say whose step it is:** anyone's, the designer's, or refused in a line for a reason it gives, as `render`, `explain`, `reference`, `lookupReference`, `gesture` and `report` are. The field in the command table is required and has no default, so a command that forgets it fails a check instead of running.
+- **A command must say whose step it is:** anyone's, the designer's, or refused in a line for a reason it gives, as `render`, `explain`, `reference`, `lookupReference`, `gesture`, `report` and `diagnostics` are. The field in the command table is required and has no default, so a command that forgets it fails a check instead of running.
 - **An operation kept from the agent** (`agent: false`) is refused by caller in `edit`. Today only the tool's list of operations keeps it out, which a line does not read.
 - **A pipeline that fails** takes back its own steps and nothing the designer did meanwhile, and two pipelines at once do not share `$_`.
 - **An older script** (format 1) marks every line `# by agent`, the designer's own too. A replay of one stops at a line that this rule refuses, as at a line that fails, and says whose step it is. Going on without it would give a font the session never had.
@@ -115,13 +115,13 @@ With the rules above, the worst that is left is an act the agent may do anyway: 
 
 ## Keeping parity
 
-- `describe("commands")` lists every command from the command table: its summary, its effect, and whether it is the designer's step. `describe(<command>)` always includes the command's flags. Today `man export` shows only the dictionary entry.
-- A command's declaration gains a required one-line summary.
-- **The tests that fail:**
+- `describe("commands")` lists every command from the command table: its summary, its effect, and whether it is the designer's step. `describe(<command>)` always includes the command's flags, beside the page of a tool, an operation or a word of the same name.
+- A command's declaration has a required one-line summary, and names the part of it that is the designer's step (`designers`), such as `storage free`, and the part that is so for an MCP client and a web page (`guests`), such as `open`.
+- **The tests that fail** (`test/commandSpecs.test.js`; the second also in `test/lineCaller.test.js`):
   - A command with no summary, or missing from `describe("commands")`.
-  - A command that does not say whose step it is.
-  - A tool definition that names a command other than `describe`, or whose hash changes when a command is added to the table.
-  - A command that changes files, exports, deletes or answers, with no eval case run as the agent.
+  - A command that does not say whose step it is, or says it is anyone's when the session refuses it as the designer's, to the agent or to an MCP client or a web page alone.
+  - A tool definition that changes when a command is added to the table, or a definition of `command` that names a command other than `describe`. To name one is to write it as a line has it: in quotes or backticks, before a bracket, or after a `|`. The same word in a sentence names none, and neither does the tool's own name.
+  - A command that changes files, exports, deletes or answers, with no eval case run as the agent, or a designer's step inside a command with none.
 
 ## Evals
 
@@ -196,3 +196,7 @@ Nothing. The five questions asked on 22 December 2026 are answered; see Decision
 - **2026-12-22. The MCP server gets the tool after the chat, and the web page does not (Kim, question 4, option A).** This replaces the reason of 15 December, "a command line runs as the person", which step 2 removes.
 - **2026-12-22. A command added later needs free eval cases, run as the agent, and no paid run (Kim, question 5, option A).**
 - **2026-12-22. Step 2 is built: a line runs as its caller.** What it does, and where it differs from the plan above, is in [agent-tool-api.md](agent-tool-api.md), Decisions.
+- **2026-12-22. Step 3 is built: `describe("commands")`, the summaries and the parity tests (#875).** Points the plan left open:
+  - *`describe()` does not mention the page yet.* The model cannot run a line, so step 4 adds the pointer with the tool. What the model is sent before it calls anything is unchanged, so no paid run was needed.
+  - *A command with a designer's part says which.* `accept`, `new`, `open`, `project`, `storage` and `sample` stay anyone's, and the page names the part. It also names what is the designer's for an MCP client and a web page alone (`guests`): `accept`, `undo`, `open`, `new`, a copy, and closing a proposal they did not make.
+  - *The eval cases* cover every command that acts on the project store, the ones that only list included.

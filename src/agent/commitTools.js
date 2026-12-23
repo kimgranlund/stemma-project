@@ -306,7 +306,8 @@ export function changesNothing(caller) {
  * @param {import('../core/policy.js').CallerKind} caller
  */
 export function asksDesigner(caller) {
-  return !changesNothing(caller) && !Object.values(POLICY[caller] ?? { read: 'refuse' }).every((verdict) => verdict === 'direct');
+  if (!Object.hasOwn(POLICY, caller)) return true; // no such caller, whatever an object answers to that name
+  return !changesNothing(caller) && !Object.values(POLICY[caller]).every((verdict) => verdict === 'direct');
 }
 
 /** Refuse one of the designer's own steps to a caller that asks the designer. @param {import('../core/policy.js').CallerKind} caller @param {string} tool @param {string} what the step @param {string} instead what the caller does */

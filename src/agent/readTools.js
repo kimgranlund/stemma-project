@@ -19,7 +19,7 @@ import { createModelTools } from '../tools/modelTools.js';
 import { activeSurface, SURFACES } from '../surfaces/index.js';
 import { glyphIdOf } from '../core/ids.js';
 import { EXAMPLES, SERIF_TARGETS, round, noGlyph } from './toolOutput.js';
-import { COMMAND_SPECS, commandPage } from './commandSpecs.js';
+import { COMMAND_SPECS, commandPage, commandsPage } from './commandSpecs.js';
 
 /** A name find keeps a set under: one word, with or without its $. */
 const SET_NAME = /^\$?[\p{L}\p{N}_][\p{L}\p{N}\p{M}_.-]*$/u;
@@ -358,47 +358,57 @@ export function readTools(shared) {
       const list = all ? s.words.all() : s.words.open();
       return { count: list.length, words: list.map(({ term, count, status, requests }) => ({ term, count, status, lastRequest: requests.at(-1) ?? null })) };
     },
-    /** Operations, vocabulary terms and the glossary. Read-only. */
+    /**
+     * Operations, vocabulary terms and the glossary, and the command line: describe("commands") lists every command, and
+     * a name that is a command too gets its command's flags beside its page. Read-only.
+     */
     describe(name) {
       if (!name) return describeAll();
-      if (registry.has(name)) return opPage(registry.canonical(name));
-      // The agent's own tools (draw, find, metrics ...) and the skeleton format that draw takes.
-      if (/^lookupreference$/i.test(name)) name = 'lookupReference';
-      const tool = modelToolDocs().find((d) => d.name === name || (name === 'help' && d.name === 'describe') || (name === 'status' && d.name === 'context'));
-      if (tool?.name === 'lookupReference') return {
-        tool: tool.name, description: tool.description, input: tool.input_schema.properties,
-        interpret: { action: 'interpret', phrase: 'Find a 2 with a ball terminal curling inward.' },
-        phrase: 'Use only a phrase up to 512 UTF-8 bytes. Repeat it unchanged with a cursor for another page. Answer a question with a clearer phrase. An edit intent never edits.',
-        search: { action: 'search', characters: ['2'], all: ['specimen:ball-terminal'] },
-        compare: { action: 'compare', characters: ['2', '3', '5'], all: ['specimen:ball-terminal'] },
-        inspect: 'Use action inspect with the returned pin and a hit’s occurrenceId. For interpret pass snapshot and its collection as pin. Add preview true only to request an approved image.',
-        limits: 'Default 3 matches, maximum 10 per page. Metadata is limited to 4096 bytes. A cursor lasts only in this session. Keep the pin and occurrenceId for later inspection.',
-      };
-      if (tool) return { tool: tool.name, description: tool.description, input: tool.input_schema.properties ?? {}, ...(tool.name === 'draw' ? { skeletons: Object.keys(SKELETONS), skeletonFormat: SKELETON_FORMAT } : {}) };
-      if (/^(ui|screen|view)$/i.test(name)) return screenManifest();
-      if (/^surfaces?$/i.test(name)) return surfacePage();
-      if (/^skeletons?$/i.test(name)) return { skeletonFormat: SKELETON_FORMAT, builtIn: Object.keys(SKELETONS), example: { glyph: 'n', skeleton: SKELETONS.n } };
-      const id = vocab.resolve(name);
-      if (id) {
-        const c = vocab.get(id);
-        if (c.scheme === 'operation' && registry.has(id)) return opPage(id);
-        const other = vocab.senses(name).filter((x) => x.id !== id).map((x) => `${x.id} (${x.scheme})`);
-        const more = other.length ? { otherSenses: other } : {};
-        if (treatments[id]) {
-          return { ...vocab.describe(id), appliesTo: treatments[id].appliesTo, params: treatments[id].params, defaults: treatmentDefaults(s.font, id), modes: ['live (default)', 'bake'], example: EXAMPLES[id], ...(id === 'serif' ? { targets: SERIF_TARGETS } : {}), ...more };
-        }
-        return { ...vocab.describe(id), ...more };
-      }
-      const senses = vocab.senses(name);
-      if (senses.length) return { ambiguous: name, senses: senses.map((x) => vocab.describe(x.id)) };
-      // A CLI command with no model tool and no word of its own (gesture, explain, man ...): its declaration.
-      if (Object.hasOwn(COMMAND_SPECS, name.toLowerCase())) return { command: name.toLowerCase(), ...commandPage(name) };
-      const style = vocab.style(name);
-      if (style) return vocab.describe(style);
-      s.words.add(name, { source: 'describe' });
-      throw new Error(`Nothing called "${name}". Try describe() for the list.`);
+      if (/^commands$/i.test(name)) return commandsPage();
+      const page = pageOf(name), cmd = name.toLowerCase();
+      return Object.hasOwn(COMMAND_SPECS, cmd) && !page.command ? { ...page, commandLine: { command: cmd, ...commandPage(cmd) } } : page;
     },
   };
+
+  /** What describe says of a name, its command line aside. @param {string} name */
+  function pageOf(name) {
+    if (registry.has(name)) return opPage(registry.canonical(name));
+    // The agent's own tools (draw, find, metrics ...) and the skeleton format that draw takes.
+    if (/^lookupreference$/i.test(name)) name = 'lookupReference';
+    const tool = modelToolDocs().find((d) => d.name === name || (name === 'help' && d.name === 'describe') || (name === 'status' && d.name === 'context'));
+    if (tool?.name === 'lookupReference') return {
+      tool: tool.name, description: tool.description, input: tool.input_schema.properties,
+      interpret: { action: 'interpret', phrase: 'Find a 2 with a ball terminal curling inward.' },
+      phrase: 'Use only a phrase up to 512 UTF-8 bytes. Repeat it unchanged with a cursor for another page. Answer a question with a clearer phrase. An edit intent never edits.',
+      search: { action: 'search', characters: ['2'], all: ['specimen:ball-terminal'] },
+      compare: { action: 'compare', characters: ['2', '3', '5'], all: ['specimen:ball-terminal'] },
+      inspect: 'Use action inspect with the returned pin and a hit’s occurrenceId. For interpret pass snapshot and its collection as pin. Add preview true only to request an approved image.',
+      limits: 'Default 3 matches, maximum 10 per page. Metadata is limited to 4096 bytes. A cursor lasts only in this session. Keep the pin and occurrenceId for later inspection.',
+    };
+    if (tool) return { tool: tool.name, description: tool.description, input: tool.input_schema.properties ?? {}, ...(tool.name === 'draw' ? { skeletons: Object.keys(SKELETONS), skeletonFormat: SKELETON_FORMAT } : {}) };
+    if (/^(ui|screen|view)$/i.test(name)) return screenManifest();
+    if (/^surfaces?$/i.test(name)) return surfacePage();
+    if (/^skeletons?$/i.test(name)) return { skeletonFormat: SKELETON_FORMAT, builtIn: Object.keys(SKELETONS), example: { glyph: 'n', skeleton: SKELETONS.n } };
+    const id = vocab.resolve(name);
+    if (id) {
+      const c = vocab.get(id);
+      if (c.scheme === 'operation' && registry.has(id)) return opPage(id);
+      const other = vocab.senses(name).filter((x) => x.id !== id).map((x) => `${x.id} (${x.scheme})`);
+      const more = other.length ? { otherSenses: other } : {};
+      if (treatments[id]) {
+        return { ...vocab.describe(id), appliesTo: treatments[id].appliesTo, params: treatments[id].params, defaults: treatmentDefaults(s.font, id), modes: ['live (default)', 'bake'], example: EXAMPLES[id], ...(id === 'serif' ? { targets: SERIF_TARGETS } : {}), ...more };
+      }
+      return { ...vocab.describe(id), ...more };
+    }
+    const senses = vocab.senses(name);
+    if (senses.length) return { ambiguous: name, senses: senses.map((x) => vocab.describe(x.id)) };
+    // A CLI command with no model tool and no word of its own (gesture, explain, man ...): its declaration.
+    if (Object.hasOwn(COMMAND_SPECS, name.toLowerCase())) return { command: name.toLowerCase(), ...commandPage(name) };
+    const style = vocab.style(name);
+    if (style) return vocab.describe(style);
+    s.words.add(name, { source: 'describe' });
+    throw new Error(`Nothing called "${name}". Try describe() for the list.`);
+  }
 }
 
 /**

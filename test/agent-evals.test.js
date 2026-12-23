@@ -1,7 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { loadAgentCases, checkCases, runReference, scoreCase, summarize, costOf, startCase, PRICES } from '../evals/agent-run.mjs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { LOOKUP_SUMMARY } from '../src/tools/lookupSchema.js';
+import { loadAgentCases, callRecord, checkCases, runReference, scoreCase, summarize, costOf, startCase, PRICES } from '../evals/agent-run.mjs';
 import { runCall } from '../evals/run.mjs';
 import { regrade } from '../evals/grade-runs.mjs';
 import { createSampleFont } from '../src/data/sampleFont.js';
@@ -68,6 +73,30 @@ test('asking counts against a clear case, and not against one that passes either
   assert.equal(count(byId['unknown-flare']), 0);
   assert.equal(count({ ...byId['unknown-flare'], mayAsk: undefined }), 1);
   assert.equal(count(byId['node-raise-inner-arch']), 1);
+});
+
+test('a record keeps which tool each call used, since two tools can write the same line', () => {
+  const event = (/** @type {string} */ name, isError = false) => ({ type: 'tool', name, input: {}, cli: 'metrics n', isError });
+  assert.deepEqual([event('metrics'), event('command', true)].map(callRecord), [{ tool: 'metrics', line: 'metrics n' }, { tool: 'command', line: 'metrics n', error: true }]);
+  for (const isError of [false, true]) assert.doesNotMatch(JSON.stringify(callRecord({ ...event('lookupReference', isError), cli: 'lookupReference {"phrase":"secret"}' })), /secret/);
+  // Another tool can run the lookup's line, alone or in a longer one.
+  for (const cli of ['lookupReference {"phrase":"secret"}', 'explain lookupReference {"phrase":"secret"}', 'find n / all >> corner | lookupReference {"phrase":"secret"}']) {
+    assert.deepEqual(callRecord({ ...event('command'), cli }), { tool: 'command', line: LOOKUP_SUMMARY });
+  }
+  assert.equal(callRecord({ name: 'nope' }).line, null);
+});
+
+test('the runner writes the tool of every call in a run\'s record', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'stemma-run-')), file = join(dir, 'run.json');
+  try {
+    // From recorded streams: no key is read and nothing is sent. The case need not pass, so the exit code is not asked.
+    const { STEMMA_ANTHROPIC_API_KEY: _a, ANTHROPIC_API_KEY: _b, ...env } = process.env;
+    spawnSync(process.execPath, ['evals/agent-run.mjs', '--replay', 'gateway/replay', '--max-cases', '1', '--json', file], { cwd: fileURLToPath(new URL('..', import.meta.url)), env });
+    const [{ calls, tools }] = JSON.parse(readFileSync(file, 'utf8')).repeats[0].records;
+    assert.ok(calls > 0);
+    assert.equal(tools.length, calls);
+    assert.deepEqual(tools[0], { tool: 'context', line: 'status' });
+  } finally { rmSync(dir, { recursive: true }); }
 });
 
 test('plausible wrong edits fail their cases', async () => {

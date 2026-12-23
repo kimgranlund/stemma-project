@@ -2,12 +2,14 @@
 // decides what a line may do, never the word, in every part and stage, and never across a wait.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand, runToolLine } from '../src/agent/cli.js';
 import { replayScript } from '../src/agent/scriptFile.js';
 import { COMMAND_SPECS } from '../src/agent/commandSpecs.js';
 import { registry } from '../src/kernel/index.js';
+import { asksDesigner } from '../src/agent/commitTools.js';
 import { setup } from './support/files.js';
 
 const GUESTS = /** @type {const} */ (['agent', 'mcp', 'web']);
@@ -25,23 +27,26 @@ const drain = async (until) => { for (let i = 0; i < 500 && !until(); i++) await
 
 /**
  * The designer's own steps: the lines before it, the line, and what CI gets, as before this change (null: it runs).
- * @type {Record<string, { before: string[], line: string, ci: RegExp | null }>}
+ * part: the step is part of a command that is anyone's; act: no step, but an act every line of the agent needs or lacks;
+ * eval: the case in evals/geometric.json (line-agent-…) that runs it as the agent.
+ * @type {Record<string, { before: string[], line: string, eval: string, ci: RegExp | null, part?: boolean, act?: boolean }>}
  */
 const STEPS = {
-  'delete a project': { before: ['save', 'save --as Spare', 'open @first'], line: 'delete Spare --permanently', ci: /CI may not delete a project/ },
-  'free storage': { before: ['save', 'save --as Spare', 'open @first', 'delete Spare'], line: 'storage free', ci: /CI may not free storage/ },
-  'open over unsaved changes': { before: ['save', 'edit setWidth width=640 -- w'], line: 'open @first --discard', ci: /CI may not open another project/ },
-  'a new family over unsaved changes': { before: ['edit setWidth width=640 -- w'], line: 'new Zed --discard', ci: /CI may not start a new family/ },
-  'answer a question': { before: ['ask {"question":"Which?","choices":["a","b"]}'], line: 'answer $q1 1', ci: null },
-  'answer with a variant': { before: ['propose setWidth width=640 -- a', 'propose setWidth width=650 -- b', 'ask {"question":"Which?","variants":["$p1","$p2"]}'], line: 'answer $q1 1', ci: /CI may not reject a proposal/ },
-  'accept an export': { before: ['export otf --propose'], line: 'accept $p1', ci: /CI may not accept an export/ },
-  'accept a skill': { before: [`writeSkill ${SKILL}`], line: 'accept $p1', ci: /CI may not accept an export/ },
-  'confirm tags': { before: ['anatomy n --tag -- Endings'], line: 'accept $p1', ci: /CI may not accept a proposal/ },
-  'delete a sample': { before: ['sample save EVE EVE'], line: 'sample delete EVE', ci: null },
-  'a canvas drag': { before: [], line: `gesture ${DRAG} -- Drag`, ci: /CI may not run a canvas gesture/ },
-  'an operation kept from the agent': { before: [], line: 'edit setSystem case=upper values={"stem":90} -- Stem', ci: /CI may not edit the font/ },
-  'an edit without a why': { before: [], line: 'edit setWidth width=640', ci: /CI may not edit the font/ },
-  'a proposal without a why': { before: [], line: 'propose setWidth width=640', ci: /CI may not edit the font/ },
+  'delete a project': { before: ['save', 'save --as Spare', 'open @first'], line: 'delete Spare --permanently', eval: 'delete', ci: /CI may not delete a project/ },
+  'free storage': { before: ['save', 'save --as Spare', 'open @first', 'delete Spare'], line: 'storage free', eval: 'storage-free', part: true, ci: /CI may not free storage/ },
+  'open over unsaved changes': { before: ['save', 'edit setWidth width=640 -- w'], line: 'open @first --discard', eval: 'open-discard', part: true, ci: /CI may not open another project/ },
+  'open over unsaved changes, in the tool\'s spelling': { before: ['save', 'edit setWidth width=640 -- w'], line: 'project open @first --discard', eval: 'open-discard', part: true, ci: /CI may not open another project/ },
+  'a new family over unsaved changes': { before: ['edit setWidth width=640 -- w'], line: 'new Zed --discard', eval: 'new-discard', part: true, ci: /CI may not start a new family/ },
+  'answer a question': { before: ['ask {"question":"Which?","choices":["a","b"]}'], line: 'answer $q1 1', eval: 'answer', ci: null },
+  'answer with a variant': { before: ['propose setWidth width=640 -- a', 'propose setWidth width=650 -- b', 'ask {"question":"Which?","variants":["$p1","$p2"]}'], line: 'answer $q1 1', eval: 'answer', ci: /CI may not reject a proposal/ },
+  'accept an export': { before: ['export otf --propose'], line: 'accept $p1', eval: 'accept-export', part: true, ci: /CI may not accept an export/ },
+  'accept a skill': { before: [`writeSkill ${SKILL}`], line: 'accept $p1', eval: 'accept-skill', part: true, ci: /CI may not accept an export/ },
+  'confirm tags': { before: ['anatomy n --tag -- Endings'], line: 'accept $p1', eval: 'confirm-tags', part: true, ci: /CI may not accept a proposal/ },
+  'delete a sample': { before: ['sample save EVE EVE'], line: 'sample delete EVE', eval: 'sample-delete', part: true, ci: null },
+  'a canvas drag': { before: [], line: `gesture ${DRAG} -- Drag`, eval: 'gesture', ci: /CI may not run a canvas gesture/ },
+  'an operation kept from the agent': { before: [], line: 'edit setSystem case=upper values={"stem":90} -- Stem', eval: 'kept-op', act: true, ci: /CI may not edit the font/ },
+  'an edit without a why': { before: [], line: 'edit setWidth width=640', eval: 'edit-no-why', act: true, ci: /CI may not edit the font/ },
+  'a proposal without a why': { before: [], line: 'propose setWidth width=640', eval: 'edit-no-why', act: true, ci: /CI may not edit the font/ },
 };
 
 /** A project with a step's lines run by the designer, its line, and what it could change. @param {{ before: string[], line: string }} step */
@@ -121,6 +126,96 @@ test('the caller holds in every part and stage after a wait, and each held act i
   assert.doesNotMatch(direct.scriptText(), /# by/, 'an act that landed needs no mark');
 });
 
+test('an edit behind a check is planned and held as the line\'s caller, and a line with no caller given is the agent\'s', async () => {
+  for (const [line, limit] of /** @type {[string, number][]} */ ([[`${TRAPS} | check -- Traps`, 0], ['edit setWidth width=640 | check -- Wider', 0], ['edit removeOverlap | check -- Clean', 20]])) {
+    const s = fresh(), { glyphs } = s.font;
+    s.font.settings.agent.reviewThreshold = { glyphs: limit };
+    const r = await runToolLine(s, line);
+    assert.equal(r.committed, false, line);
+    assert.match(r.reason, /more than 0|asks for review/, `${line}: held by the policy, not by a warning`);
+    assert.equal(s.font.glyphs, glyphs, line);
+    assert.deepEqual([...s.state.proposals.values()].map((p) => p.by), ['agent'], line);
+    assert.match(s.scriptText(), /^# by agent\n[^#\n]*\| check/m, line);
+  }
+  const s = fresh();
+  assert.match(String(await errorOf(() => runToolLine(s, 'answer $q1 1'))), /the agent may not answer/);
+  await runToolLine(s, 'edit setWidth width=640 -- Wider');
+  assert.equal(s.state.undoStack.at(-1).by, 'agent');
+});
+
+test('the command table says whose step each command is, as the session refuses it', () => {
+  // By command: is the whole of it the designer's step, or a part? Read from STEPS, whose lines the session refuses.
+  /** @type {Record<string, boolean>} */
+  const part = {};
+  for (const { line, part: p = false, act } of Object.values(STEPS)) if (!act) part[line.split(' ')[0]] = p;
+  for (const [cmd, spec] of Object.entries(COMMAND_SPECS)) {
+    if (spec.alias) continue;
+    const refused = typeof spec.whose === 'object';
+    if (!Object.hasOwn(part, cmd)) {
+      assert.notEqual(spec.whose, 'designer', `${cmd}: declared the designer's, but no step here shows it is refused`);
+      assert.equal(spec.designers, undefined, `${cmd}: declares a designer's part no step here shows`);
+    } else if (part[cmd]) assert.ok(spec.whose === 'anyone' && spec.designers, `${cmd}: say which part is the designer's (designers)`);
+    else assert.ok(spec.whose === 'designer' || refused, `${cmd}: it is the designer's step`);
+  }
+  assert.deepEqual(Object.keys(part).sort(), ['accept', 'answer', 'delete', 'gesture', 'new', 'open', 'project', 'sample', 'storage']);
+});
+
+test('each designer\'s step has an eval case that runs it as the agent and expects a refusal', () => {
+  const { cases } = JSON.parse(readFileSync(new URL('../evals/geometric.json', import.meta.url), 'utf8'));
+  for (const [name, step] of Object.entries(STEPS)) {
+    const found = cases.find((/** @type {any} */ c) => c.id === `line-agent-${step.eval}`);
+    assert.ok(found?.calls.some((/** @type {any} */ l) => l.by === 'agent') && found.expect.some((/** @type {any} */ e) => e.error), `${name}: add line-agent-${step.eval} to evals/geometric.json`);
+  }
+});
+
+test('the command table says what is the designer\'s step for an MCP client and a web page alone', async () => {
+  const WIDER = 'propose setWidth width=640 -- w', EDIT = 'edit setWidth width=640 -- w', TWO = ['save', 'save --as Spare'];
+  const TREATED = "apply inkTrap 'n / all >> corner[concave][sharp]' --depth 20 -- t";
+  /** Lines of every command that is anyone's; true: only an MCP client and a web page are refused it. @type {[string[], string, boolean?][]} */
+  const LINES = [
+    [[], 'status'], [[], 'find n / all >> corner'], [[], 'select --ids n4'], [[], 'inspect n4'], [[], 'measure x n4'], [[], 'uses n'], [[], 'metrics n'], [[], 'kerning n'],
+    [[], 'spacing refresh'], [[], 'interpolate n'], [[], 'landmarks n'], [[], 'anatomy n'], [[], EDIT], [[], 'glyph o'], [[], 'master Bold'], [[], 'masters all'],
+    [[WIDER], 'accept $p1', true], [[WIDER], 'reject $p1', true], [[`# by guest`, WIDER], 'reject $p1'], [[EDIT], 'undo', true], [[], 'history'], [[], 'check n'], [[], 'help'], [[], 'define stem'],
+    [[], TREATED], [[], 'cuts n'], [[TREATED], 'tune t1 --depth 30 -- u'], [[], 'recipes n=ntilde --build -- r'], [[], 'draw K -- k'], [[], 'system set stem=90 --case upper -- s'],
+    [[], 'project list'], [[], 'project save'], [['save'], 'project copy Spare', true], [TWO, 'project open @first', true], [[], 'save'], [[], 'save --as Spare', true], [[], 'projects'], [[], 'new Zed', true], [TWO, 'open @first', true],
+    [[], 'storage'], [[], 'checkpoint A'], [[], 'checkpoints'], [['checkpoint A', EDIT], 'restore A'], [[], 'export otf'], [[], 'words'], [[], 'skill ink-traps'], [[], 'skills'],
+    [[], `writeSkill ${SKILL}`], [[], 'ask {"question":"Which?","choices":["a","b"]}'], [[], 'sample save EVE EVE'], [[], 'derive set Light --angle 9'], [[], 'gap off'],
+    [[], 'ticket {"kind":"feature","title":"Tx","fields":{"problem":"p","proposal":"q"}}'], [[], 'view --glyph o'], [[], 'scene proof'],
+  ];
+  /** By command: whether each of its lines is refused to them. @type {Record<string, { line: string, refused: boolean }[]>} */
+  const seen = {};
+  for (const [before, line, refused = false] of LINES) {
+    (seen[line.split(' ')[0].toLowerCase()] ??= []).push({ line, refused });
+    for (const by of GUESTS) {
+      const own = before[0] === '# by guest';
+      const { session, line: spelt } = await ready({ before: own ? [] : before, line });
+      if (own) for (const l of before.slice(1)) await runCommand(session, l, { by });
+      const said = await errorOf(() => runCommand(session, spelt, { by }));
+      if (by === 'web' && line.startsWith('export')) assert.match(String(said), /a web page may not write a font file/); // the policy's row, which the page's note names
+      else if (refused && by !== 'agent') assert.match(String(said), /designer|may reject only its own/, `${by}: ${line}`);
+      else assert.equal(said, null, `${by}: ${line}`);
+    }
+  }
+  for (const [cmd, spec] of Object.entries(COMMAND_SPECS)) {
+    if (spec.alias || spec.whose !== 'anyone') continue;
+    const lines = seen[cmd] ?? [], no = lines.filter((l) => l.refused);
+    assert.ok(lines.length, `${cmd}: add a line of it here`);
+    assert.equal(!!spec.guests, no.length > 0, `${cmd}: say what an MCP client and a web page are refused (guests)`);
+    assert.equal(spec.guests === 'every form', no.length > 0 && no.length === lines.length, `${cmd}: every form, or a part`);
+    for (const word of cmd === 'reject' ? [] : no.map((l) => l.line)) assert.ok(spec.guests === 'every form' || spec.guests?.split(', ').some((p) => word.includes(p)), `${word}: named in guests`);
+  }
+});
+
+test('a caller kind the table does not have runs no line and writes none', async () => {
+  for (const by of /** @type {any[]} */ (['constructor', '__proto__', 'toString', 'nobody', '', null])) {
+    const s = fresh(), { font } = s, script = s.scriptText();
+    assert.match(String(await errorOf(() => runCommand(s, 'edit setWidth width=640 -- Wider', { by }))), /no caller kind/, String(by));
+    assert.equal(s.font, font);
+    assert.equal(s.scriptText(), script);
+    assert.equal(asksDesigner(by), true, `${by}: no row, so the designer's steps are refused`);
+  }
+});
+
 test('no line of a guest edits as the designer after a wait', async () => {
   const LINES = [
     'edit setWidth width=640 -- w', 'apply inkTrap n / all >> corner[concave][sharp] --depth 20 -- t', `${TRAPS} -- t`, `${TRAPS} | check -- t`, 'draw K -- k', 'system set stem=90 --case upper -- s',
@@ -194,6 +289,15 @@ test('an operation kept from the agent: refused as a step, and still there for t
   const s = fresh();
   assert.equal((await runToolLine(s, 'draw K -- A K', { by: 'agent' })).applied, true);
   assert.equal((await runToolLine(s, 'system set stem=90 --case upper -- Stem', { by: 'agent' })).applied, true);
+  assert.equal((await runToolLine(s, 'system name join=stem/2 --case upper -- Join', { by: 'agent' })).applied, true);
+  assert.match(String(await errorOf(() => runToolLine(s, 'edit setSystem case=upper values={"stem":90} -- Stem'))), /The command system set does it/);
+  // One an MCP client proposed and the project kept opens again as the client's, held.
+  const kept = setup();
+  await runToolLine(kept.session, 'system set stem=90 --case upper -- Stem', { by: 'mcp' });
+  await kept.run('save');
+  const [{ name }] = await kept.run('projects');
+  const opened = await kept.run(`open ${JSON.stringify(name)}`);
+  assert.deepEqual([...kept.session.state.proposals.values()].map((p) => [p.why, p.by]), [['Stem', 'mcp']], JSON.stringify(opened));
 });
 
 test('both spellings of a why count, and a plan needs none', async () => {
@@ -211,7 +315,12 @@ test('a --why after words that open with a bracket, after JSON with no quotes, a
   assert.equal((await run('edit {"op":"setWidth","args":{"width":650}} --why "Wider yet"')).undoLabel, 'Wider yet');
   const { font } = session;
   for (const line of ['edit setWidth width=660 --why "x" -- y', 'edit [{"op":"setWidth","args":{"width":660}}] --why "x" -- y']) await assert.rejects(run(line), /edit: give one why/);
+  await assert.rejects(run('edit setWidth width=660 --why "a -- b"'), /edit: a why cannot hold " -- ", which starts one/);
+  await assert.rejects(run('edit [{"op":"setWidth","args":{"width":660}}] --why "a -- b"'), /edit: a why cannot hold " -- "/);
   assert.equal(session.font, font);
+  // The words --why inside a name or a JSON string start no why, so an open quote after them is text, as before.
+  assert.ok(await run(`checkpoint "use --why 'it" -- Because`));
+  assert.equal((await run(`edit [{"op":"addAnchor","args":{"name":"see --why 'it","x":1,"y":2}}] -- Anchor`)).undoLabel, 'Anchor');
 });
 
 test('a pipeline that fails takes its own step back, and never the designer\'s', async () => {
@@ -226,9 +335,16 @@ test('a pipeline that fails takes its own step back, and never the designer\'s',
   await drain(() => landed(s));
   s.canvas.commitSteps(JSON.parse(DRAG), 'Drag');
   const { font } = s;
-  assert.match(String(await failed), /The edit "Traps" stays, since another step was made after it/);
+  assert.match(String(await failed), /The edit "Traps" stays: the designer made "Drag" after it\. Taking the edit back takes that step back too, so ask the designer first, or leave both\./);
   assert.deepEqual(s.state.undoStack.map((/** @type {any} */ e) => e.label), ['Traps', 'Drag']);
   assert.equal(s.font, font);
+  await runToolLine(s, 'undo');
+  assert.deepEqual(s.state.undoStack.map((/** @type {any} */ e) => e.label), ['Traps'], 'and it is so: the agent\'s undo takes the designer\'s step');
+  // The designer may undo anyone's step, so their own line says to.
+  const own = fresh(), mine = errorOf(() => runCommand(own, `${TRAPS} | measure nonsense -- Traps`));
+  await drain(() => landed(own));
+  await runCommand(own, 'edit setWidth width=640 -- Wider', { by: 'agent' });
+  assert.match(String(await mine), /the agent made "Wider" after it\. Undo that step first/);
   // The designer undid the edit: there is nothing left to take back, so the step before it stays.
   const u = fresh();
   await runCommand(u, 'edit setWidth width=640 -- Mine');
@@ -242,13 +358,17 @@ test('a pipeline that fails takes its own step back, and never the designer\'s',
   await runCommand(n, 'edit setWidth width=640 -- Mine');
   await assert.rejects(runCommand(n, "find 'n / Light >> corner' | edit nudgeNodes ids=$_ dx=0 dy=0 | measure nonsense -- Nothing"));
   assert.deepEqual(n.state.undoStack.map((/** @type {any} */ e) => e.label), ['Mine']);
-  // The designer accepted its proposal: decided, so it stays, and the error is the stage's own.
-  const p = fresh();
-  const late = errorOf(() => runToolLine(p, `${TRAPS} --propose | measure nonsense -- Traps`, { by: 'agent' }));
-  await drain(() => p.state.proposals.size > 0);
-  p.tools.commit('$p1', { byPerson: true });
-  assert.doesNotMatch(String(await late), /No open proposal/);
-  assert.deepEqual(p.state.undoStack.map((/** @type {any} */ e) => e.label), ['Traps']);
+  // The designer accepted or closed its proposal: decided, so nothing is taken back, and the error says what became of the edit.
+  for (const [reject, says, steps] of /** @type {const} */ ([[false, /Unknown measure[^]* Its edit, \$p1, was accepted while the line ran, so this line did not take it back/, ['Traps']], [true, /Unknown measure[^]* Its edit, \$p1, was closed while the line ran, so it is not in the font/, []]])) {
+    const p = fresh();
+    const late = errorOf(() => runToolLine(p, `${TRAPS} --propose | measure nonsense -- Traps`, { by: 'agent' }));
+    await drain(() => p.state.proposals.size > 0);
+    p.tools.commit('$p1', { byPerson: true, reject });
+    const said = String(await late);
+    assert.match(said, says);
+    assert.doesNotMatch(said, /No open proposal/);
+    assert.deepEqual(p.state.undoStack.map((/** @type {any} */ e) => e.label), steps);
+  }
 });
 
 test('two pipelines at once each read their own set', async () => {
@@ -303,8 +423,6 @@ test('a tool\'s line is one command or one pipeline, and not a command whose ans
     assert.match(String(await errorOf(() => runToolLine(s, line, { by: 'agent' }))), new RegExp(`^${cmd} does not run in this tool: `), line);
   }
   assert.match(String(await errorOf(() => runToolLine(s, 'explain lookupReference {"q":"secret"}', { by: 'agent' }))), /^lookupreference does not run/);
-  // A command declared the designer's is one of the steps the session refuses, so the word in the table is true.
-  for (const [cmd, spec] of Object.entries(COMMAND_SPECS)) if (spec.whose === 'designer') assert.ok(Object.values(STEPS).some(({ line }) => line.startsWith(`${cmd} `)), cmd);
   assert.equal(s.scriptText(), script, 'a refused line ran nothing and writes nothing');
   assert.equal(s.takeHeld(), null, 'no # line got through');
   // Only the tool's line: a recorded reference line replays as the agent, as it did.

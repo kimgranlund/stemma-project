@@ -22,6 +22,8 @@
 import { commandSpec, COMMAND_SPECS } from './commandSpecs.js';
 import { ALGEBRA } from '../tools/modelTools.js';
 import { LINE_END } from '../core/words.js';
+import { callerLabel } from '../core/policy.js';
+import { asksDesigner } from './commitTools.js';
 
 /**
  * Walk a line outside quotes and brackets, calling visit(i, depth) at each other character until it
@@ -155,13 +157,32 @@ export function runsAsOne(line) {
 const namesSet = (rest) => splitWhy(rest).body.split(/"[^"]*"|'[^']*'/).some((x) => /(^|[\s=,])\$[A-Za-z_]\w*/.test(x));
 
 /**
+ * Why an edit with later steps on top stays, and what its caller can do about it. The agent's undo takes the designer's
+ * step back too (docs/design/undo-authors.md), so it is told to ask first.
+ * @param {{ label: string, by: import('../core/policy.js').CallerKind }[]} later @param {import('../core/policy.js').CallerKind} by the line's caller
+ */
+function laterSteps(later, by) {
+  const other = later.findLast((e) => e.by !== by);
+  if (!other) return `"${later[later.length - 1].label}" was made after it. Undo that step first to take it back.`;
+  if (!asksDesigner(by)) return `${callerLabel(other.by)} made "${other.label}" after it. Undo that step first to take it back.`;
+  return `${callerLabel(other.by)} made "${other.label}" after it. Taking the edit back takes that step back too, so ask the designer first, or leave both.`;
+}
+
+/** What became of an edit whose proposal was decided while its line ran. @param {any} session @param {string} id */
+function decidedMeanwhile(session, id) {
+  const last = session.state.log.findLast((/** @type {any} */ e) => e.tool === 'commit' && e.proposal === id);
+  if (!last) return `Its edit, ${id}, is not waiting any more.`;
+  return last.rejected ? `Its edit, ${id}, was closed while the line ran, so it is not in the font.` : `Its edit, ${id}, was accepted while the line ran, so this line did not take it back.`;
+}
+
+/**
  * Run a pipeline: stages split on |, each run through run (runCommand with the line not recorded).
  * Every stage is checked before any runs; a stage that fails after the edit takes the edit back (undo,
  * or reject its proposal), so a failed line leaves the font as it was and is recorded as failed.
  * @param {any} session
  * @param {string[]} stages
  * @param {(line: string) => Promise<any>} run runs a stage as the line's caller, reading its set before it first waits
- * @param {{ by?: string, changedName?: string }} [opts] by: the line's caller, whose step a failed line takes back; changedName: a set name no other line has
+ * @param {{ by?: import('../core/policy.js').CallerKind, changedName?: string }} [opts] by: the line's caller, whose step a failed line takes back; changedName: a set name no other line has
  * @returns {Promise<Record<string, any>>}
  */
 export async function runPipeline(session, stages, run, { by = 'person', changedName = '$_changed' } = {}) {
@@ -277,8 +298,9 @@ export async function runPipeline(session, stages, run, { by = 'person', changed
     // decided or a step undone meanwhile is settled; one with another step on top cannot go without that step.
     const steps = session.state.undoStack;
     if (proposal && session.state.proposals.has(proposal)) await run(`reject ${proposal}`);
+    else if (proposal && err instanceof Error) err.message += ` ${decidedMeanwhile(session, proposal)}`;
     else if (landed && steps[steps.length - 1] === landed) await run('undo');
-    else if (landed && steps.includes(landed) && err instanceof Error) err.message += ` The edit "${landed.label}" stays, since another step was made after it: undo that step first to take it back.`;
+    else if (landed && steps.includes(landed) && err instanceof Error) err.message += ` The edit "${landed.label}" stays: ${laterSteps(steps.slice(steps.indexOf(landed) + 1), by)}`;
     throw err;
   } finally {
     sets.delete(changedName);

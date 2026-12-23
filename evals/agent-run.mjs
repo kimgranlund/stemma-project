@@ -26,7 +26,7 @@ import { execFileSync } from 'node:child_process';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { createChat, httpTransport } from '../src/agent/chat.js';
-import { runCommand } from '../src/agent/cli.js';
+import { runCommand, commandEcho } from '../src/agent/cli.js';
 import { masterById } from '../src/core/model.js';
 import { assertOne, runCall } from './run.mjs';
 import { modelView } from './modelView.mjs';
@@ -221,16 +221,24 @@ function viewKey(session) {
   return JSON.stringify([st.scene, st.split, st.focus, st.glyph, st.master, st.proofText, st.proofKerning, st.proofFeatures, st.showZones, !!st.inspect, st.allMasters, [...st.selection], st.ui?.pane, st.ui?.tab, st.ui?.tool]);
 }
 
+/**
+ * One tool call as a record keeps it: the tool the model called, the line it made and whether it failed. The script holds
+ * the line alone, and a line reads the same whichever tool ran it (docs/design/chat-commands.md, "The tool"). A lookup's
+ * words stay out of the records, whichever tool ran it, also of one that failed.
+ * @param {{ name: string, cli?: string | null, isError?: boolean }} e the chat's 'tool' event
+ */
+export const callRecord = (e) => ({ tool: e.name, line: e.name === 'lookupReference' ? LOOKUP_SUMMARY : e.cli ? commandEcho(e.cli) : null, ...(e.isError ? { error: true } : {}) });
+
 async function runLive(c, { url }) {
   const { session, startFont, shelf, interpretation } = await startCase(c);
-  const rec = { id: c.id, category: c.category, turnsSent: 0, asked: null, calls: 0, toolErrors: 0, modelCalls: 0, usage: {}, models: [], fallback: false, errors: [], replies: [] };
+  const rec = { id: c.id, category: c.category, turnsSent: 0, asked: null, calls: 0, toolErrors: 0, tools: [], modelCalls: 0, usage: {}, models: [], fallback: false, errors: [], replies: [] };
   let reply = '';
   const chat = createChat({
     session,
     transport: httpTransport(url),
     onEvent(e) {
       if (e.type === 'delta') reply += e.text;
-      else if (e.type === 'tool') { rec.calls++; if (e.isError) rec.toolErrors++; }
+      else if (e.type === 'tool') { rec.calls++; if (e.isError) rec.toolErrors++; rec.tools.push(callRecord(e)); }
       else if (e.type === 'usage') {
         rec.modelCalls++;
         if (e.model && !rec.models.includes(e.model)) rec.models.push(e.model);

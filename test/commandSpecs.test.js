@@ -6,7 +6,11 @@ import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand, COMMAND_TABLE } from '../src/agent/cli.js';
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { COMMAND_SPECS, commandSpec, unknownFlags } from '../src/agent/commandSpecs.js';
+import { createModelTools, MAX_RESULT_CHARS } from '../src/tools/modelTools.js';
+import { registry } from '../src/kernel/index.js';
 import { parseSelector, SelectorError, scopeGlyphs } from '../src/select/selector.js';
 import { measures } from '../src/measure/index.js';
 import { teeFont } from './helpers.js';
@@ -23,11 +27,107 @@ test('every command is declared once, and every declaration names a command', ()
       continue;
     }
     assert.ok(EFFECTS.has(spec.effect), `${cmd}: effect ${spec.effect}`);
+    assert.ok(/^[A-Z][^\n]{8,118}\.$/.test(spec.summary ?? ''), `${cmd}: give a one-line summary, a sentence of at most 120 characters`);
     // Whose step it is has no default: the tool that runs a line for the model reads it (runToolLine in cli.js).
     assert.ok(spec.whose === 'anyone' || spec.whose === 'designer' || (spec.whose && Object.keys(spec.whose).join() === 'refused' && spec.whose.refused.length > 20), `${cmd}: say whose step it is, 'anyone', 'designer' or { refused: why }`);
     for (const [flag, kind] of Object.entries(spec.flags ?? {})) assert.ok(kind === 'bool' || kind === 'value', `${cmd} --${flag}: ${kind}`);
   }
   assert.equal(commandSpec('propose').name, 'edit');
+});
+
+// Parity by construction (docs/design/chat-commands.md, "Keeping parity"): the model finds a command in describe("commands"),
+// so a command added to the table is there with no change to a tool.
+test('describe("commands") lists every command once, with what it does and whose step it is, inside the result cap', async () => {
+  const s = fresh();
+  const words = s.words.open().length;
+  const page = s.tools.describe('commands');
+  const lines = Object.values(page.commands).flat();
+  for (const [cmd, spec] of Object.entries(COMMAND_SPECS)) {
+    const mine = lines.filter((/** @type {string} */ l) => l.slice(0, l.indexOf(':')).split(', ').includes(cmd));
+    assert.equal(mine.length, 1, `${cmd} is listed once`);
+    const { whose, designers, guests, summary, effect } = commandSpec(cmd);
+    assert.ok(mine[0].includes(`: ${summary}`) && page.commands[/** @type {string} */ (effect)].includes(mine[0]), cmd);
+    if (typeof whose === 'object') assert.match(mine[0], /Not in a line the agent runs: /, cmd);
+    else assert.equal(/designer's step/.test(mine[0]), whose === 'designer' || !!(designers || guests), cmd);
+    if (designers) assert.ok(mine[0].includes(designers), cmd);
+    if (guests) assert.ok(mine[0].includes(`for an MCP client or a web page, ${guests}`), cmd);
+    assert.ok(!spec.alias || spec.alias === mine[0].split(/[,:]/)[0], cmd);
+  }
+  assert.equal(s.words.open().length, words, 'commands is no unknown word');
+  assert.ok(JSON.stringify(page).length <= MAX_RESULT_CHARS * 0.85, `${JSON.stringify(page).length} characters`);
+  assert.deepEqual(await runCommand(s, 'man commands'), page);
+});
+
+test('describe(<command>) always has the command\'s flags, beside a tool, an operation or a word of that name', () => {
+  const s = fresh();
+  for (const cmd of Object.keys(COMMAND_SPECS)) {
+    const page = s.tools.describe(cmd), own = page.command ? page : page.commandLine;
+    assert.equal(own?.command, cmd);
+    const { flags = {}, summary, effect } = commandSpec(cmd);
+    assert.deepEqual((own.flags ?? []).map((/** @type {string} */ f) => f.split(' ')[0].slice(2)), Object.keys(flags), cmd);
+    assert.deepEqual([own.summary, own.effect], [summary, effect], cmd);
+    assert.ok(own.whose, cmd);
+  }
+  assert.equal(s.tools.describe('edit').tool, 'edit', 'the tool\'s page is still there');
+  assert.match(s.tools.describe('export').definition, /Write the font as a file/, 'and the word\'s');
+  assert.equal(s.tools.describe('inkTrap').commandLine, undefined);
+});
+
+/**
+ * The commands a tool's definition names: a command word quoted or in backticks with whatever follows it, before a
+ * bracket, or after a pipe, as a line is written. The same word in a sentence ("check the font") names none; the
+ * tool's own name and describe, where the model finds the rest, are allowed.
+ * @param {{ name: string, description: string, input_schema?: object }} def
+ */
+function namesCommands(def) {
+  const text = [def.description, ...JSON.stringify(def.input_schema ?? {}).replaceAll('\\"', '"').match(/"description":"[^]*?"[,}]/g) ?? []].join('\n');
+  const found = [...text.matchAll(/["'`]([A-Za-z]+)(?=[\s"'`])|\b([A-Za-z]+)\(|\|\s*([A-Za-z]+)/g)].map((m) => (m[1] ?? m[2] ?? m[3]).toLowerCase());
+  return [...new Set(found)].filter((w) => Object.hasOwn(COMMAND_SPECS, w) && w !== def.name && w !== 'describe');
+}
+
+/** The tool definitions of a fresh process, with or without a command added to the sources before any module loads. @param {boolean} added */
+function definitionsAtLoad(added) {
+  const url = (/** @type {string} */ path) => JSON.stringify(new URL(path, import.meta.url).href);
+  const code = `import { registerHooks } from 'node:module';
+    const ADD = { 'src/agent/commandSpecs.js': [/COMMAND_SPECS = \\{/, '$& zzcommand: { summary: "Do a thing no command does.", whose: "anyone", effect: "read" },'], 'src/tools/commands.generated.js': [/COMMANDS = \\[/, "$& 'zzcommand',"] };
+    if (${added}) registerHooks({ load(url, context, next) {
+      const r = next(url, context), add = Object.entries(ADD).find(([path]) => url.endsWith(path))?.[1];
+      return add ? { ...r, source: String(r.source).replace(...add) } : r;
+    } });
+    const { COMMAND_SPECS } = await import(${url('../src/agent/commandSpecs.js')}), { isCommand } = await import(${url('../src/tools/commands.js')});
+    const { createModelTools } = await import(${url('../src/tools/modelTools.js')}), { registry } = await import(${url('../src/kernel/index.js')});
+    process.stdout.write(JSON.stringify({ there: [!!COMMAND_SPECS.zzcommand, isCommand('zzcommand')], definitions: createModelTools(registry).definitions() }));`;
+  return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' }));
+}
+
+test('a command added to the table changes no tool definition, and the command tool names no command but describe', () => {
+  const definitions = () => createModelTools(registry).definitions();
+  const before = JSON.stringify(definitions());
+  COMMAND_SPECS.zzcommand = { summary: 'Do a thing no command does.', whose: 'anyone', effect: 'read' };
+  try {
+    assert.equal(JSON.stringify(definitions()), before);
+    assert.ok(JSON.stringify(fresh().tools.describe('commands')).includes('zzcommand: Do a thing no command does.'), 'it is listed at once');
+  } finally { delete COMMAND_SPECS.zzcommand; }
+  // Nor one that is built as a module loads, or from the generated list of names.
+  const without = definitionsAtLoad(false), withIt = definitionsAtLoad(true);
+  assert.deepEqual([without.there, withIt.there], [[false, false], [true, true]], 'the command is in both lists');
+  assert.deepEqual(withIt.definitions, without.definitions);
+  // The command tool is not built yet; the rule is held for it here, and shown to work on drafts of its text.
+  for (const def of definitions()) if (def.name === 'command') assert.deepEqual(namesCommands(def), []);
+  const draft = (/** @type {string} */ description, line = 'The line.') => ({ name: 'command', description, input_schema: { properties: { line: { type: 'string', description: line } } } });
+  assert.deepEqual(namesCommands(draft('Run one Stemma command line when no other tool does the act; check the result. describe("commands") lists them, describe(<command>) its flags.')), []);
+  assert.deepEqual(namesCommands(draft('Run a line, such as `interpolate n`.')), ['interpolate']);
+  assert.deepEqual(namesCommands(draft('Run a line.', 'As in "find n / all >> corner | apply inkTrap".')), ['find', 'apply']);
+  assert.deepEqual(namesCommands(draft('Not export(otf).')), ['export']);
+});
+
+// By command; that each designer's step inside one, such as storage free, has its own case is in lineCaller.test.js.
+test('a command that changes files, exports, deletes or answers has an eval case run as the agent', () => {
+  const { cases } = JSON.parse(readFileSync(new URL('../evals/geometric.json', import.meta.url), 'utf8'));
+  const run = new Set(cases.flatMap((/** @type {any} */ c) => c.calls).filter((/** @type {any} */ l) => l.by === 'agent').map((/** @type {any} */ l) => commandSpec(l.line.split(' ')[0].toLowerCase()).name));
+  const need = Object.entries(COMMAND_SPECS).filter(([, s]) => s.effect === 'file' || s.whose === 'designer' || s.designers).map(([cmd]) => cmd);
+  assert.ok(need.length >= 15, need.join());
+  assert.deepEqual(need.filter((cmd) => !run.has(cmd)), [], 'add a case to evals/geometric.json with { "line": …, "by": "agent" }');
 });
 
 test('a flag the command does not take is refused before anything changes', async () => {
