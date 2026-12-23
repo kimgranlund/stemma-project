@@ -127,6 +127,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `presence.test.js` | Presence marks (src/ui/presence.js; docs/design/ui-components.md, decision of 21 December 2026): the glyphs the chat's last answer changed, by id, from the session's undo state. |
 | `preview.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/preview.js`. |
 | `problemIds.test.js` | The id of a problem's place: its maker, the form a person sees, and its parser (docs/design/triage.md, step 1 of #872). |
+| `problemPlaces.test.js` | The places of what an open found (docs/design/triage.md, step 1 of #872): every maker of a problem gives them, they hold ids and not names, their ids are the same at every open, … |
 | `quality.test.js` | Type quality of an outline (src/measure/quality.js, #339): every built-in letter passes every row, and each row fails the flaw it names, on a drawing made to have only that flaw. |
 | `questions.test.js` | Questions with choices and canvas threads (tools.ask / tools.answer), against a real session: no DOM. |
 | `real-fonts-round2.test.js` | What the second hands-on test with real families found (13 December 2026: Fraunces, Plus Jakarta Sans, Rubik, Atkinson Hyperlegible Next and Figtree, each built by Stemma and by … |
@@ -218,6 +219,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `freeze.js` | Deep-freeze a font (or any record) for tests, so a test fails the moment code writes to a committed record (.claude/rules/state.md, P4). |
 | `gpos.js` | A small reader for the GPOS and GDEF tables the static writer emits, kept apart from src/export/tables.js so the tests do not read the bytes through the code that wrote them. |
 | `harfbuzz.js` | HarfBuzz in the tests: harfbuzzjs (dev dependency only, never shipped in src/), shaping the fonts Stemma exports so a test holds them to a real shaper rather than to Stemma's own … |
+| `problemKinds.js` | One problem of each kind an open finds, made by changing the files of a saved project: for the tests of the save's notice (test/savedAsRead.test.js) and of the places of a problem … |
 | `prototype.js` | Reads the prototype snapshots in test/fixtures/prototype (written by scripts/export-prototype-fixtures.py) and turns their contours into our layers. |
 | `random.js` | Seeded random layers for property tests. |
 | `sse.js` | Build Messages API event streams by hand for tests: blocks in, SSE text or event objects out. |

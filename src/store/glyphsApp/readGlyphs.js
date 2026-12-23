@@ -36,7 +36,7 @@
 import { parseOpenStep } from './openstep.js';
 import { designspaceAxes, designspaceInstances, variableFontSettings } from './axes.js';
 import { preflightBrackets, bracketGlyphs, expandKerning, BRACKET_LAYER_KEY } from './brackets.js';
-import { isGlyphs2, upgradeGlyphs2, numberOr } from './glyphs2.js';
+import { isGlyphs2, upgradeGlyphs2, numberOr, numberOrText } from './glyphs2.js';
 import { infoFromParams, GLYPHS_DEFAULT_INFO } from './customParams.js';
 import { convertVariableFeatures } from './variableFeatures.js';
 import glyphData from '../../vendor/glyphdata/nonspacing-marks.json' with { type: 'json' };
@@ -44,7 +44,7 @@ import { writePlist, toPlistLines, UnreadNumber } from '../../formats/plist.js';
 import { escapeAttr, escapeText, formatNumber } from '../../formats/xml.js';
 import { LABEL_COLORS, labelOfGlyphsColor, markColorOfRgba } from '../../core/glyphProperties.js';
 import { glyphFileName } from '../glif.js';
-import { soundEntries } from '../unreadable.js';
+import { soundEntries, textOfNumber } from '../unreadable.js';
 import { safeName } from '../../formats/filePaths.js';
 import { MASTER_ID_KEY, SMART_LAYER } from '../ufo.js';
 
@@ -63,11 +63,13 @@ const kernWord = (/** @type {string} */ side) => side.replace(/^public\.kern[12]
 const KNOWN_LAYER_KEYS = new Set(['layerId', 'associatedMasterId', 'width', 'shapes', 'anchors', 'name', 'partSelection']);
 
 
-/** A glyph's code points, without those that are none, each told to unread. @param {any} g @param {(what: string, value: string) => void} unread @returns {number[]} */
-const codePointsOf = (g, unread) => [g.unicode].flat().flatMap((u) => {
+/** Report a number that cannot be read. place.at: where in the Glyphs file, by its own names and ids; glyph is a name here. @typedef {(what: string, value: string, place: { at: string[], was: string, glyph?: string, master?: string }) => void} Unread */
+
+/** A glyph's code points, without those that are none, each told to unread. @param {any} g @param {Unread} unread @returns {number[]} */
+const codePointsOf = (g, unread) => [g.unicode].flat().flatMap((u, i) => {
   const cp = u instanceof UnreadNumber || String(u).trim() === '' ? NaN : Number(u); // glyphs2.js marks what was no hexadecimal
   if (Number.isInteger(cp) && cp >= 0 && cp <= 0x10ffff) return [cp];
-  unread(`${g.glyphname}: a code point`, String(u) || 'empty');
+  unread(`${g.glyphname}: a code point`, String(u) || 'empty', { at: ['glyph', String(g.glyphname), 'unicode', String(i + 1)], was: textOfNumber(u), glyph: String(g.glyphname) });
   return [];
 });
 
@@ -89,7 +91,8 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
   const skip = (what, k = 1) => { notImported[what] = (notImported[what] ?? 0) + k; };
   /** Numbers the file has that a font cannot hold, each left out. @type {import('../openingReport.js').OpeningProblem[]} */
   const unreadable = [];
-  const unread = (/** @type {string} */ what, /** @type {string} */ value) => { unreadable.push({ file: fileName, problem: `${what} was ${value}, which is not a number a font can hold, so it was left out. Set it again`, fix: 'Set it in Stemma, or mend it in Glyphs and open the file again.', altered: true }); };
+  /** @type {Unread} */
+  const unread = (what, value, place) => { unreadable.push({ file: fileName, problem: `${what} was ${value}, which is not a number a font can hold, so it was left out. Set it again`, fix: 'Set it in Stemma, or mend it in Glyphs and open the file again.', altered: true, places: [{ kind: 'unread', file: fileName, ...place }] }); };
   for (const k of Object.keys(src)) if (!KNOWN_FONT_KEYS.has(k)) skip(`font ${k}`);
   const fontInfo = {};
   const fontMapped = infoFromParams(src.customParameters, fontInfo);
@@ -105,9 +108,9 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
   const metricTypes = (src.metrics ?? []).map((m) => { const k = METRIC_KEYS[m.type]; if (!k || seenTypes.has(k)) return null; seenTypes.add(k); return k; });
 
   // Font info shared by every master.
-  const info = { familyName: family, unitsPerEm: numberOr(src.unitsPerEm, 1000) };
-  if (src.versionMajor !== undefined) info.versionMajor = numberOr(src.versionMajor);
-  if (src.versionMinor !== undefined) info.versionMinor = numberOr(src.versionMinor);
+  const info = { familyName: family, unitsPerEm: numberOrText(src.unitsPerEm, 1000) };
+  if (src.versionMajor !== undefined) info.versionMajor = numberOrText(src.versionMajor);
+  if (src.versionMinor !== undefined) info.versionMinor = numberOrText(src.versionMinor);
   if (src.date) { const m = /^(\d{4})-(\d\d)-(\d\d) (\d\d:\d\d:\d\d)/.exec(src.date); if (m) info.openTypeHeadCreated = `${m[1]}/${m[2]}/${m[3]} ${m[4]}`; }
   for (const p of src.properties ?? []) {
     const key = PROPERTY_KEYS[p.key];
@@ -118,7 +121,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
 
   const masters = src.fontMaster.map((m, i) => {
     const metrics = {};
-    (m.metricValues ?? []).forEach((v, k) => { if (metricTypes[k]) metrics[metricTypes[k]] = numberOr(v.pos); });
+    (m.metricValues ?? []).forEach((v, k) => { if (metricTypes[k]) metrics[metricTypes[k]] = numberOrText(v.pos); });
     const location = Object.fromEntries(axes.map((a, k) => [a.name, numberOr(m.axesValues?.[k])]));
     for (const k of Object.keys(m)) if (!['id', 'name', 'axesValues', 'metricValues', 'iconName', 'visible', 'customParameters'].includes(k)) skip(`master ${k}`);
     const masterInfo = { ...GLYPHS_DEFAULT_INFO, ...fontInfo };
@@ -180,7 +183,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
     // Glyphs 3 tags (glyphsLib classes.py GSGlyph) -> com.stemma.tags.
     const tags = [g.tags ?? []].flat().map(String).filter(Boolean);
     if (tags.length) glyphLib['com.stemma.tags'] = tags;
-    const axes = (g.partsSettings ?? []).map((a) => ({ name: String(a.name), min: numberOr(a.bottomValue), max: numberOr(a.topValue) }));
+    const axes = (g.partsSettings ?? []).map((a) => ({ name: String(a.name), min: numberOrText(a.bottomValue), max: numberOrText(a.topValue) }));
     if (axes.length) glyphLib['com.stemma.glyphAxes'] = axes;
     // Glyphs poles (1 = bottom, 2 = top) -> values on the axes.
     const location = (sel) => Object.fromEntries(axes.filter((a) => sel?.[a.name] !== undefined).map((a) => [a.name, String(sel[a.name]) === '1' ? a.min : a.max]));
@@ -195,7 +198,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
         smartCount.set(owner, k + 1);
         const list = smartGlifs.get(owner);
         list[k] ??= new Map();
-        list[k].set(name, layerGlif(name, unicodes, layer, { 'com.stemma.glyphLocation': location(layer.partSelection), 'com.stemma.smartLayerId': `s${k + 1}` }, skip, parts, unread));
+        list[k].set(name, layerGlif(name, unicodes, layer, { 'com.stemma.glyphLocation': location(layer.partSelection), 'com.stemma.smartLayerId': `s${k + 1}` }, skip, parts, unread, owner));
         continue;
       }
       if (layer._rules && masterIds.has(owner) && !masterIds.has(lid) && !String(layer.name ?? '').includes('.background')) {
@@ -208,7 +211,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
         const key = `${owner}\u0000${brace.name}`;
         if (!braces.has(key)) braces.set(key, { master: owner, name: brace.name, coordinates: brace.coordinates, glifs: new Map() });
         const lib = {};
-        braces.get(key).glifs.set(name, layerGlif(name, unicodes, zeroWidth ? markLayer(layer, lib) : layer, lib, skip, parts, unread));
+        braces.get(key).glifs.set(name, layerGlif(name, unicodes, zeroWidth ? markLayer(layer, lib) : layer, lib, skip, parts, unread, owner));
         continue;
       }
       if (layer.associatedMasterId || !masterIds.has(lid)) { skip('other layers (alternates, colour layers)'); continue; }
@@ -217,12 +220,12 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
       for (const k of Object.keys(layer)) if (!KNOWN_LAYER_KEYS.has(k) && !k.startsWith('_')) skip(`layer ${k}`); // _rules: added by preflightBrackets
       const lib = lid === defaultMaster.id ? { ...glyphLib } : {};
       if (axes.length && layer.partSelection) lib['com.stemma.glyphLocation'] = location(layer.partSelection);
-      glifs.get(lid).set(name, layerGlif(name, unicodes, zeroWidth ? markLayer(layer, lib) : layer, lib, skip, parts, unread));
+      glifs.get(lid).set(name, layerGlif(name, unicodes, zeroWidth ? markLayer(layer, lib) : layer, lib, skip, parts, unread, lid));
     }
   }
 
   // Bracket glyphs: written to each master, kerned as their parent, swapped in by the rules.
-  const kerns = new Map(masters.map((m) => [m.id, convertKerning(src.kerningLTR?.[m.id], m.name, unread)]));
+  const kerns = new Map(masters.map((m) => [m.id, convertKerning(src.kerningLTR?.[m.id], m, unread)]));
   const extraNames = [];
   const { glyphs: bracketed, rules } = brackets.length ? bracketGlyphs(brackets, dsAxes, masters.map((m) => m.id), masterLayers) : { glyphs: [], rules: [] };
   let nonExportBracket = false;
@@ -231,7 +234,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
     const lib = b.master === defaultMaster.id ? { ...glyphLibs.get(b.parent) } : {};
     // Where the glyph came from, so a .glyphs export writes it back as a bracket layer (writeGlyphs.js).
     lib[BRACKET_LAYER_KEY] = { glyph: b.parent, ...(b.implicit || b.layer._synthesized ? { implicit: true } : { name: String(b.layer.name ?? ''), axisRules: (b.layer._rules ?? []).map(([lo, hi]) => ({ ...(lo != null ? { min: lo } : {}), ...(hi != null ? { max: hi } : {}) })) }) };
-    glifs.get(b.master).set(b.name, layerGlif(b.name, [], b.layer, lib, skip, parts, unread));
+    glifs.get(b.master).set(b.name, layerGlif(b.name, [], b.layer, lib, skip, parts, unread, b.master));
     if (skipExport.includes(b.parent)) { if (!skipExport.includes(b.name)) skipExport.push(b.name); nonExportBracket = true; }
     expandKerning(b.parent, b.name, groups, kerns.get(b.master));
   }
@@ -276,7 +279,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
   for (const m of masters) {
     const ufo = m.dir;
     tree.set(`${ufo}/metainfo.plist`, writePlist({ creator: 'app.stemma', formatVersion: 3 }));
-    tree.set(`${ufo}/fontinfo.plist`, writePlist(soundEntries({ ...info, ...m.info, styleName: m.name, ...m.metrics }, (key, v) => unread(`${m.name}: ${METRIC_WORDS[key] ?? `the font info ${key}`}`, v))));
+    tree.set(`${ufo}/fontinfo.plist`, writePlist(soundEntries({ ...info, ...m.info, styleName: m.name, ...m.metrics }, (key, v, was) => unread(`${m.name}: ${METRIC_WORDS[key] ?? `the font info ${key}`}`, v, { at: ['master', m.id, key], was, master: m.id }))));
     const lib = { 'public.glyphOrder': order, [MASTER_ID_KEY]: m.id };
     if (skipExport.length) lib['public.skipExportGlyphs'] = skipExport;
     tree.set(`${ufo}/lib.plist`, writePlist(lib));
@@ -358,15 +361,15 @@ export function regularMaster(params, masters) {
 
 const commentIf = (disabled, code) => (String(disabled) === '1' ? code.split('\n').map((l) => `# ${l}`).join('\n') : code);
 
-/** @param {any} k @param {string} master its name @param {(what: string, value: string) => void} unread */
+/** @param {any} k @param {{ id: string, name: string }} master @param {Unread} unread */
 function convertKerning(k, master, unread) {
   if (!k) return null;
   const side = (key, first) => String(key).replace(first ? /^@MMK_L_/ : /^@MMK_R_/, first ? 'public.kern1.' : 'public.kern2.');
   const out = {};
   for (const [a, row] of Object.entries(k)) {
     const r = {};
-    for (const [b, v] of Object.entries(row)) r[side(b, false)] = numberOr(v);
-    out[side(a, true)] = soundEntries(r, (b, v) => unread(`${master}: the kerning of ${kernWord(side(a, true))} and ${kernWord(b)}`, v));
+    for (const [b, v] of Object.entries(row)) r[side(b, false)] = numberOrText(v);
+    out[side(a, true)] = soundEntries(r, (b, v, was) => unread(`${master.name}: the kerning of ${kernWord(side(a, true))} and ${kernWord(b)}`, v, { at: ['kerning', master.id, side(a, true), b], was, master: master.id }));
   }
   return out;
 }
@@ -470,7 +473,7 @@ function markLayer(layer, lib) {
 }
 
 /** One layer as .glif text, with Stemma's ids (p1, n2 ... c7) in shape order, so a part's master and smart layers match. */
-function layerGlif(name, unicodes, layer, withNote, skip, parts, unread) {
+function layerGlif(name, unicodes, layer, withNote, skip, parts, unread, master) {
   const { [NOTE]: note, ...glyphLibRest } = withNote;
   let glyphLib = glyphLibRest;
   const out = ['<?xml version="1.0" encoding="UTF-8"?>', `<glyph name="${escapeAttr(name)}" format="2">`, `\t<advance width="${formatNumber(numberOr(layer.width, 600))}"/>`];
@@ -486,7 +489,7 @@ function layerGlif(name, unicodes, layer, withNote, skip, parts, unread) {
   for (const s of layer.shapes ?? []) {
     if (s.ref !== undefined) {
       const id = `c${++ids.k}`;
-      if (parts.has(String(s.ref))) { const v = Object.fromEntries(Object.entries(s.piece ?? {}).map(([k, x]) => [k, numberOr(x)])); if (Object.keys(v).length) values[id] = v; }
+      if (parts.has(String(s.ref))) { const v = Object.fromEntries(Object.entries(s.piece ?? {}).map(([k, x]) => [k, numberOrText(x)])); if (Object.keys(v).length) values[id] = v; }
       else if (s.piece || s.smartComponentValues) skip('smart component settings on a glyph that is not a smart part');
       outline.push(component(s, skip, id));
       continue;
@@ -497,7 +500,7 @@ function layerGlif(name, unicodes, layer, withNote, skip, parts, unread) {
   if (outline.length) out.push('\t<outline>', ...outline, '\t</outline>');
   if (Object.keys(ids.nodeTypes).length) glyphLib = { ...glyphLib, 'com.stemma.nodeTypes': ids.nodeTypes };
   if (Object.keys(values).length) glyphLib = { ...glyphLib, 'com.stemma.componentValues': values };
-  glyphLib = soundEntries(glyphLib, (key, v) => unread(`${name}: ${SETTING_WORDS[key] ?? 'one of its settings'}`, v));
+  glyphLib = soundEntries(glyphLib, (key, v, was) => unread(`${name}: ${SETTING_WORDS[key] ?? 'one of its settings'}`, v, { at: ['glyph', name, 'layer', String(layer.layerId), key], was, glyph: name, master }));
   if (Object.keys(glyphLib).length) out.push('\t<lib>', ...toPlistLines(glyphLib, 2), '\t</lib>');
   out.push('</glyph>', '');
   return out.join('\n');

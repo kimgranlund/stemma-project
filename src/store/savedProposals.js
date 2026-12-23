@@ -99,16 +99,18 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
    * @param {Array<[string, string]>} entries
    */
   async function reopen(entries) {
-    const proposals = [], problems = [];
+    const proposals = [];
+    /** @type {import('./openingReport.js').OpeningProblem[]} */
+    const problems = [];
     for (const [path, text] of entries.filter(([p]) => p.endsWith('.json')).sort()) {
       let rec;
-      try { rec = JSON.parse(text); } catch { problems.push({ file: path, problem: 'not valid JSON', fix: 'Fix or delete the file.' }); continue; }
+      try { rec = JSON.parse(text); } catch { problems.push({ file: path, problem: 'not valid JSON', fix: 'Fix or delete the file.', places: [{ kind: 'not-json', file: path, at: [] }] }); continue; }
       try {
         const id = fileIdOf(path);
         proposals.push(rec.kind === 'export' ? await reopenExport(rec, id) : await reopenEdit(rec, id));
         knownProposalFiles.add(id);
       } catch (err) {
-        problems.push({ file: path, problem: `the saved proposal "${rec?.why ?? path}" no longer applies: ${err.message}`, fix: 'It is left on disk; delete the file to drop it.' });
+        problems.push({ file: path, problem: `the saved proposal "${rec?.why ?? path}" no longer applies: ${err.message}`, fix: 'It is left on disk; delete the file to drop it.', places: [{ kind: 'refused', file: path, at: [] }] });
       }
     }
     return { proposals, problems };

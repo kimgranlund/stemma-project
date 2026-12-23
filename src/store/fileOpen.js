@@ -6,6 +6,7 @@
 import { defaultMasterOf } from '../core/model.js';
 import { feaDefinesCalt } from '../core/alternates.js';
 import { ensureGlyphIds } from './project.js';
+import { hidePlaces } from './places.js';
 import { donorDir, ownUfoDir, writeSources } from './ufo.js';
 import { runStepsOnFont } from '../core/compose.js';
 import { join, dirname } from '../formats/filePaths.js';
@@ -164,10 +165,10 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
       const set = session.skills;
       const own = set?.list().filter((k) => k.source === 'project').map((k) => k.name) ?? [];
       if (own.length) notes.push(`${own.length} project skill${own.length === 1 ? '' : 's'}: ${own.join(', ')}`);
-      // A message about one skill opens with its file's path and a colon; one about the whole set, such as too many skills, names no file.
+      // A message about the whole set, such as too many skills, names no file.
       const ofSkills = (set ? [...set.problems, ...set.warnings] : []).map((problem) => {
-        const file = skills.find((k) => problem.startsWith(`${k.path}:`))?.path;
-        return { ...(file ? { file } : {}), problem };
+        const place = set.placeOf?.(problem);
+        return { ...(place ? { file: place.file } : {}), problem, places: [place ? { ...place } : { kind: /** @type {const} */ ('refused'), file: 'skills', at: [] }] };
       });
       const problems = [...report.problems, ...ofSkills];
       const out = { opened: font.familyName, projectId: id, from: how, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes, problems };
@@ -184,6 +185,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
         await fn(out, { font, report, projectId: id, closedProposals, generation, references });
       }
       stillOpen();
+      hidePlaces(problems);
       return out;
     } finally {
       for (const fn of hooks.openEnded) fn(opening); // also when a step above failed

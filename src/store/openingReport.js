@@ -7,7 +7,8 @@
  * altered: reading changed or left out something the file has, so a save keeps it that way; set where the problem is
  * made. Without it, what the problem is about is kept as it is, or got something it lacked, such as an id; or the
  * line is said of every file of its kind, whatever that file has (a compiled font's hints).
- * @typedef {{ glyph?: string, file?: string, problem: string, fix?: string, altered?: true }} OpeningProblem
+ * places: each place in a file it is about (src/core/problemIds.js), at least one; every maker gives them.
+ * @typedef {{ glyph?: string, file?: string, problem: string, fix?: string, altered?: true, places?: import('../core/problemIds.js').ProblemPlace[] }} OpeningProblem
  */
 
 /**

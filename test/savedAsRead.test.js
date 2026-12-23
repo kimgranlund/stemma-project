@@ -18,6 +18,7 @@ import { createGridBar } from '../src/ui/gridPrepare.js';
 import { createNodeFS, openHost } from '../bin/host.mjs';
 import { craftedFont } from './fixtures/craftedFont.js';
 import { setup } from './support/files.js';
+import { KINDS, LIGHT, listing } from './support/problemKinds.js';
 
 const BIN = new URL('../bin/stemma.mjs', import.meta.url).pathname;
 const ONE = '1 thing changed or left out on opening is now saved that way.';
@@ -25,9 +26,6 @@ const TWO = '2 things changed or left out on opening are now saved that way.';
 const WIDEN = 'edit setWidth width=640 -- Wider';
 const SKILL = '---\nname: slab-serifs\ndescription: Put slab serifs on the stems.\ntags: [serifPart]\ntriggers: ["slab serifs"]\ntools: [find]\n---\n1. Find the stems with find.\n';
 const CONTENTS = 'sources/StemmaTest-Light.ufo/glyphs/contents.plist';
-
-/** contents.plist listing glyphs that have no file: one problem each on opening. @param {string} text @param {string[]} names */
-const listing = (text, names) => text.replace(/<\/dict>\s*<\/plist>/, `${names.map((n) => `<key>${n}</key><string>${n}.glif</string>`).join('')}</dict></plist>`);
 
 /** List glyphs with no file in a project saved in the browser store. @param {any} fs @param {string} id @param {string[]} names */
 async function lose(fs, id, names) {
@@ -69,39 +67,6 @@ test('the first save after an open that found problems says how many, goes ahead
   const one = await openedWith(['lost0']);
   assert.equal((await one.run('save')).notice, ONE, 'with no edit too: the save drops the missing glyph from the listing');
 });
-
-const LIGHT = 'sources/StemmaTest-Light.ufo/';
-const PLIST = (/** @type {string} */ body) => `<?xml version="1.0"?><plist version="1.0"><dict>${body}</dict></plist>`;
-const ID = /(<key>com\.stemma\.glyphId<\/key>\s*<string>)([^<]*)(<\/string>)/;
-/** Add a layer to layercontents.plist. @param {string} text @param {string} name */
-const withLayer = (text, name) => text.replace(/<\/array>\s*<\/plist>/, `<array><string>${name}</string><string>glyphs.${name}</string></array></array></plist>`);
-const SMART = 'com.stemma.smart.1';
-/**
- * One problem of each kind the project readers make: whether it is counted, and how the files are changed to make it.
- * @type {[string, boolean, Record<string, (text: string, all: (path: string) => string) => string>][]}
- */
-const KINDS = [
-  ['a glyph with no file', true, { [`${LIGHT}glyphs/contents.plist`]: (t) => listing(t, ['lost']) }],
-  ['a smart layer\'s glyph with no file', true, { [`${LIGHT}glyphs.${SMART}/contents.plist`]: () => PLIST('<key>n</key><string>n.glif</string>'), [`${LIGHT}layercontents.plist`]: (t) => withLayer(t, SMART) }],
-  ['a number in a glyph', true, { [`${LIGHT}glyphs/n.glif`]: (t) => t.replace(/<advance width="[^"]*"/, '<advance width="1e999"') }],
-  ['a number in the kerning', true, { [`${LIGHT}kerning.plist`]: () => PLIST('<key>n</key><dict><key>o</key><real>1e999</real></dict>') }],
-  ['a number in the lib', true, { [`${LIGHT}lib.plist`]: (t) => t.replace('<dict>', '<dict><key>x.y</key><real>1e999</real>') }],
-  ['a number in the font info', true, { [`${LIGHT}fontinfo.plist`]: (t) => t.replace('<dict>', '<dict><key>italicAngle</key><real>1e999</real>') }],
-  ['another units per em in a master', true, { 'sources/StemmaTest-Bold.ufo/fontinfo.plist': (t) => t.replace('<integer>1000<', '<integer>2048<') }],
-  ['a UFO of format 2', true, { [`${LIGHT}metainfo.plist`]: (t) => t.replace('<integer>3', '<integer>2') }],
-  ['an id two glyphs hold', true, { [`${LIGHT}glyphs/o.glif`]: (t, all) => t.replace(ID, `$1${ID.exec(all(`${LIGHT}glyphs/n.glif`))?.[2]}$3`) }],
-  ['a treatment listed twice', true, { 'settings/treatments.json': () => '{"treatment:ink-trap":{"depth":4},"inkTrap":{"depth":2}}' }],
-  ['proof samples that are not JSON', true, { 'proof/samples.json': () => '{bad' }],
-  ['a glyph file nobody lists', false, { [`${LIGHT}glyphs/mine.glif`]: () => '<?xml version="1.0"?><glyph name="mine" format="2"/>' }],
-  ['a glyph with no id', false, { [`${LIGHT}glyphs/o.glif`]: (t) => t.replace(ID, '') }],
-  ['masters whose nodes differ', false, { [`${LIGHT}glyphs/o.glif`]: (t) => t.replace(/<point[^>]*\/>\s*(?=<\/contour>)/, '') }],
-  ['build receipts that are not JSON', false, { 'proof/builds.json': () => '{bad' }],
-  ['a reference record that is not JSON', false, { 'references/abc.json': () => '{bad' }],
-  ['collection pins that are not JSON', false, { 'settings/collections.json': () => '{bad' }],
-  ['a saved proposal that is not JSON', false, { 'proposals/x.json': () => '{bad' }],
-  ['a skill that cannot be read', false, { 'skills/bad.md': () => 'oops' }],
-  ['a manifest of another format', false, { 'stemma.json': (t) => t.replace(/"format": "[^"]*"/, '"format": "other"') }],
-];
 
 for (const [what, counted, edits] of KINDS) {
   test(`${what}: ${counted ? 'counted, and the save does change the file' : 'in the opening report, and not counted'}`, async () => {

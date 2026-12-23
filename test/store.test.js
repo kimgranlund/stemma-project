@@ -955,6 +955,7 @@ test('masters that differ in units per em are named on opening, the default mast
   assert.deepEqual(said, [{
     problem: 'The masters differ in units per em: 1000 in Light; 2048 in Bold. The font now uses 1000 (Light), and a save writes it in every master. Nothing was scaled: scale a master drawn to another size in its own app, and open the font again',
     fix: 'The next save writes 1000 in every master.', altered: true,
+    places: [{ kind: 'units-differ', file: 'StemmaTest-Bold.ufo/fontinfo.plist', at: ['unitsPerEm'], was: '2048', used: 1000, master: 'm-bold' }],
   }]);
   assert.equal(geometry(font), geometry(createSampleFont()));
   await saveProject(fs, font);

@@ -18,10 +18,11 @@
 import { readFontSteps } from '../export/readFont.js';
 import { writePlist } from '../formats/plist.js';
 import { escapeAttr, formatNumber } from '../formats/xml.js';
-import { safeName } from '../formats/filePaths.js';
+import { join, safeName } from '../formats/filePaths.js';
 import { glyphFileName, glifOfOutline } from './glif.js';
 import { createMemoryFS } from './fs.js';
 import { loadProject, importedProject } from './project.js';
+import { placesInProject, settlePlaces } from './places.js';
 import { smartProblems } from '../core/smart.js';
 import { exportNameProblems } from '../export/compile.js';
 import { drain } from '../core/slices.js';
@@ -59,8 +60,12 @@ export async function fontFromBytes(bytes, { fileName = 'Font.otf', projectId, n
   const font = importedProject(first.font, { projectId, now });
   // The report a new project's first open gives: the reading's, then the open check of the project as
   // saved (smart parts and export names, as loadProject runs it), then what the font file's reading found.
-  const problems = [...first.report.problems, ...smartProblems(font), ...exportNameProblems(font)];
-  for (const p of fileReport.problems) problems.push(p); // a loop: a font of 65,535 glyphs can name 131,070 problems, past what a spread passes
+  placesInProject(first.report.problems, '', font.designspace.file);
+  const again = [...smartProblems(font), ...exportNameProblems(font)];
+  for (const p of fileReport.problems) again.push(p);
+  settlePlaces(again, font, { designspace: join('sources', font.designspace.file) });
+  const problems = first.report.problems;
+  for (const p of again) problems.push(p); // a loop: a font of 65,535 glyphs can name 131,070 problems, past what a spread passes
   const report = { ...first.report, problems, imported: true, fontFile: { flavor: fileReport.flavor, names: fileReport.names, ...(fileReport.cid ? { cid: true } : {}), notRead: fileReport.notRead, glyphs: fileReport.glyphs } };
   return { font, report, fingerprint };
 }
@@ -114,12 +119,16 @@ function* readCompiled(bytes, fileName) {
   plists.set(`${ufo}/glyphs/contents.plist`, Object.fromEntries(contents));
 
   const r = font.report;
+  /** @type {import('./openingReport.js').OpeningProblem[]} */
   const problems = [];
   const notRead = r.notRead.map((t) => TABLE_WORDS[t] ? `${t.trim()} (${TABLE_WORDS[t]})` : t.trim());
-  if (notRead.length) problems.push({ file: fileName, problem: `not read from the font yet: ${notRead.join(', ')}`, fix: 'Keep the source files for these; Stemma reads outlines, names, code points and metrics from compiled fonts so far.', altered: true });
-  problems.push({ file: fileName, problem: 'hints are not kept: Stemma hints its own exports', fix: 'Nothing to do unless the font needs its original hints.' });
-  if (r.cid) problems.push({ file: fileName, problem: 'the font carried no glyph names: it is CID-keyed, so its glyphs are named from their code points (uniXXXX) or by CID (cidNNNNN)', fix: 'Rename the glyphs if the names matter; their outlines, widths and code points are as the font has them.' });
-  for (const p of r.problems) problems.push({ file: fileName, problem: p, fix: 'Redraw the glyph, or open the font\'s sources instead.', altered: true });
+  if (notRead.length) problems.push({ file: fileName, problem: `not read from the font yet: ${notRead.join(', ')}`, fix: 'Keep the source files for these; Stemma reads outlines, names, code points and metrics from compiled fonts so far.', altered: true, places: r.notRead.map((t) => ({ kind: 'left-out', file: fileName, at: [t] })) });
+  problems.push({ file: fileName, problem: 'hints are not kept: Stemma hints its own exports', fix: 'Nothing to do unless the font needs its original hints.', places: [{ kind: 'left-out', file: fileName, at: ['hints'] }] });
+  if (r.cid) problems.push({ file: fileName, problem: 'the font carried no glyph names: it is CID-keyed, so its glyphs are named from their code points (uniXXXX) or by CID (cidNNNNN)', fix: 'Rename the glyphs if the names matter; their outlines, widths and code points are as the font has them.', places: [{ kind: 'changed', file: fileName, at: ['glyph names'] }] });
+  r.problems.forEach((p, i) => {
+    const at = r.about[i], glyph = at[0].startsWith('glyph') ? font.glyphs[Number(at[1])].name : undefined;
+    problems.push({ file: fileName, problem: p, fix: 'Redraw the glyph, or open the font\'s sources instead.', altered: true, places: [{ kind: 'changed', file: fileName, at, ...(glyph === undefined ? {} : { glyph }) }] });
+  });
   return { tree, plists, glyphs, fingerprint: font.fingerprint, report: { problems, flavor: r.flavor, names: r.names, ...(r.cid ? { cid: true } : {}), notRead: r.notRead, glyphs: font.glyphs.length } };
 }
 

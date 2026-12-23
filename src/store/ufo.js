@@ -38,7 +38,7 @@ import { userToDesign, axesOf, DESIGNSPACE_LIB_KEY } from '../core/designspace.j
 import { fromElement, toPlistLines } from '../formats/plist.js';
 import { readInstance } from '../formats/designspace.js';
 import { drain } from '../core/slices.js';
-import { soundEntries, unreadableProblem } from './unreadable.js';
+import { soundEntries, textOfNumber, unreadableProblem } from './unreadable.js';
 import { unlistedGlyphFiles } from './glyphFiles.js';
 
 /** @import { Master } from '../core/types.js' */
@@ -394,7 +394,7 @@ export function readSources(tree, designspacePath, { parsed = null } = {}) {
  * a font in slices (a compiled font's open, src/store/fontFile.js) with the code every reader runs.
  * @param {Map<string, any>} tree @param {string} designspacePath
  * @param {{ parsed?: Map<string, any> | null }} [opts]
- * @returns {Generator<void, { font: any, report: { assignedIds: number, problems: any[], sharing: Set<string> } }, unknown>}
+ * @returns {Generator<void, { font: any, report: { assignedIds: number, problems: import('./openingReport.js').OpeningProblem[], sharing: Set<string> } }, unknown>}
  */
 export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {}) {
   const report = { assignedIds: 0, problems: [], sharing: new Set() };
@@ -444,11 +444,12 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
   let defaultId = null;
   const usedIds = new Set();
   for (const s of sources) {
-    const ufo = join(dsDir, s.filename);
+    const ufo = join(dsDir, s.filename), before = report.problems.length;
     const r = yield* readUFO(tree, ufo, report, parsed, s.styleName);
     let id = r.lib[MASTER_ID_KEY] ?? s.name ?? r.info.styleName ?? basename(ufo);
     while (usedIds.has(id)) id += '*';
     usedIds.add(id);
+    for (let i = before; i < report.problems.length; i++) for (const place of report.problems[i].places) place.master = id;
     const { [MASTER_ID_KEY]: _ignored, 'public.glyphOrder': order, ...libRest } = r.lib;
     const { familyName, styleName, ...infoRest } = r.info;
     const metrics = { baseline: 0 };
@@ -489,7 +490,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
     const id = ids.intermediateIds?.[intermediates.length] ?? `i${intermediates.length + 1}`;
     p.master.ufo.layers = p.master.ufo.layers.filter((l) => l !== entry);
     intermediates.push({ id, name: s.layer, master: p.master.id, location: s.location, layer: entry[1], ...(s.name ? { sourceName: s.name } : {}), ...(s.extra.length ? { extra: s.extra } : {}) });
-    intermediateGlyphs.set(id, readLayerGlyphs(tree, p.ufo, entry[1], report, parsed, `${p.master.name} ${s.layer}`));
+    intermediateGlyphs.set(id, readLayerGlyphs(tree, p.ufo, entry[1], report, parsed, `${p.master.name} ${s.layer}`, p.master.id));
   }
   font.designspace = { file: basename(designspacePath), axes: axes.map(({ designDefault, ...a }) => a), instances, extra, extraSources, ...(intermediates.length ? { intermediates } : {}) };
   for (const inst of instances) if (inst.linkedMaster && !font.masters.some((m) => m.id === inst.linkedMaster)) delete inst.linkedMaster;
@@ -520,7 +521,10 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
   reportSharedFiles(font, report, perMaster.map((p) => p.ufo));
   yield* reportIncompatibleLayers(font, report);
   const layerDirs = intermediates.map((im) => join(dsDir, font.masters.find((m) => m.id === im.master).ufo.dir, im.layer));
-  for (const p of unlistedGlyphFiles(tree, { masters: perMaster.map((p) => p.ufo), layers: layerDirs })) report.problems.push(p);
+  for (const p of unlistedGlyphFiles(tree, { masters: perMaster.map((p) => p.ufo), layers: layerDirs })) {
+    for (const place of p.places) place.master = perMaster.find((x) => place.file.startsWith(`${x.ufo}/`))?.master.id;
+    report.problems.push(p);
+  }
   return { font, report };
 }
 
@@ -552,6 +556,7 @@ function settleUnits(masters, defaultMaster, read) {
     problems.push({
       file, problem: `${masters.find((m) => m.id === id).name}: the font info unitsPerEm was ${valueText(value)}, which is not a number a font can hold, so it was left out. ${now}, and a save writes it here. To use another, set it in the file and open the font again`,
       fix: `The next save writes ${used} in the file.`, altered: true,
+      places: [{ kind: 'unread', file: join(file, 'fontinfo.plist'), at: ['unitsPerEm'], was: textOfValue(value), used, master: id }],
     });
   }
   const values = [...new Set([used, ...units.values()])];
@@ -561,10 +566,14 @@ function settleUnits(masters, defaultMaster, read) {
     problems.push({
       problem: `The masters differ in units per em: ${each}${values.length > 3 ? `; and ${values.length - 3} more` : ''}. The font now uses ${used} (${nameOf(from)}), and a save writes it in every master. Nothing was scaled: scale a master drawn to another size in its own app, and open the font again`,
       fix: `The next save writes ${used} in every master.`, altered: true,
+      places: [...units].filter(([, v]) => v !== used).map(([id, v]) => ({ kind: 'units-differ', file: join(/** @type {any} */ (read.get(id)).file, 'fontinfo.plist'), at: ['unitsPerEm'], was: String(v), used, master: id })),
     });
   }
   return { value: used, problems };
 }
+
+/** A plist value where a number belongs, as a place keeps it: the file's text, or a list's or dictionary's XML as Stemma writes it. @param {any} v */
+const textOfValue = (v) => (typeof v === 'string' ? v : v && typeof v === 'object' && !(v instanceof UnreadNumber) && !('$real' in v) ? toPlistLines(v).join('\n') : textOfNumber(num(v)));
 
 /** A plist value where a number belongs, as a report says it. @param {any} v */
 function valueText(v) {
@@ -597,14 +606,14 @@ function glifAt(tree, path, parsed) {
   return t == null ? null : readGlifAt(path, t);
 }
 
-/** The glyphs of one UFO layer folder: name -> readGlif result. where: what the report calls the layer. */
-function readLayerGlyphs(tree, ufo, dir, report, parsed, where) {
+/** The glyphs of one UFO layer folder: name -> readGlif result. where: what the report calls the layer; master: its id. */
+function readLayerGlyphs(tree, ufo, dir, report, parsed, where, master) {
   const t = toText(tree.get(join(ufo, dir, 'contents.plist')));
   const glyphs = new Map();
   for (const [name, file] of Object.entries(t == null ? {} : parsePlist(t))) {
     const g = glifAt(tree, join(ufo, dir, file), parsed);
-    if (g == null) { report.problems.push({ file: join(ufo, dir, file), problem: `layer ${dir} lists ${name} but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.', altered: true }); continue; }
-    if (g.unreadable) report.problems.push(unreadableProblem(name, where, g.unreadable));
+    if (g == null) { report.problems.push({ file: join(ufo, dir, file), problem: `layer ${dir} lists ${name} but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.', altered: true, places: [{ kind: 'missing', file: join(ufo, dir, file), at: [name], glyph: name, master }] }); continue; }
+    if (g.unreadable) report.problems.push(unreadableProblem(name, where, g.unreadable, join(ufo, dir, file), master));
     glyphs.set(name, g);
   }
   return glyphs;
@@ -620,14 +629,15 @@ function* readUFO(tree, ufo, report, parsed, styleName) {
   };
   if (!tree.has(join(ufo, 'metainfo.plist'))) throw new Error(`The UFO ${ufo} is missing or has no metainfo.plist.`);
   const meta = plist('metainfo.plist', {}, true);
-  if (num(meta.formatVersion) !== 3) report.problems.push({ file: ufo, problem: `UFO format ${num(meta.formatVersion)}; Stemma reads UFO 3`, fix: 'Convert it with ufoLib or fontmake first.', altered: true });
+  if (num(meta.formatVersion) !== 3) report.problems.push({ file: ufo, problem: `UFO format ${num(meta.formatVersion)}; Stemma reads UFO 3`, fix: 'Convert it with ufoLib or fontmake first.', altered: true, places: [{ kind: 'format', file: join(ufo, 'metainfo.plist'), at: ['formatVersion'], ...(meta.formatVersion == null ? {} : { was: textOfValue(meta.formatVersion) }) }] });
   // The units per em are the font's, so they are settled, and said, once every master is read (settleUnits).
   const { unitsPerEm, ...rawInfo } = plist('fontinfo.plist', {}, true);
   const master = styleName ?? rawInfo.styleName ?? basename(ufo);
-  /** @param {any} record @param {string} what */
-  const sound = (record, what) => soundEntries(record, (key, value) => report.problems.push({ file: ufo, problem: `${master}: ${what}${key} was ${value}, which is not a number a font can hold, so it was left out. Set it again`, fix: 'The next save writes the file without it.', altered: true }));
-  const info = sound(rawInfo, 'the font info ');
-  const lib = sound(plist('lib.plist', {}, true), 'the lib entry ');
+  // master and the glyphs' ids are not known here: readSourcesSteps and settlePlaces put them in the places.
+  /** @param {any} record @param {string} what @param {string} file the plist @param {string[]} [at] what the keys are under */
+  const sound = (record, what, file, at = []) => soundEntries(record, (key, value, was) => report.problems.push({ file: ufo, problem: `${master}: ${what}${key} was ${value}, which is not a number a font can hold, so it was left out. Set it again`, fix: 'The next save writes the file without it.', altered: true, places: [{ kind: 'unread', file: join(ufo, file), at: [...at, key], was }] }));
+  const info = sound(rawInfo, 'the font info ', 'fontinfo.plist');
+  const lib = sound(plist('lib.plist', {}, true), 'the lib entry ', 'lib.plist');
   const layerList = plist('layercontents.plist', [['public.default', 'glyphs']]);
   const defaultLayer = layerList.find(([n]) => n === 'public.default') ?? layerList[0];
   const isSmartLayer = ([n]) => n.startsWith(SMART_LAYER) && /^\d+$/.test(n.slice(SMART_LAYER.length));
@@ -637,8 +647,8 @@ function* readUFO(tree, ufo, report, parsed, styleName) {
   for (const [n, dir] of layerList.filter(isSmartLayer).sort((a, b) => Number(a[0].slice(SMART_LAYER.length)) - Number(b[0].slice(SMART_LAYER.length)))) {
     for (const [name, file] of Object.entries(plist(join(dir, 'contents.plist'), {}))) {
       const g = glifAt(tree, join(ufo, dir, file), parsed);
-      if (g == null) { report.problems.push({ file: join(ufo, dir, file), problem: `smart layer ${n} of ${name} is listed but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.', altered: true }); continue; }
-      if (g.unreadable) report.problems.push(unreadableProblem(name, `${master} smart layer ${n.slice(SMART_LAYER.length)}`, g.unreadable));
+      if (g == null) { report.problems.push({ file: join(ufo, dir, file), problem: `smart layer ${n} of ${name} is listed but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.', altered: true, places: [{ kind: 'missing', file: join(ufo, dir, file), at: [name], glyph: name }] }); continue; }
+      if (g.unreadable) report.problems.push(unreadableProblem(name, `${master} smart layer ${n.slice(SMART_LAYER.length)}`, g.unreadable, join(ufo, dir, file)));
       (smart.get(name) ?? smart.set(name, []).get(name)).push(g.layer);
     }
   }
@@ -647,17 +657,17 @@ function* readUFO(tree, ufo, report, parsed, styleName) {
   const glyphs = new Map();
   for (const [name, file] of Object.entries(contents)) {
     const g = glifAt(tree, join(glyphDir, file), parsed);
-    if (g == null) { report.problems.push({ file: join(glyphDir, file), problem: `glyph ${name} is listed in contents.plist but the file is missing`, fix: 'Remove it from contents.plist or restore the file.', altered: true }); continue; }
+    if (g == null) { report.problems.push({ file: join(glyphDir, file), problem: `glyph ${name} is listed in contents.plist but the file is missing`, fix: 'Remove it from contents.plist or restore the file.', altered: true, places: [{ kind: 'missing', file: join(glyphDir, file), at: [name], glyph: name }] }); continue; }
     report.assignedIds += g.assignedIds;
-    if (g.unreadable) report.problems.push(unreadableProblem(name, master, g.unreadable));
+    if (g.unreadable) report.problems.push(unreadableProblem(name, master, g.unreadable, join(glyphDir, file)));
     glyphs.set(name, g);
     yield;
   }
   // Kerning groups and pairs (groups.plist also holds any other groups, kept as they are).
   const rawGroups = plist('groups.plist', undefined, true);
-  const groups = rawGroups && sound(rawGroups, 'the group ');
+  const groups = rawGroups && sound(rawGroups, 'the group ', 'groups.plist');
   const rawKerning = plist('kerning.plist', undefined, true);
-  const kerning = rawKerning && Object.fromEntries(Object.entries(rawKerning).map(([l, row]) => [l, sound(Object.fromEntries(Object.entries(row ?? {}).map(([r, v]) => [r, num(v)])), `the kerning of ${l} and `)]));
+  const kerning = rawKerning && Object.fromEntries(Object.entries(rawKerning).map(([l, row]) => [l, sound(Object.fromEntries(Object.entries(row ?? {}).map(([r, v]) => [r, num(v)])), `the kerning of ${l} and `, 'kerning.plist', [l])]));
   return { info, unitsPerEm, lib, layers, contents, glyphs, smart, groups, kerning };
 }
 
@@ -666,7 +676,7 @@ function* readUFO(tree, ufo, report, parsed, styleName) {
  * @param {any} font @param {{ problems: any[], sharing: Set<string> }} report @param {string[]} ufos the masters' UFOs
  */
 function reportSharedFiles(font, report, ufos) {
-  /** @type {Map<string, { file: string, glif: string, names: string[], more: number }>} */
+  /** @type {Map<string, { file: string, glif: string, names: string[], more: number, places: import('../core/problemIds.js').ProblemPlace[] }>} */
   const found = new Map();
   font.masters.forEach((/** @type {any} */ m, /** @type {number} */ i) => {
     /** @type {Map<string, string[]>} */
@@ -678,17 +688,19 @@ function reportSharedFiles(font, report, ufos) {
     }
     for (const [glif, names] of byFile) {
       if (names.length < 2) continue;
-      const seen = found.get(names.join('\n'));
-      if (seen) seen.more++;
-      else found.set(names.join('\n'), { file: join(ufos[i], 'glyphs/contents.plist'), glif, names, more: 0 });
+      const seen = found.get(names.join('\n')), file = join(ufos[i], 'glyphs/contents.plist');
+      /** @type {import('../core/problemIds.js').ProblemPlace[]} */
+      const places = names.slice(1).map((name) => ({ kind: 'shared-file', file, at: [name], was: glif, glyph: name, master: m.id }));
+      if (seen) { seen.more++; for (const p of places) seen.places.push(p); }
+      else found.set(names.join('\n'), { file, glif, names, more: 0, places });
     }
   });
-  for (const { file, glif, names: [first, ...others], more } of found.values()) {
+  for (const { file, glif, names: [first, ...others], more, places } of found.values()) {
     for (const name of others) report.sharing.add(name);
     const rest = others.length > 1 ? `${others.slice(0, -1).join(', ')} and ${others.at(-1)}` : others[0];
     report.problems.push({
       file, problem: `lists one file, ${glif}, for ${others.length > 1 ? `${first}, ${rest}` : `${first} and ${rest}`}${more ? `, as ${more === 1 ? 'one other UFO does' : `${more} other UFOs do`}` : ''}. ${first} keeps it, and ${rest} ${others.length > 1 ? 'each get' : 'gets'} a copy with a file and a glyph id of its own`,
-      fix: `The next save writes the ${others.length > 1 ? 'copies. Look at all of these glyphs' : 'copy. Look at both glyphs'}, since one of them may have had another drawing once.`, altered: true,
+      fix: `The next save writes the ${others.length > 1 ? 'copies. Look at all of these glyphs' : 'copy. Look at both glyphs'}, since one of them may have had another drawing once.`, altered: true, places,
     });
   }
 }
@@ -700,7 +712,7 @@ function* reportIncompatibleLayers(font, report) {
     const sigs = Object.entries(g.layers).map(([mid, l]) => [mid, l.paths.map((p) => p.id + ':' + p.points.map((pt) => pt.id).join(',')).join('|')]);
     if (sigs.length < 2) continue;
     const odd = sigs.filter(([, s]) => s !== sigs[0][1]).map(([mid]) => mid);
-    if (odd.length) report.problems.push({ glyph: g.name, problem: `node ids differ between masters (${[sigs[0][0], ...odd].join(', ')})`, fix: 'Edits that run in every master will not line up until the masters are made compatible.' });
+    if (odd.length) report.problems.push({ glyph: g.name, problem: `node ids differ between masters (${[sigs[0][0], ...odd].join(', ')})`, fix: 'Edits that run in every master will not line up until the masters are made compatible.', places: odd.map((master) => ({ kind: 'masters-differ', file: '', at: ['point ids', g.name], glyph: g.name, master })) });
   }
 }
 
