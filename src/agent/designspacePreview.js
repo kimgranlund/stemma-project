@@ -137,6 +137,40 @@ function newMeeting(was, now) {
   return null;
 }
 
+/** "a", "a and b", or the first five and how many more. @param {string[]} names */
+function someOf(names) {
+  const more = names.length - 5;
+  if (more > 0) return `${names.slice(0, 5).join(', ')} and ${more} more glyph${more === 1 ? '' : 's'}`;
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : `${names[0]}`;
+}
+
+/**
+ * Refuse an edit that puts two sources of a glyph together, in view or not: afterwards no instance or variable font
+ * exports, and the error names neither the glyph nor the layers. A new master may take the place of a layer that is not
+ * in view, since the layer it was drawn from goes next: these come back as sentences. The glyph measured first is named first.
+ * @param {any} before @param {any} after @param {string | undefined} first @returns {string[]}
+ */
+function refuseMeetings(before, after, first) {
+  const had = new Set(before.masters.map((/** @type {any} */ m) => m.id)), masters = new Set(after.masters.map((/** @type {any} */ m) => m.id));
+  /** @type {Map<string, string[]>} */
+  const refused = new Map(), added = new Map();
+  /** What to do instead, for who meets. @type {Map<string, string>} */
+  const instead = new Map();
+  const axisGone = designAxes(before).length > designAxes(after).length;
+  for (const g of new Set([...(first ? [first] : []), ...Object.keys(after.glyphs).filter((n) => after.glyphs[n].intermediates)])) {
+    const met = newMeeting(meetings(before, g), meetings(after, g));
+    if (!met) continue;
+    const isNew = met.some((x) => masters.has(x.id) && !had.has(x.id)), layer = met.find((x) => !masters.has(x.id));
+    const to = g !== first && isNew ? added : refused;
+    const who = `${met[0].name} and ${met[1].name}`;
+    instead.set(who, axisGone ? 'Move or delete one of them first'
+      : isNew && layer ? `Give one of them another place, or delete the layer in the same edit (deleteIntermediate id=${layer.id.split('~')[1]})` : 'Give one of them another place');
+    to.set(who, [...(to.get(who) ?? []), g]);
+  }
+  for (const [who, names] of refused) throw new Error(`This edit would put ${who} at the same location, so ${someOf(names)} could not be drawn between the masters. ${instead.get(who)}.`);
+  return [...added].map(([who, names]) => `${who} sit at the same location after this edit, so ${someOf(names)} cannot be drawn between the masters, and no instance or variable font can be exported, until one of the two is moved or deleted`);
+}
+
 /** Pairs of places that differ on a height axis only and whose names rank them by height: { a: the taller name, b }. */
 function rankedPairs(font, places, axes) {
   const tall = heightTags(font);
@@ -184,12 +218,10 @@ function compared(before, after, preferred) {
   const lostNow = notNumbers(after, 'is'), lostWas = notNumbers(before, 'was');
   const whyNow = (/** @type {string} */ g) => lostNow || whoMeet(now.get(g) ?? [], 'sit'), whyWas = (/** @type {string} */ g) => lostWas || whoMeet(was.get(g) ?? [], 'sat');
   const first = glyphs[0];
-  if (!first) return { glyph: null, proofs: [], pairs: [], prior: [], notes: [], unchecked: null };
-  const met = newMeeting(was.get(first) ?? [], now.get(first) ?? []);
-  if (met) throw new Error(`This edit would put ${met[0].name} and ${met[1].name} at the same location, so ${first} could not be drawn between the masters. Give one of them another place.`);
+  const notes = refuseMeetings(before, after, first);
+  if (!first) return { glyph: null, proofs: [], pairs: [], prior: [], notes, unchecked: null };
   const glyph = glyphs.find((g) => !whyNow(g) && !whyWas(g)) ?? glyphs.find((g) => !whyNow(g)) ?? null;
   const firstNow = whyNow(first), firstWas = whyWas(first);
-  const notes = [];
   if (!glyph) {
     if (firstWas) notes.push(`${firstWas} before this edit, so what ${first} measured then could not be compared`);
     notes.push(`${firstNow} after this edit, so there is no proof of ${first}`);
@@ -210,7 +242,7 @@ function compared(before, after, preferred) {
  * names measured in the same order before it are only warned about again, not held), or could have made:
  * all of them when nothing could be measured before it, and the ranked names when nothing can be after it.
  * notProofed says what was not measured because masters or layers sat at one place or a value was
- * not a number, so an edit that mends it goes through; one that puts two sources of the glyph in view together is refused.
+ * not a number, so an edit that mends it goes through; one that moves two sources of any glyph together is refused.
  * @param {any} before the font before the edit
  * @param {any} after the font after it
  * @param {string | null} glyph the glyph in view

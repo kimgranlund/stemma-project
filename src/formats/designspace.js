@@ -165,7 +165,7 @@ function instancesOf(font, axes) {
 /**
  * One <instance> as a record. Each coordinate stays in the space it was written in
  * (xvalue design, uservalue user). An instance placed by a location label, or with a
- * yvalue, is kept as written and marked unsupported: it is never edited or retagged.
+ * yvalue, is kept as written and marked unsupported: it is never edited, but for the name of an axis that is renamed.
  */
 export function readInstance(text, el, axes, id, links) {
   const src = sourceOf(text, el);
