@@ -184,6 +184,7 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     if (store.persisted && !(await store.persisted())) notices.push('The browser has not agreed to keep this data; download a zip to be safe.');
     if (notices.length) out.notice = notices.join(' ');
     if (lost) tell(/** @type {string} */ (out.notice));
+    session.notify?.('saved'); // whoever saved: the save state beside the File menu, and the question before leaving, read dirty again
     return out;
   }
 
