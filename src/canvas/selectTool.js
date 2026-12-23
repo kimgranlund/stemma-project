@@ -11,10 +11,11 @@ import { handleOwner } from '../ops/util.js';
 import { hitTest, pointsInRect, pointsInPolygon, hitTreatment, hitAnchor, hitComponent } from './hittest.js';
 import { runsAsSteps } from '../core/runs.js';
 import { selectedClosedPaths, cornerAction, nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from './selectionActions.js';
-import { canvasKey, yieldsToControl, onKeyboardControl, ALT_NAME } from './keymap.js';
+import { canvasKey, yieldsToControl, inPageText, onKeyboardControl, ALT_NAME } from './keymap.js';
 
 
 /**
+ * shown: false while the half shows Proof, Grid or Table, where Select all is for their text;
  * isActive: false while another tool (Pen, Measure) has the pointer; panning,
  * zooming and undo work whatever the tool. hasKeys: false while this stage's
  * half of a split is not the focused one, so one key press acts once, in the
@@ -22,7 +23,7 @@ import { canvasKey, yieldsToControl, onKeyboardControl, ALT_NAME } from './keyma
  * (Shift-V) is in hand, so a drag on empty canvas draws a free-form outline. onZoom:
  * a zoom key (in, out, fit, actual) for the half this tool's stage is in.
  */
-export function createSelectTool({ session, view, input, requestRender, onStatus, onEmptyClick, isActive = () => true, hasKeys = () => true, lasso = () => false, onZoom = (/** @type {string} */ _to) => {} }) {
+export function createSelectTool({ session, view, input, requestRender, onStatus, onEmptyClick, isActive = () => true, hasKeys = () => true, shown = () => true, lasso = () => false, onZoom = (/** @type {string} */ _to) => {} }) {
   const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
   const { signal } = ac;
   let drag = null; // { kind, start, startGlyph, hit, step, moved, ... }
@@ -91,7 +92,15 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     return { moveHandle: 'Move handle', moveNodes: 'Move', reshapeSegment: 'Reshape curve', moveAnchor: 'Move anchor' }[steps[0].op] ?? steps[0].op;
   }
 
+  /**
+   * Let go of text selected on the page, once the person selects on the canvas: Copy is then the outline's, and a press
+   * does not start on a selection, which would be the browser's drag and drop. The stage takes no text (.stage in
+   * src/app.css), so a press on it leaves the page's selection where it is.
+   */
+  const dropPageText = () => window.getSelection?.()?.removeAllRanges();
+
   function onPointerDown(e) {
+    dropPageText();
     input.setPointerCapture(e.pointerId);
     const p = modelPoint(e);
     if (spaceDown || e.button === 1) { drag = { kind: 'pan', last: { x: e.clientX, y: e.clientY } }; return; }
@@ -330,6 +339,15 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       if (m) { e.preventDefault(); if (m.id !== session.state.master) session.canvas.setMaster(m.id); } // from an intermediate layer, its master's key goes back to the master
       return;
     }
+    // Select all is a command of the Edit menu in Glyphs, not of a tool (Handbook, Anchors, read 22 December 2026), so it
+    // takes the points with any tool in hand. The browser's own would take the page's text, the stage with it.
+    if (k.cmd === 'selectAll') {
+      if (!shown() || inPageText(e.target)) return;
+      e.preventDefault();
+      dropPageText();
+      session.canvas.setSelection(layer().paths.flatMap((p) => p.points.map((q) => q.id)));
+      return;
+    }
     if (!isActive()) return;
     const cutMode = session.state.cutMode;
     switch (k.cmd) {
@@ -362,7 +380,6 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
         onStatus?.({ warnings: r.warnings });
         return;
       }
-      case 'selectAll': e.preventDefault(); session.canvas.setSelection(layer().paths.flatMap((p) => p.points.map((q) => q.id))); return;
       case 'correctDirection': e.preventDefault(); session.canvas.commitSteps([{ op: 'correctDirection', args: {} }], 'Correct path direction'); return;
       case 'tidyPaths': e.preventDefault(); session.canvas.commitSteps([{ op: 'tidyPaths', args: {} }], 'Tidy up paths'); return;
       case 'nodeType': {

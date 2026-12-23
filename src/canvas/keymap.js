@@ -8,6 +8,7 @@
 //   ALT_NAME               the Alt key's name here: Option on a Mac
 //   yieldsToControl(k, e)  whether a command leaves the key to a control reached by the keyboard
 //   onKeyboardControl(t)   whether a key's target is a chrome control focused by the keyboard
+//   inPageText(t)          whether a key is for the text of a pane, the chat or a scene view
 //
 // The letters follow Glyphs where its Handbook names them; the comparison,
 // the sources with dates and Stemma's own choices are in the Keyboard
@@ -97,6 +98,18 @@ export function yieldsToControl(k, e) {
   if (k.cmd === 'nodeType' || k.cmd === 'delete') return true;
   if (k.cmd === 'nudge') return !e.metaKey && !e.ctrlKey && !e.altKey;
   return false;
+}
+
+/**
+ * Whether a key is for the text of a pane, the chat or a scene view, and not for the canvas: on a control there reached
+ * by the keyboard, or with no control in focus after a press on its text, which leaves the caret there. A control focused
+ * by a click leaves the key to the canvas, so a glyph picked in the Glyphs pane can be selected whole at once.
+ * @param {any} t the key event's target
+ */
+export function inPageText(t) {
+  const doc = t?.ownerDocument;
+  const at = onKeyboardControl(t) ? t : t === doc?.body ? doc?.getSelection?.()?.anchorNode : null;
+  return Boolean((at?.closest ? at : at?.parentElement)?.closest?.('.left-pane, .right-pane, .scene-view'));
 }
 
 /**

@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canvasKey, yieldsToControl, onKeyboardControl } from '../src/canvas/keymap.js';
+import { canvasKey, yieldsToControl, onKeyboardControl, inPageText } from '../src/canvas/keymap.js';
 import { nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from '../src/canvas/selectionActions.js';
 import { pointsInPolygon } from '../src/canvas/hittest.js';
 import { zoomBox } from '../src/canvas/navTool.js';
@@ -199,4 +199,17 @@ test('a control reached by the keyboard keeps Enter, Delete and the bare arrows;
   assert.equal(onKeyboardControl(control('keyboard', true)), false, 'a key on the canvas is the canvas’s');
   assert.equal(onKeyboardControl(doc.body), false);
   assert.equal(onKeyboardControl(null), false);
+});
+
+test("Select all is a pane's or the chat's on a control reached by the keyboard, or where a press left the caret in its text", () => {
+  const inside = { closest: (/** @type {string} */ q) => (q.includes('.right-pane') ? {} : null) }, outside = { closest: () => null };
+  const page = (/** @type {any} */ caret) => { const doc = /** @type {any} */ ({ body: {}, getSelection: () => ({ anchorNode: caret }) }); doc.body.ownerDocument = doc; return doc; };
+  const button = (/** @type {string} */ focusBy, place = inside) => ({ ownerDocument: page(null), dataset: { focusBy }, ...place });
+  assert.equal(inPageText(button('keyboard')), true);
+  assert.equal(inPageText(button('pointer')), false, 'a glyph picked by a click');
+  assert.equal(inPageText(button('keyboard', outside)), false, 'the tool bar');
+  assert.equal(inPageText(page({ parentElement: inside }).body), true, 'a caret in text');
+  assert.equal(inPageText(page({ parentElement: outside }).body), false);
+  assert.equal(inPageText(page(null).body), false);
+  assert.equal(inPageText(undefined), false);
 });

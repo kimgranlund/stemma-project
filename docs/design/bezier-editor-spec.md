@@ -145,7 +145,7 @@ A selection is a set of point ids on one layer. Segments and paths are never sel
 | Shift-V, then drag | Lasso marquee (not built yet; see Keyboard shortcuts) |
 | Shift-click or Shift-marquee | Toggles points in or out of the selection |
 | Tab, Shift-Tab | Moves the selection to the next or previous point (node or handle) along the path |
-| Cmd-A | Selects all points on the layer |
+| Cmd-A | Selects all points on the layer, with any tool in hand; in a field, a pane's text or the chat it is the browser's |
 | Escape | Clears the selection |
 
 Rules:
