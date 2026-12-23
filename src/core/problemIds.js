@@ -1,4 +1,4 @@
-// The places of a problem an open found, and the id of each (docs/design/triage.md, "How a problem is named").
+// The places of a problem an open found or of what a save drops, and the id of each (docs/design/triage.md, "How a problem is named").
 // An open makes places and no ids: hashing 131,070 of them has no place in it. An id is made when a
 // problem is listed or recorded.
 //

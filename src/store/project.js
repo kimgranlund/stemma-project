@@ -30,7 +30,7 @@ import { smartProblems } from '../core/smart.js';
 import { exportNameProblems } from '../export/compile.js';
 import { mergeQueues } from '../vocab/queue.js';
 import { settingsOf } from '../core/model.js';
-import { join, dirname, basename, normalize, relative, safeName, toText, toBytes } from '../formats/filePaths.js';
+import { join, dirname, basename, normalize, relative, safeName, sameBytes, toText, toBytes } from '../formats/filePaths.js';
 import { ensureGlyphIds, ulid } from '../core/ids.js';
 import { storedId, codeName, mapTreatmentKeys } from './storedIds.js';
 import { writeGlifBytes } from './glif.js';
@@ -514,8 +514,6 @@ function sourcesDirOf(font, root) {
   const ds = font.project?.manifest?.sources?.designspace;
   return font.project?.dir != null && ds ? dirname(join(root, ds)) : join(root, 'sources');
 }
-
-const sameBytes = (a, b) => !!a && a.length === b.length && a.every((v, i) => v === b[i]);
 
 // ---------------------------------------------------------------- journal
 

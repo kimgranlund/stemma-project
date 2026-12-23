@@ -8,10 +8,10 @@
 // The two files are walked side by side as elements, a .glif, a plist and a designspace from parseXML and JSON from
 // jsonElements. Each thing the old one has must be in the new one; what only the new one has is no loss.
 
-import { basename, dirname, join, toBytes } from '../formats/filePaths.js';
+import { basename, dirname, join, sameBytes, toBytes } from '../formats/filePaths.js';
 import { jsonElements } from '../formats/jsonElements.js';
 import { isNumberText } from '../formats/plist.js';
-import { parseXML } from '../formats/xml.js';
+import { elements, parseXML } from '../formats/xml.js';
 import { ID_RE, LIB, TRANSFORM_DEFAULTS, TRANSFORM_KEYS, isNodeType } from './glif.js';
 import { storedId } from './storedIds.js';
 import { hexCodePoint } from './unreadable.js';
@@ -42,11 +42,11 @@ const DEFAULTS = {
   component: Object.fromEntries(TRANSFORM_KEYS.map((k, i) => [k, String(TRANSFORM_DEFAULTS[i])])),
 };
 /** Attributes that hold a number; values, a list of them. */
-const NUMBERS = new Set([...TRANSFORM_KEYS, 'x', 'y', 'angle', 'width', 'height', 'xvalue', 'yvalue', 'uservalue', 'minimum', 'maximum', 'default', 'values', 'format', 'formatMinor', 'hidden']);
+const NUMBERS = new Set([...TRANSFORM_KEYS, 'x', 'y', 'angle', 'width', 'height', 'xvalue', 'yvalue', 'uservalue', 'minimum', 'maximum', 'default', 'values', 'format', 'formatMinor', 'hidden', 'input', 'output', 'userminimum', 'usermaximum', 'linkeduservalue']);
 /** Elements whose text is content to its last space; around any other element's text, space is layout. */
 const TEXTS = new Set(['string', 'key', 'note', 'familyname', 'stylename', 'stylemapfamilyname', 'stylemapstylename', 'labelname', 'description', '#comment', '#instruction', '#doctype', '#text']);
 /** Elements that say nothing when they are empty. */
-const HOLDERS = new Set(['advance', 'outline', 'lib', 'axes', 'instances']);
+const HOLDERS = new Set(['advance', 'outline', 'lib', 'note', 'axes', 'instances']);
 const IDENTIFIED = new Set(['point', 'contour', 'component', 'anchor']);
 /** Keys at the top of a file that are Stemma's to set, and formatVersionMinor, which the UFO spec leaves out when it is 0. @type {Record<string, (key: string, value: Element) => boolean>} */
 const NOT_CONTENT = {
@@ -54,8 +54,6 @@ const NOT_CONTENT = {
   'stemma.json': (key) => key === 'formatVersion',
 };
 
-/** @param {Element} el @returns {Element[]} */
-const childrenOf = (el) => el.children.filter((c) => typeof c === 'object');
 /** @param {Element} el */
 const textIn = (el) => el.children.filter((c) => typeof c === 'string').join('');
 
@@ -75,14 +73,13 @@ export function lostItems(path, before, after) {
   // A byte that is no UTF-8 reads as U+FFFD on both sides, so it would not be missed.
   const text = textOrNull(old);
   if (text === null) return all;
-  const next = now && new TextDecoder('utf-8', { fatal: true }).decode(now);
   // Files a save only adds lines to.
-  if (/(\.jsonl|(^|\/)\.gitignore)$/.test(path)) return next?.startsWith(text) ? [] : all;
+  if (/(\.jsonl|(^|\/)\.gitignore)$/.test(path)) return now && textOrNull(now)?.startsWith(text) ? [] : all;
   const read = /\.json$/.test(path) ? jsonElements : /\.(glif|plist|designspace)$/.test(path) ? (/** @type {string} */ t) => parseXML(t, { keepAll: true }) : null;
   if (!read) return all;
   let was;
   try { was = read(text); } catch { return all; } // no reader could take anything from it either
-  const is = next === null ? undefined : read(next);
+  const is = now ? read(new TextDecoder('utf-8', { fatal: true }).decode(now)) : undefined;
   dropNotContent(path, was);
   const walk = createWalk(was);
   const scheme = /(^|\/)settings\/treatments\.json$/.test(path) ? KEYS : '';
@@ -93,13 +90,6 @@ export function lostItems(path, before, after) {
   return out;
 }
 
-/** @param {Uint8Array} a @param {Uint8Array} b */
-function sameBytes(a, b) {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
-}
-
 /** @param {Uint8Array} bytes */
 function textOrNull(bytes) {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return null; } // not UTF-8: the caller takes it whole
@@ -108,11 +98,11 @@ function textOrNull(bytes) {
 /** @param {string} path @param {Element} root */
 function dropNotContent(path, root) {
   const not = NOT_CONTENT[basename(path)];
-  const dict = root.name === 'dict' ? root : childrenOf(root).flatMap(childrenOf).find((el) => el.name === 'dict');
+  const dict = root.name === 'dict' ? root : elements(root).flatMap((el) => elements(el)).find((el) => el.name === 'dict');
   if (!not || !dict) return;
-  const kids = childrenOf(dict).filter((el) => el.name[0] !== '#');
+  const kids = elements(dict).filter((el) => el.name[0] !== '#');
   const drop = new Set();
-  for (let i = 0; i + 1 < kids.length; i += 2) if (not(textIn(kids[i]), kids[i + 1])) drop.add(kids[i]).add(kids[i + 1]);
+  for (let i = 0; i + 1 < kids.length; i += 2) if (not(textIn(kids[i]), kids[i + 1]) && ![kids[i], kids[i + 1]].some((el) => elements(el).length)) drop.add(kids[i]).add(kids[i + 1]);
   dict.children = dict.children.filter((el) => !drop.has(el));
 }
 
@@ -160,7 +150,7 @@ function sameText(el, other, scheme) {
 /** A closed contour from its first on-curve point: the off-curve ones before it are the end of the same curve. @param {Element[]} points */
 function fromFirstNode(points) {
   const at = points.findIndex((p) => isNodeType(p.attrs.type));
-  return at > 0 && points[0].attrs.type !== 'move' ? [...points.slice(at), ...points.slice(0, at)] : points;
+  return at > 0 ? [...points.slice(at), ...points.slice(0, at)] : points;
 }
 
 /** An element's children in order, those of each name apart, since only among themselves does order count; an array's values are one list. @param {Element} el @returns {Map<string, Element[]>} */
@@ -181,20 +171,37 @@ function listsIn(el) {
 }
 
 /**
- * Whether a glif of format 1 holds an anchor as that format has it, a contour of one move point: only the format number
- * tells it from a contour (the GLIF spec, "Implied Anchors"; address at DEFAULTS, read 22 December 2026). @param {Element} glyph
+ * Whether a glif is of format 1 and holds what only that number tells how to read: an anchor as that format has it, a
+ * contour of one move point (the GLIF 2 spec, "Implied Anchors"; address at DEFAULTS), or a curve after more than two
+ * off-curve points, which GLIF 2 does not allow (https://unifiedfontobject.org/versions/ufo2/glyphs/glif/; both read 22 December 2026).
+ * @param {Element} glyph
  */
-const impliesAnchor = (glyph) => glyph.attrs.format === '1' && childrenOf(glyph).filter((el) => el.name === 'outline').flatMap(childrenOf)
-  .some((c) => { const points = childrenOf(c).filter((p) => p.name === 'point'); return c.name === 'contour' && points.length === 1 && points[0].attrs.type === 'move'; });
+const needsFormat1 = (glyph) => sameNumber(glyph.attrs.format, '1') && elements(glyph, 'outline').flatMap((el) => elements(el, 'contour')).some((contour) => {
+  const points = elements(contour, 'point');
+  if (points.length === 1) return points[0].attrs.type === 'move';
+  let off = 0;
+  // Twice round, since the off-curve points before a closed contour's first curve can be at its end.
+  return [...points, ...points].some(({ attrs: { type } }) => { const many = type === 'curve' && off > 2; off = isNodeType(type) ? 0 : off + 1; return many; });
+});
 
-/** A dict's keys and values; what else is in it, such as a comment, is under rest. @param {Element} el */
+/** Whether a format number is an older one than was there, or was none: 5.10 is newer than 5.9. @param {string} was @param {string} is */
+function isOlder(was, is) {
+  const [[a, b = 0], [c, d = 0]] = [was, is].map((t) => t.split('.').map(Number));
+  return !(a < c || (a === c && b <= d));
+}
+
+/** A dict's entries, each as its key and value; what else is in it, such as a comment or a key with no value, is under rest. @param {Element} el */
 function entriesOf(el) {
-  const rest = childrenOf(el).filter((c) => c.name[0] === '#'), kids = childrenOf(el).filter((c) => c.name[0] !== '#');
-  /** @type {[string, Element][]} */
+  const rest = elements(el).filter((c) => c.name[0] === '#'), kids = elements(el).filter((c) => c.name[0] !== '#');
+  if (kids.length % 2) rest.push(kids.pop());
+  /** @type {[string, Element, Element][]} */
   const entries = [];
-  for (let i = 0; i + 1 < kids.length; i += 2) entries.push([textIn(kids[i]), kids[i + 1]]);
+  for (let i = 0; i < kids.length; i += 2) entries.push([textIn(kids[i]), kids[i + 1], kids[i]]);
   return { entries, rest };
 }
+
+/** A key without its text. @param {Element} [key] @returns {Element} */
+const besideText = (key) => ({ name: 'key', attrs: key?.attrs ?? {}, children: key ? elements(key) : [] });
 
 /** A walk over one old file. @param {Element} root the old file */
 function createWalk(root) {
@@ -204,7 +211,7 @@ function createWalk(root) {
   const counts = (identifier) => {
     if (!named) {
       const found = named = new Set();
-      const look = (/** @type {Element} */ el) => { if (el.name === 'key' || el.name === 'string') found.add(textIn(el)); else childrenOf(el).forEach(look); };
+      const look = (/** @type {Element} */ el) => { if (el.name === 'key' || el.name === 'string') found.add(textIn(el)); else elements(el).forEach(look); };
       look(root);
     }
     return identifierCounts(identifier, named);
@@ -221,7 +228,7 @@ function createWalk(root) {
    */
   function lose(a, b, at, out, scheme) {
     if (b && a.name !== b.name && !(isNumber(a) && isNumber(b))) b = undefined; // another type of value: a number in a string
-    if (!b && a.name === 'lib' && childrenOf(a).every((c) => !c.children.length)) return true;
+    if (!b && a.name === 'lib' && elements(a).every((c) => !c.children.length)) return true;
     let none = true;
     /** @param {string[]} where @param {string} [was] */
     const lost = (where, was) => { none = false; out?.push(was === undefined ? { at: [.../** @type {string[]} */ (at), ...where] } : { at: [.../** @type {string[]} */ (at), ...where], was }); };
@@ -230,12 +237,12 @@ function createWalk(root) {
       if (is !== undefined && sameAttribute(k, was, is)) continue;
       if (k === 'identifier' && IDENTIFIED.has(a.name) && !counts(was)) continue;
       if (k === 'version' && a.name === 'plist') continue;
-      if (k === 'format' && (a.name === 'designspace' || (a.name === 'glyph' && !impliesAnchor(a)))) continue;
+      if (k === 'format' && (a.name === 'designspace' || a.name === 'glyph') && !(is !== undefined && isOlder(was, is)) && !(a.name === 'glyph' && needsFormat1(a))) continue;
       lost(out ? [k] : [], was);
       if (!out) return false;
     }
     const text = textIn(a), content = TEXTS.has(a.name) ? text : text.trim();
-    if ((content || TEXTS.has(a.name) || isNumber(a)) && !(b && sameText(a, b, scheme))) { lost([], text); if (!out) return false; }
+    if ((content || (TEXTS.has(a.name) && !HOLDERS.has(a.name)) || isNumber(a)) && !(b && sameText(a, b, scheme))) { lost([], text); if (!out) return false; }
     if (a.name === 'dict') none = loseEntries(a, b, at, out, scheme) && none;
     else if (a.children.length > 1 || typeof a.children[0] === 'object') {
       const theirs = b ? listsIn(b) : null;
@@ -253,14 +260,17 @@ function createWalk(root) {
   function loseEntries(a, b, at, out, scheme) {
     const spelled = (/** @type {string} */ key) => (scheme === KEYS ? String(storedId('treatment', key)) : key);
     const { entries, rest } = entriesOf(a), theirs = b && entriesOf(b);
-    const values = new Map(theirs?.entries.map(([k, v]) => [spelled(k), v]));
+    const values = new Map(theirs?.entries.map(([k, ...pair]) => [spelled(k), pair]));
     let none = true;
     // A key written twice: a reader takes the last one, so an earlier value is compared with that.
-    for (const [key, value] of entries) {
-      if (!lose(value, values.get(spelled(key)), out && [.../** @type {string[]} */ (at), key], out, SCHEMES[key] ?? (scheme === KEYS ? '' : scheme))) none = false;
+    for (const [key, value, name] of entries) {
+      const [is, itsName] = values.get(spelled(key)) ?? [], here = out && [.../** @type {string[]} */ (at), key];
+      // What a key holds beside its text, which has been compared: a comment, say.
+      if (!lose(besideText(name), besideText(itsName), here && [...here, 'key'], out, '')) none = false;
+      if (!lose(value, is, here, out, SCHEMES[key] ?? (scheme === KEYS ? '' : scheme))) none = false;
       if (!out && !none) return false;
     }
-    return loseList(rest, theirs?.rest ?? [], (i) => [.../** @type {string[]} */ (at), rest[i].name.slice(1), 'place', String(i + 1)], () => undefined, out, scheme) && none;
+    return loseList(rest, theirs?.rest ?? [], (i) => [.../** @type {string[]} */ (at), rest[i].name.replace('#', ''), 'place', String(i + 1)], () => undefined, out, scheme) && none;
   }
 
   /**
@@ -279,7 +289,7 @@ function createWalk(root) {
     for (let j = start; i < left && j < right; j++) if (same(olds[i], news[j])) i++;
     if (i === left) return true;
     if (!out) return false;
-    const alike = [...inOneOrder(olds.slice(start, left), news.slice(start, right), same), [left - start, right - start]];
+    const alike = [...alikeInOrder(olds.slice(start, left), news.slice(start, right), same), [left - start, right - start]];
     let [p, q] = [0, 0];
     for (const [i2, j2] of alike) {
       for (; p < i2; p++, q++) lose(olds[start + p], q < j2 ? news[start + q] : undefined, spot(olds[start + p]) ?? where(start + p), out, scheme);
@@ -290,25 +300,80 @@ function createWalk(root) {
   return { lose };
 }
 
-/** Most pairs compared for one list: 3,000 names against as many. Past it, what is alike is not looked for, and more of the list is named as lost. */
-const MOST_PAIRS = 1e7;
+/** Most entries gone from a list and new in it, together, for which the most that is alike is looked for. The time grows with its square. */
+const MOST_CHANGES = 500;
 
-/** The longest run of pairs that are the same in both lists and in one order, as [place in olds, place in news]. @param {Element[]} olds @param {Element[]} news @param {(a: Element, b: Element) => boolean} same @returns {[number, number][]} */
-function inOneOrder(olds, news, same) {
-  const n = olds.length, m = news.length, width = m + 1;
-  if (n * m > MOST_PAIRS) return [];
-  const best = new Uint16Array((n + 1) * width), is = new Uint8Array(n * m);
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) {
-    if (same(olds[i], news[j])) is[i * m + j] = 1;
-    best[i * width + j] = is[i * m + j] ? best[(i + 1) * width + j + 1] + 1 : Math.max(best[(i + 1) * width + j], best[i * width + j + 1]);
+/**
+ * What is alike in two lists and in one order in both, as [place in olds, place in news]. It is as much as can be when
+ * the new list is the old one with entries taken out, and for up to MOST_CHANGES changes of any kind. Past that, entries
+ * are matched by how they are spelled.
+ * @param {Element[]} olds @param {Element[]} news @param {(a: Element, b: Element) => boolean} same @returns {[number, number][]}
+ */
+function alikeInOrder(olds, news, same) {
+  /** @type {[number, number][]} */
+  const kept = [];
+  for (let i = 0; i < olds.length && kept.length < news.length; i++) if (same(olds[i], news[kept.length])) kept.push([i, kept.length]);
+  return kept.length === news.length ? kept : byChanges(olds, news, same) ?? bySpelling(olds, news, same);
+}
+
+/**
+ * The fewest changes that make one list of the other (Myers, "An O(ND) Difference Algorithm and Its Variations", 1986).
+ * far[k]: how far in olds a path of so many changes gets where it is k further there than in news. Null past MOST_CHANGES.
+ * @param {Element[]} olds @param {Element[]} news @param {(a: Element, b: Element) => boolean} same @returns {[number, number][] | null}
+ */
+function byChanges(olds, news, same) {
+  const n = olds.length, m = news.length, mid = MOST_CHANGES + 1, far = new Int32Array(2 * mid + 1);
+  /** far as it was before each change, its middle at the number of the change. @type {Int32Array[]} */
+  const steps = [];
+  for (let d = 0; d <= MOST_CHANGES; d++) {
+    steps.push(far.slice(mid - d, mid + d + 1));
+    for (let k = -d; k <= d; k += 2) {
+      let i = d === 0 ? 0 : k === -d || (k !== d && far[mid + k - 1] < far[mid + k + 1]) ? far[mid + k + 1] : far[mid + k - 1] + 1;
+      while (i < n && i - k < m && same(olds[i], news[i - k])) i++;
+      far[mid + k] = i;
+      if (i >= n && i - k >= m) return pathOf(steps, n, m);
+    }
   }
+  return null;
+}
+
+/** The pairs on the way back from the end of both lists. @param {Int32Array[]} steps @param {number} n @param {number} m @returns {[number, number][]} */
+function pathOf(steps, n, m) {
   /** @type {[number, number][]} */
   const pairs = [];
-  for (let i = 0, j = 0; i < n && j < m;) {
-    if (is[i * m + j]) pairs.push([i++, j++]);
-    else if (best[(i + 1) * width + j] >= best[i * width + j + 1]) i++; else j++;
+  let i = n, k = n - m;
+  for (let d = steps.length - 1; d > 0; d--) {
+    const at = (/** @type {number} */ q) => steps[d][d + q];
+    const added = k === -d || (k !== d && at(k - 1) < at(k + 1));
+    const from = added ? at(k + 1) : at(k - 1) + 1;
+    while (i > from) { i--; pairs.push([i, i - k]); }
+    if (added) k++; else { k--; i--; }
   }
-  return pairs;
+  while (i > 0) { i--; pairs.push([i, i]); }
+  return pairs.reverse();
+}
+
+/** The longest run in one order of entries spelled alike, each with the first such one in news that is still free. @param {Element[]} olds @param {Element[]} news @param {(a: Element, b: Element) => boolean} same @returns {[number, number][]} */
+function bySpelling(olds, news, same) {
+  // Without its place in the file and its layout.
+  const spell = (/** @type {Element} */ el) => JSON.stringify([el.name, el.attrs, el.children], (key, value) => (key === 'start' || key === 'end' ? undefined : Array.isArray(value) ? value.filter((c) => typeof c !== 'string' || c.trim()) : value));
+  /** @type {Map<string, number[]>} */
+  const free = new Map();
+  for (let j = news.length - 1; j >= 0; j--) { const text = spell(news[j]), at = free.get(text); if (at) at.push(j); else free.set(text, [j]); }
+  /** @typedef {{ pair: [number, number], before: Run | undefined }} Run */
+  /** runs[r]: of the runs of r + 1 pairs, the one that ends soonest in news. @type {Run[]} */
+  const runs = [];
+  olds.forEach((el, i) => {
+    const j = free.get(spell(el))?.pop();
+    if (j === undefined || !same(el, news[j])) return; // same: a key written twice is a loss though both spell it so
+    let lo = 0, hi = runs.length;
+    while (lo < hi) { const r = (lo + hi) >> 1; if (runs[r].pair[1] < j) lo = r + 1; else hi = r; }
+    runs[lo] = { pair: [i, j], before: runs[lo - 1] };
+  });
+  /** @type {[number, number][]} */
+  const pairs = [];
+  for (let run = runs.at(-1); run; run = run.before) pairs.push(run.pair);
+  return pairs.reverse();
 }
 
 /** The steps from an element to a child: none for one that only holds, since the readers do not name it. @param {Element} parent @param {Element[]} group @param {number} i @returns {string[]} */
@@ -320,7 +385,7 @@ function stepTo(parent, group, i) {
     return id !== undefined && group.filter((g) => idOf(g) === id).length === 1 ? ['id', id] : ['place', String(i + 1)];
   }
   // Its place in the file: listsIn can put a group in another order.
-  return [name.replace('#', ''), ...(group.length === 1 ? [] : ['place', String(childrenOf(parent).filter((c) => c.name === name).indexOf(group[i]) + 1)])];
+  return [name.replace('#', ''), ...(group.length === 1 ? [] : ['place', String(elements(parent).filter((c) => c.name === name).indexOf(group[i]) + 1)])];
 }
 /** @param {Element} dict @returns {string | undefined} */
 function idOf(dict) {
@@ -332,7 +397,7 @@ function idOf(dict) {
 function glifSpots(root) {
   /** @type {Map<Element, string[]>} */
   const spots = new Map();
-  const glyph = childrenOf(root).find((el) => el.name === 'glyph');
+  const glyph = elements(root).find((el) => el.name === 'glyph');
   /** @type {Set<string>} */
   const used = new Set();
   /** @type {Record<string, number>} */
@@ -341,14 +406,14 @@ function glifSpots(root) {
   const own = (el, kind) => { const id = el.attrs.identifier; if (!id || !ID_RE[kind].test(id) || used.has(id)) return null; used.add(id); return id; };
   /** @param {Element} el @param {string | null} id */
   const put = (el, id) => { const nth = count[el.name] = (count[el.name] ?? 0) + 1; spots.set(el, id ? [el.name, 'id', id] : [el.name, 'place', String(nth)]); };
-  for (const el of glyph ? childrenOf(glyph) : []) if (el.name === 'unicode') put(el, null);
-  for (const el of glyph ? childrenOf(glyph).filter((e) => e.name === 'outline').flatMap(childrenOf) : []) {
+  for (const el of glyph ? elements(glyph) : []) if (el.name === 'unicode') put(el, null);
+  for (const el of glyph ? elements(glyph).filter((e) => e.name === 'outline').flatMap((el) => elements(el)) : []) {
     if (el.name === 'component') put(el, own(el, 'component'));
     if (el.name !== 'contour') continue;
     own(el, 'path');
-    for (const p of childrenOf(el)) if (p.name === 'point') put(p, own(p, isNodeType(p.attrs.type) ? 'node' : 'handle'));
+    for (const p of elements(el)) if (p.name === 'point') put(p, own(p, isNodeType(p.attrs.type) ? 'node' : 'handle'));
   }
-  for (const el of glyph ? childrenOf(glyph) : []) if (el.name === 'anchor') put(el, own(el, 'anchor'));
+  for (const el of glyph ? elements(glyph) : []) if (el.name === 'anchor') put(el, own(el, 'anchor'));
   return spots;
 }
 

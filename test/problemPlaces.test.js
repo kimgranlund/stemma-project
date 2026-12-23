@@ -17,7 +17,6 @@ import { BOLD, KINDS, LIGHT, MEDIUM, MORE, N, PLIST, SMART, bad, instance, noLas
 /** @typedef {import('../src/core/problemIds.js').ProblemPlace} ProblemPlace */
 /** @typedef {import('../src/store/openingReport.js').OpeningProblem} OpeningProblem */
 
-
 /** @type {Record<string, string[]>} */
 const EXPECTED = {
   'a glyph with no file': ['missing | Light glyphs/lost.glif | lost |  | m-light'],

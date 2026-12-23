@@ -10,7 +10,7 @@ Step 2 of `docs/design/triage.md` (#872), which holds Kim's two decisions on it:
 - The first time a save replaces or removes a file that is still as this open read it, two things are compared: the file, and what Stemma would write for it **with no edit.** What the first has and the second lacks is lost. The font with its edits is never compared.
 - A file that loses something is copied to `originals/` in the same journaled batch as the save, with one record for each such save.
 - Another way to write the same thing is no loss. Of 119 source files written by fontTools, a save rewrites 115 and would keep none.
-- When Stemma wrote the files, the cost on 3,000 glyphs is about 20 ms. When another tool did, it is about half a second, once.
+- When Stemma wrote the files, the cost on 3,000 glyphs is about 20 ms. When another tool did, it is about 0.4 s, and about 3 s for the 44,409 files of Roboto. The save then writes them its own way, so the next open costs what Stemma's own files do.
 
 ## Where the font as read comes from
 
@@ -43,15 +43,19 @@ A file is read into items, and each one the old file has must be in the new one.
 | Off-curve points at the start of a closed contour, moved to its end | Another on-curve point as the start |
 | `600.0`, `6e2`, `+600`, and a difference below the sixth decimal, where Stemma's writer rounds | Any other number; text that is no number; a number in a `<string>`; an integer past 2^53, compared as text, since reading changes it (tried) |
 | A code point's zeros and case: `41`, `0041` | Another code point |
-| An empty `<outline>`, `<lib>`, `<axes>` or `<instances>` | An empty text, list or dictionary under a key |
+| An empty `<outline>`, `<lib>`, `<note>`, `<axes>` or `<instances>` | An empty text, list or dictionary under a key |
 | An entity or CDATA for the same characters | A key written twice: the first value is lost (tried) |
 | A default of the GLIF or designspace spec written out, such as `smooth="no"`, `xScale="1"` or an axis's `hidden="0"` | An attribute, element or key that is gone |
-| The `creator` in `metainfo.plist`, a minor format of 0, and the format numbers of a designspace, of `stemma.json` and of a `.glif` | The UFO's format number, and a `.glif`'s format 1 when it holds an anchor as that format has it, a contour of one move point; comments and processing instructions |
+| The `creator` in `metainfo.plist`, a minor format of 0, the format number of `stemma.json`, and that of a designspace or a `.glif` that goes up or stays | The UFO's format number; that of a designspace or a `.glif` when Stemma writes an older one, as for a `.glif` of format 3; and a `.glif`'s format 1, also as `1.0`, when it holds what only that number tells how to read: an anchor as a contour of one move point, or a curve after more than two off-curve points |
+| The version of a plist, the XML declaration, and a doctype with no declarations of its own | Comments and processing instructions, also inside a `<key>`, and a doctype with declarations |
 | Stemma's own names in their spelling before format 2 | Any other value under a `com.stemma` key, such as a glyph id that was replaced |
 | A point's identifier that Stemma replaces, when nothing in the file refers to it | One that is a key or a text in the file's own lib, such as in `public.objectLibs` |
 
 - **Sources:** the [GLIF spec](https://unifiedfontobject.org/versions/ufo3/glyphs/glif/) (read 22 December 2026) calls a closed contour "a cyclic list of points, with no predominant start point" and gives the defaults. An on-curve start counts: it matches masters.
+- **Format 1:** in [GLIF 1](https://unifiedfontobject.org/versions/ufo2/glyphs/glif/) (read 22 December 2026) more than two off-curve points before a curve are "a series of cubic bezier segments", by the Super Bezier algorithm. GLIF 2 allows "zero, one or two". Stemma writes the same points as format 2.
+- **What the shared parser cannot see,** so nothing is said (each tried): a declared encoding other than UTF-8 where the bytes are UTF-8 too; all but the last of an attribute written twice, which XML does not allow; and `&#13;`, which Stemma writes back as a bare carriage return, and another reader takes for a line feed.
 - **The parse:** `parseXML` in `src/formats/xml.js` skips comments and processing instructions. An option, off for every reader, keeps them. The comparison works on that XML, since a dictionary holds a key once.
+- **Lists** are matched in order, and exactly in two cases of any length: when the new list only has more in it, and when it is the old one with entries taken out. Any other list is matched exactly up to 500 changes, an entry gone and an entry added each being one. Past that, entries are matched by how they are spelled. A name that is still there and in its order is then not listed, if it is in the list once. An entry that is there twice, or a number now spelled another way, can be listed beside what is lost. It is never listed when nothing is.
 - **JSON** is compared by key and value, and a key written twice loses the first value here too.
 - **A file that is no UTF-8** is lost whole when it changes, since such a byte reads the same on both sides.
 - **Files a save removes** are compared as if they were empty, but only when Stemma would not write them with no edit either. A deleted glyph is an edit.
@@ -74,7 +78,7 @@ A file is read into items, and each one the old file has must be in the new one.
 | Mutator Sans, eight designspaces | 1,934 | 1,506 | 53 | the default layer's name; the glyph order |
 | Fira and Inknut Antiqua, by Glyphs, UFO 2 | 29,044 | 29,030 | 7,807 | anchors as format 1 has them |
 
-They showed four false alarms that the rules above now leave out: a kerning value that rounds up at the sixth decimal, the format number of a `.glif`, the order of the axes in a location, and an empty `<instances>`.
+None of the 51,237 `.glif` files of format 1 in these and four sets of test data has more than two off-curve points before a curve. They showed four false alarms that the rules above now leave out: a kerning value that rounds up at the sixth decimal, the format number of a `.glif`, the order of the axes in a location, and an empty `<instances>`.
 
 **Five values are lost that Stemma could keep,** which is better than an original. They keep an original until they are mended: a default layer with another name than `public.default`, a glyph order that differs between masters, a curve with one handle, which becomes a `qcurve`; the anchors of a UFO 2, which stay contours of one point (the GLIF spec lets a tool turn them into anchors); and the names in `public.glyphOrder` of glyphs without a drawing.
 
@@ -88,8 +92,20 @@ They showed four false alarms that the rules above now leave out: a kerning valu
 | Another tool, nothing lost | 0.1 s | 0.4 s | 0.6 to 0.8 s | 0 |
 | Another tool, a comment in every glyph | 0.1 s | 0.4 to 0.6 s | 0.7 to 1.0 s | 6,000 files, 11 MB |
 
-- **Memory:** the process peaked at 300 to 425 MB without the check, 305 to 320 MB with the font held, and 360 to 390 MB with it read again. So it is held.
-- **Large fonts:** comparing Roboto's 44,409 files (3,409 glyphs in 14 masters, 71 MB) took 2.3 s. For 65,535 glyphs in two masters that makes about 7 s (an estimate). The binary waits, once, and says so on stderr after a second.
+- **Memory:** the process peaked at 300 to 425 MB without the check, 305 to 325 MB with the font held, and 360 to 390 MB with it read again. So it is held.
+- **Large fonts:** comparing Roboto's 44,409 files (3,409 glyphs in 14 masters, 71 MB) took 2.3 to 3.2 s. For 65,535 glyphs in two masters that makes 7 to 9 s (an estimate). The binary waits, once, and says so on stderr after a second.
+- **Long lists:** the glyph order of each master, in `lib.plist` (23 December 2026, on a busy Mac):
+
+  | Glyph order | One master | Fourteen |
+  |---|---|---|
+  | 3,000 names, 60 gone | 17 ms | 0.24 s |
+  | The same, and as many added elsewhere | | 0.28 s |
+  | 3,000 names in quite another order | 40 to 47 ms | 0.6 to 0.8 s |
+  | 5,000 names, 100 gone | 28 to 49 ms | |
+  | 65,535 names, 1,311 gone | 0.4 to 0.6 s | |
+  | 65,535 names in quite another order | 0.6 to 0.7 s | |
+
+  3,000 dictionaries with 60 gone take 0.1 s, and 65,535 in quite another order 2.5 to 3.5 s.
 - **Later syncs:** a sync reads and hashes every file on both sides. With 6,000 originals it took 3.4 to 5.3 s, and 1.8 to 2.5 s without. So a kept file whose name and size are right is taken as there, unread, which took 0.04 s. Its name is its digest, nothing rewrites it, and a half-written one is shorter. Damage of the same size shows when `triage` opens it. Records, `emptied.json` and `.gitignore` can change at the same size, so they are read. The store also drops their bytes from its memory after a save.
 - **An import** compares in a request of its own, after the open's other reads.
 
@@ -166,6 +182,11 @@ originals/
 
 ## Decisions
 
+- **2026-12-23. The comparison after its review.** Each of these was silent, or listed what was not lost.
+  - **A format number counts when it goes down,** since a newer format can hold what the older cannot. A `.glif`'s format 1 counts for a curve after more than two off-curve points too.
+  - **What a `<key>` holds beside its text counts,** and so does a key with no value.
+  - **An empty `<note>` is no loss,** nor is another spelling of `input`, `output`, `userminimum`, `usermaximum` or `linkeduservalue`.
+  - **A list is matched by its fewest changes, up to 500.** The table of every pair took 0.9 s for 3,000 names and gave up at 5,000, where it listed 4,951 items for 100 gone.
 - **2026-12-22. Kim took the recommended answer to all four questions of this plan** (in chat: "go with all your recommendations").
   - **Originals stay until the person empties the folder.** They do not go after 90 days, when the text could be gone just as it is missed, nor once their problems are settled, since a dropped comment never is.
   - **A zip of the project holds them, and says so.** It is the only backup in a browser that cannot link a folder. Whoever gets it can read the old text.
@@ -173,7 +194,7 @@ originals/
   - **Another tool's point identifier is a loss only when something in the file refers to it.** Stemma replaces every one. If all counted, nearly every glyph of a font from a tool that writes them would be kept; for Stemma to keep them itself would change how points are addressed. The choice is one line, `identifierCounts` in `src/store/lostItems.js`.
 - **2026-12-22. What the comparison counts, as it was built.** Each of these came from a real font or a made file that the plan's rules got wrong.
   - **Two numbers are compared by their distance,** which must be under 0.0000006. Rounding both gave a false alarm at the edge.
-  - **A `.glif`'s format 1 counts only where the file holds an anchor as that format has it.** Else every glyph of a UFO 2 would be kept.
+  - **A `.glif`'s format 1 counts only where the file holds what only that number tells how to read:** an anchor as that format has it, and, since the review, a curve after more than two off-curve points. Else every glyph of a UFO 2 would be kept.
   - **No loss:** another order of the axes in a location, a layer's source moved after the masters, and an empty `<axes>` or `<instances>`.
   - **A loss, where nothing would have shown it:** a doctype with declarations, a key that JSON has twice, and a file that is no UTF-8.
 - **2026-12-22. An added entry in a list is no loss, and what is gone is named by itself.** By index, one glyph missing from an order of 3,000 made all that follow it look lost.

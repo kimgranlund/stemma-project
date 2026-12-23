@@ -73,10 +73,14 @@ const JSONS = '{ "id": "x", "n": 5, "on": true, "none": null, "list": [1, { "a":
 /** One change of a text; it must change it. @param {string} text @param {string | RegExp} from @param {string} to */
 const swap = (text, from, to) => { const now = text.replace(from, to); assert.notEqual(now, text, String(from)); return now; };
 
+/** A glif of one contour. @param {string} format @param {...string} list its points */
+const points = (format, ...list) => `<glyph name="A" format="${format}"><outline><contour>${list.join('')}</contour></outline></glyph>`;
+const [LINE, OFF, CURVE, QCURVE, MOVE] = ['line', '', 'curve', 'qcurve', 'move'].map((type) => `<point x="1" y="2"${type && ` type="${type}"`}/>`);
+
 /**
  * Each row of the content table: the file on disk, what Stemma writes in its place, and what is lost. The first of a
  * pair loses nothing, the second is the nearest case that does.
- * @type {[string, string, string, string, string[]][]}
+ * @type {[string, string, string, string | Uint8Array, string[]][]}
  */
 const RULES = [
   ['space between elements', 'a.glif', GLIF, GLIF.replace(/>\s+</g, '><'), []],
@@ -143,6 +147,38 @@ const RULES = [
   ['a comment', 'a.glif', swap(GLIF, '<contour>', '<!-- mine --><contour>'), GLIF, ['comment=<!-- mine -->']],
   ['a comment before the first element, in a dictionary and in a list', 'lib.plist', `<!--a-->${PLIST('<!--b--><key>k</key><array><!--c--><true/></array>')}`, PLIST('<key>k</key><array><true/></array>'), ['comment=<!--a-->', 'k comment=<!--c-->', 'comment place 1=<!--b-->']],
   ['an instruction and a doctype of the file\'s own', 'lib.plist', '<?x y?><!DOCTYPE plist [<!ENTITY a "b">]><plist><dict/></plist>', '<?xml version="1.0"?><!DOCTYPE plist SYSTEM "x"><plist><dict/></plist>', ['instruction=<?x y?>', 'doctype=<!DOCTYPE plist [<!ENTITY a "b">]>']],
+  ['a contour with more than two off-curve points before a curve, as format 1 allows', 'a.glif', points('1', LINE, OFF, OFF, OFF, CURVE), points('2', LINE, OFF, OFF, OFF, CURVE), ['format=1']],
+  ['the same where the contour starts in the middle of it', 'a.glif', points('1', OFF, CURVE, LINE, OFF, OFF), points('2', OFF, CURVE, LINE, OFF, OFF), ['format=1']],
+  ['a glif of format 1 with two of them', 'a.glif', points('1', LINE, OFF, OFF, CURVE, OFF, OFF, CURVE), points('2', LINE, OFF, OFF, CURVE, OFF, OFF, CURVE), []],
+  ['a glif of format 1 with three before a qcurve', 'a.glif', points('1', LINE, OFF, OFF, OFF, QCURVE), points('2', LINE, OFF, OFF, OFF, QCURVE), []],
+  ['a glif of format 1 with a contour of one point that is no anchor', 'a.glif', points('1', LINE), points('2', LINE), []],
+  ['a format 1 spelled 1.0', 'a.glif', points('1.0', MOVE), points('2', MOVE), ['format=1.0']],
+  ['a format 1 with a space', 'a.glif', points(' 1', MOVE), points('2', MOVE), ['format= 1']],
+  ['a glif of a newer format', 'a.glif', points('3', LINE), points('2', LINE), ['format=3']],
+  ['a glif whose format is no number', 'a.glif', points('two', LINE), points('2', LINE), ['format=two']],
+  ['a designspace of a newer format', 'a.designspace', swap(DESIGNSPACE, 'format="5.0"', 'format="6.0"'), DESIGNSPACE, ['format=6.0']],
+  ['a designspace of a newer minor format', 'a.designspace', swap(DESIGNSPACE, 'format="5.0"', 'format="5.10"'), swap(DESIGNSPACE, 'format="5.0"', 'format="5.9"'), ['format=5.10']],
+  ['a comment, an instruction and an attribute inside a key', 'lib.plist', PLIST('<key z="1">a<!--mine--><?p q?></key><array><!--b--></array>'), PLIST('<key>a</key><array/>'), ['a key z=1', 'a key comment=<!--mine-->', 'a key instruction=<?p q?>', 'a comment=<!--b-->']],
+  ['a comment inside a key that is still there', 'lib.plist', PLIST('<key>a<!--mine-->b</key><true/>'), PLIST('<key>ab<!--mine--></key><true/>'), []],
+  ['a comment inside a key that is gone', 'lib.plist', PLIST('<key>a<!--mine--></key><true/>'), PLIST(''), ['a key comment=<!--mine-->', 'a=true']],
+  ['a key with no value', 'lib.plist', PLIST('<key>k</key><true/><key>a</key>'), PLIST('<key>k</key><true/>'), ['key place 1=a']],
+  ['a comment inside the creator', 'a.ufo/metainfo.plist', `<!--a-->${PLIST('<key>creator<!--b--></key><string>x</string>')}`, `<!--a-->${PLIST('<key>creator</key><string>x</string>')}`, ['creator key comment=<!--b-->']],
+  ['the creator in a file that starts with a comment', 'a.ufo/metainfo.plist', `<!--a-->${PLIST('<key>creator</key><string>x</string>')}`, `<!--a-->${PLIST('<key>creator</key><string>y</string>')}`, []],
+  ['a coordinate that rounding moves by a hair more than half', 'a.glif', swap(GLIF, '100.25', '9.0000635'), swap(GLIF, '100.25', '9.000064'), []],
+  ['a note with nothing in it', 'a.glif', swap(GLIF, '<note>One  two</note>', '<note></note>'), swap(GLIF, '<note>One  two</note>', ''), []],
+  ['a note that is one empty element', 'a.glif', swap(GLIF, '<note>One  two</note>', '<note/>'), swap(GLIF, '<note>One  two</note>', ''), []],
+  ['a note of one space', 'a.glif', swap(GLIF, '<note>One  two</note>', '<note> </note>'), swap(GLIF, '<note>One  two</note>', ''), ['note= ']],
+  ...['input', 'output', 'userminimum', 'usermaximum', 'linkeduservalue'].flatMap((name) => /** @type {[string, string, string, string, string[]][]} */ ([
+    [`another spelling of ${name}`, 'a.designspace', `<designspace><axes><x ${name}="400.0"/></axes></designspace>`, `<designspace><axes><x ${name}="400"/></axes></designspace>`, []],
+    [`another ${name}`, 'a.designspace', `<designspace><axes><x ${name}="400.0"/></axes></designspace>`, `<designspace><axes><x ${name}="401"/></axes></designspace>`, [`axes x ${name}=400.0`]]])),
+  ['a list in a list that has more in it now, beside one that is gone', 'lib.plist', PLIST('<key>k</key><array><array><string>a</string><string>b</string></array><array><string>c</string></array></array>'), PLIST('<key>k</key><array><array><string>n</string></array><array><string>n</string><string>a</string><string>n</string><string>b</string><string>n</string></array></array>'), ['k place 2 place 1=c']],
+  ['a contour with nothing in it', 'a.glif', '<glyph><outline><contour/></outline></glyph>', '<glyph/>', ['contour']],
+  ['a designspace with no sources', 'a.designspace', '<designspace><sources/></designspace>', '<designspace/>', ['sources']],
+  ['a designspace with an empty list of rules', 'a.designspace', '<designspace><rules/></designspace>', '<designspace/>', ['rules']],
+  ['a doctype with no declarations', 'lib.plist', '<!DOCTYPE plist SYSTEM "x"><plist><dict/></plist>', '<plist><dict/></plist>', []],
+  ['the version of a plist and the XML declaration', 'lib.plist', '<?xml version="1.0" encoding="utf-8"?><plist version="1.1"><dict/></plist>', '<plist version="1.0"><dict/></plist>', []],
+  ['a file of a kind that is not compared inside, for one that is no UTF-8', 'a.ufo/features.fea', 'a', Uint8Array.of(255), ['']],
+  ['the history, for one that is no UTF-8', 'history/index.jsonl', '{}\n', Uint8Array.of(255), ['']],
   ['a line added to the history', 'history/index.jsonl', '{"a":1}\n', '{"a":1}\n{"b":2}\n', []],
   ['a line of the history changed', 'history/index.jsonl', '{"a":1}\n', '{"a":2}\n', ['']],
   ['a line added to .gitignore', '.gitignore', 'cache/', 'cache/\nvocab/\n', []],
@@ -205,8 +241,35 @@ test('of a long list only what is gone is named, and an order that changed is a 
   assert.equal(lost('lib.plist', order(names), order([...names.slice(1), names[0]])).length, 1);
   const many = Array.from({ length: 65535 }, (_, i) => `g${i}`);
   const fewer = many.filter((_, i) => i % 1000 !== 7);
-  assert.ok(lost('lib.plist', order(many), order(fewer)).length >= 65);
+  /** Those named, without their place. @param {string[]} a @param {string[]} b */
+  const gone = (a, b) => lost('lib.plist', order(a), order(b)).map((line) => line.split('=')[1]);
+  assert.deepEqual(gone(many, fewer), many.filter((_, i) => i % 1000 === 7));
+  const five = many.slice(0, 5000), some = five.filter((_, i) => i % 50 === 7);
+  assert.deepEqual(gone(five, five.filter((_, i) => i % 50 !== 7)), some, '100 of 5,000 gone');
+  assert.deepEqual(gone(five, five.map((n, i) => (i % 50 === 7 ? `new${i}` : n))), some, '100 of 5,000 replaced');
+  const numbers = (/** @type {string[]} */ values) => PLIST(`<key>k</key><array>${values.join('')}</array>`);
+  const written = five.map((_, i) => `<real>${i}.0</real>`), again = five.flatMap((_, i) => (i % 50 === 7 ? [] : i % 50 === 20 ? ['<integer>-1</integer>', `<integer>${i}</integer>`] : [`<integer>${i}</integer>`]));
+  assert.deepEqual(lostItems('lib.plist', numbers(written), numbers(again)).map(({ was }) => was), five.flatMap((_, i) => (i % 50 === 7 ? [`${i}.0`] : [])), '100 gone, 100 added and all the others spelled another way');
+  assert.deepEqual(gone(five, five.flatMap((n, i) => (i % 50 === 7 ? [] : i % 70 === 3 ? ['new', n] : [n]))), some, '100 gone and others added');
   assert.deepEqual(lost('lib.plist', order(fewer), order(many)), [], 'a list with more in it, however long');
+});
+
+test('a list that changed in more than 500 places names what is gone or out of its order, and nothing else', () => {
+  const list = (/** @type {string[]} */ values) => PLIST(`<key>k</key><array>${values.join('')}</array>`);
+  const text = (/** @type {number} */ i) => `<string>g${i}</string>`, dict = (/** @type {number} */ i, more = '') => `<dict><key>a</key><real>${i}.5</real>${more}</dict>`;
+  const all = Array.from({ length: 5000 }, (_, i) => i), odd = all.filter((i) => i % 2);
+  for (const [what, make] of /** @type {[string, (i: number) => string][]} */ ([['texts', text], ['dictionaries', dict]])) {
+    // Every other one is gone, as many new ones are between the rest, and one more is before them all.
+    const now = lostItems('lib.plist', list(all.map((i) => make(i))), list([make(9999), ...all.map((i) => make(i % 2 ? i : 10000 + i))].map((t) => t.replaceAll('><', '>\n<'))));
+    assert.equal(now.length, all.length - odd.length, what);
+    assert.ok(now.every(({ at }) => (Number(at[2]) - 1) % 2 === 0), what);
+  }
+  // A space that is gone is not taken for layout.
+  assert.ok(lostItems('lib.plist', list([...all.map((i) => text(i)), '<string> </string>']), list([...odd.map((i) => text(i)), '<string></string>', text(9999)])).some(({ was }) => was === ' '));
+  // The second half before the first: one half or the other is out of its order.
+  assert.equal(lostItems('lib.plist', list(all.map((i) => text(i))), list([...all.slice(2500), ...all.slice(0, 2500)].map((i) => text(i)))).length, 2500);
+  // Only taken out, by more than that, and each that is left has something new in it.
+  assert.equal(lostItems('lib.plist', list(all.map((i) => dict(i))), list(odd.map((i) => dict(i, '<key>b</key><true/>')))).length, 2500);
 });
 
 test('a place explains what was at it or inside it, and no other loss', () => {
@@ -325,6 +388,16 @@ const FOUND = {
     'Bold glyphs/v.glif | dropped: unicode place 1 hex=0076',
   ],
   'a glyph with no id that shares a file in another master only': ['Bold glyphs/contents.plist | shared-file: o=n.glif'],
+  'a glyph with another\'s id in its own file that shares a file in another master only': [
+    'Light glyphs/o.glif | repeated-glyph-id: lib com.stemma.glyphId=ULID',
+    'Bold glyphs/contents.plist | shared-file: o=n.glif',
+  ],
+  'a glyph with another\'s id whose file a third glyph shares': [
+    'Light glyphs/contents.plist | shared-file: v=o.glif',
+    'Light glyphs/o.glif | repeated-glyph-id: lib com.stemma.glyphId=ULID',
+    'Medium glyphs/v.glif | dropped: unicode place 1 hex=0076',
+    'Bold glyphs/v.glif | dropped: unicode place 1 hex=0076',
+  ],
   'two glyphs of one file with no id': [
     'Light glyphs/contents.plist | shared-file: o=n.glif',
     'Medium glyphs/o.glif | dropped: unicode place 1 hex=006F',
