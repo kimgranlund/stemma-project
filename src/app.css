@@ -101,16 +101,16 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .canvas-wrap { position: relative; min-width: 0; overflow: hidden; }
 .status { position: absolute; left: var(--text-edge); top: var(--text-edge); right: var(--text-edge); pointer-events: none; color: var(--muted); font-size: var(--text-ui); line-height: var(--line-ui); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.rail { display: flex; flex-direction: column; gap: var(--gap-hosted); padding: var(--inset); border-right: var(--border) solid var(--ground-edge); background: var(--ground-face); }
-/* The rail's groups (glyph work, font-wide work, find): the same gap inside a group, a line and the gap again between two. */
-.rail [data-rail-group] { display: flex; flex-direction: column; gap: var(--gap-hosted); }
+.rail { display: flex; flex-direction: column; align-items: center; min-block-size: 0; overflow-y: auto; gap: var(--gap-grouped); padding: var(--inset); border-right: var(--border) solid var(--ground-edge); background: var(--ground-face); }
+/* Divide the adjacent editing scopes once. Space separates Find, even when the rail has to scroll. */
+.rail [data-rail-group] { flex: none; display: flex; flex-direction: column; gap: var(--gap-hosted); }
 .rail [data-rail-group]:empty { display: none; }
-.rail [data-rail-group]:not(:empty) ~ [data-rail-group]:not(:empty) { padding-block-start: var(--gap-hosted); border-block-start: var(--border) solid var(--ground-edge); }
-.rail button { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--composite-edge); border: 0; border-radius: var(--radius); padding: var(--inset) 0; color: var(--muted); }
+.rail [data-rail-group="glyph"]:not(:empty) + [data-rail-group="font"]:not(:empty) { padding-block-start: var(--gap-grouped); border-block-start: var(--border) solid var(--ground-edge); }
+.rail [data-rail-group="find"] { margin-block-start: auto; padding-block-start: var(--gap-fields); }
+.rail button { position: relative; display: grid; place-items: center; flex: none; inline-size: calc(var(--control-h) + 2 * var(--inset)); aspect-ratio: 1; border: 0; border-radius: 0; padding: 0; color: var(--muted); }
 .rail button .icon { inline-size: var(--icon-lg); block-size: var(--icon-lg); }
 /* Icons only, as Figma's rail: the word stays for assistive tech (.visually-hidden) and shows as the button's title on hover. */
 .rail button:hover { color: var(--ink); background: var(--row-hover-face); box-shadow: inset 0 0 0 var(--border) var(--row-hover-edge); }
-.rail button[aria-expanded="true"] { color: var(--ink); background: var(--row-hover-face); box-shadow: inset var(--composite-edge) 0 0 var(--accent); }
 
 .left-pane { position: relative; width: var(--left-pane); display: flex; flex-direction: column; min-height: 0; border-right: var(--border) solid var(--ground-edge); background: var(--ground-face); }
 .left-pane[hidden] { display: none; }
@@ -330,9 +330,9 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 /* A floating bar hosts whole controls, so it pads d_c and its corner is r + d_c, concentric with theirs. */
 .axis-bar { position: absolute; inset-inline: 0; margin-inline: auto; inline-size: max-content; bottom: var(--text-edge); display: flex; gap: var(--gap-grouped); align-items: center; padding: calc(var(--frame-pad) - var(--border)); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: calc(var(--radius) + var(--frame-pad)); box-shadow: var(--overlay-shadow-floating); white-space: nowrap; }
 /* Noise shell. Keep the editor's drawing roles, chat prose and proof fonts independent. */
-.noise-axis, .noise-toolbar,
+.noise-axis, .noise-toolbar, .rail,
 :where(body:has(> #layout)) :is(.canvas-controls, .proof-bar, .samples-popover),
-:where(body:has(> #layout)) :is(.bar, .axis-bar, .rail, .tabs) {
+:where(body:has(> #layout)) :is(.bar, .axis-bar, .tabs) {
   font-family: var(--ui-mono);
   --solid-face: var(--ink);
   --solid-hover-face: var(--muted);
@@ -345,8 +345,8 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
   --recessed-edge: var(--recessed-face);
 }
 :where(body:has(> #layout)) .bar .brand { letter-spacing: .12em; text-transform: lowercase; }
-:where(body:has(> #layout)) .rail { gap: var(--gap-grouped); --raised-face: transparent; }
-:where(body:has(> #layout)) .rail button[aria-expanded="true"] {
+.rail { --raised-face: transparent; }
+.rail button[aria-expanded="true"] {
   background: var(--solid-face); color: var(--on-solid); box-shadow: none;
 }
 :where(body:has(> #layout)) .tabs [role="tab"][aria-selected="true"] {
@@ -828,10 +828,30 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .line-bar input:invalid { border-color: var(--warn); }
 .scene-view { position: absolute; inset: 0; overflow: auto; background: var(--recessed-face); }
 .scene-view[hidden] { display: none; }
+/* Scene controls follow the width of their own half. Keep the proof's glyph geometry untouched. */
+.scene-view { container: scene / inline-size; }
+.scene-view :is(.proof-master, .proof-occurrence-bar, .proof-gap-readout, .grid-bar label, .grid-bar button, .grid-bar-list, .grid-cell, .scene-table) {
+  font-family: var(--ui-mono);
+}
+.scene-view .proof-bar { inset-inline-start: 0; flex-wrap: wrap; }
+.scene-view .proof-bar [data-proof-text] { flex: 1 1 18ch; max-inline-size: var(--popover-w); }
+.scene-view .proof-bar > span { white-space: normal; overflow-wrap: anywhere; }
+.scene-view .proof-bar > label { display: inline-flex; align-items: center; gap: var(--inset); }
+.scene-view .proof-occurrence-bar { flex-wrap: wrap; overflow-wrap: anywhere; }
+.scene-view .grid-bar label { display: flex; align-items: center; flex-wrap: wrap; gap: var(--inset); min-inline-size: 0; }
+.scene-view .grid-bar :is(input, select, textarea, button) { max-inline-size: 100%; min-inline-size: 0; }
+.scene-view .grid-bar :is(button, .grid-bar-list) { white-space: normal; overflow-wrap: anywhere; }
+@container scene (inline-size < 480px) { /* raw px: size queries cannot read tokens across browsers */
+  .scene-view :is(.proof-bar, .grid-bar, .scene-table-wrap) { padding-inline: var(--text-edge); }
+  .scene-view :is(.proof-occurrence-bar, .proof-gap-readout, .scene-grid) { margin-inline: var(--text-edge); }
+  .scene-view .proof-bar [data-proof-text] { flex-basis: 100%; max-inline-size: none; }
+  .scene-view .grid-bar label { flex-basis: 100%; }
+  .scene-view .grid-bar label :is(input, select, textarea) { flex: 1 1 18ch; }
+}
 .proof-bar { position: sticky; top: 0; z-index: var(--z-sticky); display: flex; gap: var(--gap-grouped); align-items: center; padding: var(--text-edge) var(--page-inset); background: var(--recessed-face); border-bottom: var(--border) solid var(--recessed-edge); }
 .proof-bar input { flex: 0 1 var(--popover-w); min-width: 0; min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--field-edge); border-radius: var(--radius); background: var(--field-face); color: var(--ink); }
 .proof-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--page-inset); overflow: visible; }
+svg.proof { display: block; margin: var(--text-edge) auto var(--page-inset); overflow: visible; }
 .proof-glyph { fill: var(--ink); cursor: pointer; }
 .proof-glyph:hover { fill: var(--accent-text); }
 .proof-glyph.proof-alt { fill: var(--accent-text); }
@@ -862,8 +882,15 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .scene-table { border-collapse: collapse; width: 100%; background: var(--card-face); }
 /* A table row is a control height: a line of text, I above and below, and the rule. */
 .scene-table th, .scene-table td { text-align: start; padding: var(--inset) var(--text-edge) calc(var(--inset) - var(--border)); border-bottom: var(--border) solid var(--line); white-space: nowrap; }
-.scene-table thead th { position: sticky; top: 0; background: var(--card-face); color: var(--muted); font-weight: 600; }
+.scene-table thead th { z-index: var(--z-sticky); position: sticky; top: 0; background: var(--card-face); color: var(--muted); font-weight: 600; }
+/* Keep row identity visible when scrolling across multiple masters. */
+.scene-table th:first-child { position: sticky; inset-inline-start: 0; background: var(--card-face); }
+/* The corner must paint above the other sticky headers as they slide behind it. */
+.scene-table thead th:first-child { z-index: calc(var(--z-sticky) + 1); }
 .scene-table tbody th { font-weight: 600; }
+.scene-table th .row-name { display: block; max-inline-size: min(26ch, 34cqi); white-space: normal; overflow-wrap: anywhere; }
+.scene-table tr[aria-selected="true"] th { background-image: linear-gradient(var(--row-selected), var(--row-selected)); box-shadow: inset var(--composite-edge) 0 0 var(--selection); }
+.scene-table tr:focus-visible th { outline: var(--focus-w) solid var(--focus); outline-offset: calc(-1 * var(--focus-w)); }
 .scene-table .num { font-variant-numeric: tabular-nums; }
 .scene-table tr[data-glyph] { cursor: pointer; }
 .scene-table tr[aria-selected="true"] { background: var(--row-selected); box-shadow: inset var(--composite-edge) 0 0 var(--selection); }
@@ -1073,6 +1100,7 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
    pointer takes an outline, which survives (a pane row through its pick button). The components pass (#380) styles each control's remaining states. */
 @media (forced-colors: active) {
   .segmented button[aria-pressed="true"], .split-toggle[aria-pressed="true"], .agent-toggle[aria-expanded="true"], button.primary,
+  .scene-table tr[aria-selected="true"] th { background: Highlight; color: HighlightText; }
   .cmdk-list li[aria-selected="true"], .scene-table tr[aria-selected="true"], .rail button[aria-expanded="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
   :is(.glyph-cell, .grid-cell):hover { outline: calc(2 * var(--border)) solid ButtonText; outline-offset: calc(-2 * var(--border)); }
   /* The selected cell is a Highlight fill, so it differs from the focus ring (a Highlight outline), which the arrows now

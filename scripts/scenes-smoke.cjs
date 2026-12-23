@@ -187,6 +187,18 @@ async function run(browser, scheme) {
   else ok(`${scheme}: Split puts a proof beside the canvas, ${Math.round(halves.a)} and ${Math.round(halves.b)} px wide`);
   await contrast();
   await shot('split-proof');
+  // At the docked minimum the second scene has about 180 px. The controls still need to work.
+  await page.setViewportSize({ width: 1050, height: 800 });
+  await page.waitForFunction(() => {
+    const bar = document.querySelector('#split-view .proof-bar');
+    return bar?.clientWidth > 0 && bar.clientWidth < 250;
+  });
+  const narrowProof = await page.evaluate(() => {
+    const bar = document.querySelector('#split-view .proof-bar');
+    const input = bar.querySelector('[data-proof-text]');
+    return { input: input.clientWidth, bar: bar.clientWidth, masters: bar.querySelector(':scope > span').clientWidth, scroll: bar.scrollWidth };
+  });
+  if (narrowProof.input < narrowProof.bar / 2 || !narrowProof.masters || narrowProof.scroll > narrowProof.bar) fail(`${scheme}: split Proof squeezed out the text field or master names ${JSON.stringify(narrowProof)}`);
   await page.click('#split-half', { position: { x: 30, y: 300 } });
   await page.click('[data-scene="grid"]');
   await page.waitForTimeout(150);
@@ -194,6 +206,25 @@ async function run(browser, scheme) {
   if (f.scene !== 'letter' || f.split !== 'grid' || f.focus !== 'split' || !f.letterOn || !/inset/.test(f.edge)) fail(`${scheme}: focused split ${JSON.stringify(f)}`);
   else ok(`${scheme}: clicking the split half focuses it (accent edge), Grid then changes that half, and the editing scenes stay on there`);
   await contrast();
+  const copyFits = await page.locator('#split-view [data-grid-copy]').evaluate((row) => {
+    const box = row.querySelector('select').getBoundingClientRect();
+    return box.right <= row.getBoundingClientRect().right + 1 && box.width >= row.clientWidth / 2;
+  });
+  if (!copyFits) fail(`${scheme}: split Grid clipped the copy format`);
+  await scene('table');
+  const pinned = await page.locator('#split-view').evaluate((view) => {
+    view.scrollLeft = view.scrollWidth;
+    const edge = view.getBoundingClientRect().left;
+    return view.scrollLeft > 0 && ['thead th', 'tbody th'].every((q) => {
+      const cell = view.querySelector(q);
+      const rect = cell.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return Math.abs(rect.left - edge) <= 1 && cell.contains(hit);
+    });
+  });
+  if (!pinned) fail(`${scheme}: split Table lost its glyph column at the far edge`);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await scene('grid');
   await shot('split-grid');
   await page.dblclick('#split-view .grid-cell[data-glyph="v"]');
   await page.waitForTimeout(150);

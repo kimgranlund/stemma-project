@@ -100,6 +100,8 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
 
 ## Decisions
 
+- **2026-12-22. Proof, Grid and Table.** Use the editor’s monospace face for scene controls, master labels, glyph names and values. Keep the font’s own outlines and the drawing selection colour. In narrow split views wrap Proof and Grid controls within their own half. Keep the glyph column visible across Table. Check these behaviours with `scripts/scenes-smoke.cjs`.
+
 - **2026-12-22. Noise canvas controls and overlays.** Keep canvas readouts, menu items, shortcut keys and palette commands monospaced. Invert the selected command. Keep descriptions and report text proportional. In the docked header, shorten the family name before the scene strip. In floating layouts, let the strip scroll.
 
 - **2026-12-22. Masters, Features and Find.** Use monospaced controls and neutral primary actions. Preserve master names in zone headings. At narrow widths put the master location below its name and allow checkbox labels to wrap. Give each italic setting a separate row.

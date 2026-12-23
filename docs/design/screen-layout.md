@@ -156,6 +156,8 @@ The agent asks with its `ask` tool (CLI `ask {json}`): a question, 2 to 6 choice
 
 ## Decisions
 
+- **2026-12-22. Square rail buttons.** Glyphs, Selection, Layers and Metrics act on the glyph. A single rule separates them from Masters and Features, which act across the font. Find works in either scope, so it sits at the foot with space above it. This replaces the line above Find in #749. Keep the same keyboard order and scroll the rail if the window is too short.
+
 - **2026-12-22. Share position editing across Selection and pinned Info.** Kim approved the inspector prototype. Both panels use labelled X and Y fields. Enter or leaving commits a changed number once. Blank, incomplete and Escape restore the stored coordinate without history. Zero is explicit. At narrow widths stack the controls. Keep node type editable in Selection and read-only in Info, retain glyph metrics and reveal addresses on demand. This supersedes the earlier blank-field comparison.
 
 - **2026-12-22. A pane the agent opens or closes waits for the gesture on the canvas to end (#754).** At 1100 px a docked left pane moves the canvas's left edge 240 px, and the drawing with it: a point dragged 40 px (67 units) landed 337 units the other way. Now it lands under the pointer, with every tool in both halves.
