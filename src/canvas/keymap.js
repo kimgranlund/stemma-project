@@ -39,9 +39,9 @@ const ANYWHERE = new Set(['undo', 'redo', 'copy', 'paste', 'zoom', 'master', 'se
  * What a key press asks of the canvas, or null when it is not a canvas shortcut.
  *
  * With only Proof, Grid or Table on screen (inView false) a key that edits the outline does nothing (issue #950). A plain
- * one (Shift alone is plain) is then no shortcut, so the page gets it and a table scrolls. One with Cmd, Ctrl or Alt comes
- * back `refused`: the caller keeps it from the browser and does no more, since there it can reload the page or go back
- * (Cmd-Shift-R, Cmd-Left, Alt-Left), and edits not saved would be lost.
+ * one (Shift alone is plain) is then no shortcut, so the page gets it and a table scrolls. One with Cmd, Ctrl or Alt, and
+ * Backspace always, comes back `refused`: the caller keeps it from the browser and does no more, since there it can reload
+ * the page or go back (Cmd-Shift-R, Cmd-Left, Alt-Left; Backspace in WebKit), and edits not saved would be lost.
  *
  * State (a selection, the cut mode, a clipboard) is the caller's to check.
  * @param {KeyLike} e
@@ -51,7 +51,7 @@ const ANYWHERE = new Set(['undo', 'redo', 'copy', 'paste', 'zoom', 'master', 'se
 export function canvasKey(e, { mac = IS_MAC, inView = true } = {}) {
   const k = commandOf(e, mac);
   if (!k || inView || ANYWHERE.has(k.cmd)) return k;
-  return e.metaKey || e.ctrlKey || e.altKey ? { ...k, refused: true } : null;
+  return e.metaKey || e.ctrlKey || e.altKey || e.key === 'Backspace' ? { ...k, refused: true } : null;
 }
 
 /** @param {KeyLike} e @param {boolean} mac @returns {Record<string, any> | null} */

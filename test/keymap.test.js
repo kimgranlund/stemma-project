@@ -196,7 +196,7 @@ const everyPress = () => {
   return keys.flatMap(([k, code]) => [...Array(16).keys()].map((m) => key(k, code, { metaKey: !!(m & 1), ctrlKey: !!(m & 2), altKey: !!(m & 4), shiftKey: !!(m & 8) })));
 };
 
-test('with only Proof, Grid or Table on screen, every key that edits the outline is refused, or no shortcut when it is plain (issue #950)', () => {
+test('with only Proof, Grid or Table on screen, every key that edits the outline is refused, or no shortcut when it is plain and not Backspace (issue #950)', () => {
   // A new command that must work there is added to this list and to ANYWHERE in keymap.js; any other waits for a letter canvas.
   const anywhere = ['copy', 'cutMode', 'deselectAll', 'escape', 'invertSelection', 'master', 'nextPoint', 'paste', 'redo', 'selectAll', 'undo', 'zoom'];
   for (const onMac of [true, false]) {
@@ -205,14 +205,14 @@ test('with only Proof, Grid or Table on screen, every key that edits the outline
       const k = canvasKey(e, { mac: onMac, inView: true }), off = canvasKey(e, { mac: onMac, inView: false });
       if (k) inView.add(k.cmd);
       if (off && !off.refused) { without.add(off.cmd); assert.deepEqual(off, k, 'a key that works there means the same'); }
-      else if (k) assert.deepEqual(off, e.metaKey || e.ctrlKey || e.altKey ? { ...k, refused: true } : null, JSON.stringify(e));
+      else if (k) assert.deepEqual(off, e.metaKey || e.ctrlKey || e.altKey || e.key === 'Backspace' ? { ...k, refused: true } : null, JSON.stringify(e));
     }
     assert.deepEqual([...without].sort(), anywhere);
     assert.deepEqual([...inView].filter((c) => !without.has(c)).sort(), ['correctDirection', 'delete', 'fitCurve', 'nodeType', 'nudge', 'splitCorner', 'tidyPaths', 'union']);
   }
 });
 
-test('there, a key held with Cmd, Ctrl or Alt is kept from the browser, and a plain one is the page’s (issue #950)', () => {
+test('there, Backspace and a key held with Cmd, Ctrl or Alt are kept from the browser, and another plain one is the page’s (issue #950)', () => {
   const cmd = { metaKey: true }, ctrl = { ctrlKey: true }, alt = { altKey: true }, shift = { shiftKey: true };
   /** @type {[string, boolean, any, boolean][]} what is pressed, on a Mac, the key, refused */
   const rows = [
@@ -228,7 +228,7 @@ test('there, a key held with Cmd, Ctrl or Alt is kept from the browser, and a pl
     ])),
     ...['Backspace', 'Delete', 'Enter'].flatMap((k) => /** @type {[string, boolean, any, boolean][]} */ ([
       [`Cmd-${k}`, true, key(k, k, cmd), true], [`Ctrl-${k}`, false, key(k, k, ctrl), true], [`Alt-${k}`, false, key(k, k, alt), true], [`Alt-Shift-${k}`, false, key(k, k, { ...alt, ...shift }), true],
-      [k, true, key(k, k), false], [`Shift-${k}`, true, key(k, k, shift), false],
+      [k, true, key(k, k), k === 'Backspace'], [`Shift-${k}`, true, key(k, k, shift), k === 'Backspace'], // WebKit goes back a page on Backspace
     ])),
   ];
   for (const [name, onMac, e, refused] of rows) {
@@ -272,15 +272,17 @@ test('the Select tool and the Pen edit nothing there, keep the browser from the 
       for (const [e, ids] of presses) {
         if (e.code === 'KeyR') s.canvas.commitSteps([{ op: 'reversePath', args: { path: s.layer.paths[0].id } }], 'Turned');
         s.canvas.setSelection(ids);
-        const modified = !!(e.metaKey || e.ctrlKey || e.altKey);
-        assert.deepEqual(press(e), { edited: on, taken: on || modified }, `${where}: ${e.code}`);
+        const refused = e.metaKey || e.ctrlKey || e.altKey || e.key === 'Backspace';
+        assert.deepEqual(press(e), { edited: on, taken: on || !!refused }, `${where}: ${e.code}`);
         for (const id of [...s.state.proposals.keys()]) s.tools.commit(id, { reject: true });
         while (s.state.undoStack.length > 1) s.tools.history('undo');
       }
       // A text field keeps its own, everywhere; with another tool in hand they edit nothing, and are still kept from the browser where no letter canvas shows.
-      for (const mods of [cmd, { altKey: true }]) for (const tagName of ['INPUT', 'TEXTAREA', 'SELECT']) assert.deepEqual(press(key('ArrowLeft', 'ArrowLeft', mods), { tagName }), { edited: false, taken: false }, `${where}: ${tagName}`);
+      for (const own of [key('ArrowLeft', 'ArrowLeft', cmd), key('ArrowLeft', 'ArrowLeft', { altKey: true }), key('Backspace', 'Backspace')]) for (const tagName of ['INPUT', 'TEXTAREA', 'SELECT']) assert.deepEqual(press(own, { tagName }), { edited: false, taken: false }, `${where}: ${tagName}`);
       hand = 'hand';
       assert.deepEqual(press(key('r', 'KeyR', { ...cmd, shiftKey: true })), { edited: false, taken: !on }, `${where}: the Hand`);
+      s.canvas.setSelection([]);
+      assert.deepEqual(press(key('Backspace', 'Backspace')), { edited: false, taken: !on }, `${where}: Backspace with the Hand and nothing selected`);
       hand = 'pen';
       for (const [clientX, clientY] of [[0, 0], [90, 0], [90, 90]]) for (const type of ['pointerdown', 'pointerup']) input.dispatchEvent(Object.assign(new Event(type), { button: 0, clientX, clientY }));
       assert.ok(pen.drawing);

@@ -15,8 +15,8 @@
 // canvas (Masters beside Letter): both stages draw the glyph, the bar moves to
 // the half you work in, a drag there moves the point in both and is one undo
 // step, a key acts once, a key that edits the outline does nothing where no
-// letter canvas shows (a plain one is the page's, one with Cmd, Ctrl or Alt is
-// kept from the browser, so an unsaved edit stays), each half zooms on its own, and a two-stage drag frame
+// letter canvas shows (a plain one is the page's; Backspace and one with Cmd, Ctrl
+// or Alt are kept from the browser, so an unsaved edit stays), each half zooms on its own, and a two-stage drag frame
 // fits the 4 ms budget; the scene and split are kept across a reload; every visible piece of text in each
 // scene has 4.5:1 contrast; no page errors.
 
@@ -292,7 +292,7 @@ async function run(browser, scheme) {
   if (back !== 'canvas-wrap') fail(`${scheme}: the bar stayed in ${back} after the split closed`);
 
   // The keys that edit the outline (#950): with no letter canvas on screen they change nothing, and the page gets the
-  // plain ones; beside one, in either half, they act.
+  // plain ones but Backspace; beside one, in either half, they act.
   await page.evaluate(() => { window.addEventListener('keydown', (e) => { window.lastKey = e; }, { capture: true }); });
   const wrong = [], pressed = ['Backspace', 'ArrowRight', 'Enter', 'ControlOrMeta+Shift+KeyR', 'ControlOrMeta+Shift+KeyT', 'ControlOrMeta+Shift+KeyO', 'Control+Alt+Digit1', 'pen Enter'];
   for (const [main, split] of [['proof', null], ['grid', null], ['table', null], ['proof', 'table'], ['letter', 'proof'], ['grid', 'letter']]) {
@@ -317,7 +317,7 @@ async function run(browser, scheme) {
       await page.keyboard.press(k.replace('pen ', ''));
       const r = await page.evaluate(() => ({ edited: stemma.session.font !== window.fontWas || stemma.session.state.proposals.size > window.proposalsWere, taken: window.lastKey.defaultPrevented }));
       const acts = main === 'letter' || split === 'letter';
-      if (r.edited !== acts || r.taken !== (acts || k.includes('+'))) wrong.push({ main, split, k, ...r });
+      if (r.edited !== acts || r.taken !== (acts || k.includes('+') || k === 'Backspace')) wrong.push({ main, split, k, ...r });
       await page.evaluate(() => {
         const { session } = stemma;
         /** @type {HTMLElement} */ (document.querySelector('[data-tool="select"]')).click(); // the bar is hidden in these scenes
@@ -327,9 +327,9 @@ async function run(browser, scheme) {
     }
   }
   if (wrong.length) fail(`${scheme}: keys that edit the outline ${JSON.stringify(wrong)}`);
-  else ok(`${scheme}: ${pressed.length} keys that edit the outline do nothing in Proof, Grid and Table, where the plain ones are the page's, and act beside a letter canvas`);
-  // In Table with an edit not saved, the keys that reload the page or go back in a browser. A scripted key makes
-  // Chromium do neither, so what this shows is that the event is prevented; the page and the edit are checked as well.
+  else ok(`${scheme}: ${pressed.length} keys that edit the outline do nothing in Proof, Grid and Table, where the plain ones but Backspace are the page's, and act beside a letter canvas`);
+  // In Table with an edit not saved, the keys that reload the page or go back in a browser (Backspace in WebKit). A
+  // scripted key makes Chromium do neither, so what this shows is that the event is prevented; the page and the edit are checked as well.
   await page.evaluate(() => {
     const { canvas } = stemma.session;
     canvas.setSplit(null); canvas.setScene('letter'); canvas.setGlyph('n'); canvas.setSelection(['n16']);
@@ -338,7 +338,7 @@ async function run(browser, scheme) {
     window.samePage = true; window.fontWas = stemma.session.font;
   });
   const lost = [];
-  for (const k of ['ControlOrMeta+Shift+KeyR', 'ControlOrMeta+ArrowLeft', 'Alt+ArrowLeft']) {
+  for (const k of ['ControlOrMeta+Shift+KeyR', 'ControlOrMeta+ArrowLeft', 'Alt+ArrowLeft', 'Backspace', 'Shift+Backspace']) {
     await page.evaluate(() => { window.lastKey = null; });
     await page.keyboard.press(k);
     await page.waitForTimeout(150);
@@ -346,14 +346,14 @@ async function run(browser, scheme) {
     if (!r.samePage || !r.edit || !r.prevented) lost.push({ k, ...r });
   }
   if (lost.length) fail(`${scheme}: in Table with an edit not saved ${JSON.stringify(lost)}`);
-  else ok(`${scheme}: in Table with an edit not saved, Cmd-Shift-R, Cmd-Left and Alt-Left are kept from the browser, and the page and the edit stay`);
+  else ok(`${scheme}: in Table with an edit not saved, Cmd-Shift-R, Cmd-Left, Alt-Left and Backspace are kept from the browser, and the page and the edit stay`);
   // A text field there keeps them: the event is not prevented.
   await scene('proof');
   await page.focus('#scene-view [data-proof-text]');
   const field = [];
-  for (const k of ['Alt+ArrowLeft', 'ControlOrMeta+ArrowLeft']) { await page.keyboard.press(k); field.push(await page.evaluate(() => window.lastKey.defaultPrevented)); }
-  if (field.some(Boolean)) fail(`${scheme}: the Proof text lost Alt-Left or Cmd-Left ${field}`);
-  else ok(`${scheme}: the Proof text keeps Alt-Left and Cmd-Left`);
+  for (const k of ['Backspace', 'Alt+ArrowLeft', 'ControlOrMeta+ArrowLeft']) { await page.keyboard.press(k); field.push(await page.evaluate(() => window.lastKey.defaultPrevented)); }
+  if (field.some(Boolean)) fail(`${scheme}: the Proof text lost Backspace, Alt-Left or Cmd-Left ${field}`);
+  else ok(`${scheme}: the Proof text keeps Backspace, Alt-Left and Cmd-Left`);
   await page.evaluate(() => { stemma.session.tools.history('undo'); const { canvas } = stemma.session; canvas.setSplit(null); canvas.setSelection([]); });
 
   // The scene survives a reload.
