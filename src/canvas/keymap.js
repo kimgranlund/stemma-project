@@ -2,7 +2,7 @@
 // pure (a key event's fields in, a command out), so the shortcuts are tested
 // without a DOM and the Select tool only carries the command out.
 //
-//   canvasKey(e, { mac, inView })  -> { cmd, ...params } | null; one that edits only with a letter canvas in view
+//   canvasKey(e, { mac, inView })  -> { cmd, ...params, refused? } | null; one that edits only with a letter canvas in view
 //   cmdKey(e, mac)         Cmd on a Mac, Ctrl elsewhere
 //   IS_MAC                 which of the two this is, for the labels too (src/ui/keyLabels.js)
 //   ALT_NAME               the Alt key's name here: Option on a Mac
@@ -36,8 +36,13 @@ const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowD
 const ANYWHERE = new Set(['undo', 'redo', 'copy', 'paste', 'zoom', 'master', 'selectAll', 'deselectAll', 'invertSelection', 'nextPoint', 'cutMode', 'escape']);
 
 /**
- * What a key press asks of the canvas, or null when it is not a canvas shortcut. With only Proof, Grid or Table on
- * screen (inView false) a key that edits the outline is none, so the page gets it (issue #950).
+ * What a key press asks of the canvas, or null when it is not a canvas shortcut.
+ *
+ * With only Proof, Grid or Table on screen (inView false) a key that edits the outline does nothing (issue #950). A plain
+ * one (Shift alone is plain) is then no shortcut, so the page gets it and a table scrolls. One with Cmd, Ctrl or Alt comes
+ * back `refused`: the caller keeps it from the browser and does no more, since there it can reload the page or go back
+ * (Cmd-Shift-R, Cmd-Left, Alt-Left), and edits not saved would be lost.
+ *
  * State (a selection, the cut mode, a clipboard) is the caller's to check.
  * @param {KeyLike} e
  * @param {{ mac?: boolean, inView?: boolean }} [o] inView: a letter canvas (Letter, Line or Masters) shows, in either half
@@ -45,7 +50,8 @@ const ANYWHERE = new Set(['undo', 'redo', 'copy', 'paste', 'zoom', 'master', 'se
  */
 export function canvasKey(e, { mac = IS_MAC, inView = true } = {}) {
   const k = commandOf(e, mac);
-  return k && (inView || ANYWHERE.has(k.cmd)) ? k : null;
+  if (!k || inView || ANYWHERE.has(k.cmd)) return k;
+  return e.metaKey || e.ctrlKey || e.altKey ? { ...k, refused: true } : null;
 }
 
 /** @param {KeyLike} e @param {boolean} mac @returns {Record<string, any> | null} */

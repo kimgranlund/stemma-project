@@ -10,7 +10,7 @@
 import { findPoint } from '../core/model.js';
 import { editingInView } from '../core/scenes.js';
 import { startDraft, addNode, dragNode, closeTarget, lastNode, toStep, previewRows } from './penDraft.js';
-import { canvasKey, cmdKey, onKeyboardControl } from './keymap.js';
+import { cmdKey, onKeyboardControl } from './keymap.js';
 
 /** Open-path end nodes, for resuming: [{ id, x, y, other }]. */
 function openEnds(layer) {
@@ -128,8 +128,8 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
     if (e.key === 'Escape' && input.ownerDocument.querySelector(':popover-open, dialog[open]')) return;
     if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); cancel('Pen: draft cancelled'); }
     // Enter on a control reached by the keyboard presses the control (issue #396), and with no letter canvas in view it
-    // draws nothing (canvasKey, issue #950); the draft waits.
-    else if (e.key === 'Enter' && canvasKey(e, { inView: editingInView(s()) }) && !onKeyboardControl(e.target)) { e.stopImmediatePropagation(); e.preventDefault(); finish(false); }
+    // draws nothing (canvasKey, issue #950; the Select tool keeps a refused one from the browser); the draft waits.
+    else if (e.key === 'Enter' && !onKeyboardControl(e.target) && editingInView(s())) { e.stopImmediatePropagation(); e.preventDefault(); finish(false); }
   }
 
   input.addEventListener('pointerdown', onPointerDown, { signal });

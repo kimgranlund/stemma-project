@@ -333,6 +333,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (!k) return;
     // A control reached by the keyboard keeps Enter, Delete and the arrows (keymap.js, yieldsToControl; issue #396).
     if (onKeyboardControl(e.target) && yieldsToControl(k, e)) return;
+    if (k.refused) { e.preventDefault(); return; } // whatever the tool: no scene without a letter canvas shows which is in hand
     // Undo and the master in view work whatever the tool.
     if (k.cmd === 'undo' || k.cmd === 'redo') { e.preventDefault(); session.recorded(k.cmd, () => session.tools.history(k.cmd)); return; }
     // Zooming, like panning, works whatever the tool.
