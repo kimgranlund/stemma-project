@@ -189,7 +189,7 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
   }
 
   const { missing, repeated: all } = await (drive ?? drain)(assignGlyphIds(font, mint ?? (() => ulid())));
-  const repeated = all.filter(([name]) => !r.sharing.has(name)); // the line about the file they share says it
+  const repeated = all.length ? firstOfEachFile(font, all) : []; // the line about the file they share says the rest
   if (missing.length) {
     report.problems.push({ problem: `${missing.length} glyph${missing.length === 1 ? '' : 's'} had no Stemma glyph id`, fix: 'Ids were assigned and are written on the next save.', places: missingIdPlaces(font, missing) });
   }
@@ -209,6 +209,14 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
 const GLYPH_ID_AT = ['lib', 'com.stemma.glyphId'];
 /** @param {any} font @param {string} name */
 const idPlace = (font, name) => ({ file: '', at: GLYPH_ID_AT, glyph: name, master: font.glyphs[name].layers[font.defaultMaster] ? font.defaultMaster : Object.keys(font.glyphs[name].layers)[0] });
+
+/** The repeats whose id was in a file of their own: the first glyph of each file, since a later one has the id only as the file's. @param {any} font @param {[string, string][]} repeated */
+function firstOfEachFile(font, repeated) {
+  const contents = new Map(font.masters.map((/** @type {any} */ m) => [m.id, m.ufo.contents])), first = new Map();
+  const fileOf = (/** @type {string} */ name) => { const { master } = idPlace(font, name); return `${master}/${contents.get(master)?.[name] ?? name}`; };
+  for (const name of Object.keys(font.glyphs)) { const file = fileOf(name); if (!first.has(file)) first.set(file, name); }
+  return repeated.filter(([name]) => first.get(fileOf(name)) === name);
+}
 
 /** The place of each missing id: one for glyphs that are read from one file, the first glyph's. @param {any} font @param {string[]} names @returns {import('../core/problemIds.js').ProblemPlace[]} */
 function missingIdPlaces(font, names) {

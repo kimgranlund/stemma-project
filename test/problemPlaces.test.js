@@ -27,6 +27,9 @@ const instance = (/** @type {string} */ name, file = '') => `<instance name="${n
 const skill = (/** @type {string} */ name, /** @type {string[]} */ ...lines) => `---\nname: ${name}\ndescription: What it does\n${lines.join('\n')}\n---\n\nSteps.\n`;
 const bad = '<key>params</key><dict><key>depth</key><real>1e999</real></dict>';
 
+const GLYPH_ID = /(<key>com\.stemma\.glyphId<\/key>\s*<string>)([^<]*)(<\/string>)/;
+const idOfN = (/** @type {string} */ t, /** @type {(p: string) => string} */ all) => t.replace(GLYPH_ID, `$1${GLYPH_ID.exec(all(N))?.[2]}$3`);
+
 /** More kinds, on richFont. @type {[string, import('./support/problemKinds.js').Edits][]} */
 const MORE = [
   ['a component by its id and one with none, and an anchor', { [NN]: (t) => t.replaceAll('base="n"', 'base="n" xScale="1OO"').replace(' identifier="c2"', '').replace(/(<anchor[^>]*) y="[^"]*"/, '$1 y=""') }],
@@ -39,6 +42,8 @@ const MORE = [
   ['one file for two glyphs in two masters', { [`${LIGHT}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>v.glif<'), [`${BOLD}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>v.glif<') }],
   ['one file for three glyphs', { [`${LIGHT}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>nn.glif<').replace('>v.glif<', '>nn.glif<') }],
   ['a glyph with no id that shares a file in another master only', { [`${LIGHT}glyphs/o.glif`]: noId, [`${BOLD}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>n.glif<') }],
+  ['a glyph with another\'s id in its own file that shares a file in another master only', { [`${LIGHT}glyphs/o.glif`]: idOfN, [`${BOLD}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>n.glif<') }],
+  ['a glyph with another\'s id whose file a third glyph shares', { [`${LIGHT}glyphs/o.glif`]: idOfN, [`${LIGHT}glyphs/contents.plist`]: (t) => t.replace('>v.glif<', '>o.glif<') }],
   ['two glyphs of one file with no id', { [N]: noId, [`${LIGHT}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>n.glif<') }],
   ['a glyph only one master has, listed with another\'s file', { [`${LIGHT}glyphs/contents.plist`]: unlist, [`${MEDIUM}glyphs/contents.plist`]: unlist, [`${BOLD}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>n.glif<') }],
   ['a list and a dictionary for the units per em', { [`${LIGHT}fontinfo.plist`]: (t) => t.replace('<integer>1000</integer>', '<array><real>1OO</real></array>'), [`${BOLD}fontinfo.plist`]: (t) => t.replace('<integer>1000</integer>', '<dict><key>a</key><integer>1</integer></dict>') }],
@@ -143,6 +148,19 @@ const EXPECTED = {
     'masters-differ | Bold glyphs/n.glif | point ids o |  | o m-bold',
     'unlisted | Bold glyphs/o.glif |  |  | m-bold',
     'no-glyph-id | Light glyphs/o.glif | lib com.stemma.glyphId |  | o m-light',
+  ],
+  'a glyph with another\'s id in its own file that shares a file in another master only': [
+    'shared-file | Bold glyphs/contents.plist | o | "n.glif" > undefined | o m-bold',
+    'masters-differ | Bold glyphs/n.glif | point ids o |  | o m-bold',
+    'unlisted | Bold glyphs/o.glif |  |  | m-bold',
+    'repeated-glyph-id | Light glyphs/o.glif | lib com.stemma.glyphId | "ULID" > ULID | o m-light',
+  ],
+  'a glyph with another\'s id whose file a third glyph shares': [
+    'shared-file | Light glyphs/contents.plist | v | "o.glif" > undefined | v m-light',
+    'masters-differ | Medium glyphs/v.glif | point ids v |  | v m-medium',
+    'masters-differ | Bold glyphs/v.glif | point ids v |  | v m-bold',
+    'unlisted | Light glyphs/v.glif |  |  | m-light',
+    'repeated-glyph-id | Light glyphs/o.glif | lib com.stemma.glyphId | "ULID" > ULID | o m-light',
   ],
   'two glyphs of one file with no id': [
     'shared-file | Light glyphs/contents.plist | o | "n.glif" > undefined | o m-light',
