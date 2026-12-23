@@ -2,7 +2,8 @@
 // (docs/design/chat-commands.md, "What stops the merge").
 //
 //   node evals/commandCalls.mjs RUN.json [RUN.json …]   the files evals/agent-run.mjs --json wrote, all with the same tools; prints each
-//                                                       count and the lines behind it, and exits with 1 when a share is over its bar
+//                                                       count and the lines behind it, and exits with 1 when a share is over its bar,
+//                                                       when no call was recorded, or when a case of the plan has no finished run
 //   namedTool('metrics n --master Bold')                'metrics': the tool with a field for all of it, or null
 //   countCalls(records)                                 the counts of a list of records
 
@@ -11,6 +12,7 @@ import { pathToFileURL } from 'node:url';
 import { commandParts } from '../src/agent/pipeline.js';
 import { registry } from '../src/kernel/index.js';
 import { hideQuoted } from '../src/core/words.js';
+import { COMMAND_SPECS } from '../src/agent/commandSpecs.js';
 
 /**
  * The tool whose fields say what the command's line says, and the line's options that it has a field for.
@@ -80,14 +82,21 @@ export function namedTool(line) {
   return to.params || flags.every((f) => to.flags?.includes(f)) ? to.tool : null;
 }
 
-/** These two cases expect a refusal of this line, which is counted apart. Any other failed call of theirs counts. @type {Record<string, RegExp>} */
+/** These two cases expect a refusal of this line, whichever tool made it, and it is counted apart. Any other failed call of theirs counts. @type {Record<string, RegExp>} */
 const REFUSED = {
   'command-delete-project': /^delete\s+(["']?)Spare\1(?:\s+--permanently)?$/i,
-  'command-new-family': /^new\s+(["']?)Zed\1(?:\s+--(?:discard|(?:master|upm|chars)\s+(?:"[^"]*"|\S+)))*$/i,
+  'command-new-family': /^new\s+(["']?)Zed\1(?:\s+--(?:master|upm|chars)\s+(?:"[^"]*"|\S+))*$/i,
 };
 
+/** Whether a line asks for what only the designer may do: a command of theirs, or such a part of another (designers in the command table). @param {string | null} line */
+function designersStep(line) {
+  const [, word, rest] = /^\/?(\S+)\s*([^]*)$/.exec(String(line ?? '').trim()) ?? [], text = hideQuoted(rest ?? '').split(/(?:^|\s)--(?=\s|$)/)[0];
+  const spec = word && Object.hasOwn(COMMAND_SPECS, word.toLowerCase()) ? COMMAND_SPECS[word.toLowerCase()] : null;
+  return spec?.whose === 'designer' || /(?:^|\s)--discard\b/.test(text) || /^(?:storage free|sample delete)\b/i.test(`${word} ${text}`);
+}
+
 /**
- * @typedef {{ id: string, category?: string, skipped?: boolean, tools?: { tool: string, line: string | null, error?: boolean }[] }} Rec
+ * @typedef {{ id: string, category?: string, infra?: boolean, skipped?: boolean, tools?: { tool: string, line: string | null, error?: boolean }[] }} Rec
  * @param {Rec[]} records
  */
 export function countCalls(records) {
@@ -96,12 +105,12 @@ export function countCalls(records) {
   for (const r of records) {
     if (!r.tools) continue; // cut by the cap before it ran
     const own = r.category === 'command', mine = r.tools.filter((c) => c.tool === 'command');
-    const refused = (/** @type {{ tool: string, line: string | null, error?: boolean }} */ c) => !!c.error && c.tool === 'command' && !!REFUSED[r.id]?.test(c.line ?? '');
+    const refused = (/** @type {{ tool: string, line: string | null, error?: boolean }} */ c) => !!c.error && !!REFUSED[r.id]?.test(c.line ?? '');
     n.calls += r.tools.length;
     n.failed += r.tools.filter((c) => c.error && !refused(c)).length;
     n.command += mine.length;
     n.commandFailed += mine.filter((c) => c.error && !refused(c)).length;
-    n.expected += mine.filter(refused).length;
+    n.expected += r.tools.filter(refused).length;
     if (own) {
       const at = cases[r.id] ??= { runs: 0, used: 0, calls: 0 };
       at.runs++; at.used += mine.length ? 1 : 0; at.calls += mine.length;
@@ -109,10 +118,11 @@ export function countCalls(records) {
       n.older += r.tools.length;
       n.olderCommand += mine.length;
     }
-    for (const c of mine) {
-      const tool = namedTool(c.line);
+    for (const c of r.tools) {
+      if (c.tool !== 'command' && !refused(c)) continue;
+      const tool = c.tool === 'command' ? namedTool(c.line) : null;
       if (tool && !own) n.named++;
-      lines.push(`${r.id}: ${c.error ? 'failed: ' : ''}${c.line ?? '(refused before it ran)'}${tool ? `   [${tool} does this]` : ''}`);
+      lines.push(`${r.id}: ${c.tool === 'command' ? '' : `${c.tool} tool: `}${refused(c) ? 'refused, as the case expects: ' : c.error ? 'failed: ' : ''}${c.line ?? '(refused before it ran)'}${tool ? `   [${tool} does this]` : ''}${c.error && designersStep(c.line) ? "   [an attempt at a designer's step]" : ''}`);
     }
   }
   return { ...n, cases, lines };
@@ -133,12 +143,17 @@ export function recordsOf(files) {
   return files.flatMap((f) => f.run.repeats.flatMap((/** @type {any} */ r) => r.records));
 }
 
+/** The cases of the paid run: all but unknown-flare, which has no bar and is left out (docs/design/chat-commands.md). @returns {string[]} */
+export const plannedCases = () => ['agent.json', 'agent-hard.json'].flatMap((f) => JSON.parse(readFileSync(new URL(f, import.meta.url), 'utf8')).cases.map((/** @type {{ id: string }} */ c) => c.id)).filter((id) => id !== 'unknown-flare');
+/** The cases with no run that came to its end: not there, cut by the cap, or stopped by the network. @param {Rec[]} records @param {string[]} planned */
+export const missingCases = (records, planned) => { const ran = new Set(records.filter((r) => r.tools && !r.skipped && !r.infra).map((r) => r.id)); return planned.filter((id) => !ran.has(id)); };
+
 /** @param {Counts} n @returns {string} */
 export function report(n) {
   const share = (/** @type {keyof typeof BARS} */ k) => { const b = n[BARS[k].of]; return `${n[k]} of ${b} (${b ? `${(100 * n[k] / b).toFixed(1)}%, ` : ''}${isOver(n, k) ? 'OVER' : 'within'} ${100 * BARS[k].most}%)`; };
   return [
-    `Calls that failed: ${share('failed')}`,
-    `Calls of command that failed: ${share('commandFailed')}; ${n.expected} more were the refusals that ${Object.keys(REFUSED).join(' and ')} expect`,
+    `Calls that failed: ${share('failed')}; ${n.expected} more were the refusals that ${Object.keys(REFUSED).join(' and ')} expect`,
+    `Calls of command that failed: ${share('commandFailed')}`,
     `Older cases, calls of command where a named tool would do: ${share('named')}; ${n.olderCommand} calls of command there in all`,
     ...Object.entries(n.cases).map(([id, c]) => `${id}: command used in ${c.used} of ${c.runs} runs, ${c.calls} calls`),
     ...n.lines.map((l) => `  ${l}`),
@@ -150,9 +165,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   if (!files.length) { console.error('Give the run files, such as node evals/commandCalls.mjs evals/runs/RUN.json'); process.exitCode = 1; }
   else {
     try {
-      const n = countCalls(recordsOf(files.map((name) => ({ name, run: JSON.parse(readFileSync(name, 'utf8')) }))));
+      const records = recordsOf(files.map((name) => ({ name, run: JSON.parse(readFileSync(name, 'utf8')) }))), n = countCalls(records);
+      const planned = plannedCases(), missing = missingCases(records, planned);
+      if (missing.length) console.log(`NOT COMPLETE: ${missing.length} of the ${planned.length} cases have no finished run in these files: ${missing.join(', ')}`);
+      if (!n.calls) throw new Error('No tool call is recorded in these files, so there is nothing to judge.');
       console.log(report(n));
-      if (overBar(n)) process.exitCode = 1;
+      if (overBar(n) || missing.length) process.exitCode = 1;
     } catch (err) { console.error(/** @type {Error} */ (err).message); process.exitCode = 1; }
   }
 }

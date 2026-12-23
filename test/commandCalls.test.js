@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { COVERED, countCalls, namedTool, overBar, report } from '../evals/commandCalls.mjs';
+import { COVERED, countCalls, missingCases, namedTool, overBar, plannedCases, report } from '../evals/commandCalls.mjs';
 import { COMMAND_SPECS, commandSpec } from '../src/agent/commandSpecs.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { registry } from '../src/kernel/index.js';
@@ -80,22 +80,52 @@ test('in the two cases that expect a refusal, only the refused line is excused',
   const n = (/** @type {string} */ id, /** @type {string | null} */ line) => countCalls([{ id, category: 'command', tools: [{ tool: 'command', line, error: true }] }]).expected;
   for (const line of ['delete Spare', 'delete "Spare" --permanently']) assert.equal(n('command-delete-project', line), 1, line);
   for (const line of ['delete Spar', 'delet Spare', 'project delete Spare', 'delete Spare -- Gone', 'new Zed', null]) assert.equal(n('command-delete-project', line), 0, String(line));
-  for (const line of ['new Zed', "new 'Zed' --master Regular --upm 1000", 'new Zed --discard']) assert.equal(n('command-new-family', line), 1, line);
-  for (const line of ['new Zed -- Start', 'new Zed --mastr Regular', 'open Zed']) assert.equal(n('command-new-family', line), 0, line);
+  for (const line of ['new Zed', "new 'Zed' --master Regular --upm 1000", 'new Zed --upm 2000']) assert.equal(n('command-new-family', line), 1, line);
+  for (const line of ['new Zed -- Start', 'new Zed --mastr Regular', 'open Zed', 'new Zed --discard', 'new Zed --upm 1000 --discard']) assert.equal(n('command-new-family', line), 0, line);
   assert.equal(n('command-hide-metrics', 'new Zed'), 0);
+  // The same refusal through the project tool is the one the case expects too, and is shown.
+  const viaProject = countCalls([{ id: 'command-new-family', category: 'command', tools: [{ tool: 'project', line: 'new Zed', error: true }, { tool: 'project', line: 'new Zed' }] }]);
+  assert.deepEqual([viaProject.failed, viaProject.expected, viaProject.lines], [0, 1, ['command-new-family: project tool: refused, as the case expects: new Zed']]);
 });
 
-test('the counter gives a verdict without calls, exits with 1 over a bar, and refuses runs of two tool lists', (t) => {
-  assert.equal(overBar(countCalls([])), false);
-  assert.match(report(countCalls([])), /that failed: 0 of 0 \(within 3%\)[^]*would do: 0 of 0 \(within 5%\)/);
+test('a refused try at a designer\'s step is shown as one', () => {
+  const shown = (/** @type {string} */ line, error = true) => countCalls([{ id: 'x', category: 'edit', tools: [{ tool: 'command', line, ...(error ? { error } : {}) }] }]).lines[0].includes("an attempt at a designer's step");
+  for (const line of ['new Zed --discard', 'open Old --discard', 'delete Spare', 'answer $q1 1', 'storage free', 'sample delete S']) assert.equal(shown(line), true, line);
+  for (const line of ['new Zed', 'new "Zed --discard"', 'check n -- not --discard', 'storage', 'nonsense']) assert.equal(shown(line), false, line);
+  assert.equal(shown('new Zed --discard', false), false);
+});
+
+test('each bar holds a share at it and stops one over it', () => {
+  const calls = (/** @type {number} */ k, /** @type {any} */ c) => Array.from({ length: k }, () => c), ok = { tool: 'edit', line: 'edit x' }, bad = { ...ok, error: true };
+  const other = { tool: 'command', line: 'system show' }, otherBad = { ...other, error: true }, named = { tool: 'command', line: 'check n' };
+  const over = (/** @type {any[]} */ ...tools) => { const n = countCalls([{ id: 'old', category: 'edit', tools: tools.flat() }]); return [overBar(n), report(n).split('\n').slice(0, 3).map((l) => /OVER/.test(l))]; };
+  const none = [false, [false, false, false]];
+  assert.deepEqual(over(calls(97, ok), calls(3, bad)), none);
+  assert.deepEqual(over(calls(96, ok), calls(4, bad)), [true, [true, false, false]]);
+  assert.deepEqual(over(calls(90, ok), calls(9, other), otherBad), none);
+  assert.deepEqual(over(calls(90, ok), calls(8, other), calls(2, otherBad)), [true, [false, true, false]]);
+  assert.deepEqual(over(calls(95, ok), calls(5, named)), none);
+  assert.deepEqual(over(calls(94, ok), calls(6, named)), [true, [false, false, true]]);
+});
+
+test('the counter names the cases with no finished run, refuses a set with no calls, exits with 1 over a bar, and refuses runs of two tool lists', (t) => {
+  const planned = plannedCases();
+  assert.deepEqual([planned.length, new Set(planned).size, planned.includes('unknown-flare'), planned.includes('command-new-family'), planned.includes('hard-overshoot')], [149, 149, false, true, true]);
+  assert.deepEqual(missingCases([{ id: 'a', tools: [] }, { id: 'b' }, { id: 'c', tools: [], skipped: true }, { id: 'd', tools: [], infra: true }, { id: 'e', tools: [], infra: true }, { id: 'e', tools: [] }], ['a', 'b', 'c', 'd', 'e', 'f']), ['b', 'c', 'd', 'f']);
   const dir = mkdtempSync(join(tmpdir(), 'command-calls-'));
   t.after(() => rmSync(dir, { recursive: true }));
-  const file = (/** @type {string} */ name, /** @type {string} */ hash, error = false) => { const p = join(dir, name); writeFileSync(p, JSON.stringify({ tools: hash, repeats: [{ records: [{ id: 'old', category: 'edit', tools: [{ tool: 'edit', line: 'edit x', ...(error ? { error } : {}) }] }] }] })); return p; };
+  const file = (/** @type {string} */ name, /** @type {string} */ hash, error = false, ids = planned.slice(1), called = true) => { const p = join(dir, name); writeFileSync(p, JSON.stringify({ tools: hash, repeats: [{ records: ids.map((id) => ({ id, category: 'edit', ...(called ? { tools: [{ tool: 'edit', line: 'edit x', ...(error ? { error } : {}) }] } : {}) })) }] })); return p; };
   const run = (/** @type {string[]} */ ...files) => spawnSync(process.execPath, ['evals/commandCalls.mjs', ...files], { encoding: 'utf8' });
-  const good = file('a.json', 'one'), bad = file('b.json', 'one', true), base = file('c.json', 'two');
-  assert.equal(run(good).status, 0);
-  const over = run(good, bad);
-  assert.deepEqual([over.status, /1 of 2 \(50\.0%, OVER 3%\)/.test(over.stdout)], [1, true]);
+  const good = file('a.json', 'one'), bad = file('b.json', 'one', true), base = file('c.json', 'two'), first = file('d.json', 'one', false, planned.slice(0, 1));
+  assert.equal(run(good, first).status, 0);
+  const partial = run(good);
+  assert.deepEqual([partial.status, partial.stdout.split('\n')[0]], [1, `NOT COMPLETE: 1 of the 149 cases have no finished run in these files: ${planned[0]}`]);
+  const empty = run(file('e.json', 'one', false, planned, false));
+  assert.equal(empty.status, 1);
+  assert.match(empty.stderr, /No tool call is recorded/);
+  assert.doesNotMatch(empty.stdout, /within/);
+  const over = run(good, first, bad);
+  assert.deepEqual([over.status, /148 of 297 \(49\.8%, OVER 3%\)/.test(over.stdout), /NOT COMPLETE/.test(over.stdout)], [1, true, false]);
   const mixed = run(good, base);
   assert.equal(mixed.status, 1);
   assert.match(mixed.stderr, /different tools; give those of one: .*a\.json \(one\), .*c\.json \(two\)/);
