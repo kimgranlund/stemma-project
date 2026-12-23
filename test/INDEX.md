@@ -17,6 +17,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `buildIndexes.test.js` | The entry-file builder's checks on a fixture repo (scripts/build-indexes.mjs): AGENTS.md's rule route table, generated from the rules' `paths:` front matter (issue #418), fails … |
 | `caller.test.js` | The caller kind goes with each call (issue #300): the agent's call holds its caller only while it starts, so a line the person types while an agent's tool waits is the person's, … |
 | `canvas.test.js` | Tests `src/canvas/hittest.js`, `src/canvas/view.js`, `src/core/svgpath.js`. |
+| `canvasNote.test.js` | The message over the canvas (src/ui/canvasNote.js) and what Copy and Paste say there when no scene in view has the status line (src/canvas/selectTool.js; … |
 | `cffWrite.test.js` | The CFF writer of the .otf export (src/export/cffWrite.js, issue #487). |
 | `characterSets.test.js` | Full character inventory (#834). |
 | `chat.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |

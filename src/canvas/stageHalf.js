@@ -42,11 +42,11 @@ import { masterOfTarget } from '../core/model.js';
 
 /**
  * @param {{ name: 'main' | 'split', svg: SVGSVGElement, session: any, scene: () => string | null, focused: () => boolean,
- *   tool: () => string, clipboard: { copied: any }, requestRender: () => void, onStatus: (s: any) => void, onEmptyClick: (half: StageHalf, p: { x: number, y: number }) => void,
+ *   tool: () => string, clipboard: { copied: any }, requestRender: () => void, onStatus: (s: any) => void, tell?: (text: string, o: { ms: number }) => void, onEmptyClick: (half: StageHalf, p: { x: number, y: number }) => void,
  *   onFit: (half: StageHalf) => void, onRelease: (half: StageHalf) => void }} o  onRelease: the last pointer pressed on the stage was let go or cancelled
  * @returns {StageHalf}
  */
-export function createStageHalf({ name, svg, session, scene, focused, tool, clipboard, requestRender, onStatus, onEmptyClick, onFit, onRelease }) {
+export function createStageHalf({ name, svg, session, scene, focused, tool, clipboard, requestRender, onStatus, tell, onEmptyClick, onFit, onRelease }) {
   const ac = new AbortController(); // P7: dispose() takes the half's listeners and its tools' with it
   const stage = createStage(svg, { idPrefix: name === 'main' ? '' : `${name}-` });
   const input = stage.input;
@@ -56,7 +56,7 @@ export function createStageHalf({ name, svg, session, scene, focused, tool, clip
   const view = inHand(shown);
   // Pointer presses reach only the half they land in; a key press goes to the focused half's tools alone.
   const select = createSelectTool({
-    session, view, input, requestRender, onStatus,
+    session, view, input, requestRender, onStatus, tell,
     onEmptyClick: (p) => onEmptyClick(half, p),
     isActive: () => focused() && (tool() === 'select' || tool() === 'lasso'),
     hasKeys: focused,
