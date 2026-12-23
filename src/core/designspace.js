@@ -210,13 +210,12 @@ const locKey = (loc, axes) => axes.map((a) => fmt(loc[a.tag] ?? 0)).join(',');
  * One thing wrong with a font's masters, axes or instances, told so that the same fault is known again after an edit:
  * its kind, the id of what has it, the axis it is about and the bad values, apart from the sentence, which holds names.
  * For two masters at one place, `pair` holds both, by id, each with its place and the axes it gives no coordinate on.
+ * For an instance's coordinate, `tag` is the one it is written under, since the font may have no axis with that tag.
  * listed: designspaceProblems shows it; where several faults share one sentence or one place, it shows the first.
- * @typedef {{ kind: string, id: string, axis: AxisRecord | null, values: unknown[], text: string, listed: boolean, pair?: PlacedMaster[] }} DesignspaceFault
+ * @typedef {{ kind: string, id: string, axis: AxisRecord | null, values: unknown[], text: string, listed: boolean, pair?: PlacedMaster[], tag?: string }} DesignspaceFault
  */
 /** @typedef {{ id: string, name: string, at: Record<string, number>, lacks: Set<string> }} PlacedMaster */
 
-/** Faults of these kinds are told by their value and how often it is there, since a repeated name or tag is nobody's in particular. */
-const COUNTED = new Set(['master name', 'axis tag twice']);
 /** While one of these is there, a step by id reaches two records. */
 const REPEATED_ID = new Set(['axis id', 'master id', 'instance id']);
 
@@ -287,8 +286,8 @@ function faultsOf(font) {
     if (inst.linkedMaster && !mids.has(inst.linkedMaster)) add('instance link', inst.id, null, [inst.linkedMaster], `instance ${inst.styleName} follows master ${inst.linkedMaster}, which does not exist`);
     for (const [tag, c] of Object.entries(inst.location ?? {})) {
       if (!tags.has(tag)) add('instance axis', inst.id, null, [tag], `instance ${inst.styleName} sits on ${tag}, which is not an axis`);
-      const v = c?.design ?? c?.user, axis = axisOf(tag);
-      if (!Number.isFinite(v)) add('instance place', inst.id, axis, axis ? [v] : [v, tag], `instance ${inst.styleName}: ${tag} is not a number`);
+      const v = c?.design ?? c?.user;
+      if (!Number.isFinite(v)) add('instance place', inst.id, null, [v], `instance ${inst.styleName}: ${tag} is not a number`, { tag });
     }
   }
   return { axes, faults };
@@ -344,8 +343,9 @@ function samePair(was, now, axes) {
 
 /**
  * The faults a font has that it did not have before an edit. A fault is the same when its kind, what has it and the bad
- * values are, so one bad value changed into another is new; a rename or a retag makes nothing new. A repeated name or
- * tag is new when there are more of it. While an id is repeated every fault counts, since a step by id reaches both records.
+ * values are, so one bad value changed into another is new; a rename or a retag makes nothing new. Of faults that are
+ * the same, such as a name three masters have, those are new that there are more of. While an id is repeated every
+ * fault counts, since a step by id reaches both records.
  * @param {Font} before
  * @param {Font} after
  * @returns {DesignspaceFault[]}
@@ -355,13 +355,17 @@ export function newDesignspaceFaults(before, after) {
   if (!now.faults.length || now.faults.some((f) => REPEATED_ID.has(f.kind))) return now.faults;
   const was = faultsOf(before);
   const axes = sameAxes(was.axes, now.axes);
+  /** Whether a tag now is one from before, or its axis had that one. @param {string | undefined} now @param {string | undefined} before */
+  const sameTag = (now, before) => now === before || [...axes].some(([a, b]) => a.tag === now && b.tag === before);
   /** @param {DesignspaceFault} f @param {DesignspaceFault} o */
   const same = (f, o) => f.kind === o.kind && f.id === o.id && (f.axis ? axes.get(f.axis) === o.axis : !o.axis)
     && f.values.length === o.values.length && f.values.every((v, i) => Object.is(v, o.values[i]))
-    && (!f.pair || samePair(o.pair ?? [], f.pair, axes));
-  return now.faults.filter((f, i) => {
-    const had = was.faults.filter((o) => same(f, o)).length;
-    return COUNTED.has(f.kind) ? now.faults.slice(0, i).filter((o) => o.kind === f.kind && o.values[0] === f.values[0]).length >= had : !had;
+    && sameTag(f.tag, o.tag) && (!f.pair || samePair(o.pair ?? [], f.pair, axes));
+  const left = [...was.faults];
+  return now.faults.filter((f) => {
+    const i = left.findIndex((o) => same(f, o));
+    if (i >= 0) left.splice(i, 1);
+    return i < 0;
   });
 }
 
