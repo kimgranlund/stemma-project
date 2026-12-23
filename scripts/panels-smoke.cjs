@@ -17,6 +17,7 @@
 // keeps the draft; Layers' shape list disables a move at each end, keeps the focus on the
 // same row after a click, a Shift-click and a move by the keyboard, and a Shift-click takes a
 // selected path out with its handles; Cuts' Bake and Remove keep focus in the section; a closed pane leaves nothing behind; there are no page errors;
+// a coordinate typed in Selection and not entered is written to what it was typed for, and nowhere once that is gone;
 // Spacing's fields take every key they name and dim a field that is off; Kerning says which record wins in words, and in
 // forced colours underlines the sorted header; hidden words below the fold never make the page itself scroll;
 // and all visible text in each pane keeps 4.5:1 contrast.
@@ -30,6 +31,75 @@ let failed = 0;
 const fail = (msg) => { failed++; console.error(`FAIL ${msg}`); };
 const ok = (msg) => console.log(`ok ${msg}`);
 const check = (cond, msg, detail = '') => (cond ? ok(msg) : fail(`${msg}${detail ? ` (${detail})` : ''}`));
+
+/**
+ * A value typed in Selection and not entered goes to what it was typed for, whatever takes its place (#926): a click
+ * on another node, for a node and for a component, another glyph or master in view, and the node deleted meanwhile.
+ * Each case leaves by removing the field, so the change is fired from inside the redraw, and undoes what it wrote.
+ */
+async function typedAndLeft(page, scheme, nodeId) {
+  const X = '#inspector input[data-axis="x"]';
+  const places = () => page.evaluate(() => {
+    const s = window.stemma.session, at = {};
+    for (const [g, glyph] of Object.entries(s.font.glyphs)) for (const [m, layer] of Object.entries(glyph.layers)) {
+      for (const q of layer.paths.flatMap((path) => path.points)) at[`${g}/${m}/${q.id}`] = q.x;
+      for (const c of layer.components ?? []) at[`${g}/${m}/${c.id}`] = c.transform[4];
+    }
+    return { at, undo: s.state.undoStack.length, selection: [...s.state.selection].join(), glyph: s.state.glyph, master: s.state.master };
+  });
+  const typed = async (id, leave) => {
+    await page.evaluate((i) => window.stemma.session.canvas.setSelection([i]), id);
+    await page.waitForFunction((i) => document.querySelector('#inspector h3')?.textContent.endsWith(` ${i}`), id);
+    const before = await places();
+    const x = before.at[`${before.glyph}/${before.master}/${id}`] + 37;
+    await page.fill(X, String(x));
+    await leave();
+    await page.waitForTimeout(100);
+    const after = await places();
+    // Nodes and components only: a node's handles follow it, as in a drag.
+    const moved = Object.keys(after.at).filter((k) => !/\/h[^/]*$/.test(k) && after.at[k] !== before.at[k]);
+    return { moved, want: `${before.glyph}/${before.master}/${id}`, right: after.at[`${before.glyph}/${before.master}/${id}`] === x, steps: after.undo - before.undo, selection: after.selection, glyph: after.glyph, master: after.master };
+  };
+  const undoLast = (n = 1) => page.evaluate((k) => { for (let i = 0; i < k; i++) window.stemma.session.tools.history('undo'); }, n);
+  const isRight = (r) => r.right && r.moved.join() === r.want && r.steps === 1;
+  // Two of them, since a second click on one node so soon is a double click, which changes its type.
+  const [otherId, thirdId] = await page.evaluate((id) => { const n = window.stemma.session.layer.paths[0].points.filter((q) => q.kind === 'node'), i = n.findIndex((q) => q.id === id); return [3, 5].map((k) => n[(i + k) % n.length].id); }, nodeId);
+  const clickOn = (target) => async () => {
+    const [px, py] = await page.evaluate((id) => { const w = window.stemma, q = w.session.layer.paths[0].points.find((r) => r.id === id), c = w.view.toScreen(q.x, q.y), r = document.getElementById('stage').getBoundingClientRect(); return [r.x + c.x, r.y + c.y]; }, target);
+    await page.mouse.click(px, py);
+  };
+  const clicked = await typed(nodeId, clickOn(otherId));
+  check(isRight(clicked) && clicked.selection === otherId, `${scheme}: an x typed for one node goes to it when another is clicked, as one undo step, and the clicked node stays selected`, JSON.stringify(clicked));
+  if (clicked.steps) await undoLast(clicked.steps);
+  await page.evaluate(() => window.stemma.session.canvas.commitSteps([{ op: 'addComponent', args: { base: 'o', transform: [1, 0, 0, 1, 900, 0] } }], 'Place o'));
+  const placed = await page.evaluate(() => window.stemma.session.layer.components.at(-1).id);
+  const fromComponent = await typed(placed, clickOn(thirdId));
+  check(isRight(fromComponent) && fromComponent.selection === thirdId, `${scheme}: an x typed for a component goes to it when a node is clicked`, JSON.stringify(fromComponent));
+  // A second placement: the same field, left for a thing of its own kind.
+  await page.evaluate(() => window.stemma.session.canvas.commitSteps([{ op: 'addComponent', args: { base: 'o', transform: [1, 0, 0, 1, 1500, 0] } }], 'Place o'));
+  const second = await page.evaluate(() => window.stemma.session.layer.components.at(-1).id);
+  const toComponent = await typed(placed, () => page.evaluate((id) => window.stemma.session.canvas.setSelection([id]), second));
+  check(isRight(toComponent) && toComponent.selection === second, `${scheme}: and when another component is selected`, JSON.stringify(toComponent));
+  await undoLast(2 + fromComponent.steps + toComponent.steps);
+  // Another glyph with the same id selected at once, and another master: the write names the glyph and master it left.
+  const home = await page.evaluate(() => window.stemma.session.state.master);
+  const shared = await page.evaluate(() => { const s = window.stemma.session, ids = new Set(s.font.glyphs.o.layers[s.state.master].paths.flatMap((p) => p.points).map((q) => q.id)); return s.layer.paths[0].points.find((q) => q.kind === 'node' && ids.has(q.id)).id; });
+  const toGlyph = await typed(shared, () => page.evaluate((id) => { const c = window.stemma.session.canvas; c.setGlyph('o'); c.setSelection([id]); }, shared));
+  check(isRight(toGlyph) && toGlyph.glyph === 'o' && toGlyph.selection === shared, `${scheme}: an x typed in n is written in n when o comes into view with the same id selected`, JSON.stringify(toGlyph));
+  if (toGlyph.steps) await undoLast(toGlyph.steps);
+  await page.evaluate(() => window.stemma.session.canvas.setGlyph('n'));
+  const toMaster = await typed(nodeId, () => page.evaluate(() => { const s = window.stemma.session; s.canvas.setMaster(s.font.masters.find((m) => m.id !== s.state.master).id); }));
+  check(isRight(toMaster) && toMaster.master !== home, `${scheme}: an x typed in one master is written there when another comes into view`, JSON.stringify(toMaster));
+  if (toMaster.steps) await undoLast(toMaster.steps);
+  await page.evaluate((m) => window.stemma.session.canvas.setMaster(m), home);
+  // The node deleted while its value waits: nothing is written, and no error is thrown (errors, below).
+  const deleted = await typed(otherId, () => page.evaluate((id) => { window.stemma.session.tools.edit([{ op: 'deleteNodes', args: { ids: [id] } }], { why: 'Delete a node' }); }, otherId));
+  check(!deleted.moved.length && deleted.steps === 1, // the delete itself
+    `${scheme}: an x typed for a node deleted meanwhile is written nowhere`, JSON.stringify(deleted));
+  await undoLast();
+  await page.evaluate((id) => window.stemma.session.canvas.setSelection([id]), nodeId);
+  await page.waitForFunction((i) => document.querySelector('#inspector h3')?.textContent.endsWith(` ${i}`), nodeId);
+}
 
 async function run(browser, scheme) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
@@ -552,6 +622,7 @@ async function run(browser, scheme) {
   const tabbed = await page.waitForFunction(() => document.activeElement?.matches?.('#inspector input[data-axis="y"]'), null, { timeout: 2000 }).then(() => true, () => false);
   check(tabbed, `${scheme}: Tab from x after a commit lands in y, not on the canvas`);
   await page.evaluate(() => document.activeElement?.blur());
+  await typedAndLeft(page, scheme, nodeId);
   await page.click('#inspector [data-node-type="smooth"]');
   // Smooth between a line and a curve is stored as tangent, and shows as Smooth.
   await page.waitForFunction((id) => /smooth|tangent/.test(window.stemma.session.layer.paths[0].points.find((q) => q.id === id).nodeType), nodeId, { timeout: 2000 }).catch(() => {});
