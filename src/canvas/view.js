@@ -2,8 +2,15 @@
 // Font-unit render layers sit in one group with transform matrix(z, 0, 0, -z, tx, ty);
 // screen layers place each control at toScreen(x, y).
 
-export function createView({ zoom = 0.6, tx = 100, ty = 600 } = {}) {
+/**
+ * @param {{ zoom?: number, tx?: number, ty?: number, away?: (stage: { left: number, top: number }) => boolean }} [o]
+ *   away: the canvas a held press began on has gone or moved, given where the stage is now (pressPlace, stageHalf.js)
+ */
+export function createView({ zoom = 0.6, tx = 100, ty = 600, away = () => false } = {}) {
   const v = { zoom, tx, ty };
+  /** The last point read on the canvas. @type {{ x: number, y: number } | null} */
+  let last = null;
+  let holding = false;
   return {
     get zoom() { return v.zoom; },
     get tx() { return v.tx; },
@@ -11,11 +18,18 @@ export function createView({ zoom = 0.6, tx = 100, ty = 600 } = {}) {
     get matrix() { return `matrix(${v.zoom}, 0, 0, ${-v.zoom}, ${v.tx}, ${v.ty})`; },
     toScreen(x, y) { return { x: x * v.zoom + v.tx, y: -y * v.zoom + v.ty }; },
     toModel(sx, sy) { return { x: (sx - v.tx) / v.zoom, y: -(sy - v.ty) / v.zoom }; },
-    /** A pointer event on the stage in font units: the one conversion every tool uses. */
+    /**
+     * A pointer event on the stage in font units: the one conversion every tool uses. Once the canvas a press began
+     * on has gone or moved, the point stays the last one read there, for a move and for the release (issue #958).
+     */
     eventToModel(e, el) {
       const r = (el.ownerSVGElement ?? el).getBoundingClientRect();
-      return { x: (e.clientX - r.left - v.tx) / v.zoom, y: -(e.clientY - r.top - v.ty) / v.zoom };
+      holding = !!last && away(r);
+      if (!holding) last = { x: (e.clientX - r.left - v.tx) / v.zoom, y: -(e.clientY - r.top - v.ty) / v.zoom };
+      return { ...last };
     },
+    /** Whether the last event came after that canvas went, so that its point is a held one. */
+    get holding() { return holding; },
     /** Screen pixels to font units at the current zoom. */
     units(px) { return px / v.zoom; },
     pan(dx, dy) { v.tx += dx; v.ty += dy; },

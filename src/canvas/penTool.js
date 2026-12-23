@@ -109,7 +109,8 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
   }
 
   function onPointerUp() {
-    if (!isActive() || !draft || !press) return;
+    // Let go is let go, even when the work has moved to the other half since: a press left behind pulls the handle after a free pointer.
+    if (!draft || !press) return;
     press = null;
     if (draft.closing) finish(true);
   }

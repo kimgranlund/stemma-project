@@ -47,9 +47,10 @@ import { masterOfTarget } from '../core/model.js';
  */
 export function createStageHalf({ name, svg, session, scene, focused, tool, clipboard, requestRender, onStatus, onEmptyClick, onFit, onRelease }) {
   const ac = new AbortController(); // P7: dispose() takes the half's listeners and its tools' with it
-  const view = createView();
   const stage = createStage(svg, { idPrefix: name === 'main' ? '' : `${name}-` });
   const input = stage.input;
+  const place = pressPlace({ input, svg, session, scene, held: () => presses.held, signal: ac.signal });
+  const view = createView({ away: place.away });
   // Pointer presses reach only the half they land in; a key press goes to the focused half's tools alone.
   const select = createSelectTool({
     session, view, input, requestRender, onStatus,
@@ -83,6 +84,35 @@ export function createStageHalf({ name, svg, session, scene, focused, tool, clip
   /** @type {StageHalf} */
   const half = { name, svg, view, stage, select, pen, measure, nav, scene, kept: new Map(), fitted: null, get held() { return presses.held; }, lastScene: null, frameMs: 0, dispose: () => { ac.abort(); for (const t of [select, measure, nav]) t.dispose(); } };
   return half;
+}
+
+/**
+ * Where the last press on the stage began: the scene its half showed, whether Split was on, and where the stage was on the
+ * page. Once any of them changes while the press is held, the canvas under the drag has gone or moved, and a point read
+ * against it would be somewhere else: a hidden stage says it is at (0, 0) (issue #958). The drag has then ended for good,
+ * whatever comes back. A stage that only grows or shrinks keeps its drawing in place, since a fit waits for the release
+ * (refitHalf); turning Split on or off fits at once.
+ *
+ * Every press starts it afresh, a second finger's too, since the tools keep one drag and the last press has it: so a press
+ * is always read where it lands. Made before the tools, to hear a press before they read it.
+ * @param {{ input: EventTarget, svg: Element, session: any, scene: () => string | null, held: () => boolean, signal: AbortSignal }} o
+ */
+export function pressPlace({ input, svg, session, scene, held, signal }) {
+  const shows = () => `${scene()}|${Boolean(session.state.split)}`;
+  let at = { shows: '', left: 0, top: 0, gone: false };
+  input.addEventListener('pointerdown', () => {
+    const { left, top } = svg.getBoundingClientRect();
+    at = { shows: shows(), left, top, gone: false };
+  }, { signal });
+  // Heard as it happens, so that a scene which comes and goes between two moves of the pointer counts.
+  signal.addEventListener('abort', session.subscribe(() => { if (shows() !== at.shows) at.gone = true; }), { once: true });
+  return {
+    away(/** @type {{ left: number, top: number }} */ r) {
+      // Under a pixel is no move: a layout may put the stage on a fraction of one.
+      if (Math.abs(r.left - at.left) >= 1 || Math.abs(r.top - at.top) >= 1) at.gone = true;
+      return held() && at.gone;
+    },
+  };
 }
 
 /**

@@ -246,7 +246,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     // the Line and Masters scenes make that glyph or master the one being edited.
     if (d.kind === 'marquee' && onEmptyClick && !e.shiftKey) {
       const p = modelPoint(e);
-      if (Math.hypot(p.x - d.start.x, p.y - d.start.y) < view.units(3)) onEmptyClick(d.start);
+      // Let go in another scene is no click: the point would be looked up among what stands there now.
+      if (!view.holding && Math.hypot(p.x - d.start.x, p.y - d.start.y) < view.units(3)) onEmptyClick(d.start);
     }
     if (d.kind === 'pan' || d.kind === 'marquee') { requestRender(); return; }
     if (d.moved && d.steps?.length) {

@@ -11,11 +11,13 @@ import { runCommand } from '../src/agent/cli.js';
 import { registry } from '../src/kernel/index.js';
 import { createView } from '../src/canvas/view.js';
 import { createStage } from '../src/canvas/render.js';
-import { drawHalf, fitHalf, followOrigin, holdPresses, refitHalf, stillFitted } from '../src/canvas/stageHalf.js';
+import { drawHalf, fitHalf, followOrigin, holdPresses, pressPlace, refitHalf, stillFitted } from '../src/canvas/stageHalf.js';
 import { sceneContext, sceneEntryAt, sceneFitBox } from '../src/canvas/sceneContext.js';
+import { createSelectTool } from '../src/canvas/selectTool.js';
+import { createPenTool } from '../src/canvas/penTool.js';
 import { masterById, findPoint } from '../src/core/model.js';
 import { readFileSync } from 'node:fs';
-import { editingInView, VIEW_PARTS } from '../src/core/scenes.js';
+import { editingInView, sceneById, VIEW_PARTS } from '../src/core/scenes.js';
 
 const BUDGET_MS = 4;
 const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
@@ -211,6 +213,152 @@ test('a press whose release was never heard ends with proof that the pointer is 
   assert.deepEqual(state(), [false, 2], 'the end of the new press ends the hold');
   send(page, 'pointerdown', 23, { pointerType: 'touch' });
   assert.equal(presses.held, false, 'with nothing held, a press elsewhere holds nothing');
+});
+
+/** A half's Select tool and Pen on a fake stage that can move, hide or change its scene: zoom 0.5, so 20 px are 40 units. */
+function pressRig() {
+  const kept = { window: globalThis.window, document: globalThis.document };
+  const page = new EventTarget(), doc = { documentElement: { dataset: {} }, querySelector: () => null };
+  Object.assign(globalThis, { window: page, document: doc });
+  const ac = new AbortController();
+  const home = { left: 288, top: 44 };
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const now = { rect: home, tool: 'select', clicks: 0 };
+  const scene = () => (sceneById(s.state.scene)?.canvas ? s.state.scene : null);
+  const input = /** @type {any} */ (Object.assign(new EventTarget(), { ownerDocument: doc, setPointerCapture() {}, getBoundingClientRect: () => now.rect }));
+  const place = pressPlace({ input, svg: input, session: s, scene, held: () => presses.held, signal: ac.signal });
+  const view = createView({ zoom: 0.5, tx: 100, ty: 500, away: place.away });
+  const shared = { session: s, view, input, requestRender() {} };
+  const select = createSelectTool({ ...shared, isActive: () => now.tool === 'select', onEmptyClick: () => { now.clicks++; } });
+  const pen = createPenTool({ .../** @type {any} */ (shared), isActive: () => now.tool === 'pen' && scene() !== null, signal: ac.signal });
+  const presses = holdPresses(input, page, () => {}, ac.signal);
+  /** One event at a page point. id: the mouse is 1, a first finger 2, a second 3. */
+  const send = (/** @type {string} */ type, /** @type {number} */ x, /** @type {number} */ y, id = 1) => {
+    const event = () => Object.assign(new Event(type), { pointerId: id, pointerType: id === 1 ? 'mouse' : 'touch', isPrimary: id < 3, button: 0, buttons: 1, clientX: x, clientY: y });
+    input.dispatchEvent(event()); page.dispatchEvent(event());
+  };
+  return {
+    s, now, home, view, pen, send,
+    /** Put the stage somewhere and show a scene, with Split on when it says so. */
+    go: (/** @type {any} */ rect, /** @type {string} */ to) => { now.rect = rect; s.canvas.setSplit(to === 'split' ? 'letter' : null); if (to !== 'split') s.canvas.setScene(to); },
+    /** A font point on the page, with the stage at home. */
+    at: (/** @type {number} */ x, /** @type {number} */ y) => { const q = view.toScreen(x, y); return { x: q.x + home.left, y: q.y + home.top }; },
+    node: (/** @type {string} */ id) => { const q = /** @type {any} */ (findPoint(s.layer, id)).point; return [q.x, q.y]; },
+    dispose: () => { select.dispose(); ac.abort(); Object.assign(globalThis, kept); },
+  };
+}
+
+/** What can become of a canvas during a drag: where its stage then is, and what its half shows. */
+const CANVAS_GOES = {
+  'hidden': [{ left: 0, top: 0 }, 'proof'], 'hidden at the page\'s corner': [{ left: 288, top: 44 }, 'proof'],
+  'moved': [{ left: 48, top: 44 }, 'letter'], 'moved down': [{ left: 288, top: 90 }, 'letter'],
+  'another scene': [{ left: 288, top: 44 }, 'line'], 'split': [{ left: 288, top: 44 }, 'split'],
+};
+
+test('a drag ends where it was when its canvas is hidden, moved, split or another scene, whatever comes back (issue #958)', () => {
+  for (const [name, [there, scene]] of [['the same canvas', [{ left: 288, top: 44 }, 'letter']], ...Object.entries(CANVAS_GOES)]) for (const back of [false, true]) {
+    const where = `${name}${back ? ', then back' : ''}`, follows = name === 'the same canvas';
+    const { s, now, home, view, pen, send, go, at, node, dispose } = pressRig();
+    try {
+      /** Press at a font point, drag 20 px (40 units) right, change the canvas, drag 20 px more, let go. */
+      const drag = (/** @type {number} */ fx, /** @type {number} */ fy) => {
+        const { x, y } = at(fx, fy);
+        send('pointerdown', x, y); send('pointermove', x + 20, y);
+        go(there, scene);
+        send('pointermove', x + 40, y);
+        if (back) { go(home, 'letter'); send('pointermove', x + 40, y); }
+        send('pointerup', x + 40, y);
+        // Nothing is held any more: a pointer that only hovers is read where it is.
+        send('pointermove', x, y);
+        assert.equal(view.holding, false, `${where}: a hover after the release`);
+        go(home, 'letter');
+      };
+      const moved = follows ? 80 : 40;
+      drag(290, 505);
+      assert.deepEqual([...node('n16'), s.state.undoStack.length], [290 + moved, 505, 1], `${where}: a point, as one undo step`);
+      drag(20, 620);
+      assert.deepEqual([...s.state.selection], [], `${where}: a marquee over nothing selects nothing`);
+      send('pointerdown', 398, 292); go(there, scene); send('pointerup', 398, 292); go(home, 'letter');
+      assert.equal(now.clicks, follows ? 1 : 0, `${where}: a press on empty canvas is a click where it began`);
+      // A press whose release was never heard, then another once the canvas has changed: the new one begins there.
+      send('pointerdown', 398, 292); go(there, scene); send('pointerdown', 500, 292);
+      assert.equal(view.holding, false, `${where}: the press after a lost release is not held`);
+      send('pointerup', 500, 292); go(home, 'letter');
+      now.tool = 'pen';
+      drag(300, 250);
+      const ends = () => /** @type {any[]} */ (pen.overlay()).filter((o) => o.cls === 'pen-handle').map((o) => o.p.x).sort((a, b) => a - b);
+      const pulled = pen.pressing ? null : ends();
+      assert.deepEqual(pulled, [300 - moved, 300 + moved], `${where}: the Pen's handle`);
+      send('pointermove', 900, 90);
+      assert.deepEqual(ends(), pulled, `${where}: the Pen lets go of its handle`);
+      pen.cancel();
+      // The canvas goes before the first move: nothing had moved, so nothing is written.
+      now.tool = 'select';
+      const font = s.font, [nx, ny] = node('n16'), q = at(nx, ny);
+      send('pointerdown', q.x, q.y); go(there, scene); send('pointermove', q.x + 20, q.y);
+      if (back) go(home, 'letter');
+      send('pointermove', q.x + 40, q.y); send('pointerup', q.x + 40, q.y);
+      assert.equal(s.font === font, !follows, `${where}: held still until then`);
+    } finally { dispose(); }
+  }
+});
+
+test('a scene or a split that comes and goes between two moves ends the drag, a stage that moves away and back does not (issue #958)', () => {
+  for (const [name, [there, scene]] of Object.entries(CANVAS_GOES)) {
+    const { view, home, send, go, at, node, dispose } = pressRig();
+    try {
+      const { x, y } = at(290, 505);
+      send('pointerdown', x, y); send('pointermove', x + 20, y);
+      view.pan(20, 0); send('pointermove', x + 40, y);
+      assert.equal(view.holding, false, `${name}: the person's own pan`); // it took the drawing along: still 20 px
+      go(there, scene); go(home, 'letter');
+      send('pointermove', x + 60, y); send('pointerup', x + 60, y);
+      assert.deepEqual(node('n16'), [scene === 'letter' ? 370 : 330, 505], name);
+    } finally { dispose(); }
+  }
+});
+
+test('a stage that shifts by less than a pixel is no move, and by a pixel it is (issue #958)', () => {
+  for (const [left, top, held] of /** @type {[number, number, boolean][]} */ ([[0.9, 0, false], [-0.9, 0, false], [0, 0.9, false], [1, 0, true], [0, -1, true]])) {
+    const { view, home, send, go, at, dispose } = pressRig();
+    try {
+      const { x, y } = at(290, 505);
+      send('pointerdown', x, y);
+      go({ left: home.left + left, top: home.top + top }, 'letter');
+      send('pointermove', x + 20, y);
+      assert.equal(view.holding, held, `${left}, ${top}`);
+    } finally { dispose(); }
+  }
+});
+
+test('a second finger is read where it lands, not where the first one is held (issue #958)', () => {
+  for (const [name, [there, scene]] of Object.entries(CANVAS_GOES)) for (const px of [0, 3, 9, 20]) {
+    const where = `${name}, after ${px} px`;
+    const { s, home, view, send, go, at, node, dispose } = pressRig();
+    try {
+      const before = s.font, first = at(290, 505), empty = { x: there.left + 300, y: there.top + 60 };
+      send('pointerdown', first.x, first.y, 2);
+      if (px) send('pointermove', first.x + px, first.y, 2);
+      go(there, scene);
+      for (let i = 0; i < 2; i++) {
+        send('pointerdown', empty.x, empty.y, 3);
+        assert.equal(view.holding, false, `${where}: tap ${i + 1}`);
+        send('pointerup', empty.x, empty.y, 3);
+        assert.deepEqual([...s.state.selection], [], `${where}: tap ${i + 1} on empty canvas selects nothing`);
+      }
+      send('pointermove', first.x + 30, first.y, 2); send('pointerup', first.x + 30, first.y, 2);
+      assert.ok(s.font === before && !s.state.undoStack.length, `${where}: a double tap on empty canvas edits nothing`);
+      // The second finger's own drag, begun on the canvas as it is now, stops when that goes; the first finger does not move it on.
+      go(home, 'letter');
+      const n16 = at(290, 505);
+      send('pointerdown', n16.x + 200, n16.y, 2);
+      send('pointerdown', n16.x, n16.y, 3); send('pointermove', n16.x + 20, n16.y, 3);
+      go(there, scene);
+      send('pointermove', n16.x + 260, n16.y, 2); send('pointermove', n16.x + 40, n16.y, 3);
+      send('pointerup', n16.x + 40, n16.y, 3); send('pointerup', n16.x + 260, n16.y, 2);
+      assert.deepEqual([...node('n16'), s.state.undoStack.length], [330, 505, 1], `${where}: the second finger's drag`);
+    } finally { dispose(); }
+  }
 });
 
 test('a drag frame that redraws two editing halves stays inside the frame budget', () => {
