@@ -9,6 +9,9 @@
 // is a design coordinate and a uservalue a user coordinate. Master locations in
 // the model are design coordinates.
 //
+// What is wrong with them is designspaceFaults, a list that survives an edit; designspaceProblems is its sentences, and
+// newDesignspaceFaults what an edit added.
+//
 //   font.designspace.axes[]      { id, tag, name, minimum, default, maximum, hidden?, inner }
 //                                inner holds the axis' children as written (<map>, <labelname>, <labels>);
 //                                axisMap and withAxisMap read and replace its <map> elements
@@ -204,67 +207,162 @@ export function instanceLocation(font, inst, axes = axesOf(font)) {
 const locKey = (loc, axes) => axes.map((a) => fmt(loc[a.tag] ?? 0)).join(',');
 
 /**
+ * One thing wrong with a font's masters, axes or instances, told so that the same fault is known again after an edit:
+ * its kind, the id of what has it, the axis it is about and the bad values, apart from the sentence, which holds names.
+ * For two masters at one place, `pair` holds both, by id, each with its place and the axes it gives no coordinate on.
+ * listed: designspaceProblems shows it; where several faults share one sentence or one place, it shows the first.
+ * @typedef {{ kind: string, id: string, axis: AxisRecord | null, values: unknown[], text: string, listed: boolean, pair?: PlacedMaster[] }} DesignspaceFault
+ */
+/** @typedef {{ id: string, name: string, at: Record<string, number>, lacks: Set<string> }} PlacedMaster */
+
+/** Faults of these kinds are told by their value and how often it is there, since a repeated name or tag is nobody's in particular. */
+const COUNTED = new Set(['master name', 'axis tag twice']);
+/** While one of these is there, a step by id reaches two records. */
+const REPEATED_ID = new Set(['axis id', 'master id', 'instance id']);
+
+/**
+ * A font's axes, and every fault of its masters, axes and instances, in the order designspaceProblems lists them.
+ * @param {Font} font
+ * @returns {{ axes: AxisRecord[], faults: DesignspaceFault[] }}
+ */
+function faultsOf(font) {
+  /** @type {DesignspaceFault[]} */
+  const faults = [];
+  /** @param {string} kind @param {unknown} id @param {AxisRecord | null} axis @param {unknown[]} values @param {string} text @param {Partial<DesignspaceFault>} [more] */
+  const add = (kind, id, axis, values, text, more = {}) => { faults.push({ kind, id: String(id), axis, values, text, listed: true, ...more }); };
+  const axes = axesOf(font);
+  const ids = new Set(), tags = new Set();
+  for (const a of axes) {
+    if (ids.has(a.id)) add('axis id', a.id, null, [], `two axes have the id ${a.id}`);
+    ids.add(a.id);
+    if (typeof a.tag !== 'string' || !/^[\x20-\x7e]{1,4}$/.test(a.tag) || /^ /.test(a.tag)) add('axis tag', '', a, [a.tag], `axis tag ${JSON.stringify(a.tag)} is not 1 to 4 printable ASCII characters`);
+    if (tags.has(a.tag)) add('axis tag twice', '', null, [a.tag], `two axes have the tag ${a.tag}`);
+    tags.add(a.tag);
+    for (const k of ['minimum', 'default', 'maximum']) if (!Number.isFinite(a[k])) add('axis number', k, a, [a[k]], `axis ${a.tag}: ${k} is ${a[k]}, not a number${a.inner?.includes('values=') ? ' (discrete axes are not supported yet)' : ''}`);
+    const order = `axis ${a.tag}: minimum ${a.minimum}, default ${a.default} and maximum ${a.maximum} are not in order`;
+    const low = a.minimum > a.default + EPS;
+    if (low) add('axis order', 'minimum', a, [a.minimum, a.default], order);
+    if (a.default > a.maximum + EPS) add('axis order', 'maximum', a, [a.default, a.maximum], order, { listed: !low });
+    const map = axisMap(a);
+    for (let i = 1; i < map.length; i++) {
+      const values = [...map[i - 1], ...map[i]];
+      if (!(map[i][0] > map[i - 1][0])) add('axis map', 'user', a, values, `axis ${a.tag}: two map points have the user value ${map[i][0]}`);
+      else if (!(map[i][1] > map[i - 1][1])) add('axis map', 'design', a, values, `axis ${a.tag}: the map is not increasing at user ${map[i][0]} (design ${map[i - 1][1]} then ${map[i][1]}), so it cannot be inverted`);
+    }
+    const bad = map.filter(([u, d]) => !Number.isFinite(u) || !Number.isFinite(d));
+    if (bad.length) add('axis map', 'number', a, bad.flat(), `axis ${a.tag}: a map value is not a number`);
+  }
+  const axisOf = (/** @type {string} */ tag) => axes.find((a) => a.tag === tag) ?? null;
+  const mids = new Set(), names = new Set();
+  /** @type {Map<string, PlacedMaster[]>} */
+  const places = new Map();
+  for (const m of font.masters) {
+    if (mids.has(m.id)) add('master id', m.id, null, [], `two masters have the id ${m.id}`);
+    mids.add(m.id);
+    if (names.has(m.name)) add('master name', '', null, [m.name], `two masters are called ${m.name}`);
+    names.add(m.name);
+    for (const [tag, v] of Object.entries(m.location ?? {})) {
+      if (!tags.has(tag)) add('master axis', m.id, null, [tag], `master ${m.name} sits on ${tag}, which is not an axis`);
+      if (!Number.isFinite(v)) add('master place', m.id, axisOf(tag), [v], `master ${m.name}: ${tag} is ${v}, not a number`);
+    }
+    for (const [k, v] of Object.entries(m.metrics ?? {})) if (v != null && !Number.isFinite(v)) add('master metric', `${m.id} ${k}`, null, [v], `master ${m.name}: ${k} is ${v}, not a number`);
+    const at = masterLocation(font, m, axes), key = locKey(at, axes);
+    const here = { id: m.id, name: m.name, at, lacks: new Set(axes.filter((a) => m.location?.[a.tag] == null).map((a) => a.tag)) };
+    const others = places.get(key) ?? [];
+    others.forEach((o, i) => add('masters at one place', '', null, [], `masters ${o.name} and ${m.name} sit at the same location (${key}); two masters at one location cannot drive interpolation`, { listed: i === 0, pair: [o, here] }));
+    places.set(key, [...others, here]);
+  }
+  const def = font.masters.find((m) => m.id === font.defaultMaster);
+  if (font.defaultMaster != null && !def) add('default master', '', null, [font.defaultMaster], `the default master ${font.defaultMaster} does not exist`);
+  const origin = def ?? font.masters[0];
+  for (const a of axes) {
+    const at = origin.location?.[a.tag] ?? designDefault(a);
+    if (Math.abs(at - designDefault(a)) > 1e-6) add('axis default', origin.id, a, [at, designDefault(a)], `the default master ${origin.name} sits at ${a.tag} ${fmt(at)} (design), but the axis default is user ${fmt(a.default)} = design ${fmt(designDefault(a))}; move the master or set the axis default`);
+  }
+  const iids = new Set();
+  for (const inst of /** @type {InstanceRecord[]} */ (font.designspace?.instances ?? [])) {
+    if (iids.has(inst.id)) add('instance id', inst.id, null, [], `two instances have the id ${inst.id}`);
+    iids.add(inst.id);
+    if (inst.unsupported) continue;
+    if (inst.linkedMaster && !mids.has(inst.linkedMaster)) add('instance link', inst.id, null, [inst.linkedMaster], `instance ${inst.styleName} follows master ${inst.linkedMaster}, which does not exist`);
+    for (const [tag, c] of Object.entries(inst.location ?? {})) {
+      if (!tags.has(tag)) add('instance axis', inst.id, null, [tag], `instance ${inst.styleName} sits on ${tag}, which is not an axis`);
+      const v = c?.design ?? c?.user, axis = axisOf(tag);
+      if (!Number.isFinite(v)) add('instance place', inst.id, axis, axis ? [v] : [v, tag], `instance ${inst.styleName}: ${tag} is not a number`);
+    }
+  }
+  return { axes, faults };
+}
+
+/**
+ * Every fault of a font's masters, axes and instances; empty when designspaceProblems is.
+ * @param {Font} font
+ * @returns {DesignspaceFault[]}
+ */
+export const designspaceFaults = (font) => faultsOf(font).faults;
+
+/**
  * Problems with a font's masters and axes as one list of sentences; empty when the
  * designspace can drive interpolation and be written. Checked on the final state of
  * an edit, so a swap of two masters passes through no false conflict.
  * @param {Font} font
  * @returns {string[]}
  */
-export function designspaceProblems(font) {
-  /** @type {string[]} */
-  const out = [];
-  const axes = axesOf(font);
-  const ids = new Set(), tags = new Set();
-  for (const a of axes) {
-    if (ids.has(a.id)) out.push(`two axes have the id ${a.id}`);
-    ids.add(a.id);
-    if (typeof a.tag !== 'string' || !/^[\x20-\x7e]{1,4}$/.test(a.tag) || /^ /.test(a.tag)) out.push(`axis tag ${JSON.stringify(a.tag)} is not 1 to 4 printable ASCII characters`);
-    if (tags.has(a.tag)) out.push(`two axes have the tag ${a.tag}`);
-    tags.add(a.tag);
-    for (const k of ['minimum', 'default', 'maximum']) if (!Number.isFinite(a[k])) out.push(`axis ${a.tag}: ${k} is ${a[k]}, not a number${a.inner?.includes('values=') ? ' (discrete axes are not supported yet)' : ''}`);
-    if (a.minimum > a.default + EPS || a.default > a.maximum + EPS) out.push(`axis ${a.tag}: minimum ${a.minimum}, default ${a.default} and maximum ${a.maximum} are not in order`);
-    const map = axisMap(a);
-    for (let i = 1; i < map.length; i++) {
-      if (!(map[i][0] > map[i - 1][0])) out.push(`axis ${a.tag}: two map points have the user value ${map[i][0]}`);
-      else if (!(map[i][1] > map[i - 1][1])) out.push(`axis ${a.tag}: the map is not increasing at user ${map[i][0]} (design ${map[i - 1][1]} then ${map[i][1]}), so it cannot be inverted`);
-    }
-    if (map.some(([u, d]) => !Number.isFinite(u) || !Number.isFinite(d))) out.push(`axis ${a.tag}: a map value is not a number`);
-  }
-  const mids = new Set(), names = new Set(), locs = new Map();
-  for (const m of font.masters) {
-    if (mids.has(m.id)) out.push(`two masters have the id ${m.id}`);
-    mids.add(m.id);
-    if (names.has(m.name)) out.push(`two masters are called ${m.name}`);
-    names.add(m.name);
-    for (const [tag, v] of Object.entries(m.location ?? {})) {
-      if (!tags.has(tag)) out.push(`master ${m.name} sits on ${tag}, which is not an axis`);
-      if (!Number.isFinite(v)) out.push(`master ${m.name}: ${tag} is ${v}, not a number`);
-    }
-    for (const [k, v] of Object.entries(m.metrics ?? {})) if (v != null && !Number.isFinite(v)) out.push(`master ${m.name}: ${k} is ${v}, not a number`);
-    const key = locKey(masterLocation(font, m, axes), axes);
-    if (locs.has(key)) out.push(`masters ${locs.get(key)} and ${m.name} sit at the same location (${key}); two masters at one location cannot drive interpolation`);
-    else locs.set(key, m.name);
-  }
-  const def = font.masters.find((m) => m.id === font.defaultMaster);
-  if (font.defaultMaster != null && !def) out.push(`the default master ${font.defaultMaster} does not exist`);
-  const origin = def ?? font.masters[0];
-  for (const a of axes) {
-    const at = origin.location?.[a.tag] ?? designDefault(a);
-    if (Math.abs(at - designDefault(a)) > 1e-6) out.push(`the default master ${origin.name} sits at ${a.tag} ${fmt(at)} (design), but the axis default is user ${fmt(a.default)} = design ${fmt(designDefault(a))}; move the master or set the axis default`);
-  }
-  const iids = new Set();
-  for (const inst of /** @type {InstanceRecord[]} */ (font.designspace?.instances ?? [])) {
-    if (iids.has(inst.id)) out.push(`two instances have the id ${inst.id}`);
-    iids.add(inst.id);
-    if (inst.unsupported) continue;
-    if (inst.linkedMaster && !mids.has(inst.linkedMaster)) out.push(`instance ${inst.styleName} follows master ${inst.linkedMaster}, which does not exist`);
-    for (const [tag, c] of Object.entries(inst.location ?? {})) {
-      if (!tags.has(tag)) out.push(`instance ${inst.styleName} sits on ${tag}, which is not an axis`);
-      const v = c?.design ?? c?.user;
-      if (!Number.isFinite(v)) out.push(`instance ${inst.styleName}: ${tag} is not a number`);
+export const designspaceProblems = (font) => designspaceFaults(font).filter((f) => f.listed).map((f) => f.text);
+
+/**
+ * The axis of `was` each axis of `now` is: the one with its id and tag, else with its tag, else (a retag) with its id.
+ * axesOf numbers the axes a file does not describe by position, so an id alone could be another axis's.
+ * @param {AxisRecord[]} was @param {AxisRecord[]} now
+ * @returns {Map<AxisRecord, AxisRecord>}
+ */
+function sameAxes(was, now) {
+  /** @type {Map<AxisRecord, AxisRecord>} */
+  const out = new Map();
+  const left = new Set(was);
+  /** @type {((a: AxisRecord, b: AxisRecord) => boolean)[]} */
+  const rules = [(a, b) => a.id === b.id && a.tag === b.tag, (a, b) => a.tag === b.tag, (a, b) => a.id === b.id];
+  for (const same of rules) {
+    for (const a of now) {
+      const b = out.has(a) ? undefined : [...left].find((x) => same(a, x));
+      if (b) { out.set(a, b); left.delete(b); }
     }
   }
   return out;
+}
+
+/**
+ * Whether two pairs of masters at one place are the same fault: the same masters, no farther along any axis both fonts have.
+ * An axis a master of the pair gives no coordinate on, before and after, moves it only as its default moves.
+ * @param {PlacedMaster[]} was @param {PlacedMaster[]} now @param {Map<AxisRecord, AxisRecord>} axes
+ */
+function samePair(was, now, axes) {
+  const pairs = now.map((m) => ({ m, o: was.find((x) => x.id === m.id) }));
+  return [...axes].every(([a, b]) => pairs.some(({ m, o }) => o && m.lacks.has(a.tag) && o.lacks.has(b.tag))
+    || pairs.every(({ m, o }) => o && fmt(m.at[a.tag]) === fmt(o.at[b.tag]))) && pairs.every(({ o }) => o);
+}
+
+/**
+ * The faults a font has that it did not have before an edit. A fault is the same when its kind, what has it and the bad
+ * values are, so one bad value changed into another is new; a rename or a retag makes nothing new. A repeated name or
+ * tag is new when there are more of it. While an id is repeated every fault counts, since a step by id reaches both records.
+ * @param {Font} before
+ * @param {Font} after
+ * @returns {DesignspaceFault[]}
+ */
+export function newDesignspaceFaults(before, after) {
+  const now = faultsOf(after);
+  if (!now.faults.length || now.faults.some((f) => REPEATED_ID.has(f.kind))) return now.faults;
+  const was = faultsOf(before);
+  const axes = sameAxes(was.axes, now.axes);
+  /** @param {DesignspaceFault} f @param {DesignspaceFault} o */
+  const same = (f, o) => f.kind === o.kind && f.id === o.id && (f.axis ? axes.get(f.axis) === o.axis : !o.axis)
+    && f.values.length === o.values.length && f.values.every((v, i) => Object.is(v, o.values[i]))
+    && (!f.pair || samePair(o.pair ?? [], f.pair, axes));
+  return now.faults.filter((f, i) => {
+    const had = was.faults.filter((o) => same(f, o)).length;
+    return COUNTED.has(f.kind) ? now.faults.slice(0, i).filter((o) => o.kind === f.kind && o.values[0] === f.values[0]).length >= had : !had;
+  });
 }
 
 /**
