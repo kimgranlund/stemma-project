@@ -29,7 +29,8 @@
 @media (prefers-reduced-motion: reduce) { :root { --dur-agent-fade: 0ms; } }
 * { box-sizing: border-box; }
 body { margin: 0; height: 100vh; display: flex; flex-direction: column; }
-.bar { display: flex; gap: var(--gap-grouped); align-items: center; height: var(--header-h); padding: 0 var(--text-edge); border-bottom: var(--border) solid var(--ground-edge); background: var(--ground-face); }
+/* Balance a one-sided rule with equal space opposite it. Center on the whole track. */
+.bar { display: flex; gap: var(--gap-grouped); align-items: center; height: var(--header-h); padding: var(--border) var(--text-edge) 0; border-bottom: var(--border) solid var(--ground-edge); background: var(--ground-face); }
 .bar label { display: flex; gap: var(--inset); align-items: center; color: var(--muted); }
 .brand { font-weight: 600; }
 .spacer { flex: 1; }
@@ -74,6 +75,8 @@ button:where(.primary, .segmented [aria-pressed="true"], .split-toggle[aria-pres
 button.primary { --button-face: var(--solid-face); --button-edge: var(--solid-face); --button-ink: var(--on-solid); --button-face-hover: var(--solid-hover-face); --button-edge-hover: var(--solid-hover-face); --button-face-active: var(--solid-pressed-face); --button-edge-active: var(--solid-pressed-face); --button-edge-disabled: var(--line); }
 .split-toggle[aria-pressed="true"] { --button-face: var(--solid-face); --button-edge: var(--solid-face); --button-ink: var(--on-solid); --button-face-hover: var(--solid-hover-face); --button-edge-hover: var(--solid-hover-face); --button-face-active: var(--solid-pressed-face); --button-edge-active: var(--solid-pressed-face); }
 select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--raised-edge); background: var(--raised-face); border-radius: var(--radius); }
+/* WebKit replaces the minimum with its native menu height. Keep list boxes free to grow. */
+select:where(:not([multiple], [size]), [size="1"]:not([multiple])) { block-size: var(--control-h); }
 select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); border-color: var(--raised-hover-edge); }
 /* Forced colours (CSS Color Adjustment Level 1, https://www.w3.org/TR/css-color-adjust-1/#forced, checked 2026-12-15):
    the browser repaints faces and edges in system colours, which drops every state told by a fill. Solid faces are
@@ -101,7 +104,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .canvas-wrap { position: relative; min-width: 0; overflow: hidden; }
 .status { position: absolute; left: var(--text-edge); top: var(--text-edge); right: var(--text-edge); pointer-events: none; color: var(--muted); font-size: var(--text-ui); line-height: var(--line-ui); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.rail { display: flex; flex-direction: column; align-items: center; min-block-size: 0; overflow-y: auto; gap: var(--gap-grouped); padding: var(--inset); border-right: var(--border) solid var(--ground-edge); background: var(--ground-face); }
+.rail { display: flex; flex-direction: column; align-items: center; min-block-size: 0; overflow-y: auto; gap: var(--gap-grouped); padding: var(--inset); padding-left: calc(var(--inset) + var(--border)); border-right: var(--border) solid var(--ground-edge); background: var(--ground-face); }
 /* Divide the adjacent editing scopes once. Space separates Find, even when the rail has to scroll. */
 .rail [data-rail-group] { flex: none; display: flex; flex-direction: column; gap: var(--gap-hosted); }
 .rail [data-rail-group]:empty { display: none; }
@@ -126,7 +129,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 /* Pane anatomy (docs/design/ui-components.md, "Pane anatomy"): the parts every pane is built from, top to bottom.
    The header: the title, a count, then the pane's icon actions (? and its one add), on a line under the pane's edge. */
 /* One height whether or not it holds actions, so a tab that adds one moves nothing: an icon button and an inset either side. */
-.pane-head { display: flex; align-items: center; gap: var(--inset); min-block-size: calc(var(--control-h) + 2 * var(--inset)); margin: calc(-1 * var(--text-edge)) calc(-1 * var(--panel-inset)) var(--text-edge); padding: 0 calc(var(--panel-inset) - var(--inset)) 0 var(--panel-inset); border-bottom: var(--border) solid var(--line); }
+.pane-head { display: flex; align-items: center; gap: var(--inset); min-block-size: calc(var(--control-h) + 2 * var(--inset)); margin: calc(-1 * var(--text-edge)) calc(-1 * var(--panel-inset)) var(--text-edge); padding: var(--border) calc(var(--panel-inset) - var(--inset)) 0 var(--panel-inset); border-bottom: var(--border) solid var(--line); }
 .pane .pane-head h2 { margin: 0; }
 .pane-count, .section-count { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .pane-count { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -205,7 +208,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
   font: inherit; font-weight: 600; text-transform: lowercase;
 }
 :where(body:not(.classic-inspectors)) .inspector .section-head:not(:first-child) { margin-block-start: var(--text-edge); }
-:where(body:not(.classic-inspectors)) .inspector .inspector-type button { padding-inline: var(--inset); }
+:where(body:not(.classic-inspectors)) .inspector .inspector-type button { padding-inline: var(--inset); line-height: var(--line-ui); }
 :where(body:not(.classic-inspectors)) .inspector .field-in input { font: inherit; font-variant-numeric: tabular-nums; }
 :where(body:has(> #layout)) .pane-body :is(.pane-row, .row-pick, .subpane-tabs button, .field-in, .field-in input, .glyph-cell) {
   font-family: var(--ui-mono); font-size: var(--text-ui);
@@ -747,7 +750,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .menu-items hr { border: 0; border-top: var(--border) solid var(--line); margin: var(--frame-pad) 0; width: 100%; }
 .menu-group { display: flex; flex-direction: column; gap: 0; }
 .menu-label, .menu-group > span { padding: 0 calc(var(--text-edge) - var(--frame-pad)); line-height: var(--segment-row); }
-.app-menu > summary.brand { border-color: transparent; font-weight: 700; padding-left: var(--inset); }
+.app-menu > summary.brand { border-color: transparent; font-weight: 700; padding-left: calc(var(--text-edge) - var(--border)); }
 .menu-items kbd { float: right; color: var(--muted); font: inherit; font-size: var(--text-ui); }
 .save-state { min-width: 8ch; display: inline-flex; align-items: center; gap: var(--inset); }
 .save-state:empty { display: none; }

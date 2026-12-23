@@ -99,14 +99,19 @@ async function run(browser, scheme) {
     && groups[0].line === 0 && groups[1].line > 0 && groups[2].line === 0;
   const railShape = await page.locator('.rail').evaluate((rail) => {
     const buttons = [...rail.querySelectorAll('[data-rail]')];
+    const track = rail.getBoundingClientRect();
+    const bar = document.querySelector('.bar').getBoundingClientRect();
+    const brand = document.querySelector('.bar .brand').getBoundingClientRect();
     const square = buttons.every((button) => {
       const box = button.getBoundingClientRect();
-      return box.width === box.height && box.width >= 26 && parseFloat(getComputedStyle(button).borderRadius) === 0;
+      const icon = button.querySelector('.icon').getBoundingClientRect();
+      return box.left + box.right === track.left + track.right && icon.left + icon.right === box.left + box.right
+        && icon.top + icon.bottom === box.top + box.bottom && box.width === box.height && box.width >= 26 && parseFloat(getComputedStyle(button).borderRadius) === 0;
     });
     const last = buttons.at(-1).getBoundingClientRect();
-    return square && rail.getBoundingClientRect().bottom - last.bottom <= 8;
+    return square && brand.top + brand.bottom === bar.top + bar.bottom && track.bottom - last.bottom <= 8;
   });
-  if (!railShape) fail(`${scheme}: square pane targets and Find at the foot of the rail`);
+  if (!railShape) fail(`${scheme}: centered brand, square pane targets, icons and Find at the foot of the rail`);
   if (!groupsOk || JSON.stringify(tabbed) !== JSON.stringify(order)) fail(`${scheme}: rail groups ${JSON.stringify(groups)}, Tab order ${tabbed.join(' ')}`);
   else console.log(`ok ${scheme}: the rail groups ${groups.map((g) => `${g.label ?? g.items[0]} (${g.items.length})`).join(', ')}, one line between editing scopes, and Tab goes ${tabbed.join(', ')}`);
 

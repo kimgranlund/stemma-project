@@ -20,6 +20,7 @@
   overflow: clip;
 }
 .coordinate-title, .coordinate-size { padding: var(--gap-fields) var(--panel-inset); }
+.coordinate-title button { font: var(--text-ui)/var(--line-ui) var(--ui-mono); }
 .coordinate-title h3 { font-size: 1.13rem; }
 .coordinate-window {
   overflow: auto;
