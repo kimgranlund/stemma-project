@@ -5,7 +5,7 @@ import { createAppServer } from '../scripts/serve.mjs';
 import { checkTypeTools } from './type-check.mjs';
 import { checkInspector } from './inspect-check.mjs';
 import { checkReview } from './review-check.mjs';
-import { checkCoordinates } from './coordinate-check.mjs';
+import { checkCoordinates, checkInspectorWidths } from './coordinate-check.mjs';
 import { checkInputs } from './kit-inputs-check.mjs';
 import { checkShell } from './kit-shell-check.mjs';
 import { checkDrawing } from './kit-drawing-check.mjs';
@@ -137,7 +137,7 @@ try {
   await page.waitForSelector('#theme:disabled');
   await page.waitForSelector('#evidence[data-review-state="unverified"]');
   await page.selectOption('#review-filter', 'gap');
-  assert.equal(await page.locator('#evidence article:visible').count(), 3);
+  assert.equal(await page.locator('#evidence article:visible').count(), 2);
   await page.selectOption('#review-filter', 'all');
   await checkLinks(page, base + '/');
   assert.deepEqual(errors, []);
@@ -146,6 +146,7 @@ try {
   await checkHosts(browser, base);
   await checkTrace(browser, base);
   await checkCoordinates(browser, base);
+  await checkInspectorWidths(browser, base);
   await checkInventory(browser, base);
   await checkTypeTools(browser, base);
   await checkIdentity(browser, base);

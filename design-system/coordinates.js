@@ -27,8 +27,8 @@ export function mountCoordinates(root) {
       <div data-coordinate="info" role="group" aria-label="Pinned Info footer"></div>
     </div>
     <div class="guidance coordinate-note">
-      <div><h4>Blank or zero?</h4><p>Selection restores the last value for a blank or a lone minus sign. Info reads either as zero. Type <b>0</b> and both move the point to the baseline. Try <b>526.5</b> to see both store 527.</p></div>
-      <div><h4>Which box counts?</h4><p>Tab from X to Y. Selection draws focus around the label and input together. Info draws it around the input alone. The measurements show those boxes in CSS pixels at the chosen pane width.</p></div>
+      <div><h4>Blank or zero?</h4><p>Both panels restore the last value for a blank or a lone minus sign. Escape cancels a draft. Type <b>0</b> and both move the point to the baseline. Try <b>526.5</b> to see both store 527.</p></div>
+      <div><h4>Which box counts?</h4><p>Tab from X to Y. Both panels draw focus around the label and input together. The measurements show those boxes in CSS pixels at the chosen pane width.</p></div>
     </div>`;
 
   const widths = root.querySelectorAll('[data-width]');
@@ -63,7 +63,7 @@ export function mountPane(host, prefix = 'coordinate') {
           '<div class="pane-foot"><div data-panel></div></div>'}
       </div>
     </div>
-    <div class="coordinate-size">${selection ? 'Y label and input' : 'Y input'} <code data-field-size></code></div>
+    <div class="coordinate-size">Y label and input <code data-field-size></code></div>
     <div class="coordinate-result">
       <svg class="coordinate-canvas" viewBox="0 0 182 164" role="img" aria-label="Current Bold outline with n16 selected"></svg>
       <dl>
@@ -95,18 +95,14 @@ export function mountPane(host, prefix = 'coordinate') {
     renderFrame(stage, { layer: session.layer, view, selection: session.state.selection, metrics: { baseline: 0, xHeight: 500 } });
   }
 
-  // Info replaces its inputs on commit. Read the new field after Solid flushes, including after Undo.
+  // Read the stored value after Solid flushes, including after Undo.
   function readField() {
     const field = get('[data-axis=y]');
     if (!field) return;
-    if (!selection) {
-      get('[data-axis=x]').setAttribute('aria-label', 'X position');
-      field.setAttribute('aria-label', 'Y position');
-    }
     get('[data-draft]').textContent = field.validity.badInput ? 'Incomplete' : field.value || 'Blank';
-    const box = selection ? field.closest('.field-in') : field;
+    const box = field.closest('.field-in');
     const { width, height } = box.getBoundingClientRect();
-    get('[data-field-size]').textContent = `${width} × ${height} px`;
+    get('[data-field-size]').textContent = `${Math.round(width)} × ${Math.round(height)} px`;
   }
   let frame;
   function scheduleRead() {

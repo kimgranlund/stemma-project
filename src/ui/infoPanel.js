@@ -6,8 +6,9 @@
 // repeats are marked data-info-selection, and hide while it shows; the glyph's line and the smart sliders stay.
 
 import { render } from '../vendor/solid/web/web.js';
-import { Switch, Match, createMemo } from '../vendor/solid/solid-js/solid.js';
+import { Switch, Match, createMemo, untrack } from '../vendor/solid/solid-js/solid.js';
 import { tpl } from './panels/solid.js';
+import { inspectorDetails } from './inspector.js';
 import { infoModel, glyphInfo } from './infoModel.js';
 
 
@@ -17,6 +18,7 @@ import { infoModel, glyphInfo } from './infoModel.js';
  */
 export function mountInfo({ ui, session, root, measure }) {
   const commit = (steps, label) => session.canvas.commitSteps(steps, label);
+  const { One, Component } = inspectorDetails(session, true);
   function Panel() {
     const model = createMemo(() => {
       // The preview matters only with one point selected: its coordinates follow a drag.
@@ -27,12 +29,25 @@ export function mountInfo({ ui, session, root, measure }) {
     });
     // The glyph's own line, whatever is selected, as Glyphs' Info box shows it above the selection.
     const glyphLine = createMemo(() => { ui.font(); ui.glyph(); ui.master(); ui.allMasters(); const s = session.state; return glyphInfo(session.font, s.glyph, session.layer); });
-    return tpl`${() => GlyphLine(glyphLine())}<${Switch}>
+    // Preserve focus across edits. Only changing the selected address replaces the controls.
+    const address = createMemo(() => {
+      const item = model();
+      return item.kind === 'one' || item.kind === 'component' ? item.address : null;
+    });
+    const details = () => {
+      const id = address();
+      return untrack(() => {
+        const selected = model();
+        const read = () => address() === id ? model() : null;
+        return tpl`<div data-info-selection class="inspector">${selected.kind === 'one' ? One(read) : Component(read)}</div>`;
+      });
+    };
+    return tpl`<div>${() => GlyphLine(glyphLine())}<${Switch}>
       <${Match} when=${() => model().kind === 'layer'}>${() => Layer(model())}</${Match}>
       <${Match} when=${() => model().kind === 'many'}>${() => tpl`<p data-info-selection>${`${manyText(model())} selected${model().byAgent ? ' by the agent' : ''}${model().size ? `, ${model().components ? 'the points ' : ''}${model().size.width} × ${model().size.height} u` : ''}.`}</p>`}</${Match}>
-      <${Match} when=${() => model().kind === 'one'}>${() => One(model())}</${Match}>
-      <${Match} when=${() => model().kind === 'component'}>${() => Component(model())}</${Match}>
-    </${Switch}>`;
+      <${Match} when=${() => !!address()}>${details}</${Match}>
+    </${Switch}>
+    ${() => model().kind === 'component' ? model().smart.map(SmartRow) : ''}</div>`;
   }
 
   /** "3 points", "2 components", "2 points and 1 component". @param {{ count: number, components: number }} m */
@@ -45,8 +60,8 @@ export function mountInfo({ ui, session, root, measure }) {
   function GlyphLine(g) {
     // The space is in the string: a template drops one between its start and an element.
     const side = (label, value, key) => [tpl`<span class="muted">${label}</span>`, tpl`<span>${value}${key ? tpl`<span class="muted">${` ${key}`}</span>` : ''}</span>`];
-    return tpl`<div class="info-grid" data-info-glyph>
-      <span class="muted">glyph</span><span>${`${g.name}  ${g.unicode}`}</span>
+    return tpl`<div class="glyph-metrics" data-info-glyph>
+      <span class="glyph-name"><span class="visually-hidden">glyph </span>${g.name}</span><span class="muted">${g.unicode}</span>
       ${side('left', g.left, g.keys.left)}
       <span class="muted">width</span><span>${g.width}</span>
       ${side('right', g.right, g.keys.right)}
@@ -71,39 +86,6 @@ export function mountInfo({ ui, session, root, measure }) {
             onChange=${(e) => commit([{ op: 'setComponentValues', args: { id: c.id, values: { [a.name]: Number(e.currentTarget.value) } } }], `Set ${a.name}`)} /><output ref=${(el) => { out = el; }}>${a.shown}</output></span>`,
         ];
       })}</div>`;
-  }
-
-  /** One selected component: its base, offset (typing runs moveComponent, as a drag does) and its own sliders. */
-  function Component(m) {
-    const set = (axis) => (e) => {
-      const v = Number(e.currentTarget.value);
-      commit([{ op: 'moveComponent', args: { id: m.id, dx: axis === 'x' ? v - m.rawX : 0, dy: axis === 'y' ? v - m.rawY : 0 } }], 'Set position');
-    };
-    return tpl`<div class="info-grid" data-info-selection>
-      <span class="muted">id</span><span>${m.address}</span>
-      <span class="muted">base</span><span>${m.base}</span>
-      <span class="muted">x</span><span><input data-axis="x" type="number" step="1" value=${m.x} onChange=${set('x')} /></span>
-      <span class="muted">y</span><span><input data-axis="y" type="number" step="1" value=${m.y} onChange=${set('y')} /></span>
-      <span class="muted">follows</span><span>${m.bind}</span>
-    </div>
-    ${m.smart.map(SmartRow)}`;
-  }
-
-  function One(m) {
-    const p = m.point;
-    // The numeric twin of a drag: typing a coordinate runs the same operation.
-    const set = (axis) => (e) => {
-      const v = Number(e.currentTarget.value);
-      const d = axis === 'x' ? { dx: v - p.rawX, dy: 0 } : { dx: 0, dy: v - p.rawY };
-      const step = p.kind === 'handle' ? { op: 'moveHandle', args: { id: p.id, ...d } } : { op: 'moveNodes', args: { ids: [p.id], ...d } };
-      commit([step], 'Set position');
-    };
-    return tpl`<div class="info-grid" data-info-selection>
-      <span class="muted">id</span><span>${m.address}</span>
-      <span class="muted">x</span><span><input data-axis="x" type="number" step="1" value=${p.x} onChange=${set('x')} /></span>
-      <span class="muted">y</span><span><input data-axis="y" type="number" step="1" value=${p.y} onChange=${set('y')} /></span>
-      ${[...m.rows, ...m.others].map(([k, v]) => [tpl`<span class="muted">${k}</span>`, tpl`<span>${v}</span>`])}
-    </div>`;
   }
 
   root.textContent = '';

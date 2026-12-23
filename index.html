@@ -122,6 +122,13 @@
       <section class="tab-panel chat" id="panel-chat" role="tabpanel" aria-labelledby="tab-chat">
         <div id="chat" class="chat-card">
           <div class="chat-head muted small" data-chat-mode></div>
+          <div class="chat-start" role="group" aria-label="Local commands">
+            <p>Run a local command or ask the agent below.</p>
+            <button type="button" data-start="status"><code>/status</code><span>Show the current glyph and master</span></button>
+            <button type="button" data-start="inspect" hidden><code>/inspect</code><span>Inspect the selected points</span></button>
+            <button type="button" data-start="metrics"><code>/metrics</code><span>Compare spacing across masters</span></button>
+            <button type="button" data-start="check"><code>/check</code><span>Check the glyph’s outlines</span></button>
+          </div>
           <div class="chat-log" data-chat-log aria-live="polite"></div>
           <div class="open-chips" data-open-chips></div>
           <form class="composer">

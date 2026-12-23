@@ -14,14 +14,14 @@ const field = {
   kind: 'field', name: 'Y coordinate', terms: 'position height point number field value vertical node n16',
   role: '--field-face',
   purpose: 'Set the outer point of the Bold n in font units. Compare the draft with the stored value. Light stays at 505.',
-  keys: 'Tab from X to Y. Type 525, press Enter, then clear Y and Tab away. Try a lone minus sign. Escape has no dedicated cancel handler here.',
+  keys: 'Tab from X to Y. Type 525, press Enter, then clear Y and Tab away. Try a lone minus sign. Escape cancels a draft.',
   states: [
     ['start', 'Original', 'Bold starts at 515. Undo becomes available after the first move.'],
     ['draft', 'Draft 525', 'Frozen before Enter. The field says 525 while the point still sits at 515. Choose Enter to see the commit.'],
     ['commit', 'Enter', 'Entering 525 moves n16 up ten units. Undo returns it to 515.'],
-    ['blank', 'Clear + Tab', 'Clear the field after entering 525. Selection keeps 525. Info moves the point to zero.'],
+    ['blank', 'Clear + Tab', 'Clear the field after entering 525. Both keep 525.'],
     ['zero', 'Type 0', 'After entering 525, type a zero and Tab away. Both hosts move the point to the baseline.'],
-    ['undo', 'Undo clear', 'Undo once after clearing. Selection reverses the first move to 515. Info reverses the second move to 525.'],
+    ['undo', 'Undo clear', 'Undo once after clearing. Both return to 515.'],
   ],
 };
 const sheets = {
@@ -33,8 +33,8 @@ const sheets = {
   },
   info: {
     ...field, host: 'Pinned Info', source: 'ui/infoPanel.js',
-    parts: 'The axis name sits outside the hit area. The ring follows the number input. This guide adds its accessible name.',
-    rule: 'The field converts an empty string to zero, including incomplete input. The pane replaces the field after the move.',
+    parts: 'The Y label focuses the number. A single ring encloses both. Glyph metrics remain visible.',
+    rule: 'Blank or incomplete input restores the last value. Type 0 to move to the baseline.',
   },
   apply: {
     ...controls.apply, parts: 'The whole primary button is the target. An inset gap separates the face from the focus ring.',
@@ -63,7 +63,7 @@ function coordinate(root, id, state, changed) {
     const input = pane.querySelector('[data-axis=y]');
     input.value = value;
     input.dispatchEvent(new Event(commit ? 'change' : 'input', { bubbles: true }));
-    // Finish the host's redraw before sending the next change to the replacement field.
+    // Finish the host's redraw before sending the next change to the field.
     if (commit) flush();
   }
   if (state !== 'start') type('525', state !== 'draft');
@@ -109,7 +109,7 @@ export function mountKit(root) {
             <thead><tr><th scope="col">Host</th><th scope="col">Enter 525</th><th scope="col">Clear + Tab</th><th scope="col">Undo</th></tr></thead>
             <tbody>
               <tr data-place="selection"><th scope="row">Selection</th><td>525</td><td>525</td><td>515</td></tr>
-              <tr data-place="info"><th scope="row">Pinned Info</th><td>525</td><td>0</td><td>525</td></tr>
+              <tr data-place="info"><th scope="row">Pinned Info</th><td>525</td><td>525</td><td>515</td></tr>
             </tbody>
           </table>
           <a data-compare></a>

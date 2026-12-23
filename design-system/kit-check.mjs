@@ -79,9 +79,9 @@ export async function checkKit(page, base) {
   await family('selection');
   for (const id of ['selection', 'info']) {
     await choose(id);
-    const blank = id === 'selection' ? 525 : 0;
-    const count = id === 'selection' ? 1 : 2;
-    const undone = id === 'selection' ? 515 : 525;
+    const blank = 525;
+    const count = 1;
+    const undone = 515;
     await preset('start');
     await point(515, 515, 0);
     assert.ok(await get('undo').isDisabled());
@@ -111,11 +111,11 @@ export async function checkKit(page, base) {
     await width();
   }
   await page.reload();
-  await point(0, 0, 2);
-  await page.goBack();
   await point(525, 525, 1);
+  await page.goBack();
+  await point(515, 515, 0);
   await page.goForward();
-  await point(0, 0, 2);
+  await point(525, 525, 1);
   await family('apply');
   await preset('480');
   await width();

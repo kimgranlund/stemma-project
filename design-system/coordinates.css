@@ -75,3 +75,8 @@
 @container (width < 620px) {
   .coordinate-pair { grid-template-columns: minmax(0, 1fr); }
 }
+
+@container (width < 750px) {
+  #coordinate-demo:has([data-width="360"][aria-pressed="true"]) .coordinate-pair { grid-template-columns: minmax(0, 1fr); }
+}
+.coordinate-pane .inspector-address { margin-top: var(--gap-label); font: inherit; }

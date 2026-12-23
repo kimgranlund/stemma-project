@@ -7,6 +7,7 @@
      src/tokens.css (docs/design/ui-colors.md); light, dark and the two higher-contrast modes switch there.
      Native controls (checkboxes, scrollbars, select popups, the textarea's default text colour) follow the
      scheme because src/colors.css sets color-scheme in every mode. */
+  --ui-mono: "Paper Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   accent-color: var(--accent);
   font: var(--text-ui)/var(--line-ui) system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--ink);
@@ -185,8 +186,71 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 /* The Selection pane is the inspector (src/ui/inspector.js): while it shows, the footer drops what it repeats and keeps
    the glyph's line and the smart-component sliders. */
 .left-pane:has(> .pane-body > [data-pane="selection"]:not([hidden])) .pane-foot [data-info-selection] { display: none; }
+.inspector { container: inspection / inline-size; }
+/* Keep the original editor studies fixed while the live samples follow the product. */
+:where(body:not(.classic-inspectors)) :is(.inspector, .pane-foot, .pane-head) {
+  font: var(--text-read)/var(--line-body) var(--ui-mono);
+}
+.glyph-cells-pane, .glyph-cells-list,
+:where(body:not(.classic-inspectors)) :is(.inspector, .pane-foot, .pane-head, [data-pane="find"], [data-pane="features"], [data-pane="designspace"]) {
+  --solid-face: var(--ink);
+  --on-solid: var(--bg);
+  --solid-hover-face: var(--muted);
+  --solid-pressed-face: var(--subtle);
+  --recessed-edge: var(--recessed-face);
+}
+:where(body:not(.classic-inspectors)) .inspector :is(.section-head h3, .section-title),
+:where(body:not(.classic-inspectors)) .pane-head h2 {
+  font: inherit; font-weight: 600; text-transform: lowercase;
+}
+:where(body:not(.classic-inspectors)) .inspector .section-head:not(:first-child) { margin-block-start: var(--text-edge); }
+:where(body:not(.classic-inspectors)) .inspector .inspector-type button { padding-inline: var(--inset); }
+:where(body:not(.classic-inspectors)) .inspector .field-in input { font: inherit; font-variant-numeric: tabular-nums; }
+:where(body:has(> #layout)) .pane-body :is(.pane-row, .row-pick, .subpane-tabs button, .field-in, .field-in input, .glyph-cell) {
+  font-family: var(--ui-mono); font-size: var(--text-ui);
+}
+:where(body:has(> #layout)) .subpane-fold .section-title,
+:where(body:has(> #layout)) .subpane-tabs button {
+  font-family: var(--ui-mono); text-transform: lowercase;
+}
+:where(body:has(> #layout)) .subpane-tabs { flex-wrap: wrap; --solid-face: var(--ink); }
+:where(body:has(> #layout)) .subpane-head { flex-wrap: wrap; }
+:where(body:has(> #layout)) .subpane-head h3 { flex-basis: max-content; }
+:where(body:has(> #layout)) .subpane-fold .section-title { white-space: normal; overflow-wrap: anywhere; }
+:where(body:has(> #layout)) .subpane-head .section-count { overflow-wrap: anywhere; }
+:where(body:has(> #layout)) .subpane-head .section-actions:empty { display: none; }
+:where(body:has(> #layout)) .subpane { --row-selected: var(--pressed-face); }
+:where(body:has(> #layout)) .subpane .pane-row:is([aria-selected="true"], [aria-current="true"], :has(> .row-pick[aria-pressed="true"])) .row-value { color: var(--ink); }
+/* Keep left, width and right together until signed values need a full row each. */
+:where(body:has(> #layout)) [data-subpane="spacing"] .panel-body { container: spacing / inline-size; }
+:where(body:has(> #layout)) [data-subpane="spacing"] .field-grid.three { gap: var(--gap-hosted); }
+@container spacing (inline-size < 198px) { .field-grid.three { --field-cols: 1; } } /* raw px: size queries cannot read tokens across browsers */
+.inspector .field-grid { gap: var(--gap-grouped); }
+.inspector .section-count { max-inline-size: 50%; overflow-wrap: anywhere; }
+.inspector-address { margin-top: var(--gap-label); color: var(--muted); font: inherit; overflow-wrap: anywhere; }
+.inspector-address summary { cursor: pointer; line-height: var(--control-h); font-weight: 600; }
+.pane-foot .inspector .section-head h3 { margin: 0; font: inherit; }
+.glyph-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap-label) var(--gap-grouped);
+  padding-block-end: var(--gap-grouped);
+  margin-block-end: var(--gap-label);
+  border-bottom: var(--border) solid var(--ground-edge);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.glyph-metrics .glyph-name { grid-column: span 2; font-weight: 600; }
+.glyph-metrics > :nth-child(2) { justify-self: end; }
+.glyph-metrics > :nth-child(odd):nth-child(n+3) { grid-row: 2; text-transform: capitalize; }
+.glyph-metrics > :nth-child(even):nth-child(n+4) { grid-row: 3; font-weight: 500; }
 .inspector .inspector-type { display: flex; margin-block-end: var(--text-edge); }
 .inspector .inspector-type button { flex: 1; }
+@container inspection (max-inline-size: 173px) { /* raw px: the minimum for two number fields and their labels */
+  .inspector .field-grid { --field-cols: 1; }
+  .inspector .inspector-type { flex-direction: column; block-size: auto; align-items: stretch; }
+  .inspector .inspector-type button { flex: none; min-block-size: var(--control-h); }
+}
 .inspector .pane-actions { justify-content: flex-start; margin-block-start: 0; }
 .pane-head-actions kbd { font: inherit; }
 .plain { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--composite-edge); }
@@ -247,6 +311,10 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
    Firefox 157 matches such a query, but Chromium 160 and WebKit 27.2 never do (tried the same day). */
 @container glyph-list (min-inline-size: 163px) { .glyph-cells-list .glyph-cell .grid-code { flex-basis: auto; } } /* raw px: a size query cannot read a token in every browser */
 .glyph-cells-list .cell-label { inset-block-start: calc(50% - var(--mark) / 4); }
+.glyph-cell[aria-selected="true"] {
+  background: var(--solid-face); border-color: var(--solid-face); color: var(--on-solid); box-shadow: none;
+}
+.glyph-cell[aria-selected="true"] :is(svg, span, .grid-name) { color: var(--on-solid); }
 /* The Grid scene's own cells: in this layer with the shared cell states above, so their hover, held and selected faces still win. */
 .grid-cell { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; gap: var(--composite-edge); padding: var(--inset); block-size: var(--cell-h); min-inline-size: 0; border: var(--border) solid var(--button-edge, var(--raised-edge)); border-radius: var(--radius); background: var(--button-face, var(--raised-face)); cursor: pointer; }
 .grid-cell svg { width: 100%; height: var(--thumb-md); color: var(--ink); }
@@ -260,6 +328,32 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 
 /* A floating bar hosts whole controls, so it pads d_c and its corner is r + d_c, concentric with theirs. */
 .axis-bar { position: absolute; inset-inline: 0; margin-inline: auto; inline-size: max-content; bottom: var(--text-edge); display: flex; gap: var(--gap-grouped); align-items: center; padding: calc(var(--frame-pad) - var(--border)); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: calc(var(--radius) + var(--frame-pad)); box-shadow: var(--overlay-shadow-floating); white-space: nowrap; }
+/* Noise shell. Keep the editor's drawing roles, chat prose and proof fonts independent. */
+.noise-axis, .noise-toolbar,
+:where(body:has(> #layout)) :is(.bar, .axis-bar, .rail, .tabs) {
+  font-family: var(--ui-mono);
+  --solid-face: var(--ink);
+  --solid-hover-face: var(--muted);
+  --solid-pressed-face: var(--subtle);
+  --on-solid: var(--bg);
+  --raised-face: var(--panel-hover);
+  --raised-edge: var(--panel-hover);
+  --raised-hover-face: var(--panel-active);
+  --pressed-face: var(--bg);
+  --recessed-edge: var(--recessed-face);
+}
+:where(body:has(> #layout)) .bar .brand { letter-spacing: .12em; text-transform: lowercase; }
+:where(body:has(> #layout)) .rail { gap: var(--gap-grouped); --raised-face: transparent; }
+:where(body:has(> #layout)) .rail button[aria-expanded="true"] {
+  background: var(--solid-face); color: var(--on-solid); box-shadow: none;
+}
+:where(body:has(> #layout)) .tabs [role="tab"][aria-selected="true"] {
+  border-bottom-color: var(--solid-face); font-weight: 600;
+}
+.noise-axis.segmented button,
+:where(body:has(> #layout)) .axis-bar .segmented button { padding-inline: var(--inset); }
+:where(body:has(> #layout)) .bar .scenes { flex-shrink: 1; overflow-x: auto; scrollbar-width: none; }
+:where(body:has(> #layout)) .bar .scenes button { flex: none; }
 .axis-bar label { display: flex; gap: var(--inset); align-items: center; color: var(--muted); }
 /* A segmented control is one control height: segments of h − 2d_c inside a d_c inset, each corner r_row = r − d_c.
    A segment is a button, so its text keeps the button end from the host edge. */
@@ -281,6 +375,26 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .tab-panel[hidden] { display: none; }
 .tab-panel.chat { display: flex; flex-direction: column; padding-bottom: var(--text-edge); }
 .tab-panel.chat[hidden] { display: none; }
+/* Noise review tabs. Explanations and error messages keep the reading face. */
+:where(body:has(> #layout)) .tabs { flex-wrap: wrap; padding-inline: var(--inset); }
+:where(body:has(> #layout)) .tabs [role="tab"] { flex: 1 0 auto; justify-content: center; padding-inline: var(--composite-edge); text-transform: lowercase; }
+.proposal,
+:where(body:has(> #layout)) .tab-panel:not(.chat) {
+  --solid-face: var(--ink);
+  --solid-hover-face: var(--muted);
+  --solid-pressed-face: var(--subtle);
+  --on-solid: var(--bg);
+  overflow-wrap: anywhere;
+}
+.proposal > .muted, .proposal :is([data-field], [data-designspace], .actions button),
+:where(body:has(> #layout)) .tab-panel:not(.chat) :is(.problems-foot button, .undo-list, .out, h2) {
+  font-family: var(--ui-mono);
+}
+:where(body:has(> #layout)) #panel-changes h2 { text-transform: lowercase; }
+:where(body:has(> #layout)) #panel-changes h2:not(:first-child) {
+  border-block-start: var(--border) solid var(--line);
+  margin-block-start: var(--gap-fields); padding-block-start: var(--gap-fields);
+}
 .chat-card { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .chat-head { margin-bottom: var(--inset); }
 .undo-list { margin: 0 0 var(--gap-fields); padding-left: calc(var(--slot) + var(--inset)); }
@@ -330,11 +444,33 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 /* Cards pad d and round R = h/2 (affine: the corner does not grow with the padding). */
 .proposal { border: var(--border) solid var(--card-edge); background: var(--card-face); border-radius: var(--radius-card); padding: calc(var(--card-pad) - var(--border)); margin-bottom: var(--gap-blocks); }
 .proposal .why { font-weight: 600; }
-.proposal .actions { display: flex; gap: var(--gap-grouped); margin-top: var(--gap-blocks); }
+.proposal .actions { display: flex; flex-wrap: wrap; gap: var(--gap-grouped); margin-top: var(--gap-blocks); }
 .proposal .warn { color: var(--warn); }
 
 /* The chat reads as one document, a step above the chrome (docs/design/ui-geometry.md, Decisions of 18 December 2026):
    no bubbles, one size, half a line between blocks, weight for headings and hairlines for cards. */
+.chat-start {
+  flex: 1; min-block-size: 0; overflow: auto; padding: var(--inset);
+  font: var(--text-read)/var(--line-body) system-ui, sans-serif;
+}
+.chat-log .tool details { margin-block-start: var(--text-edge); }
+.chat-log .tool summary { cursor: pointer; color: var(--ink); line-height: var(--control-h); }
+.chat-start p { margin: var(--text-edge) 0 var(--gap-fields); }
+.chat-start button {
+  --button-face: var(--card-face); --button-edge: var(--card-edge);
+  display: grid; gap: var(--gap-hosted); text-align: start; width: 100%; height: auto;
+  white-space: normal; padding: var(--text-edge); margin-block-end: var(--gap-hosted);
+}
+.chat-start button[hidden], .chat-start:has(+ .chat-log:not(:empty)) { display: none; }
+.chat-start + .chat-log:empty { flex: none; }
+.chat-start code { font: 600 var(--text-read)/var(--line-body) var(--ui-mono); }
+.chat-start span { color: var(--muted); }
+.chat-card .chat-head, .chat-card .pickers { font-family: var(--ui-mono); }
+.chat-card .composer {
+  --solid-face: var(--ink); --on-solid: var(--bg);
+  --solid-hover-face: var(--muted); --solid-pressed-face: var(--subtle);
+  font-size: var(--text-read); line-height: var(--line-body);
+}
 .chat-log { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--text-edge); font-size: var(--text-read); line-height: var(--line-body); }
 .msg { white-space: pre-wrap; word-break: break-word; border-radius: var(--radius); padding: var(--inset) var(--text-edge); }
 .msg code { font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
@@ -632,8 +768,18 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .problem .trace { margin: var(--inset) 0; background: var(--recessed-face); border-radius: var(--radius); padding: var(--inset) var(--text-edge); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; color: var(--muted); }
 .problem .link-btn { margin-left: var(--composite-edge); }
 #problems-hidden { padding: 0 var(--panel-inset); }
+/* Put the diagnostic on its own line so long paths get the full width. */
+:where(body:has(> #layout)) .problems-list .problem-row {
+  grid-template-columns: auto 1fr auto; row-gap: var(--inset);
+}
+:where(body:has(> #layout)) .problems-list .problem-row :is(.when, .source, .repeats) {
+  font-family: var(--ui-mono); grid-row: 1; justify-self: start;
+}
+:where(body:has(> #layout)) .problems-list .problem-row .message {
+  grid-area: 2 / 1 / auto / -1; overflow-wrap: anywhere; white-space: normal;
+}
 #problems-hidden:empty { display: none; }
-.problems-foot { display: flex; gap: var(--gap-grouped); padding: var(--text-edge) var(--panel-inset); border-top: var(--border) solid var(--line); }
+.problems-foot { display: flex; flex-wrap: wrap; gap: var(--gap-grouped); padding: var(--text-edge) var(--panel-inset); border-top: var(--border) solid var(--line); }
 .problems-foot .spacer { flex: 1; }
 .report-dialog { width: min(var(--dialog-wide), calc(100vw - 2 * var(--page-inset))); max-height: calc(100vh - 2 * var(--page-inset)); padding: 0; border: var(--border) solid var(--overlay-edge); border-radius: var(--radius-dialog); background: var(--overlay-face); color: var(--ink); box-shadow: var(--overlay-shadow-modal); }
 .report-dialog::backdrop { background: var(--overlay-backdrop); }
@@ -787,6 +933,32 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 [data-subpane="masters"] .stack { display: flex; flex-direction: column; gap: var(--gap-hosted); margin: var(--inset) 0 var(--text-edge); }
 [data-subpane="masters"] .stack label { display: flex; gap: var(--inset); align-items: center; justify-content: space-between; }
 [data-subpane="masters"] .stack input[type="number"], [data-subpane="masters"] .stack input:not([type]) { width: 9em; }
+/* Noise forms keep the label with its control, even at the rail minimum. */
+:where(body:has(> #layout)) :is([data-pane="designspace"], [data-pane="features"], [data-pane="find"]) :is(summary, button, input, select, textarea, output, .section-title, label:not(.pane-row)) {
+  font-family: var(--ui-mono);
+}
+:where(body:has(> #layout)) .pane-body #cli-input { font-family: var(--ui-mono); }
+:where(body:has(> #layout)) :is([data-pane="find"], [data-subpane="masters"], [data-subpane="italic"], [data-pane="features"]) .section-title { text-transform: lowercase; }
+[data-subpane="zones"] .zones-show .row-name { white-space: normal; }
+[data-subpane="masters"] .stack label { flex-wrap: wrap; }
+[data-subpane="masters"] .stack input { min-inline-size: 0; max-inline-size: 100%; }
+[data-subpane="masters"] .master-row { container: master-row / inline-size; }
+[data-subpane="masters"] .master-row > .pane-row > .row-pick { min-inline-size: 35%; }
+@container master-row (inline-size < 220px) { /* raw px: size queries cannot read tokens across browsers */
+  .master-row > .pane-row { flex-wrap: wrap; row-gap: 0; padding-block-end: var(--inset); }
+  .master-row > .pane-row .row-value { flex-basis: 100%; max-inline-size: 100%; }
+}
+[data-subpane="italic"] form[data-form="set"] {
+  display: flex; flex-wrap: wrap; gap: var(--gap-grouped);
+  border-block-start: var(--border) solid var(--line); margin-block-start: var(--gap-fields); padding-block-start: var(--gap-fields);
+}
+[data-subpane="italic"] form[data-form="set"] > p { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
+[data-subpane="italic"] form[data-form="set"] > p strong + .muted { margin-inline-start: var(--inset); }
+[data-subpane="italic"] label {
+  display: flex; flex: 1 0 100%; align-items: center; flex-wrap: wrap; gap: var(--inset); min-inline-size: 0;
+}
+[data-subpane="italic"] label input:not([type="checkbox"]) { flex: 1 1 10ch; min-inline-size: 0; max-inline-size: 100%; }
+[data-subpane="italic"] label:has([name="swaps"]) input { flex-basis: 100%; }
 /* The Kerning section (src/ui/panels/kerning.js): a pair table whose column headers sort it (aria-sort). */
 .kern-list { inline-size: 100%; border-collapse: collapse; }
 .kern-list th { text-align: start; font-weight: normal; color: var(--muted); }

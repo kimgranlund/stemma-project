@@ -61,7 +61,7 @@ function segments(root, state, changed) {
   const font = createSampleFont();
   const masters = state === 'masters';
   const items = masters ? font.masters : state === 'tools' ? TOOLS : SCENES;
-  root.innerHTML = (masters ? proof : '') + '<ui-segmented class="segmented" role="group"></ui-segmented><output></output>';
+  root.innerHTML = (masters ? proof : '') + '<ui-segmented class="segmented noise-axis" role="group"></ui-segmented><output></output>';
   const group = root.querySelector('ui-segmented');
   group.setAttribute('aria-label', 'Sample ' + state);
   function choose(item) {

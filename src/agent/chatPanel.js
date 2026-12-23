@@ -177,6 +177,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       else if (ev.type === 'refusal' || ev.type === 'error') {
         reply = null; line('error', ev.message);
         diagnostics?.chat.error(ev.message);
+        if (ev.type === 'error' && ev.code !== 'stopped') refreshGateway();
         // Stop is the person's own act, and a refusal is the model's answer: neither is a fault.
         if (ev.type === 'refusal') diagnostics?.record({ source: 'gateway', level: 'warn', message: ev.message });
         else if (ev.code !== 'stopped') diagnostics?.record({ source: 'gateway', message: ev.message, stack: ev.stack });
@@ -318,13 +319,29 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     waitingLine.textContent = waitingText();
   }
 
+  // Only the welcome buttons use a short reading. Keep typed CLI output verbatim.
+  function starterResult(command, result) {
+    if (command === '/status') return [result.font, result.glyph, result.master].join(' · ');
+    if (command === '/check') return result.length ? `${result.length} outline warning${result.length === 1 ? '' : 's'}` : 'No outline warnings.';
+    if (command === '/metrics') {
+      return Object.entries(result.glyphs).flatMap(([glyph, masters]) =>
+        Object.entries(masters).map(([name, m]) => `${glyph} · ${name}\nLeft ${m.left}   Width ${m.width}   Right ${m.right}`)).join('\n\n');
+    }
+    if (command === '/inspect') {
+      if (!result.count) return 'Select a point or handle to inspect it.';
+      const rows = result.items.slice(0, 5).map(p => [p.id, p.type, `X ${p.x}   Y ${p.y}`, p.continuity].filter(Boolean).join(' · '));
+      if (result.count > rows.length) rows.push(`Showing ${rows.length} of ${result.count} selected.`);
+      return rows.join('\n');
+    }
+  }
+
   /**
    * delivered: a message that did not come from the composer (deliver); typed: the person typed it all the same.
    * quiet: a queued message flushed at a turn's end, which must not shrink a card the agent just made.
    * @param {string | null} [delivered]
-   * @param {{ quiet?: boolean, typed?: boolean }} [opts]
+   * @param {{ quiet?: boolean, typed?: boolean, starter?: boolean }} [opts]
    */
-  async function submit(delivered = null, { quiet = false, typed = false } = {}) {
+  async function submit(delivered = null, { quiet = false, typed = false, starter = false } = {}) {
     const text = delivered ?? input.value.trim();
     if ((!text && !images?.draft.size) || chat.busy) return;
     // A message tagged /$q1 (or /q1) is about that question: its thread goes with it as context.
@@ -346,7 +363,16 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       const cli = echo.replace(/^[/>]\s*/, '');
       try {
         const r = await runCommand(session, text);
-        line('tool', typeof r === 'string' ? r : JSON.stringify(r, null, 2));
+        const raw = typeof r === 'string' ? r : JSON.stringify(r, null, 2);
+        const reading = starter && typeof r === 'object' && r ? starterResult(text, r) : null;
+        const row = line('tool', reading || raw);
+        if (reading && raw !== '[]') {
+          const details = document.createElement('details');
+          const summary = document.createElement('summary');
+          summary.textContent = 'Full command output';
+          details.append(summary, raw);
+          row.append(details);
+        }
         diagnostics?.chat.tool({ cli, isError: false });
       } catch (err) {
         line('error', err.message);
@@ -402,6 +428,18 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     submit(text, { quiet: true, typed });
   }
 
+  // Use the same command path as a typed slash command. A card leaves drafts and images in place.
+  const start = root.querySelector('.chat-start');
+  const inspect = /** @type {HTMLButtonElement | null} */ (start?.querySelector('[data-start="inspect"]'));
+  const overview = /** @type {HTMLButtonElement | null} */ (start?.querySelector('[data-start="status"]'));
+  start?.addEventListener('click', (event) => {
+    const button = /** @type {Element} */ (event.target).closest('button[data-start]');
+    const command = button?.getAttribute('data-start');
+    if (!command || !isCommand(command) || chat.busy) return;
+    submit('/' + command, { starter: true });
+    input.focus();
+  }, { signal });
+
   // The selection as a chip in the composer: it goes with the next message, updates as the
   // selection changes, and its remove button leaves it out until the selection changes again.
   let chipKey = null;
@@ -415,6 +453,10 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     const now = st ? [st.selection, st.selection.size, st.font, st.glyph, st.master, st.selectionInChat] : [];
     if (st && now.length === inputs.length && now.every((v, i) => v === inputs[i])) return;
     inputs = now;
+    if (inspect && overview) {
+      inspect.hidden = !st?.selection.size;
+      overview.hidden = !inspect.hidden;
+    }
     const c = session.selectionContext?.() ?? null;
     const key = c?.label ?? '';
     if (key === chipKey) return;
@@ -485,17 +527,50 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     const text = { live: model, replay: `replay · ${s.model}`, 'no-key': 'no API key: commands only' }[s.mode] ?? s.mode;
     mode.textContent = s.label ? `${s.label} · ${text}` : text;
   }
+  // A preview can restart in another mode while this tab keeps its font and draft.
+  // Refresh only the gateway description. Never retry a message on reconnect.
+  let pickers = new AbortController();
+  let checking = false;
+  let offline = false;
+  signal.addEventListener('abort', () => pickers.abort(), { once: true });
   function useStatus(s) {
-    if (signal.aborted) return; // the status came back after dispose
+    if (signal.aborted) return;
+    if (!offline && settings.status && JSON.stringify(settings.status) === JSON.stringify(s)) return;
+    offline = false;
+    pickers.abort();
+    pickers = new AbortController();
     settings.useStatus(s);
-    mountPickers({ root, settings, status: s, signal });
+    mountPickers({ root, settings, status: s, signal: pickers.signal });
     showMode(s);
   }
+  async function refreshGateway() {
+    if (status || checking || signal.aborted) return;
+    checking = true;
+    try {
+      const response = await fetchImpl(statusUrl, { signal, cache: 'no-store' });
+      if (response.ok === false) throw new Error('HTTP ' + response.status);
+      const next = await response.json();
+      if (!['live', 'replay', 'no-key'].includes(next?.mode)) throw new Error('Unknown gateway mode');
+      useStatus(next);
+    } catch (err) {
+      if (signal.aborted || offline) return;
+      offline = true;
+      mode.textContent = 'Gateway offline · focus the message box to reconnect';
+      pickers.abort();
+      const box = root.querySelector('[data-chat-pickers]');
+      if (box instanceof HTMLElement) box.hidden = true;
+      diagnostics?.record({ source: 'gateway', level: 'warn', message: 'The model gateway is unreachable. Local commands still work.' });
+    } finally {
+      checking = false;
+    }
+  }
   if (status) useStatus(status);
-  else fetchImpl(statusUrl).then((r) => r.json()).then(useStatus).catch((err) => {
-    mode.textContent = 'gateway offline: commands only';
-    diagnostics?.record({ source: 'gateway', level: 'warn', message: `The model gateway is not reachable (${err?.message ?? err}): the chat runs commands only.` });
-  });
+  else {
+    refreshGateway();
+    input.addEventListener('focus', refreshGateway, { signal });
+    root.ownerDocument.defaultView?.addEventListener('focus', refreshGateway, { signal });
+    root.ownerDocument.defaultView?.addEventListener('online', refreshGateway, { signal });
+  }
 
   // Dispose also stops a request still in flight, so no reply lands in a panel that has gone.
   return Object.assign(chat, { offer, deliver, dispose: () => { ac.abort(); chat.stop(); } });

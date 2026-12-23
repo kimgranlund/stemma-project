@@ -90,6 +90,8 @@ Limits: a pull request branched before previews existed builds, but its page has
 
 ## Decisions
 
+- **2026-12-22. Editor preview.** The chat panel refreshes the gateway description on window or composer focus, on reconnect and after a failed turn. No message is resent. Fixed-status examples stay isolated.
+
 Made on 11 December 2026 for this first version, open to Kim's review in the pull request.
 
 - **2026-12-11. Where the key lives: a local loopback gateway** in the dev server, as in stemma-prototype. Kim has not chosen yet. Only `gateway/` and `httpTransport` know about it, so a browser-held key or a hosted proxy would replace those two and leave the loop and tools alone.

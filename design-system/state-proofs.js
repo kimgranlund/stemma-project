@@ -84,7 +84,7 @@ export function grid(focus, selected) {
 }
 
 export function masters(focus, selected) {
-  return '<div class="segmented">' + ['Light', 'Bold'].map(name =>
+  return '<div class="segmented noise-axis">' + ['Light', 'Bold'].map(name =>
     `<button aria-pressed="${selected === name}" ${name === focus ? 'data-focus-visible' : ''}>${name}</button>`
   ).join('') + '</div>';
 }
