@@ -221,8 +221,8 @@ test('a scheme may be named in kebab case wherever code names one', () => {
 test('a style asked about by its plain name is found, and a word with several meanings is not guessed', async () => {
   const styles = {
     genreSerif: ['serif font'], genreSansSerif: ['sans font', 'sans serif font', 'Sans-Serif typeface'], genreSlabSerif: ['slab serif font'],
-    genreMonospaced: ['monospaced font'], genreScript: ['script', 'script font', 'script face'],
-    genreHandwriting: ['handwriting', 'handwriting font'], genreDisplay: ['display font', 'headline font'], historicalBlackletter: ['blackletter font'],
+    genreMonospaced: ['monospaced font'], genreScript: ['script', 'script font', 'script fonts', 'script face', 'script typefaces'],
+    genreHandwriting: ['handwriting', 'handwriting font'], genreDisplay: ['display font', 'headline fonts', 'display type', 'display', 'headline', 'decorative'], historicalGeometric: ['geometric'], historicalBlackletter: ['blackletter font', 'blackletter typeface'],
   };
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   for (const [id, words] of Object.entries(styles)) for (const word of words) {
@@ -230,6 +230,10 @@ test('a style asked about by its plain name is found, and a word with several me
     assert.equal(/** @type {any} */ (await s.tools.describe(word)).id, vocab.describe(id).id, word);
   }
   assert.deepEqual(s.words.toJSON().words, [], 'none is queued as an unknown word');
+  // Only the classification scheme names typefaces.
+  const two = buildVocabulary([{ id: 'classification', prefLabel: 'c', definition: 'c', concepts: [{ id: 'a', prefLabel: 'plain typeface', definition: 'a' }] },
+    { id: 'classificationTwo', prefLabel: 'd', definition: 'd', concepts: [{ id: 'b', prefLabel: 'plain typeface', definition: 'b' }] }]);
+  assert.equal(two.style('plain'), 'a', 'another scheme is no typeface class');
   // Gothic is a sans to some and a blackletter to others; the others name a hand or a tool. The agent asks.
   for (const word of ['gothic', 'cursive', 'brush', 'modern', 'spur', 'font', '']) assert.equal(vocab.style(word), null, word);
   await assert.rejects(async () => s.tools.describe('gothic font'), /Nothing called "gothic font"/);
