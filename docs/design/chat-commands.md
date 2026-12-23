@@ -161,7 +161,7 @@ So two of the eight fail for a model that has no `command` tool. The other six s
   - One fails: it is run up to six times on the commit the branch starts from, without the tool, again stopping at the first failure. If all six pass, the tool is held to be the cause and the merge stops.
   - One of those fails too: the case is unsteady without the tool, and both sides are run out to six, the tool's remaining runs first. The merge stops if the tool passed three or more fewer than the runs without it. If not, the flip is cleared, and the pull request gives both counts.
   - The failure that made it a flip is not one of the six.
-  - Only a pass or a failure counts as a run, and a failure only when the run file holds that one case, scored, with at least one model call. An INFRA run is made again once. The runner tries each of the two twice, so that is four attempts at most, and then the flip is not judged. A run that reads CUT, does not start or finds no such case leaves it not judged at once.
+  - Only a pass or a failure counts as a run, and a failure only when the run file holds that one case, scored, with at least one model call. A run that the network or the account cut short counts as INFRA too, also after its first model call, when the runner itself says FAIL. An INFRA run is made again once. The runner tries again itself what it calls INFRA, so that is four attempts at most, and then the flip is not judged. A run that reads CUT, does not start or finds no such case leaves it not judged at once.
 - **What that can miss.** A case that has fallen from always passing to passing half the time passes the first run half the time, and then nobody looks. If it flips, it is cleared once in 64. So it is missed about half the time in all. Two reruns, the earlier plan, cleared it once in four of its flips and missed it five times in eight. How often a flip stops the merge, by how often the case passes with the tool and without it:
 
   | With the tool | Without it | Stopped |
@@ -207,8 +207,8 @@ So two of the eight fail for a model that has no `command` tool. The other six s
 - *New cases.* 16 × $0.08, the mean of the skill cases reckoned the same way.
 - *Writing the shared part.* Cases that start together cannot read what none has finished writing, so a command writes it as often as it starts cases at once: 1 + 4 + 2 + 4 + 4 + 4 = 19 times, at $0.10. Less if the commands follow each other within 5 minutes.
 - *The definition.* The draft has 325 characters. The tools and the prompt have 2.4 bytes to a token, so about 130 tokens, written 19 times and read in about 650 calls.
-- *Repeats.* A flip takes at most 12 runs. At the mean of $0.061 ($7.87 for 129 cases), with one write on each side, that is $0.93. A side that waits over 5 minutes for the other writes again. Only the two cases of 56 seconds can wait that long, so at most 4 more writes, $0.40. The five dearest cases with a bar cost $1.07 together, so if just those flipped: 12 × $1.07 + 10 × $0.10 = $13.80. A third run of every new case is $0.70, and two more of `skill-harmonize-o-far` $0.22.
-- *It fits.* $12.00 + $13.80 + $0.40 + $0.92 = $27.12, under the $27.70 where calls stop. One broken stream counts as about $2, which this worst case does not have room for. Five flips of mean cost are $4.66, which does.
+- *Repeats.* A flip takes at most 12 runs. At the mean of $0.061 ($7.87 for 129 cases), with one write on each side, that is $0.93. A side that waits over 5 minutes for the other writes again. Only the two cases of 56 seconds can wait that long, and `image-rebuild-sketch`, at 48 seconds, comes close: at most 6 more writes, $0.60. The five dearest cases with a bar cost $1.07 together, so if just those flipped: 12 × $1.07 + 10 × $0.10 = $13.80. A third run of every new case is $0.70, and two more of `skill-harmonize-o-far` $0.22.
+- *It fits.* $12.00 + $13.80 + $0.60 + $0.92 = $27.32, under the $27.70 where calls stop. One broken stream counts as about $2, which this worst case does not have room for. Nor does it for a run that breaks off on all four attempts, which can hold about $7.82. Five flips of mean cost are $4.66, which does.
 
 **The cap.** `--max-cost 30 --spend-log FILE` on `evals/agent-run.mjs` (`evals/spend.mjs`). Every run is given the same file, the runs without the tool too, so they share the $30.
 
@@ -219,38 +219,39 @@ So two of the eight fail for a model that has no `command` tool. The other six s
 - **A log that cannot be read** stops the run: the cases left read CUT, and the run file is still written.
 - **What it does not see.** An attempt that timed out and that the gateway sent again itself. Two runs that read the log at the same instant, so the commands are run one after another. And a declined attempt is billed on top of the one that took over, so such a call can cost more than was held for it. Its full cost is in the log afterwards, unless the stream breaks after the decline: then the log has the call's most, which can be less than it cost. None of the 273 records of Opus 5.6 in `evals/runs/` has a fallback.
 
-**The commands** run in bash and zsh, also pasted into a zsh that takes no comments. They need three absolute paths:
+**The commands** run in bash and zsh. They hold no comments, which a zsh does not take when pasted. They need three absolute paths:
 
 - `$OUT`, a folder outside the repository, since a new file in it makes the next run's record say `dirty`.
 - `$BASE`, a checkout of the commit the branch starts from, without the tool.
-- `$KEYS`, the `.env` of the main checkout. It is git-ignored, so neither checkout of the run has one. Node gives it to the runner's environment, where the gateway looks first, so the key is not printed, copied or committed. Where the key is in the environment already, as in the cloud, it is `/dev/null`.
+- `$KEYS`, the `.env` of the main checkout. It is git-ignored, so neither checkout of the run has one. Node gives it to the runner's environment, where the gateway looks first, so the key is not printed, copied or committed. Where the key is in the environment already, as in the cloud, it is `/dev/null`. Node gives the runner every variable in the file. The runner and the gateway read four, `ANTHROPIC_API_KEY`, `ANTHROPIC_WORKSPACE_ID` and each with `STEMMA_` before it, and Node reads its own (`NODE_OPTIONS`). What else is in the file has not been looked at. Before the run, this prints the names alone: `grep -oE '^(export )?[A-Za-z_]+=' "$KEYS"`.
+
+`live` first, then the runs in the order of the table: one line for step 1, two for step 2, and one each for steps 3, 4 and 5. The second record of step 1 is read before going on, the reruns of steps 2 and 3 come before step 4, and the flips of step 4 are looked at before step 5.
 
 ```sh
 live() { node --env-file="$KEYS" evals/agent-run.mjs --max-cost 30 --spend-log "$OUT/spend.jsonl" "$@"; }
-# 1. The stop check. Read the second record before going on.
 live --start-log --filter '^command-(text-width|plan-ink-traps)$' --concurrency 1 --json "$OUT/check.json"
-# 2. The new cases, and 3. the multi-step cases. Then their reruns.
 live --filter '^command-(?!text-width$|plan-ink-traps$)' --repeat 2 --json "$OUT/new.json"
 live --filter '^command-(text-width|plan-ink-traps)$' --json "$OUT/new-second.json"
 live --cases evals/agent-hard.json --json "$OUT/hard.json"
-# 4. and 5. The older cases, with a look between.
 live --filter '^(node|handle|segment|path|selection|view|metrics|vague|unknown-(spur|beak)|question|deictic|image|kern|spacing|anchor|masters-(bold|struct|side))' --json "$OUT/older-1.json"
 live --filter '^(treat|glyph|skill|designspace|alternates|derive|metadata|refusal|ticket|anatomy)' --json "$OUT/older-2.json"
 ```
 
 A filter reads a case's id and its category. A flip is judged by `flip CASE`, from the tool's checkout, with `--cases evals/agent-hard.json` after a multi-step case:
 
-- `judge FILE CASE` reads a run file. It exits with 10 for a pass, 11 for a failure and 12 for INFRA. Any other code is not judged.
+- `judge FILE CASE` reads a run file. It exits with 10 for a pass, 11 for a failure and 12 for INFRA. Any other code is not judged. An error in the record that is not one of the chat's own stops is INFRA.
 - `try tool|base N CASE [...]` makes one run that counts. It returns 0 for a pass, 1 for a failure and 2 for not judged. Every run keeps its file, so a second `flip` of a case deletes nothing. It starts from zero.
-- `flip` refuses paths that are not absolute, and a `$BASE` at the commit of the tool's checkout.
+- `flip` refuses paths that are not absolute, a `$BASE` whose commit is not an earlier one of this branch, so swapped checkouts too, and two checkouts that give the model the same tools. It asks `evals/modelView.mjs`, which writes the `tools` hash of the run files, before anything is spent.
 
 ```sh
 judge() {
   node -e 'const all = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).repeats.flatMap((x) => x.records);
     const r = all[0];
     if (all.length !== 1 || r.id !== process.argv[2] || r.skipped) process.exit(2);
-    process.exit(r.infra ? 12 : r.modelCalls > 0 ? (r.pass ? 10 : 11) : 2);' "$1" "$2"
+    const own = /^(Stopped after|The answer was cut off|The model declined)/;
+    process.exit(r.infra || (r.errors || []).some((m) => !own.test(m)) ? 12 : r.modelCalls > 0 ? (r.pass ? 10 : 11) : 2);' "$1" "$2"
 }
+tools() { (cd "$1" && node evals/modelView.mjs) | grep -o '"tools":"[^"]*"'; }
 try() {
   d="$PWD"; [ "$1" = base ] && d="$BASE"
   for again in 1 2; do
@@ -266,7 +267,9 @@ flip() {
   case "$OUT" in /*) ;; *) echo "OUT is not an absolute path"; return 2 ;; esac
   case "$BASE" in /*) ;; *) echo "BASE is not an absolute path"; return 2 ;; esac
   at="$(git -C "$BASE" rev-parse HEAD)" || return 2
-  if [ "$at" = "$(git rev-parse HEAD)" ]; then echo "BASE is at the commit of this checkout"; return 2; fi
+  if [ "$at" = "$(git rev-parse HEAD)" ] || ! git merge-base --is-ancestor "$at" HEAD; then echo "BASE is not at an earlier commit of this branch"; return 2; fi
+  mine="$(tools "$PWD")"; theirs="$(tools "$BASE")"
+  if [ -z "$mine" ] || [ -z "$theirs" ] || [ "$mine" = "$theirs" ]; then echo "both checkouts have the same tools, or one has none"; return 2; fi
   tool=0; base=0; i=0; j=0
   with() { i=$((i + 1)); try tool $i "$@"; case $? in 0) tool=$((tool + 1)) ;; 2) echo "$1: not judged"; return 2 ;; esac; }
   without() { j=$((j + 1)); try base $j "$@"; case $? in 0) base=$((base + 1)) ;; 2) echo "$1: not judged"; return 2 ;; esac; }
@@ -342,4 +345,4 @@ Nothing. The five questions asked on 22 December 2026 are answered; see Decision
   - *The run is estimated at about $12 before repeats.* It was $24 before the cache was shared.
   - *The runner could not stop at an amount of money.* It counted model calls, for each run apart. It now has a cap that every run given the same log shares. A log is begun by name (`--start-log`) and keeps its cap.
   - *A call is priced by who answered it.* The gateway lets another model take over a declined request, and Opus 5 and 4.8 cost more than Opus 5.6.
-- **2026-12-23. The rule for a flip weighs both sides, and only a pass or a failure counts (Fable's review of #875's cases, accepted by the lead).** One failure without the tool used to clear a flip, so a case the tool brought from nine passes in ten to five was cleared in nearly half of its flips. Now both sides run out to six and three fewer passes with the tool stop the merge. The ceiling is still 12 runs. `flip` in the commands does it, and makes an INFRA run again once. A run that never reached a model is not judged: it used to count as a failure, so a mistyped case or a missing `$BASE` ended as "cleared". Tested with recorded streams (`--replay`) in bash and zsh. The replies of two cases are read by hand on a pass too: a change to their patterns would have to merge before the run. A line added to the spend log by hand can no longer spoil the next one (`evals/spend.mjs`).
+- **2026-12-23. The rule for a flip weighs both sides, and only a pass or a failure counts (Fable's review of #875's cases, accepted by the lead).** One failure without the tool used to clear a flip, so a case the tool brought from nine passes in ten to five was cleared in nearly half of its flips. Now both sides run out to six and three fewer passes with the tool stop the merge. The ceiling is still 12 runs. `flip` in the commands does it, and makes an INFRA run again once. A run that never reached a model, or that the network or the account cut short, is not judged: it used to count as a failure, so a mistyped case or a missing `$BASE` ended as "cleared". Tested with recorded streams (`--replay`) in bash and zsh. The replies of two cases are read by hand on a pass too: a change to their patterns would have to merge before the run. A line added to the spend log by hand can no longer spoil the next one (`evals/spend.mjs`).
