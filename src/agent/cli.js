@@ -146,10 +146,10 @@ const glyphWords = (rest) => wordsOf(rest).flatMap((w) => (w.quoted ? [w.text] :
  */
 const isName = (w, first) => !w.text.startsWith('--') || (w.quoted && first);
 
-/** Refuse a why after a lone -- for a command that keeps none: it would be read as part of the name. @param {string} cmd @param {string} rest */
+/** Refuse a why after a lone -- for a command that keeps none: it would be read as part of the name or the text. @param {string} cmd @param {string} rest */
 function refuseWhy(cmd, rest) {
   const { body, has } = splitWhy(rest);
-  if (has) throw new Error(`${cmd} takes no why. Write ${`${cmd} ${body.trim()}`.trim()}, or put a name that holds -- in quotes.`);
+  if (has) throw new Error(`${cmd} takes no why. Write ${`${cmd} ${body.trim()}`.trim()}, or put a name or a text that holds -- in quotes.`);
 }
 
 /**
@@ -767,6 +767,7 @@ export const COMMAND_TABLE = {
     // scene show [PART on|off]        show or hide nodes, metrics, anchors, image or fill on the canvas (the View menu)
     // scene inspect [on|off]          the Masters scene's inspector (#65): order, first nodes, direction, the midpoint
     // scene inspect compare NAME|auto   the comparison source; scene inspect segments|landmarks on|off
+    refuseWhy('scene', rest);
     const sp2 = rest.indexOf(' ');
     const name = sp2 < 0 ? rest : rest.slice(0, sp2);
     if (name === 'features') {
@@ -880,14 +881,21 @@ export function commandEcho(line) {
 /**
  * Whether a line given to the command tool holds a lookup, or may hold one: then its words stay out of every record and
  * it does not run. Beyond what commandEcho finds, the name counts before a brace anywhere, and outside quotes and the
- * why anywhere but as the one word that help is asked about.
+ * why. Only a line that asks help for the name, and holds nothing else, is let through.
  * @param {string} line
  */
 export function holdsLookup(line) {
-  if (!/lookupreference/i.test(line)) return false;
+  if (!/lookupreference/i.test(line) || /^(?:help|describe|man|define)[ \t]+lookupreference$/i.test(bareLine(line))) return false;
   if (commandEcho(line) === LOOKUP_SUMMARY || /lookupreference\W*\{/i.test(line)) return true;
-  return line.split(new RegExp(LINE_END.source, 'g')).some((part) => /lookupreference/i.test(hideQuoted(splitWhy(part).body)) && !/^(?:help|describe|man|define)\s+lookupreference$/i.test(bareLine(part)));
+  return line.split(new RegExp(LINE_END.source, 'g')).some((part) => /lookupreference/i.test(hideQuoted(splitWhy(part).body)));
 }
+
+/**
+ * Whether the input of a command call holds a lookup in any text of it, the names of its fields too. The one check for a
+ * call that runs and for one that is still arriving, so it reads the JSON as text, which may break off anywhere.
+ * @param {string} json
+ */
+export const inputHoldsLookup = (json) => [...json.matchAll(/"((?:\\.|[^"\\])*)"?/gs)].some((m) => holdsLookup(m[1].replace(/\\(?:u([\da-f]{4})|(.))/gi, (_, hex, c) => (hex ? String.fromCharCode(parseInt(hex, 16)) : { n: '\n', r: '\r', t: '\t' }[c] ?? c))));
 
 /** The line of a command call for a transcript: a lookup's words left out, and on one line also when it was given on more. @param {string} line */
 export const toolLineEcho = (line) => (holdsLookup(line) ? LOOKUP_SUMMARY : line.replace(/[\n\r\u2028\u2029]+/g, ' ⏎ '));

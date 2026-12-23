@@ -803,6 +803,8 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
     try { problem = checkInput(name, input); } catch (err) { problem = String(/** @type {any} */ (err)?.message ?? err); }
     // surface: the surface refused it (src/surfaces/), so the chat counts it apart from a malformed call.
     if (problem) {
+      // A field's name can hold the words of a lookup, and the message would repeat it.
+      if (name === 'command' && session.holdsLookup?.(input)) problem = 'command: invalid input. It takes one field, line, and runs no lookup; call the lookupReference tool.';
       const surface = surfaceRefused(name);
       const cli = !surface && name === 'lookupReference' ? LOOKUP_SUMMARY : null;
       if (cli) session.noteLine?.(cli);

@@ -32,7 +32,7 @@
 import { companionTurn } from './companion.js';
 import { registry } from '../kernel/index.js';
 import { LOOKUP_SUMMARY } from '../tools/lookupSchema.js';
-import { holdsLookup } from './cli.js';
+import { inputHoldsLookup } from './cli.js';
 import { createModelTools } from '../tools/modelTools.js';
 import { SSEParser, StreamError, Turn, echo } from './stream.js';
 import { isCommand } from '../tools/commands.js';
@@ -40,11 +40,6 @@ import { ALWAYS_ALLOWED, skillText } from '../skills/skill.js';
 import { IMAGE_LIMITS, countImages, imageChars, imageBlock, imageInfo, imageLabel, imageLine, trimToolImages, capToolImages, toolResultText } from './images.js';
 import { boundBlock, stripThinkingFrom } from './history.js';
 import { answerSteps } from './turnSteps.js';
-
-/** Whether a call of the command tool holds a lookup in any field, whose words stay out of every record. @param {any} input */
-const isLookupLine = (input) => Object.values(input ?? {}).some((v) => holdsLookup(typeof v === 'string' ? v : JSON.stringify(v) ?? ''));
-/** Every text in a call's input as far as it has arrived, its escaped letters read; a line end comes out as a letter, which hides no name. @param {string} json */
-const textsSoFar = (json) => [...json.matchAll(/"((?:\\.|[^"\\])*)"?/gs)].map((m) => m[1].replace(/\\(?:u([\da-f]{4})|(.))/gi, (_, hex, c) => (hex ? String.fromCharCode(parseInt(hex, 16)) : c)));
 
 /** What the history keeps for a model turn that ended with no content. */
 export const EMPTY_TURN = '(Ended the turn without a reply.)';
@@ -185,7 +180,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       if (ev.type === 'content_block_start' && ev.content_block?.name === 'command') lines.set(ev.index, '');
       if (ev.type === 'content_block_delta' && lines.has(ev.index)) {
         lines.set(ev.index, lines.get(ev.index) + (ev.delta?.partial_json ?? ''));
-        if (textsSoFar(lines.get(ev.index)).some(holdsLookup)) recording.hasLookup = true;
+        if (inputHoldsLookup(lines.get(ev.index))) recording.hasLookup = true;
       }
       turn.feed(ev);
       if (ev.type === 'content_block_start' && ev.content_block?.type === 'fallback') {
@@ -253,7 +248,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       if (proposal && !r.isError) companion.proposed();
       // Keep the live model exchange intact. Omit lookup payloads from every recorded trace.
       // A lookup is refused in a line, and its words stay out of the traces there too.
-      const lookup = b.name === 'lookupReference' || (b.name === 'command' && isLookupLine(b.input));
+      const lookup = b.name === 'lookupReference' || (b.name === 'command' && inputHoldsLookup(JSON.stringify(b.input ?? {})));
       if (skill && lookup && b.input?.action === 'interpret') readings.push(r);
       const input = lookup ? {} : args;
       chat.transcript.push({ tool: b.name, input, cli: r.stopped ? null : r.cli, isError: r.isError, ...(r.refused ? { refused: true } : {}) });

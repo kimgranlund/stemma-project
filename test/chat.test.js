@@ -396,6 +396,26 @@ test('a lookup after a line end in a line of the command tool leaves no word in 
   }
 });
 
+test('a call of the command tool that names the lookup beside other words leaves none of them in a record, wherever the name stands', async () => {
+  const phrase = 'Find 2 with sémaphore';
+  const inputs = [
+    // Help for the name is let through only as the whole line.
+    ...['\n', '\r', '\r\n', '\u2028', '\u2029', ' ', ' -- '].flatMap((gap) => ['help', 'describe'].map((help) => ({ line: `${help} lookupReference${gap}${phrase}` }))),
+    { line: `${phrase}\nhelp lookupReference` }, { line: `check "n\nlookupReference ${phrase}"` },
+    ...['lookupReference', 'LOOKUPREFERENCE'].flatMap((name) => [{ line: 'check n', [name]: { action: 'interpret', phrase } }, { [name]: phrase, line: 'check n' }, { line: 'check n', args: { [name]: phrase } }]),
+    { line: 'lookupReference', [phrase]: 1 }, { [phrase]: 1, line: 'check n | lookupReference' },
+  ];
+  const edit = turnEvents([{ type: 'tool_use', id: 'e', name: 'edit', input: { steps: [{ op: 'setWidth', args: { width: 700 } }], why: 'Wider' } }], { stopReason: 'tool_use' });
+  for (const input of inputs) for (const broken of [false, true]) {
+    const call = turnEvents([{ type: 'tool_use', id: 'a', name: 'command', input }], { stopReason: 'tool_use' });
+    const { chat, session, events } = run([edit, ...(broken ? [call.slice(0, -2)] : [call, turnEvents([{ type: 'text', text: 'No.' }])])]);
+    await chat.send(phrase);
+    assert.equal(session.state.undoStack.length, 1);
+    if (!broken) assert.equal(chat.transcript.at(-1).isError, true, 'refused');
+    assert.doesNotMatch(JSON.stringify([events, chat.transcript, chat.script(), session.scriptText(), session.state.log, chat.transcript.map((c) => callRecord({ ...c, name: c.tool }))]), /sémaphore/, `${JSON.stringify(input)}${broken ? ', broken off' : ''}`);
+  }
+});
+
 test('a lookup in a line of the command tool leaves no word of it in a record, also when the stream breaks off', async () => {
   const phrase = 'Find 2 with sémaphore', body = JSON.stringify({ action: 'interpret', phrase });
   for (const line of [`lookupReference ${body}`, `"lookupReference" ${body}`, `command lookupReference ${body}`, `command 'lookupreference' ${body}`, `command /lookupReference ${body}`, `command stemma command > lookupReference ${body}`, `find n / all >> node | lookupReference ${body}`]) for (const broken of [false, true]) {

@@ -221,6 +221,15 @@ test('a skill by name, a text that swallows a second command and a stray why are
   assert.match(String((await tools.dispatch(s, 'command', { line: 'check n', note: 'x' }, { by: 'agent' })).content), /input\.note is not a known argument/);
 });
 
+test('scene takes no why, and system set and name label their step without one', async () => {
+  const s = fresh(), { proofText } = s.state;
+  for (const line of ['scene proof "nn;oo" -- Why', 'scene line nn -- Why', 'scene split proof -- Why']) assert.match(String((await send(s, line)).content), /^scene takes no why\. Write scene .*, or put a name or a text that holds -- in quotes\.$/, line);
+  assert.equal(s.state.proofText, proofText);
+  assert.equal((await send(s, 'scene proof "nn -- oo"')).value.proofText, 'nn -- oo');
+  for (const line of ['system set stem=90 --case upper --master Bold', 'system set stem=null curve=0.6 terminal=null', 'system name barHeight=H*0.52 --case upper', 'system set stem=91 -- Mine']) assert.equal((await send(s, line)).isError, false, line);
+  assert.deepEqual(steps(s).map(([label]) => label), ['Set stem=90 in the system spec (upper, Bold)', 'Set stem=null curve=0.6 terminal=null in the system spec', 'Name barHeight=H*0.52 in the system spec (upper)', 'Mine']);
+});
+
 test('two edits in a pipeline: the tool is told a call each, the shell a line each', async () => {
   const line = 'edit setWidth width=700 | edit setWidth width=710 -- W', s = fresh();
   const said = String((await send(s, line)).content);

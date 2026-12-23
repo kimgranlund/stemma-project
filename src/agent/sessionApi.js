@@ -3,7 +3,7 @@
 
 import { plainLines } from './turnSteps.js';
 import { runsAsOne } from './pipeline.js';
-import { toolLineEcho } from './cli.js';
+import { inputHoldsLookup, toolLineEcho } from './cli.js';
 import { SurfaceRefusal } from '../core/registry.js';
 import { registry } from '../kernel/index.js';
 import { parseAddress, masterById, findPoint, settingsOf, layerInView, defaultMasterOf, glyphNamed } from '../core/model.js';
@@ -190,6 +190,8 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     runsAsOne: (line) => runsAsOne(line),
     /** The line of a command call as a record may show it (modelTools.js). @param {string} line */
     lineEcho: (line) => toolLineEcho(line),
+    /** Whether the input of a command call holds a lookup, whose words no message may repeat (modelTools.js). @param {any} input */
+    holdsLookup: (input) => inputHoldsLookup(JSON.stringify(input) ?? ''),
     /** @param {string | null | undefined} line @param {{ by?: import('../core/policy.js').CallerKind, before?: any, error?: string, stopped?: boolean, step?: 'file', held?: boolean }} [opts] */
     recordLine: (line, opts) => {
       // A caller that changes nothing (a CI run) has its acts marked, whoever's spelling the line used: "# by ci"
