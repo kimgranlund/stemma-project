@@ -169,3 +169,33 @@ test('an instance that follows a master, or that Stemma does not read, is not sa
   assert.equal(said(`<instances>${at('xvalue="NaN"')}</instances>${lib}`), 0);
   assert.equal(said(`<instances>${at('xvalue="NaN" yvalue="3"')}</instances>`), 0);
 });
+
+test('a master with no place leaves the range of its axis as it is, saved and opened again', () => {
+  for (const lost of [NaN, Infinity, -Infinity]) {
+    const font = structuredClone(FAMILY);
+    Object.assign(font.designspace.axes[0], { minimum: 200, maximum: 900 });
+    const [light, bold] = ['m-light', 'm-bold'].map((id) => font.masters.find((/** @type {any} */ m) => m.id === id));
+    bold.location.wght = lost;
+    const back = () => { const { files, designspace } = writeSources(font, 'S'); return { ...readSources(files, designspace), text: files.get(designspace) }; };
+    const { font: read, report } = back();
+    assert.deepEqual(limits(read), [200, 300, 900], `Bold at ${lost}`);
+    assert.deepEqual(report.problems.map((p) => p.places?.[0].was), [String(lost)], 'only its place is said');
+    // Also when it is the default master's: the default stays.
+    Object.assign(light.location, { wght: lost });
+    bold.location.wght = 700;
+    assert.match(back().text, /minimum="200" maximum="900" default="300"/);
+  }
+});
+
+test('an instance with no place keeps its text through an edit and a copy as JSON', () => {
+  for (const [key, v] of [['uservalue', 'wide'], ['xvalue', '1e999'], ['uservalue', '']]) {
+    const dimension = `<dimension name="Weight" ${key}="${v}"/>`;
+    const { font } = reread((t) => t.replace('</designspace>', `<instances><instance name="A" stylename="A"><location>${dimension}</location></instance></instances></designspace>`));
+    const [{ src, ...edited }] = font.designspace.instances; // an edit drops the element as read (dropSource)
+    assert.ok(src.includes(dimension));
+    const copy = { ...font, designspace: { ...font.designspace, instances: [JSON.parse(JSON.stringify({ ...edited, styleName: 'B' }))] } };
+    const saved = writeSources(copy, 'S').files.get('S/' + font.designspace.file);
+    assert.match(saved, /stylename="B"/);
+    assert.ok(saved.includes(dimension), saved.match(/<instance [^]*<\/instance>/)?.[0]);
+  }
+});

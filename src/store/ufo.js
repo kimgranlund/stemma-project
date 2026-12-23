@@ -246,13 +246,14 @@ function writeDesignspace(font, ufoDirs) {
   const tags = new Set(font.masters.flatMap((m) => Object.keys(m.location ?? {})));
   // Axes the designspace describes keep their order; an axis no master sits on is kept too.
   const axes = axesOf(font).filter((a) => tags.has(a.tag) || (font.designspace?.axes ?? []).some((x) => x.tag === a.tag)).map((a) => {
-    const vals = font.masters.map((m) => m.location?.[a.tag]).filter((v) => v != null);
+    // A place that is no number says nothing of how far the axis goes.
+    const vals = font.masters.map((m) => m.location?.[a.tag]).filter(Number.isFinite), own = def.location?.[a.tag];
     // An axis with a <map> keeps its user-space range: master locations are design coordinates.
     if (/<map\b/.test(a.inner ?? '')) return a;
     return {
       ...a, name: a.name ?? AXIS_NAMES[a.tag] ?? a.tag,
       minimum: Math.min(...vals, a.minimum ?? Infinity), maximum: Math.max(...vals, a.maximum ?? -Infinity),
-      default: def.location?.[a.tag] ?? a.default ?? vals[0], inner: a.inner ?? '',
+      default: Number.isFinite(own) ? own : a.default ?? vals[0], inner: a.inner ?? '',
     };
   });
   const out = ['<?xml version="1.0" encoding="UTF-8"?>', '<designspace format="5.0">'];
@@ -335,7 +336,9 @@ function writeInstances(font, axes, instances) {
       if (linked) { lines.push(`        <dimension${attrString({ name: a.name, xvalue: formatNumber(linked.location?.[a.tag] ?? userToDesign(a, a.default)) })}/>`); continue; }
       const c = inst.location?.[a.tag];
       if (!c) continue;
-      lines.push(`        <dimension${attrString(c.design != null ? { name: a.name, xvalue: formatNumber(c.design) } : { name: a.name, uservalue: formatNumber(c.user) })}/>`);
+      const v = c.design ?? c.user;
+      // One that is no number goes back as the file had it (readInstance).
+      lines.push(`        <dimension${attrString({ name: a.name, [c.design != null || c.user === undefined ? 'xvalue' : 'uservalue']: Number.isFinite(v) ? formatNumber(v) : c.text ?? formatNumber(v) })}/>`);
     }
     lines.push('      </location>');
     for (const raw of inst.extra ?? []) lines.push('      ' + raw);
