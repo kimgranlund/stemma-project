@@ -42,7 +42,7 @@ async function readout(sample) {
   });
 }
 
-async function checkEdits(editor, sample, product, blank) {
+async function checkEdits(editor, sample, product) {
   const fields = [sample, product].map(host => host.locator('[data-axis=y]'));
   const outline = () => sample.locator('.coordinate-canvas .outline').first().getAttribute('d');
   const start = await outline();
@@ -58,7 +58,7 @@ async function checkEdits(editor, sample, product, blank) {
     assert.equal((await outline()) === start, bold === 515);
   }
   for (const [text, key, result] of [
-    ['525', 'Enter', 525], ['', 'Tab', blank], ['-', 'Tab', blank], ['526.5', 'Enter', 527], ['0', 'Tab', 0],
+    ['525', 'Enter', 525], ['', 'Tab', 515], ['-', 'Tab', 515], ['526.5', 'Enter', 527], ['0', 'Tab', 0],
   ]) {
     await Promise.all(fields.map(async field => {
       if (text !== '-') return field.fill(text);
@@ -97,19 +97,19 @@ export async function checkCoordinates(browser, base) {
     });
     const lab = guide.locator('#coordinate-demo');
     const selection = lab.locator('[data-coordinate=selection]'), info = lab.locator('[data-coordinate=info]');
-    for (const [sample, pane, selector, blank] of [
-      [selection, 'selection', '#inspector [data-inspector=one]', 515],
-      [info, 'glyphs', '#info [data-info-selection]', 0],
+    for (const [sample, pane, selector] of [
+      [selection, 'selection', '#inspector [data-inspector=one]'],
+      [info, 'glyphs', '#info [data-info-selection]'],
     ]) {
       await openPane(editor, pane);
       const product = editor.locator(selector);
       await checkWidths(guide, editor, sample, product);
-      await checkEdits(editor, sample, product, blank);
+      await checkEdits(editor, sample, product);
     }
 
     await guide.setViewportSize({ width: 320, height: 840 });
     await lab.locator('[data-width="360"]').click();
-    // Follow the guide's two edits in sequence. Selection must restore the last edit, not the starting value.
+    // Follow the guide's two edits in sequence. Both must restore the last edit, not the starting value.
     for (const host of [selection, info]) {
       assert.deepEqual(await readout(host), ['515', '515', '505', '0']);
       const field = host.locator('[data-axis=y]');
@@ -118,9 +118,8 @@ export async function checkCoordinates(browser, base) {
       assert.deepEqual(await readout(host), ['525', '525', '505', '1']);
       await field.fill('');
       await field.press('Tab');
+      assert.deepEqual(await readout(host), ['525', '525', '505', '1']);
     }
-    assert.deepEqual(await readout(selection), ['525', '525', '505', '1']);
-    assert.deepEqual(await readout(info), ['0', '0', '505', '2']);
     await lab.locator('[data-reset-coordinates]').click();
     for (const host of [selection, info]) {
       assert.deepEqual(await readout(host), ['515', '515', '505', '0']);

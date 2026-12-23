@@ -19,7 +19,7 @@
 // selected path out with its handles; Cuts' Bake and Remove keep focus in the section; a closed pane leaves nothing behind; there are no page errors;
 // a coordinate typed in Selection and not entered is written to what it was typed for, and nowhere once that is gone;
 // and so are Info's fields, the width of the selected points, a pair's kerning and a cut's parameter,
-// where a value put back, reset or typed over leaves nothing behind for the next; a slider held while its component leaves the view writes nothing;
+// where a value put back, reset or typed over leaves nothing behind for the next, and a blank in Selection or Info writes nothing; a slider held while its component leaves the view writes nothing;
 // Spacing's fields take every key they name and dim a field that is off; Kerning says which record wins in words, and in
 // forced colours underlines the sorted header; hidden words below the fold never make the page itself scroll;
 // and all visible text in each pane keeps 4.5:1 contrast.
@@ -203,6 +203,8 @@ async function typedElsewhere(browser) {
   };
   const toV = (s) => s.canvas.setGlyph('v'), unplace = (s) => s.tools.edit([{ op: 'deleteComponent', args: { id: s.layer.components[0].id } }], { why: 'Delete', allMasters: true });
   const angle = (s) => s.tools.edit([{ op: 'setTreatmentParams', args: { id: s.layer.treatments[0].id, set: { angle: 10 } } }], { why: 'The agent turns the hatch' });
+  const all = (s) => s.canvas.setAllMasters(true);
+  const placed = (s) => { s.tools.edit([{ op: 'addComponent', args: { base: 'o', transform: [1, 0, 0, 1, 900, 0] } }], { why: 'Place o' }); s.canvas.setSelection([s.layer.components.at(-1).id]); };
   const stay = () => {}, next = (s) => s.canvas.setSelection(['n4']);
   /** @type {[string, string | null, Function, string, (string | Function)[], Record<string, unknown>, string?][]} */
   const again = [
@@ -212,11 +214,17 @@ async function typedElsewhere(browser) {
     ['kerning put back, then another font', 'kerning', kern, K, ['-77', '-10', '[blur]', font, '-50', '[Enter]'], { 'm-light n o': -50 }],
     ['kerning of a row that went, then another pair', 'kerning', lone, K, ['-77', bold, '-33', '[Enter]'], { 'm-light n o': -77, 'm-bold n v': -33 }, P],
     ['Info put back, then another node', null, point, X, ['777', '80', '[blur]', next, '555', '[Enter]'], { 'n/m-light/n4': 555 }],
-    ['Info, another node moved meanwhile', null, point, X, ['777', away, '[blur]'], { 'n/m-light/n2': 777, 'n/m-light/n4': 'moved' }],
     ['width put back, then another master', null, two, W, ['333', '200', '[blur]', bold, '300', '[Enter]'], { 'n/m-bold/n2': 'moved', 'n/m-bold/n7': 'moved' }],
     ['width typed over in another master', null, two, W, ['333', bold, '300', '[Enter]'], { 'n/m-bold/n2': 'moved', 'n/m-bold/n7': 'moved' }],
     ['width as it was before an undo', null, wider, W, ['300', undo, '250', '[Enter]'], { 'n/m-light/n2': 'moved', 'n/m-light/n7': 'moved' }],
-    ['Info, the same coordinate moved meanwhile', null, point, X, ['777', move, '[Tab]'], { 'n/m-light/n2': 'moved' }],
+    // Selection and Info agree (#954, #955): an edit elsewhere keeps the value waiting, a blank or a lone minus is no value.
+    ...[['Info', null, X], ['Selection', 'selection', X.replace('#info [data-info-selection]', '#inspector')]].flatMap(([w, pane, field]) => [
+      [`${w}, another node moved meanwhile`, pane, point, field, ['777', away, '[blur]'], { 'n/m-light/n2': 777, 'n/m-light/n4': 'moved' }],
+      [`${w}, the same coordinate moved meanwhile`, pane, point, field, ['777', move, '[Tab]'], { 'n/m-light/n2': 85 }],
+      [`${w}, All masters turned on meanwhile`, pane, point, field, ['777', all, '[Tab]'], { 'n/m-light/n2': 777, 'n/m-bold/n2': 'moved' }],
+      ...['', '-'].flatMap((text) => [[`${w}, "${text}" writes nothing`, pane, point, field, [text, '[Tab]'], {}], [`${w}, "${text}" brings the value back`, pane, point, field, [text, '[Tab]'], { shows: '80' }]]),
+      [`${w}, a component's x left blank`, pane, placed, field, ['', '[Tab]'], { shows: '900' }],
+    ]),
     ['cut, its parameter edited meanwhile', 'treatments', fills, A, ['33', angle, '[Tab]'], { proposal: 0 }],
     ...[['Info', null, point, X, '80.4', '80'], ['Info', null, point, X, '79.6', '80'], ['kerning', 'kerning', kern, K, '-10.0', '-10'], ['width', null, two, W, '200.4', '200'], ['cut', 'treatments', fills, A, '999', '0']]
       .map(([w, pane, first, field, text, shows]) => [`${w}, ${text} entered shows what holds`, pane, first, field, [text, '[Enter]'], { shows }]),
@@ -238,7 +246,7 @@ async function typedElsewhere(browser) {
       else if (step === '[Enter]' || step === '[Tab]') await page.keyboard.press(step.slice(1, -1));
       else if (step === '[up]') await page.mouse.up();
       else if (step === '[down]') { const b = await page.locator(field).boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.mouse.move(b.x + b.width / 4, b.y + b.height / 2, { steps: 3 }); }
-      else { await page.locator(into).click(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type(step); }
+      else { await page.locator(into).click(); await page.keyboard.press('ControlOrMeta+a'); await (step ? page.keyboard.type(step) : page.keyboard.press('Backspace')); }
       await page.waitForTimeout(60);
     }
     const after = await now();

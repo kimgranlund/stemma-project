@@ -117,6 +117,19 @@ export function setTypedPosition(session, at, axis, value) {
 }
 
 /**
+ * The number field of a coordinate, in Selection and in Info. It writes to the thing it is built for, in the glyph and
+ * master in view then. A blank or unreadable value writes nothing, and after a change the field shows the value that holds.
+ * @param {any} session @param {string} id @param {'x' | 'y'} axis @param {() => number} value @param {string} [label] its accessible name
+ */
+export function coordinateInput(session, id, axis, value, label) {
+  const at = { ...typedHere(session), id };
+  // A memo, so an edit elsewhere in the font leaves a value being typed: only a new value here is drawn over it.
+  const shown = createMemo(value);
+  const on = typedField((input) => { if (input.value.trim() !== '') setTypedPosition(session, at, axis, Number(input.value)); }, shown);
+  return tpl`<input type="number" step="1" data-axis=${axis} aria-label=${label} value=${shown} onInput=${on.input} onChange=${on.change} onBlur=${on.blur} />`;
+}
+
+/**
  * Mount the inspector into root. Returns dispose.
  * @param {{ ui: any, session: any, root: Element, measure: (layer: any) => any }} opts
  * @returns {() => void}
@@ -157,22 +170,8 @@ export function mountInspector({ ui, session, root, measure }) {
   /** A section header with its name and an optional count. @param {() => string} name @param {() => string} [count] */
   const Head = (name, count = () => '') => tpl`<div class="section-head"><h3><span class="section-title">${name}</span></h3><span class="section-count">${count}</span></div>`;
 
-  /** A label-inside number field that commits on change. A blank or unreadable value commits nothing; when the commit
-   * changes nothing (refused, or no move) the field shows the point's value again rather than what was typed.
-   * @param {string} label @param {string} axis @param {() => number} value @param {(v: number) => void} set */
-  const Field = (label, axis, value, set) => {
-    const on = typedField((input) => {
-      const v = input.value.trim() === '' ? NaN : Number(input.value);
-      if (Number.isFinite(v)) set(v);
-    }, value);
-    return tpl`<label class="field-in"><span class="field-label">${label}</span><input type="number" step="1" data-axis=${axis} aria-label=${`${label} position`} value=${value} onInput=${on.input} onChange=${on.change} onBlur=${on.blur} /></label>`;
-  };
-
-  /** What a section's fields write to: the thing it was built for, in the glyph and master in view then. @param {string} id */
-  const typedInto = (id) => {
-    const at = { ...typedHere(session), id };
-    return (/** @type {'x' | 'y'} */ axis) => (/** @type {number} */ v) => { setTypedPosition(session, at, axis, v); };
-  };
+  /** A label-inside coordinate. @param {string} id @param {'x' | 'y'} axis @param {() => number} value */
+  const Field = (id, axis, value) => tpl`<label class="field-in"><span class="field-label">${axis.toUpperCase()}</span>${coordinateInput(session, id, axis, value, `${axis.toUpperCase()} position`)}</label>`;
 
   /** Read-only rows: a name and a muted value. @param {[string, string][]} rows */
   const Rows = (rows) => rows.map(([k, v]) => tpl`<div class="pane-row"><span class="row-name">${k[0].toUpperCase() + k.slice(1)}</span><span class="row-value">${v}</span></div>`);
@@ -181,7 +180,6 @@ export function mountInspector({ ui, session, root, measure }) {
   function One(m) {
     const first = m();
     const p = () => m()?.point ?? first.point;
-    const set = typedInto(first.point.id);
     // A smooth node between a line and a curve is stored as tangent (Glyphs' own name for it); it shows as Smooth.
     const type = () => { const t = (m() ?? first).rows.find((/** @type {[string, string]} */ [k]) => k === 'type')?.[1]; return t === 'tangent' ? 'smooth' : t; };
     const shape = () => (m() ?? first).rows.filter((/** @type {[string, string]} */ [k]) => k !== 'type');
@@ -190,7 +188,7 @@ export function mountInspector({ ui, session, root, measure }) {
       ${Head(() => inspectorTitle(m() ?? first), () => (m() ?? first).address)}
       ${first.point.kind === 'node' ? tpl`<ui-segmented role="group" aria-label="Node type" class="segmented inspector-type">${NODE_TYPES.map((t) => tpl`<button type="button" data-node-type=${t.type} title=${t.title} aria-pressed=${() => String(type() === t.type)} onClick=${() => { if (type() !== t.type) commit([{ op: 'setNodeType', args: { ids: [p().id], type: t.type } }], `Make ${t.type === 'g2' ? 'super-smooth' : t.type}`); }}>${t.label}</button>`)}</ui-segmented>` : ''}
       ${Head(() => 'Position')}
-      <div class="field-grid">${Field('X', 'x', () => p().x, set('x'))}${Field('Y', 'y', () => p().y, set('y'))}</div>
+      <div class="field-grid">${Field(first.point.id, 'x', () => p().x)}${Field(first.point.id, 'y', () => p().y)}</div>
       ${() => (shape().length ? [Head(() => (first.point.kind === 'node' ? 'Shape' : 'Handle')), Rows(shape())] : '')}
       ${() => (others().length ? [Head(() => 'Other masters'), Rows(others())] : '')}
     </div>`;
@@ -226,11 +224,10 @@ export function mountInspector({ ui, session, root, measure }) {
   function Component(m) {
     const first = m();
     const c = () => m() ?? first;
-    const set = typedInto(first.id);
     return tpl`<div data-inspector="component">
       ${Head(() => inspectorTitle(c()), () => c().base)}
       ${Head(() => 'Position')}
-      <div class="field-grid">${Field('X', 'x', () => c().x, set('x'))}${Field('Y', 'y', () => c().y, set('y'))}</div>
+      <div class="field-grid">${Field(first.id, 'x', () => c().x)}${Field(first.id, 'y', () => c().y)}</div>
       ${() => Rows([['Follows', c().bind]])}
     </div>`;
   }
