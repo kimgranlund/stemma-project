@@ -290,7 +290,7 @@ export function editTools(shared) {
       for (const st of steps) checkStep(st); // one envelope (A2), before anything reads a step
       for (const st of steps) registry.get(st.op); // an unknown operation fails before anything runs
       const kept = !toolSteps && asksDesigner(caller) ? steps.find((st) => registry.get(st.op).agent === false) : null;
-      if (kept) throw new Error(`edit: ${callerLabel(caller)} may not run ${kept.op} as a step of its own. describe() lists the operations edit takes; draw keeps the skeleton of the letter it draws.`);
+      if (kept) throw new Error(`edit: ${callerLabel(caller)} may not run ${kept.op} as a step of its own. ${kept.op === 'setSystem' ? 'The command system set does it, as in system set stem=90 --case upper -- Heavier.' : 'draw keeps the skeleton of the letter it draws.'} describe() lists the operations edit takes.`);
       // An image is placed by its hash: one the chat was never sent, or the project does not hold, would draw nothing.
       for (const st of steps) {
         const ref = st.op === 'addImage' ? st.args?.image : null;
