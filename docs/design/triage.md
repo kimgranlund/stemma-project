@@ -43,7 +43,8 @@ The list is grouped by kind, with what is lost first, and is cut at 20 lines wit
 
 - **Open:** it has a value to mend, and still holds the one the open used.
 - **Mended:** it now holds another value, or what it was on is gone. Worked out on each run.
-- **Settled:** the designer said that the value is right after all, with `triage settle <id>`; `triage reopen <id>` takes that back. Only the designer may settle, never the agent, an MCP client or CI, or a model could wave its own problems away. The line is written into the record at the next save when there is no record yet. A problem with no old text can be settled only in a record (`docs/design/originals.md`).
+- **Settled:** the designer said that the value is right after all, with `triage settle <id>`; `triage reopen <id>` takes that back. Only the designer may settle, never the agent, an MCP client or CI, or a model could wave its own problems away. Where a settle is written, which problems can have one and when it goes stale are in `docs/design/originals.md`, "The folder".
+- **Listed only:** no save loses it, such as masters whose nodes differ or a refused proposal. One line for each kind, after the rest; it is never open.
 - **Kept:** nothing in Stemma can mend it, such as a dropped comment. It is listed with the path of the original and is never open.
 
 `triage --strict` fails on open places only. Records are not in git, so in CI and in a fresh checkout it sees only what that open finds: a bad value that was already saved over is not seen there.
@@ -148,3 +149,4 @@ repair    edit [{"op":"moveNodes","glyph":"n","master":"Light","args":{"ids":["n
   - A renamed glyph gets another file at the next save, and so another id. Step 3 therefore matches a recorded place on its glyph and master, not on its id alone.
   - The copy of the report that crosses to the page costs about 50 ms and 27 MB at 48,000 places (measured in Fable's review).
   - On 3,000 glyphs in two masters, an open with nothing wrong took as long as before and held as much. With 48,000 bad numbers it took about a tenth longer, and each place took about 250 bytes.
+- **2026-12-22. A folder of originals that is deleted on disk is written again at the next sync, and only `triage empty` removes it.** This doc had asked that a folder emptied in a linked copy stays empty. But `git clean -dX` and a fresh clone leave it out without anybody meaning it (`docs/design/originals.md`).
