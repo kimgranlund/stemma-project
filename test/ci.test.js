@@ -848,3 +848,27 @@ test('what a CI run may still change lives in its session only: a saved sample, 
   await assert.rejects(host.run('save'), /CI may not save the project/);
   assert.deepEqual(await snapshot(folder), files);
 });
+
+test('an instance with no place fails a CI export, which writes nothing and names it; a proposal names it too (#928)', async () => {
+  const repo = await tempDir('stemma-ci-no-place-');
+  const font = createSampleFont();
+  const at = (/** @type {string} */ styleName, /** @type {number} */ user) => ({ id: styleName, styleName, attrs: {}, extra: [], location: { wght: { user } } });
+  font.designspace = { axes: [{ id: 'axis1', tag: 'wght', name: 'Weight', minimum: 300, default: 300, maximum: 700, inner: '' }], instances: [at('Mid', 500), at('Wide', NaN)], extra: [], extraSources: [] };
+  await saveProject(createNodeFS(repo), font);
+  const folder = join(repo, 'StemmaTest.stemma'), why = 'Instance Wide has a place on Weight (wght) that is not a number, so it is not exported.';
+  for (const line of ['export otf', 'export variable', 'export ttf --only Wide']) {
+    const ci = spawnSync(process.execPath, [BIN, folder, '--ci', '--json', '--out', join(repo, 'dist-ci'), '-e', line], { encoding: 'utf8' });
+    assert.equal(ci.status, 1, ci.stdout);
+    assert.ok(JSON.parse(ci.stdout.trim()).error.includes(why), ci.stdout);
+    assert.ok(!existsSync(join(repo, 'dist-ci')), 'no font is written');
+  }
+  // A font it is not part of is whole without it.
+  const host = await openHost({ folder, caller: 'ci', out: join(repo, 'dist-ci') });
+  for (const line of ['export otf --only Mid', 'export otf --masters']) await host.run(line);
+  assert.equal(host.exported.length, 2);
+  // Anyone else gets the others, and a proposal says it before anything is built.
+  const shell = await openHost({ folder, caller: 'shell', out: join(repo, 'dist') });
+  for (const line of ['export otf --propose', 'export variable --propose']) assert.ok(JSON.stringify(await shell.run(line)).includes(why), line);
+  await shell.run('export otf');
+  assert.equal(shell.exported.length, 1);
+});

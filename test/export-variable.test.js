@@ -684,25 +684,144 @@ test('variable export: an axis value fvar cannot hold is refused with the axis a
   const [, def] = await fvar();
   const to = async (wght) => { await edit('setMaster', { master: 'Bold', location: { wght } }); };
   await to(40000);
-  await assert.rejects(compileVariable(s.font, { now: NOW }), /the Weight axis \(wght\) has the user value 40000, which a variable font cannot hold/);
+  await assert.rejects(compileVariable(s.font, { now: NOW }), /the Weight axis \(wght\) has the user value 40000 \(the place of Bold\), which a variable font cannot hold: .* rounded to 1\/65536, from -32768 to 32767\.99998\. Move Bold in the Masters pane, or give/);
   // One of several variable fonts is reported as every other fault of one is, and the wrapped font is not among the built.
   await edit('setAxis', { axis: 'wght', maximum: 40000 });
-  const described = { ...s.font, designspace: { ...s.font.designspace, extra: [...(s.font.designspace.extra ?? []), '<variable-fonts><variable-font name="Far"><axis-subsets><axis-subset name="Weight"/></axis-subsets></variable-font></variable-fonts>'] } };
+  // Far takes in Bold at 40000; Near stops at 700, where Mid is, and is still written.
+  const three = createSession({ font: s.font });
+  await runCommand(three, `edit ${JSON.stringify([{ op: 'addMaster', args: { name: 'Mid', from: 'Bold', location: { wght: 700 } } }])} -- Mid`);
+  const described = { ...three.font, designspace: { ...three.font.designspace, extra: [...(three.font.designspace.extra ?? []), '<variable-fonts><variable-font name="Far"><axis-subsets><axis-subset name="Weight"/></axis-subsets></variable-font><variable-font name="Near"><axis-subsets><axis-subset name="Weight" usermaximum="700"/></axis-subsets></variable-font></variable-fonts>'] } };
   const several = await compileVariableFonts(described);
-  assert.equal(several.fonts.length, 0);
-  assert.match(several.failed[0].reason, /^the Weight axis \(wght\) has the user value 40000/);
+  assert.deepEqual(several.fonts.map((f) => f.vf.name), ['Near']);
+  assert.deepEqual(several.failed.map((f) => f.font), ['Far']);
+  assert.match(several.failed[0].reason, /^the Weight axis \(wght\) has the user value 40000 \(its maximum, the place of Bold\), which .* Change the axis's maximum and move Bold in/);
   await edit('setAxis', { axis: 'wght', maximum: 700 });
   // The ends of 16.16: 32768 is one too many, and so is a value that rounds to it.
-  for (const v of [32768, 32767.999999]) { await to(v); await assert.rejects(compileVariable(s.font, { now: NOW }), (/** @type {Error} */ e) => e.message.includes(`has the user value ${v}, which`), String(v)); }
+  for (const v of [32768, 32767.999999]) { await to(v); await assert.rejects(compileVariable(s.font, { now: NOW }), (/** @type {Error} */ e) => e.message.includes(`has the user value ${v} (the place of Bold), which`), String(v)); }
   await to(32767.5);
   assert.deepEqual(await fvar(), [def, def, 32767.5]);
   // The low end, set on the axis itself.
   await edit('setAxis', { axis: 'wght', minimum: -32769 });
-  await assert.rejects(compileVariable(s.font, { now: NOW }), /user value -32769/);
+  await assert.rejects(compileVariable(s.font, { now: NOW }), /user value -32769 \(its minimum\), which .* Change the axis's minimum in the Masters pane/);
   await edit('setAxis', { axis: 'wght', minimum: -32768 });
   assert.deepEqual(await fvar(), [-32768, def, 32767.5]);
   // A design value that large is fine behind a map whose user values fit.
   await edit('setAxis', { axis: 'wght', minimum: def, maximum: 900, map: [[def, def], [900, 40000]] });
   await to(40000);
   assert.deepEqual(await fvar(), [def, def, 900]);
+});
+
+/** The sample font with its Weight axis changed. @param {any} [axis] @param {any[]} [instances] */
+async function weighted(axis = {}, instances = []) {
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const font = createSampleFont();
+  font.designspace = { axes: [{ id: 'axis1', tag: 'wght', name: 'Weight', minimum: 300, default: 300, maximum: 700, inner: '', ...axis }], instances, extra: [], extraSources: [] };
+  return font;
+}
+
+test('variable export: an axis with no minimum or maximum, and a place that is no number, are said for what they are (#928)', async () => {
+  const { createSession } = await import('../src/agent/session.js'), { runCommand } = await import('../src/agent/cli.js');
+  const says = async (font, text) => {
+    await assert.rejects(compileVariable(font, { now: NOW }), { message: `export variable: ${text}` });
+    // One of several variable fonts says the same.
+    const several = await compileVariableFonts({ ...font, designspace: { ...font.designspace, extra: ['<variable-fonts><variable-font name="One"><axis-subsets><axis-subset name="Weight"/></axis-subsets></variable-font></variable-fonts>'] } });
+    assert.equal(`${several.failed[0].reason}${several.failed[0].reason.endsWith('.') ? '' : '.'}`, text);
+  };
+  const none = (what) => `the Weight axis (wght) has ${what}, or one that is not a number. Set it in the Masters pane.`;
+  // As the reader gives a missing attribute or a word (NaN), 1e999 (Infinity), and a record made without one.
+  for (const bad of [NaN, Infinity, undefined]) await says(await weighted({ maximum: bad }), none('no maximum'));
+  await says(await weighted({ minimum: NaN }), none('no minimum'));
+  await says(await weighted({ minimum: NaN, maximum: NaN }), none('no minimum and no maximum'));
+  // With no default either, the pane is refused. The advice given instead is an edit that is taken, and the font exports after it.
+  for (const [bad, said] of /** @type {[any, string][]} */ ([[{ minimum: NaN, default: NaN, maximum: NaN }, 'no minimum and no default and no maximum'], [{ default: NaN, maximum: NaN }, 'no default and no maximum']])) {
+    const font = await weighted(bad);
+    const { message } = await compileVariable(font, { now: NOW }).then(() => assert.fail(), (e) => e);
+    assert.ok(message.includes(`has ${said}, or one`), message);
+    const session = createSession({ font });
+    await runCommand(session, message.slice(message.indexOf('edit setAxis'), -1));
+    assert.deepEqual((await compileVariable(session.font, { now: NOW })).font.axes.length, 1);
+  }
+  // Every edit is refused while a second thing is no number.
+  const two = await weighted({ maximum: NaN }, [{ id: 'inst1', styleName: 'Wide', attrs: {}, extra: [], location: { wght: { user: NaN } } }]);
+  await says(two, 'the Weight axis (wght) has no maximum, or one that is not a number. More than this is not a number, so set them in the designspace file and open the font again.');
+  const lost = await weighted();
+  lost.masters[1] = { ...lost.masters[1], location: { wght: NaN } };
+  await says(lost, 'the place of Bold on the Weight axis (wght) is not a number. Set it in the Masters pane.');
+  lost.designspace.axes[0].maximum = NaN;
+  await says(lost, 'the place of Bold on the Weight axis (wght) is not a number. More than this is not a number, so set them in the designspace file and open the font again.');
+  // The default counts where no master gives it: Light has no place of its own here.
+  const far = await weighted({ default: 40000 });
+  far.masters[0] = { ...far.masters[0], location: {} };
+  await assert.rejects(compileVariable(far, { now: NOW }), /has the user value 40000 \(its default\), which .* Give Light, the default master, a place on it in the Masters pane/);
+  // With a place there, it is the master that is to move; with no default either, there is none to say.
+  far.masters[0].location = { wght: 40000 };
+  await assert.rejects(compileVariable(far, { now: NOW }), /\(its default, the place of Light\), which .*32767\.99998\. Move Light in the Masters pane/);
+  far.masters[0].location = {};
+  far.designspace.axes[0].default = NaN;
+  await assert.rejects(compileVariable(far, { now: NOW }), /has no default, or one that is not a number\. .* edit setAxis axis=wght default=300 -- /);
+});
+
+test('export: an instance whose place is text is left out and named, and the rest is written, static and variable (#928)', async () => {
+  const { compileFonts } = await import('../src/export/compile.js');
+  const instances = [['Wide', NaN], ['Mid', 500]].map(([styleName, user], k) => ({ id: `inst${k + 1}`, styleName, attrs: {}, extra: [], location: { wght: { user } } }));
+  const note = 'Instance Wide has a place on Weight (wght) that is not a number, so it is not exported.';
+  // A map would give the place its last point, 700.
+  for (const inner of ['', '<map input="300" output="300"/><map input="700" output="700"/>']) {
+    const font = await weighted({ inner }, instances);
+    const v = await compileVariable(font, { now: NOW });
+    assert.deepEqual(v.font.instances.map((i) => i.styleName ?? i), ['Mid']);
+    assert.ok(v.notes.includes(note));
+    const st = await compileFonts(font, { format: 'ttf', now: NOW });
+    assert.deepEqual([st.failed, st.fonts.map((f) => f.target.styleName).includes('Mid'), st.fonts.map((f) => f.target.styleName).includes('Wide'), st.notes.includes(note)], [[], true, false, true]);
+    const several = await compileVariableFonts({ ...font, designspace: { ...font.designspace, extra: ['<variable-fonts><variable-font name="One"><axis-subsets><axis-subset name="Weight"/></axis-subsets></variable-font></variable-fonts>'] } });
+    assert.ok(several.fonts.length === 1 && several.notes.includes(note));
+    // Naming it says why it is not there.
+    await assert.rejects(compileFonts(font, { format: 'ttf', only: 'wide', now: NOW }), { message: `export: ${note}` });
+  }
+});
+
+test('export: a font version or an italic angle past what a font holds is refused, static and variable, never written as another number (#928)', async () => {
+  const { compileFonts } = await import('../src/export/compile.js');
+  const withInfo = async (info) => { const font = await weighted(); font.masters = font.masters.map((m) => ({ ...m, ufo: { ...m.ufo, fontinfo: { ...m.ufo?.fontinfo, ...info } } })); return font; };
+  const cases = /** @type {[any, RegExp][]} */ ([
+    [{ versionMajor: 40000, versionMinor: 0 }, /^(export variable: )?the version 40000\.000 in the font info (of Light )?cannot be written: a font holds it rounded to 1\/65536, from -32768 to 32767\.99998/],
+    [{ italicAngle: -40000 }, /^(export variable: )?the italic angle -40000 in the font info (of Light )?cannot be written/],
+  ]);
+  for (const [info, says] of cases) {
+    const font = await withInfo(info);
+    await assert.rejects(compileVariable(font, { now: NOW }), (/** @type {Error} */ e) => says.test(e.message));
+    const st = await compileFonts(font, { format: 'otf', masters: true, now: NOW });
+    assert.equal(st.fonts.length, 0);
+    for (const f of st.failed) assert.match(f.reason, says);
+  }
+  const { font } = await compileVariable(await withInfo({ versionMajor: 32767, versionMinor: 0, italicAngle: -12 }), { now: NOW });
+  const t = readSfnt(font.bytes).tables, at = (tag) => { const b = t.get(tag); return new DataView(b.buffer, b.byteOffset).getInt32(4) / 65536; };
+  assert.deepEqual([at('head'), at('post')], [32767, -12]);
+  // The variable font's own font info is named when the number is from there.
+  const own = await withInfo({});
+  own.designspace.extra = ['<lib><dict><key>public.fontInfo</key><dict><key>versionMajor</key><integer>40000</integer></dict></dict></lib>'];
+  await assert.rejects(compileVariable(own, { now: NOW }), /the version 40000\.000 in the variable font's own font info \(public\.fontInfo\) cannot be written/);
+  own.designspace.extra = [own.designspace.extra[0].replace('versionMajor', 'italicAngle')];
+  await assert.rejects(compileVariable(own, { now: NOW }), /the italic angle 40000 in the variable font's own font info \(public\.fontInfo\) cannot be written/);
+});
+
+test('export: a font version that is no number is written as 0 and named in the notes, static and variable (#928)', async () => {
+  const { compileFonts } = await import('../src/export/compile.js');
+  const revision = (bytes) => { const b = readSfnt(bytes).tables.get('head'); return new DataView(b.buffer, b.byteOffset).getInt32(4); };
+  for (const [info, said] of /** @type {[any, string][]} */ ([[{ versionMajor: 'two' }, 'two.000'], [{ versionMajor: 1.5 }, '1.5.000'], [{ versionMajor: 1, versionMinor: 0.5 }, '1.0.5'], [{ versionMajor: 1, versionMinor: -1 }, '1.0-1']])) {
+    const font = await weighted();
+    font.masters = font.masters.map((m) => ({ ...m, ufo: { ...m.ufo, fontinfo: { ...m.ufo?.fontinfo, ...info } } }));
+    const v = await compileVariable(font, { now: NOW }), st = await compileFonts(font, { format: 'ttf', masters: true, now: NOW });
+    const note = (where) => `The version ${said} in ${where} is not a number a font can hold, so the font revision is written as 0.`;
+    assert.ok(v.notes.includes(note('the font info of Light')) && st.notes.includes(note('the font info')), v.notes.join('\n'));
+    assert.deepEqual([st.failed.length, ...[v.font, ...st.fonts].map((f) => revision(f.bytes))], [0, 0, 0, 0]);
+  }
+});
+
+test('export: an instance placed past any number is only said to be left out, and one that follows a master has the master\'s place (#928)', async () => {
+  const at = (user, more = {}) => ({ id: 'inst1', styleName: 'Wide', attrs: {}, extra: [], location: { wght: { user } }, ...more });
+  const said = async (instance) => { const r = await compileVariable(await weighted({}, [instance]), { now: NOW }); return [r.font.instances, r.notes.filter((n) => n.includes('Instance Wide'))]; };
+  assert.deepEqual(await said(at(Infinity)), [[], ['Instance Wide has a place on Weight (wght) that is not a number, so it is not exported.']]);
+  assert.deepEqual((await said(at(900)))[1].map((n) => n.slice(0, 35)), ['Instance Wide sits outside its axes']);
+  assert.deepEqual(await said(at(NaN, { linkedMaster: 'm-bold' })), [['Wide'], []]);
 });

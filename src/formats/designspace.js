@@ -35,7 +35,7 @@ export function mapToUser(axis, value) {
   return maps[maps.length - 1][1];
 }
 
-/** Whether fvar can hold a user value: a Fixed, 32 bits with 16 of fraction (OpenType 1.9.1, fvar and "Data types", read 22 December 2026). @param {number} v */
+/** Whether fvar can hold a user value, head a font revision and post an italic angle: a Fixed, 32 bits with 16 of fraction (OpenType 1.9.1, fvar and "Data types", read 22 December 2026). @param {number} v */
 export const fitsAxis = (v) => { const n = Math.round(v * 65536); return n >= -(2 ** 31) && n < 2 ** 31; };
 
 /** Axes in design coordinates: [{ tag, name, min, default, max, inner, discrete? }]. */
@@ -85,9 +85,10 @@ export function readInstances(font, axes = designAxes(font)) {
       const [ulo, uhi] = [mapToUser(a, a.min), mapToUser(a, a.max)];
       return [`${a.tag} ${+u.toFixed(2)}${c.design != null ? ` (design ${+v.toFixed(2)})` : ''} is outside the axis (${+ulo.toFixed(2)} to ${+uhi.toFixed(2)})`];
     });
-    if (outside.length) {
-      problems.push(`Instance ${styleName} sits outside its axes (${outside.join('; ')}): it is drawn at the axis end.`);
-    }
+    const said = outside.length ? `Instance ${styleName} sits outside its axes (${outside.join('; ')}): it is drawn at the axis end.` : null;
+    if (said) problems.push(said);
+    // A place that is text or missing its number (uservalue="wide", 1e999). A map gives it the axis's end, so what is written is looked at.
+    const lost = linked ? undefined : axes.find((a) => { const c = inst.location?.[a.tag]; return c != null && !Number.isFinite(c.design ?? c.user); });
     const attrs = inst.attrs ?? {};
     // Two instances with one style name still get ids of their own, so either can be chosen.
     let id = `instance:${styleName}`;
@@ -99,6 +100,7 @@ export function readInstances(font, axes = designAxes(font)) {
       postscriptFontName: attrs.postscriptfontname,
       ...(attrs.filename != null ? { fileName: attrs.filename } : {}),
       location: loc, userLocation: Object.fromEntries(axes.map((a) => [a.tag, mapToUser(a, loc[a.tag])])),
+      ...(lost ? { noPlace: { on: `${lost.name} (${lost.tag})`, said } } : {}),
       ...(outside.length ? { outside: `${outside.join('; ')}; drawn at the axis end` } : {}),
     });
   }
