@@ -100,6 +100,8 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
 
 ## Decisions
 
+- **2026-12-22. Noise canvas controls and overlays.** Keep canvas readouts, menu items, shortcut keys and palette commands monospaced. Invert the selected command. Keep descriptions and report text proportional. In the docked header, shorten the family name before the scene strip. In floating layouts, let the strip scroll.
+
 - **2026-12-22. Masters, Features and Find.** Use monospaced controls and neutral primary actions. Preserve master names in zone headings. At narrow widths put the master location below its name and allow checkbox labels to wrap. Give each italic setting a separate row.
 
 - **2026-12-22. Noise review tabs.** Use the editor’s monospace face for tabs, proposal details, actions and logs. Keep explanations and diagnostics proportional. Give each problem message the full row beneath its time, source and repeat count. Let actions wrap in narrow panels.

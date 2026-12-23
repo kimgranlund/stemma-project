@@ -926,7 +926,7 @@ async function viewAndWidths(browser, scheme) {
   await page.evaluate(() => stemma.run('undo'));
 
   // A very long family name gives way before anything else in the header, and its tooltip has it whole.
-  const header = () => page.evaluate(() => { const n = document.getElementById('project-name'), b = document.querySelector('header.bar'), redo = document.getElementById('redo').getBoundingClientRect(); return { title: n.title, text: n.textContent, cut: n.scrollWidth - n.clientWidth, over: b.scrollWidth - b.clientWidth, redo: Math.round(redo.right), window: innerWidth }; });
+  const header = () => page.evaluate(() => { const n = document.getElementById('project-name'), b = document.querySelector('header.bar'), redo = document.getElementById('redo').getBoundingClientRect(); return { title: n.title, text: n.textContent, cut: n.scrollWidth - n.clientWidth, scenes: b.querySelector('#scenes').scrollWidth - b.querySelector('#scenes').clientWidth, over: b.scrollWidth - b.clientWidth, redo: Math.round(redo.right), window: innerWidth }; });
   await size(976);
   const short = await header();
   const long = 'A Family Name Far Longer Than Any Header Has Room For, With Its Optical Size and Its Foundry';
@@ -935,7 +935,7 @@ async function viewAndWidths(browser, scheme) {
   const cut = await header();
   await shot('long-name-976');
   check(short.cut <= 0 && short.title === short.text && short.over <= 0, 'a short family name should show whole', short);
-  check(cut.title === long && cut.text === long && cut.cut > 0 && cut.over <= 0 && cut.redo <= cut.window, 'a long family name at 976 px should be cut alone, with Redo in the window', cut);
+  check(cut.title === long && cut.text === long && cut.cut > 0 && cut.scenes <= 0 && cut.over <= 0 && cut.redo <= cut.window, 'a long family name at 976 px should leave every scene and Redo visible', cut);
 
   if (errors.length) bad.push(`page errors: ${errors.join(' | ')}`);
   if (bad.length) fail(`${scheme}, the view and the widths:\n  ${bad.join('\n  ')}`);

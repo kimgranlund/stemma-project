@@ -331,6 +331,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .axis-bar { position: absolute; inset-inline: 0; margin-inline: auto; inline-size: max-content; bottom: var(--text-edge); display: flex; gap: var(--gap-grouped); align-items: center; padding: calc(var(--frame-pad) - var(--border)); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: calc(var(--radius) + var(--frame-pad)); box-shadow: var(--overlay-shadow-floating); white-space: nowrap; }
 /* Noise shell. Keep the editor's drawing roles, chat prose and proof fonts independent. */
 .noise-axis, .noise-toolbar,
+:where(body:has(> #layout)) :is(.canvas-controls, .proof-bar, .samples-popover),
 :where(body:has(> #layout)) :is(.bar, .axis-bar, .rail, .tabs) {
   font-family: var(--ui-mono);
   --solid-face: var(--ink);
@@ -353,7 +354,9 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 }
 .noise-axis.segmented button,
 :where(body:has(> #layout)) .axis-bar .segmented button { padding-inline: var(--inset); }
-:where(body:has(> #layout)) .bar .scenes { flex-shrink: 1; overflow-x: auto; scrollbar-width: none; }
+:where(body:has(> #layout)) :is(.canvas-wrap > .status, .split-label) { font-family: var(--ui-mono); }
+/* Only the floating layout hides the family name and lets the scenes scroll. */
+:where(body:has(> #layout.narrow)) .bar .scenes { flex-shrink: 1; overflow-x: auto; scrollbar-width: none; }
 :where(body:has(> #layout)) .bar .scenes button { flex: none; }
 .axis-bar label { display: flex; gap: var(--inset); align-items: center; color: var(--muted); }
 /* A segmented control is one control height: segments of h − 2d_c inside a d_c inset, each corner r_row = r − d_c.
@@ -719,6 +722,16 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 /* The File menu is long: in a short window it scrolls by itself, or the wheel would move the whole page to reach its last rows. */
 .file-controls .menu-items { max-block-size: calc(100vh - var(--header-h) - var(--inset)); overflow-y: auto; }
 
+/* File and View share their keyboard and pointer targets. Project names retain their case. */
+:where(body:has(> #layout)) .menu-items {
+  font: var(--text-ui)/var(--line-ui) var(--ui-mono);
+  max-inline-size: calc(100vw - 2 * var(--text-edge));
+}
+:where(body:has(> #layout)) .menu-items :is(.menu-label, .menu-group > span) { text-transform: lowercase; }
+:where(body:has(> #layout)) .menu-items :is(.menu-label, button) { white-space: normal; overflow-wrap: anywhere; }
+:where(body:has(> #layout)) .menu-items kbd { margin-inline-start: var(--gap-fields); }
+:where(body:has(> #layout)) .axis-bar .menu-items { max-block-size: 50vh; overflow-y: auto; }
+
 /* The Proof bar's Samples popover (src/ui/samplesPopover.js): in the top layer, placed under the button that opened it. */
 .samples-popover { --popover-x: var(--page-inset); --popover-y: var(--page-inset); position: fixed; inset: auto; left: var(--popover-x); top: var(--popover-y); margin: 0; inline-size: var(--popover-w); max-block-size: calc(100vh - var(--popover-y) - var(--page-inset)); overflow: auto; padding: var(--text-edge) var(--panel-inset); color: var(--ink); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: var(--radius-frame); box-shadow: var(--overlay-shadow-popup); }
 .samples-popover h2 { font-size: var(--text-ui); line-height: var(--line-ui); font-weight: 600; margin: 0 0 var(--text-edge); }
@@ -789,7 +802,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .report-dialog header { justify-content: space-between; border-bottom: var(--border) solid var(--line); }
 .report-dialog header h2 { font-size: var(--text-ui); line-height: var(--line-ui); font-weight: 600; margin: 0; }
 .report-dialog footer { border-top: var(--border) solid var(--line); justify-content: flex-end; flex-wrap: wrap; }
-.report-dialog footer .muted { margin-right: auto; }
+.report-dialog footer .muted { flex-basis: 100%; }
 .report-body { display: grid; grid-template-columns: minmax(0, var(--popover-w)) minmax(0, 1fr); min-height: 0; overflow: hidden; }
 .report-fields { padding: var(--gap-fields) var(--dialog-pad); display: grid; gap: var(--gap-fields); align-content: start; border-right: var(--border) solid var(--line); overflow: auto; }
 .report-fields > label { display: grid; gap: var(--gap-label); color: var(--muted); }
@@ -797,7 +810,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .report-fields input:not([type]), .report-fields select, .report-fields textarea { width: 100%; min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--field-edge); border-radius: var(--radius); background: var(--field-face); color: var(--ink); resize: vertical; }
 .report-fields fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: var(--gap-hosted); }
 .report-fields legend { color: var(--muted); padding: 0; margin-bottom: var(--gap-label); }
-.report-fields fieldset label { display: flex; gap: var(--gap-hosted); align-items: center; }
+.report-fields fieldset label { display: flex; gap: var(--gap-hosted); align-items: start; }
 .report-preview { padding: var(--gap-fields) var(--dialog-pad); display: grid; grid-template-rows: auto 1fr; gap: var(--text-edge); min-height: 0; }
 .report-preview .out { max-height: none; height: min(52vh, var(--scroll-lg)); margin: 0; }
 @media (max-width: 720px) { .report-body { grid-template-columns: 1fr; overflow: auto; } .report-fields { border-right: 0; } }
@@ -907,6 +920,18 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .cmdk-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cmdk-out { margin: 0 var(--text-edge) var(--text-edge); max-height: var(--scroll-sm); overflow: auto; }
 .cmdk-foot { margin: 0; padding: var(--inset) calc(var(--frame-pad) + var(--text-edge)) var(--text-edge); border-top: var(--border) solid var(--line); }
+
+/* Keep descriptive text proportional in the shortcuts sheet and report form. */
+:where(body:has(> #layout)) :is(.cmdk, .shortcuts-sheet, .report-dialog) {
+  --solid-face: var(--ink); --on-solid: var(--bg);
+  --solid-hover-face: var(--muted); --solid-pressed-face: var(--subtle);
+}
+:where(body:has(> #layout)) :is(.cmdk, .shortcuts-groups dt, .report-dialog button, .report-preview .out, .report-fields legend) { font-family: var(--ui-mono); }
+:where(body:has(> #layout)) :is(.shortcuts-sheet, .report-dialog, .samples-popover) :is(h2, h3) { font-family: var(--ui-mono); text-transform: lowercase; }
+:where(body:has(> #layout)) .cmdk-list li[aria-selected="true"] { background: var(--solid-face); color: var(--on-solid); box-shadow: none; }
+:where(body:has(> #layout)) .cmdk-list li[aria-selected="true"] .cmdk-kind { color: inherit; }
+.shortcuts-groups :is(dt, dd) { overflow-wrap: anywhere; }
+@media (max-width: 720px) { .shortcuts-groups { grid-template-columns: 1fr; } }
 
 /* Narrow windows: in the float fit (paneFit in src/ui/layout.js), when not even slim panes leave 400 px of canvas,
    the panes float over the canvas instead of taking its width, and the right pane opens from the Agent button in
@@ -1018,8 +1043,8 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .scene-area[data-tool="pen"] [data-layer="input"], .scene-area[data-tool="measure"] [data-layer="input"] { cursor: crosshair; }
 .scene-area[data-tool="hand"] [data-layer="input"] { cursor: grab; }
 .scene-area[data-tool="zoom"] [data-layer="input"] { cursor: zoom-in; }
-.canvas-controls { position: absolute; top: var(--text-edge); right: var(--text-edge); display: flex; flex-direction: column; align-items: flex-end; gap: var(--inset); }
-.tension-control { display: flex; gap: var(--gap-grouped); align-items: center; padding: calc(var(--frame-pad) - var(--border)) calc(var(--text-edge) - var(--border)); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: calc(var(--radius) + var(--frame-pad)); box-shadow: var(--overlay-shadow-floating); font-size: var(--text-ui); color: var(--muted); }
+.canvas-controls { max-inline-size: calc(100% - 2 * var(--text-edge)); position: absolute; top: var(--text-edge); right: var(--text-edge); display: flex; flex-direction: column; align-items: flex-end; gap: var(--inset); }
+.tension-control { max-inline-size: 100%; flex-wrap: wrap; display: flex; gap: var(--gap-grouped); align-items: center; padding: calc(var(--frame-pad) - var(--border)) calc(var(--text-edge) - var(--border)); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: calc(var(--radius) + var(--frame-pad)); box-shadow: var(--overlay-shadow-floating); font-size: var(--text-ui); color: var(--muted); }
 .tension-control[hidden] { display: none; }
 .tension-control label { display: flex; gap: var(--inset); align-items: center; }
 .tension-control input[hidden] { display: none; }
