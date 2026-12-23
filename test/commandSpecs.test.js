@@ -23,6 +23,8 @@ test('every command is declared once, and every declaration names a command', ()
       continue;
     }
     assert.ok(EFFECTS.has(spec.effect), `${cmd}: effect ${spec.effect}`);
+    // Whose step it is has no default: the tool that runs a line for the model reads it (runToolLine in cli.js).
+    assert.ok(spec.whose === 'anyone' || spec.whose === 'designer' || (spec.whose && Object.keys(spec.whose).join() === 'refused' && spec.whose.refused.length > 20), `${cmd}: say whose step it is, 'anyone', 'designer' or { refused: why }`);
     for (const [flag, kind] of Object.entries(spec.flags ?? {})) assert.ok(kind === 'bool' || kind === 'value', `${cmd} --${flag}: ${kind}`);
   }
   assert.equal(commandSpec('propose').name, 'edit');

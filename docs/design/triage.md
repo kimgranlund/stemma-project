@@ -43,7 +43,8 @@ The list is grouped by kind, with what is lost first, and is cut at 20 lines wit
 
 - **Open:** it has a value to mend, and still holds the one the open used.
 - **Mended:** it now holds another value, or what it was on is gone. Worked out on each run.
-- **Settled:** the designer said that the value is right after all, with `triage settle <id>`; `triage reopen <id>` takes that back. Only the designer may settle, never the agent, an MCP client or CI, or a model could wave its own problems away. The line is written into the record at the next save when there is no record yet.
+- **Settled:** the designer said that the value is right after all, with `triage settle <id>`; `triage reopen <id>` takes that back. Only the designer may settle, never the agent, an MCP client or CI, or a model could wave its own problems away. Where a settle is written, which problems can have one and when it goes stale are in `docs/design/originals.md`, "The folder".
+- **Listed only:** no save loses it, such as masters whose nodes differ or a refused proposal. One line for each kind, after the rest; it is never open.
 - **Kept:** nothing in Stemma can mend it, such as a dropped comment. It is listed with the path of the original and is never open.
 
 `triage --strict` fails on open places only. Records are not in git, so in CI and in a fresh checkout it sees only what that open finds: a bad value that was already saved over is not seen there.
@@ -58,36 +59,25 @@ A line of the opening report stays as it is, and the save's notice still counts 
 | Problem | `file` | `at` |
 |---|---|---|
 | A bad number, code point or lib entry in a glyph | the `.glif` | the element and its attribute or key |
-| A bad number in font info, kerning or the UFO's lib | that plist | the key; for kerning, both sides |
-| A listed file is missing, or a file is not listed | the `.glif` | none |
+| A bad number in font info, kerning, the groups or the UFO's lib | that plist | the key; for kerning, both sides |
+| A listed file is missing | the `.glif` | the glyph that lists it |
+| A file is not listed | the `.glif` | none |
 | Two glyphs share an id | the `.glif` of the glyph that got a new one | the glyph id key |
-| Point ids, smart layers or counts that differ between masters | the `.glif` in the first master that differs from the default one | the kind of difference |
-| Export names that clash | the default master's `lib.plist` | the glyph's id |
-| Settings, samples, a skill, a proposal, a reference or the manifest | that file | the key, or none when it is not JSON |
-| What a Glyphs file or a compiled font leaves out | the name of the file that was brought in | what was left out |
+| A glyph had no id | its `.glif` | the glyph id key |
+| One file is listed for two glyphs | the `contents.plist`, one place for each that lists it so | the glyph that gets a copy |
+| Masters differ in units per em, or one has none a font can use | the `fontinfo.plist` of each master whose value changes | the key |
+| A UFO of another format | its `metainfo.plist` | the key |
+| Point ids or counts that differ between masters, or smart layers that do not match | the `.glif` in each master that differs from the first one, one place for each, so mending one leaves the others' ids | the kind of difference and the glyph |
+| Export names that clash, or that no disk can hold | the designspace | the targets that clash, or the instance |
+| Settings, samples, a skill, a proposal, a reference or the manifest | that file | the key, and for a skill the tag, tool or operation; none when it is not JSON or the app gives only a sentence |
+| What a Glyphs file or a compiled font leaves out or changes | the name of the file that was brought in | what was left out or changed |
 | Content that a save drops and no reader reports | the file | none: one for each file |
 
 - **The id** is a SHA-256 of kind, file, `at` and the old text. It is made when a problem is listed or recorded, never while a font opens, since the digest is asynchronous and an open must stay fast. It is stored whole, and a saved script holds it whole. It is shown as `x` and the shortest beginning that is unique in the list, eight digits or more; a command takes any beginning that is unique. Its maker and its parser are in `src/core/`, as for every other id.
 
 ## Keeping the original
 
-| Source | When the original is lost | What is left of it today |
-|---|---|---|
-| `.stemma` in the browser | The first save | Nothing |
-| A linked folder, or the binary's folder | The save that writes the folder | Git's copy, if it was committed |
-| A UFO or designspace brought in | The copy is changed during the import | The person's own file, untouched |
-| A Glyphs file or a compiled font | Parts are not read | The person's own file, untouched |
-
-- **What counts as a loss:** content, not layout. A save of the font as read is compared with the files on disk, as parsed: elements, attributes, keys, values and comments. White space, the order of attributes and another way to write the same number do not count. So a font from another tool that only looks different on disk keeps nothing, and a file with a comment, an unknown attribute, a bad number or a value another master overrides keeps its original. The comparison is of the whole font, because one file's content can come from another: a glyph's writer needs the font around it, and one master's units per em go into every master today.
-- **Which files:** those in the UFOs, the designspace, `proof/samples.json` and `settings/`. Files that are only appended to, or that no save rewrites, never count.
-- **When:** on the first save after an open that loses something, however it comes about: a save, a checkpoint, an export or an MCP client. Not only in a repair, which is usually too late.
-- **Where:** a new folder of the project, `originals/`: the bytes, named by their SHA-256 with the file's own ending, and one record for each open that found something. It is a folder of the project and not of the app: it is in the browser's copy, in a linked folder and in a zip. Stemma adds it to the project's `.gitignore`, also in a project made before, as was done for `vocab/`. So a fresh checkout has no originals and lists only what its own open finds; a source that was committed before the save is still in git. Checkpoints keep using `objects/`. A copy beside the source would show up in other UFO tools, and a checkpoint holds the font as read, so it cannot hold the text.
-- **An import** writes a record too, inside the import, since it saves there. It does not copy the source: the person's own file is untouched.
-- **Order:** in the browser's store, the kept text is in the same journaled batch as the save. The journal does not cover a linked folder, which is written file by file; there the kept text goes first, by rule and not by the order of names, both in the app's sync and in the binary's write, and a test interrupts each.
-- **The layout's home** is `docs/design/stemma-project-folder.md`. The PR that builds this amends it there.
-- **Size and removal:** each distinct text once, and only files with a loss. The designer can empty the folder like any other; a folder emptied in a linked copy must stay empty.
-- **Privacy:** the originals never reach a repository by themselves. A zip that is handed on does hold them, and the export says so.
-- **Glyphs and compiled fonts:** the record holds the file's name, its SHA-256 and what was not read. The file is not copied: it can be large, and a licensed font could be handed on in a zip.
+A save compares each file the first time it replaces or removes it after an open. A file that loses something is kept in `originals/`, with a record of what was lost. What counts as a loss, where in the save this happens, what the record holds and how the folder is emptied are in `docs/design/originals.md`. An import writes a record too, but no copy, since the person's own file is untouched.
 
 ## What a repair is
 
@@ -136,8 +126,8 @@ repair    edit [{"op":"moveNodes","glyph":"n","master":"Light","args":{"ids":["n
 ## Build order
 
 1. **Problems get places and ids** (Deep: `src/core/` and every reader). Nothing changes for a person: the report's lines and the save's count stay. If the shared-path warning fires, the id's code in `src/core/` goes first in a PR of its own. Tests: every maker of a problem in the table gives its places, two components of one base differ, ids are equal across two opens, 131,070 places have as many ids, and an open is no slower.
-2. **Keep what a save would lose** (Deep: a format). **It needs a short plan of its own first,** which settles where the font as read comes from on each path (the app's worker, the binary's store, which does not remember it, and an edit made before the first save), what the first save then costs on 3,000 glyphs, how the folder is emptied, and what `save --as` copies: today it would take the folder along. Tests: the kept bytes are identical for each kind of file, also through a checkpoint, an export and an MCP save; a second save adds nothing; layout alone keeps nothing; a save interrupted in the store, in a linked folder and in the binary; the budget on a large font.
-3. **`triage`, `triage <id>`, `triage settle` and `triage reopen`** (Standard). It first settles what happens to a point id that a later edit gave to another point, in an older record. `ask` takes two to six choices, so `triage <id>` gives the values to choose from. Tests: the list before and after a save, after a rename and after a mend; the agent and an MCP client may not settle; the model view's hashes are unchanged. Evals: open a broken font, run the offered step, then check the point's position, the other master and undo; `evals/run.mjs` needs a way to start from a broken font. The new words go in the glossary.
+2. **Keep what a save would lose** (Deep: a format). Its plan, with its own PRs and tests, is `docs/design/originals.md`.
+3. **`triage`, `triage <id>`, `triage settle`, `triage reopen` and `triage empty`** (Standard). It first settles what happens to a point id that a later edit gave to another point, in an older record. `ask` takes two to six choices, so `triage <id>` gives the values to choose from. Tests: the list before and after a save, after a rename and after a mend; the agent and an MCP client may not settle; the model view's hashes are unchanged. Evals: open a broken font, run the offered step, then check the point's position, the other master and undo; `evals/run.mjs` needs a way to start from a broken font. The new words go in the glossary.
 4. **`stemma triage PATH`** for a font that will not open (Standard). Tests: every bad file is named, and the folder is unchanged byte for byte.
 5. **The chat** (#875, Deep). The chat's model runs `triage` like every other command. Built as soon as step 3 is, with the paid run before it merges. Evals: a clear value is mended, an unclear one is asked about and not guessed.
 6. **MCP** (Standard). It may need no tool of its own once #875's reaches it. Tests: list, propose, save, open again, and an eval case as the MCP caller; the model view's hashes are unchanged.
@@ -149,3 +139,14 @@ repair    edit [{"op":"moveNodes","glyph":"n","master":"Light","args":{"ids":["n
 - **2026-12-22. A save keeps the original whenever opening changed or left something out (Kim's choice, #872).** The other choices were only when a repair runs, which is often too late, and every file a save rewrites. Fable's review then showed that comments and unknown data are left out without a word, so they count. Changed layout does not: keeping every file a save rewrites is what Kim turned down.
 - **2026-12-22. When nothing shows the right value, the model asks, also in the running app (Kim's choice, #872).** The other choices were to propose every repair, or to guess and say so.
 - **2026-12-22. The chat gets this now and not after the other doors, by being able to run every command (Kim's choice, #872, #875).** Kim wants the chat on a par with any other harness.
+- **2026-12-22. A problem has places, and a place has an id (step 1, #872).** Every maker of a problem gives them, from the open on, with the ids of the glyph, the master and the point, anchor or component. The id's maker and parser are in `src/core/problemIds.js`; an open makes none.
+  - What an open answers does not show places. They are on each problem, where JSON, a copy and a comparison do not see them, so no line, count or command output changed. This was compared with the base on every kind of problem, from the app, the binary, its JSON, MCP and a folder read again, and for folders, Glyphs files and a compiled font.
+  - A difference between masters is one place for each master that differs from the first. The first differing master alone, as this doc had it, would have given a new id when that one was mended.
+  - An element without an id in its file goes by its place in the file. A save gives it an id, so a place found again after a save can have another id.
+  - Two complaints about one key of a skill, such as its name, have one id between them. Two about its tags or tools each name the tag or tool. A bad number, or a missing glyph id, in a file that one master lists for two glyphs is one fault with one id too. A skill that is taken with a tag dropped is `left-out` or `changed`, not `refused`.
+  - The old text is the file's own, also when it is empty or only spaces, though the line says "empty". A Glyphs file's widths and coordinates are the exception: they are read from the `.glif` it was converted to. So is a list or a dictionary where the units per em belong: it is kept as XML in Stemma's own layout.
+  - The ids of a difference between masters change when the designspace's sources are reordered, since the first one is what the others are compared with.
+  - A renamed glyph gets another file at the next save, and so another id. Step 3 therefore matches a recorded place on its glyph and master, not on its id alone.
+  - The copy of the report that crosses to the page costs about 50 ms and 27 MB at 48,000 places (measured in Fable's review).
+  - On 3,000 glyphs in two masters, an open with nothing wrong took as long as before and held as much. With 48,000 bad numbers it took about a tenth longer, and each place took about 250 bytes.
+- **2026-12-22. A folder of originals that is deleted on disk is written again at the next sync, and only `triage empty` removes it.** An emptying leaves a list of what went, so another copy does not bring it back. This doc had asked that a folder emptied in a linked copy stays empty. But `git clean -dX` and a fresh clone leave it out without anybody meaning it (`docs/design/originals.md`).

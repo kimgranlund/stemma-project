@@ -393,6 +393,8 @@ export function readTools(shared) {
       if (senses.length) return { ambiguous: name, senses: senses.map((x) => vocab.describe(x.id)) };
       // A CLI command with no model tool and no word of its own (gesture, explain, man ...): its declaration.
       if (Object.hasOwn(COMMAND_SPECS, name.toLowerCase())) return { command: name.toLowerCase(), ...commandPage(name) };
+      const style = vocab.style(name);
+      if (style) return vocab.describe(style);
       s.words.add(name, { source: 'describe' });
       throw new Error(`Nothing called "${name}". Try describe() for the list.`);
     },

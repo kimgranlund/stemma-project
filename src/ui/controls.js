@@ -235,7 +235,10 @@ class UIMenuButton extends Base {
       opened = childController(signal);
       keepInside(details.querySelector('.menu-items'), opened.signal);
     };
-    follow(); // the tool bar can move to the other half with its menu open, which fires no toggle
+    // The tool bar can move to the other half with its menu open. A details queues its toggle event where its open attribute
+    // changes, not where it is inserted (HTML, 4.11.1, https://html.spec.whatwg.org/multipage/interactive-elements.html,
+    // read 22 December 2026).
+    follow();
     details.addEventListener('toggle', () => {
       follow();
       if (details.open && byKey) items()[0]?.focus();

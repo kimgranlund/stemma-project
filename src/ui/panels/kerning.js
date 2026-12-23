@@ -227,7 +227,7 @@ function Pane({ ui, session, head }) {
     <section data-kerning-list>
       ${Head('Pairs', () => String(list().total || ''))}
       <label class="field-in kern-find"><span class="field-label">Find</span><input type="search" aria-label="Find pairs by either side; @name for a group" placeholder="glyph or @group" value=${query} onInput=${(e) => { restart(); setQuery(e.currentTarget.value); }}
-        onKeyDown=${(e) => { if (e.key === 'Escape' && e.currentTarget.value) { e.preventDefault(); e.currentTarget.value = ''; restart(); setQuery(''); } }} /></label>
+        onKeyDown=${(e) => { if (e.key === 'Escape' && !e.isComposing && e.currentTarget.value) { e.preventDefault(); e.currentTarget.value = ''; restart(); setQuery(''); } }} /></label>
       <p class=${() => (note()?.warn ? 'warn small' : 'muted small')} role="status" aria-live="polite" data-kern-note>${() => note()?.text ?? ''}</p>
       <Show when=${() => list().rows.length > 0} fallback=${tpl`<div class="empty-state"><p>${() => (list().total ? 'No pair matches.' : 'No kerning in this master yet.')}</p></div>`}>
         <table class="kern-list" aria-rowcount=${() => String(keys().length + 1)}>

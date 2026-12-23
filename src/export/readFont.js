@@ -104,7 +104,7 @@ function* readFont(bytes) {
     byGlyph.get(gid).push(code);
   }
   const taken = new Set();
-  /** @type {string[]} */
+  /** @type {[string, string[]][]} */
   const renamed = [];
   const nextSuffix = new Map(); // per name met twice, the first .N suffix not yet tried, so naming stays linear
   const glyphs = [];
@@ -118,13 +118,18 @@ function* readFont(bytes) {
       const was = name;
       let n = nextSuffix.get(was) ?? 1; while (taken.has(`${was}.${n}`)) n++;
       nextSuffix.set(was, n + 1); name = `${was}.${n}`;
-      renamed.push(`${was === '__proto__' ? 'the glyph name __proto__, which a project cannot hold,' : `a second glyph named ${was}`} (glyph ${gid}) was opened as ${name}`);
+      renamed.push([`${was === '__proto__' ? 'the glyph name __proto__, which a project cannot hold,' : `a second glyph named ${was}`} (glyph ${gid}) was opened as ${name}`, ['glyph name', String(gid)]]);
     }
     taken.add(name);
     glyphs.push({ name, unicodes: codes, width: widths[gid] ?? 0, contours });
     yield;
   }
 
+  /** Each problem, and where it is. @type {[string, string[]][]} */
+  const found = [
+    ...cff.problems, ...cff.glyphProblems.map((p) => /** @type {[string, string[]]} */ ([`${glyphs[p.gid].name}: ${p.problem}`, ['glyph', String(p.gid)]])), ...renamed,
+    ...(dropped ? [/** @type {[string, string[]]} */ ([`the cmap table maps ${dropped} code point${dropped === 1 ? '' : 's'} to glyphs the font does not have; they were left out`, ['cmap']])] : []),
+  ];
   return {
     familyName: names.family || 'Untitled', styleName: names.style || 'Regular', unitsPerEm, metrics, glyphs,
     fingerprint: cff.fingerprint,
@@ -134,7 +139,8 @@ function* readFont(bytes) {
       names: cff.names ? 'kept' : 'from cmap',
       ...(cff.cids ? { cid: true } : {}),
       notRead: [...tables.keys()].filter((t) => !READ.has(t)),
-      problems: [...cff.problems, ...cff.glyphProblems.map((p) => `${glyphs[p.gid].name}: ${p.problem}`), ...renamed, ...(dropped ? [`the cmap table maps ${dropped} code point${dropped === 1 ? '' : 's'} to glyphs the font does not have; they were left out`] : [])],
+      problems: found.map(([problem]) => problem),
+      about: found.map(([, about]) => about), // where each problem is: a table and what in it, or a glyph's number
     },
   };
 }
@@ -314,13 +320,14 @@ function* readCffGlyphs(b, numGlyphs, points, unitsPerEm = 1000) {
   // names them from cmap instead (Expert sets 1 and 2 are for expert fonts and named the same way).
   const glyphNames = !cid && charsetAt > 2 ? readCharset(b, charsetAt, numGlyphs).map(text) : null;
 
+  /** @type {[string, string[]][]} */
   const problems = [];
   // A Font DICT's FontMatrix scales its glyphs; the reader does not apply it (a stated limit).
   const em = 1 / unitsPerEm;
   if (cid?.fds.some((fd) => { const m = fd.dict.find((e) => e.op === TOP.FontMatrix)?.operands; return m && m.some((v, i) => Math.abs(v - [em, 0, 0, em, 0, 0][i]) > 1e-9); })) {
-    problems.push('a Font DICT scales its glyphs with its own FontMatrix; the outlines were read unscaled');
+    problems.push(['a Font DICT scales its glyphs with its own FontMatrix; the outlines were read unscaled', ['CFF ', 'FontMatrix']]);
   }
-  if (shortened) problems.push(`${shortened} glyph name${shortened === 1 ? ' was' : 's were'} longer than the ${max} characters OpenType allows and ${shortened === 1 ? 'was' : 'were'} shortened to ${max}`);
+  if (shortened) problems.push([`${shortened} glyph name${shortened === 1 ? ' was' : 's were'} longer than the ${max} characters OpenType allows and ${shortened === 1 ? 'was' : 'were'} shortened to ${max}`, ['CFF ', 'names']]);
   const total = fontBudget(numGlyphs), budget = { left: total, total, points, pointsTotal: points };
   const outlines = [];
   /** @type {{ gid: number, problem: string }[]} */

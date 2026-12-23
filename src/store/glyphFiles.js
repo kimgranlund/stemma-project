@@ -131,6 +131,7 @@ export function unlistedGlyphFiles(tree, { masters, layers }) {
       file: one ? join(dir, extra[0]) : dir,
       problem: `${one ? 'is not listed in a contents.plist in its folder' : `holds ${extra.length} glyph files that no contents.plist in it lists`}, so Stemma does not read ${them}${one ? '' : `: ${extra.slice(0, 5).join(', ')}${extra.length > 5 ? ` and ${extra.length - 5} more` : ''}`}. ${use}, or delete ${them}`,
       fix: 'A save leaves such a file as it is.',
+      places: extra.map((file) => ({ kind: 'unlisted', file: join(dir, file), at: [] })),
     });
   }
   return problems;

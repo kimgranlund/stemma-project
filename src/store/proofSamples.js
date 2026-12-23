@@ -70,7 +70,7 @@ export function proofSamples({ session, store, projectId, dirty }) {
       if (back) session.canvas.setProofText(back.proofText ?? null);
       return { showing: back?.sample ?? null, occurrence: back?.occurrence ?? null, text: session.state.proofText };
     }
-    if (action === 'delete') notHeld('delete a saved sample', 'the designer does it in Stemma');
+    if (action === 'delete') session.refuseDesignersStep?.('sample', 'delete a saved sample', 'Ask them to do it in Stemma.');
     if (action === 'delete') return { deleted: samples.delete(name).name };
     throw new Error(`sample: the actions are save, list, recall, step, cancel and delete, not ${action}`);
   }
@@ -124,7 +124,7 @@ export function proofSamples({ session, store, projectId, dirty }) {
       const parse = (path, key) => {
         const text = read.get(path);
         if (text == null) return [];
-        try { return JSON.parse(text)[key] ?? []; } catch { out.problems.push({ file: path, problem: 'not valid JSON', fix: 'Fix or delete the file.', ...(path === SAMPLES_FILE ? { altered: true } : {}) }); return []; }
+        try { return JSON.parse(text)[key] ?? []; } catch { out.problems.push({ file: path, problem: 'not valid JSON', fix: 'Fix or delete the file.', places: [{ kind: 'not-json', file: path, at: [] }], ...(path === SAMPLES_FILE ? { altered: true } : {}) }); return []; }
       };
       samples = createSampleBook({ samples: parse(SAMPLES_FILE, 'samples'), builds: parse(BUILDS_FILE, 'builds') });
       knownSampleFiles = read.has(SAMPLES_FILE);

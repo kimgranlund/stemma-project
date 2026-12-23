@@ -58,6 +58,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `fileMenu.test.js` | The File menu's own opening message (src/ui/fileMenu.js): a file chosen in the menu is opened by the store, and what the open found reaches the page's status line. |
 | `files.test.js` | The files service and its commands: save, projects, open, export, accept. |
 | `findMatches.test.js` | The Find pane's match rows (src/ui/findMatches.js): what a find's rows say after the font has changed since (#576). |
+| `folderWrites.test.js` | A save to a .stemma folder on disk that stops part way (#900, docs/design/stemma-project-folder.md, decision of 22 December 2026): every file is the old one or the new one, the … |
 | `fontDigit.test.js` | Offline font capture (#792). |
 | `fontImport.test.js` | Opening a compiled font without the glif round trip (docs/design/opening-compiled-fonts.md, decision of 16 December 2026): the import builds the model straight from the reader, … |
 | `fsDirectory.test.js` | createDirectoryFS over a stand-in for a FileSystemDirectoryHandle (OPFS). |
@@ -91,6 +92,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `letterRecipeSet.test.js` | A lettering system written wholly as recipes (src/core/letterRecipes.js): the Create capitals (E F H I L T A D R O) and the Happy lowercase (m n h u o a p), in the spec the fit … |
 | `letterRecipes.test.js` | Letter recipes (src/core/letterRecipes.js, docs/design/lettering-seeds.md "Letters as a system"): a letter as parts at named positions and as a relation to another letter, so one … |
 | `letteringPieces.test.js` | The lettering pieces fixture (test/fixtures/lettering/pieces.json, #386) holds what scripts/lettering-fit.mjs needs: each image's hash and size, a pen with its source, and copies … |
+| `lineCaller.test.js` | A command line runs as its caller (#875; docs/design/chat-commands.md, "A line runs as its caller"): the caller decides what a line may do, never the word, in every part and … |
 | `linkRoute.test.js` | A show link (src/ui/linkRoute.js): the hash opens glyphs in the Line scene and a master, as Glyphs' URL scheme adds a tab of glyphs; a project the session cannot open is said in … |
 | `lint.test.js` | The lint checks' helpers that have logic of their own: proseStrings, the string reader behind the glossary check (N1). |
 | `liveCi.test.js` | The live re-run of a change's recorded runs (evals/live-ci.mjs, rule X10): which cases they claim, and the bar they are run against. |
@@ -104,6 +106,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `modelTools.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/agent/toolOutput.js`. |
 | `move-speed.test.js` | Tests `src/kernel/index.js`, `src/core/compose.js`, `src/core/model.js`. |
 | `nameFeatures.test.js` | Features written from glyph names (src/core/nameFeatures.js): off by default, turned on with setFeaturesFromNames, compiled into the exported fonts and shaped by HarfBuzz, so each … |
+| `noOverwrite.test.js` | A save never writes one drawing over another's (#883, docs/design/stemma-project-folder.md, decision of 22 December 2026): a new or renamed master takes a UFO folder that nobody … |
 | `numeralBenchmark.test.js` | Offline pilot and frozen evaluation keys (#793). |
 | `numeralMapper.test.js` | English mapping in isolation (#820). |
 | `numeralRegistry.test.js` | Offline collection lifecycle (#794) through real session, save, open, label and extraction paths. |
@@ -123,6 +126,8 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `prGuard.test.js` | The pull request guard's decision (scripts/pr-guard.mjs): which lane a pull request is in, when Kim merges it, and when Fable must approve its head first. |
 | `presence.test.js` | Presence marks (src/ui/presence.js; docs/design/ui-components.md, decision of 21 December 2026): the glyphs the chat's last answer changed, by id, from the session's undo state. |
 | `preview.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/preview.js`. |
+| `problemIds.test.js` | The id of a problem's place: its maker, the form a person sees, and its parser (docs/design/triage.md, step 1 of #872). |
+| `problemPlaces.test.js` | The places of what an open found (docs/design/triage.md, step 1 of #872): every maker of a problem gives them, they hold ids and not names, their ids are the same at every open, … |
 | `quality.test.js` | Type quality of an outline (src/measure/quality.js, #339): every built-in letter passes every row, and each row fails the flaw it names, on a drawing made to have only that flaw. |
 | `questions.test.js` | Questions with choices and canvas threads (tools.ask / tools.answer), against a real session: no DOM. |
 | `real-fonts-round2.test.js` | What the second hands-on test with real families found (13 December 2026: Fraunces, Plus Jakarta Sans, Rubik, Atkinson Hyperlegible Next and Figtree, each built by Stemma and by … |
@@ -197,7 +202,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `variation.test.js` | The VariationModel port against fontTools 4.69.1's own results (test/fixtures/variation, made by running fontTools). |
 | `view.test.js` | The view tool (src/agent/viewTools.js): the agent and the CLI change what the canvas and the page show, the same calls a click makes, recorded in the script and never an undo step. |
 | `viewState.test.js` | The view state bridge (src/ui/viewState.js): the session stays synchronous and the source of truth; signals follow it one way, and effects rerun only for the roots they read. |
-| `vocab.test.js` | Tests `src/vocab/index.js`. |
+| `vocab.test.js` | Tests `src/vocab/index.js`, `src/agent/session.js`. |
 | `words.test.js` | One way to quote a word on the command line (#705): what a writer prints, every reader reads back. |
 | `workers.test.js` | Tests `src/workers/snapshot.js`, `src/workers/tasks.js`, `src/workers/pool.js`. |
 | `writeSkill.test.js` | The chat agent writes project skills (writeSkill): drafts, checks, and create, update and delete as proposals that only the person accepts. |
@@ -214,6 +219,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `freeze.js` | Deep-freeze a font (or any record) for tests, so a test fails the moment code writes to a committed record (.claude/rules/state.md, P4). |
 | `gpos.js` | A small reader for the GPOS and GDEF tables the static writer emits, kept apart from src/export/tables.js so the tests do not read the bytes through the code that wrote them. |
 | `harfbuzz.js` | HarfBuzz in the tests: harfbuzzjs (dev dependency only, never shipped in src/), shaping the fonts Stemma exports so a test holds them to a real shaper rather than to Stemma's own … |
+| `problemKinds.js` | One problem of each kind an open finds, made by changing the files of a saved project: for the tests of the save's notice (test/savedAsRead.test.js) and of the places of a problem … |
 | `prototype.js` | Reads the prototype snapshots in test/fixtures/prototype (written by scripts/export-prototype-fixtures.py) and turns their contours into our layers. |
 | `random.js` | Seeded random layers for property tests. |
 | `sse.js` | Build Messages API event streams by hand for tests: blocks in, SSE text or event objects out. |

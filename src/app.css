@@ -38,7 +38,8 @@ body { margin: 0; height: 100vh; display: flex; flex-direction: column; }
    would grow and the canvas would jump under the pointer as the text changed. */
 .bar > * { flex-shrink: 0; white-space: nowrap; }
 .bar > .spacer { flex-shrink: 1; min-width: 0; }
-.project-name { color: var(--muted); }
+/* The font's name gives way first, so a long one never pushes Undo and Redo off the header; its tooltip has it whole. */
+.bar > .project-name { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 }
 @layer controls {
 /* An icon-only button is a square control, h × h, with its icon at a.md. */

@@ -431,14 +431,19 @@ function elsewhere(layer, refLayer, env, covered, stored, lines, onePart) {
   const odd = oddFirst(layer, env, (other) => !moved(other) && !shifted(other));
   // Where the order is right already, only the ids name other parts.
   const told = !byId || own.length !== ref.length, order = told || strays(ref, own);
+  // Rings are also refused where only the parts' sizes say so, however the paths are paired. That is a sign, not a fact.
+  const like = paired(refLayer), sized = byId && !byPlace(like.ref, like.own);
+  const paths = `${sized ? 'going by the sizes of its parts, ' : ''}the paths of the glyph ${sized ? 'seem to ' : ''}`, mend = sized ? 'if they do, give' : 'give';
+  // Flow strands go by place alone, so this does not refuse them, unless the shape's lines would take another place among the paths.
+  const meant = sized && !shifted(refLayer) ? '; if the parts are meant to trade sizes, keep them as they are and use pattern flow, which goes by place alone' : '';
   const ops = [...(order ? ['setPathOrder'] : []), ...(byId ? ['renamePoints'] : [])].join(' and ');
   const what = order ? 'come in another order' : 'have other ids', give = [...(order ? ['order'] : []), ...(byId ? ['ids'] : [])].join(' and ');
   // landmarks reads no intermediate layer and no layers with other numbers of paths, says nothing of ids alone, and
-  // compares with the font's default master unless told. It goes by place, so of an order only the sizes tell it may say nothing.
-  const target = env.layer ?? layer.masterId, hint = order && masterOfTarget(target) === target && stored.paths.length === refLayer.paths.length ? `; landmarks with ${odd ? name : first} as its reference ${told || byPlace(ref, own) ? 'shows' : 'may show'} the order` : '';
+  // compares with the font's default master unless told. It goes by place, so of an order only the sizes or the ids tell it may say nothing.
+  const target = env.layer ?? layer.masterId, hint = order && masterOfTarget(target) === target && stored.paths.length === refLayer.paths.length ? `; landmarks with ${odd ? name : first} as its reference ${byPlace(ref, own) ? 'shows' : 'may show'} the order` : '';
   return { ok: false, comparedAll: true, reason: odd
-    ? `the paths of the glyph ${what} in ${odd}, the first master, than in ${name} and most other masters, so the ${lines} of the others would pair with another part's; give the paths of ${odd} the ${give} they have in ${name}, with ${ops} on ${odd} alone (scope "this")${hint}`
-    : `the paths of the glyph ${what} in ${name} than in the first master, so its ${lines} would pair with another part's; give them the first master's ${give}, with ${ops} on that layer alone (scope "this")${hint}` };
+    ? `${paths}${what} in ${odd}, the first master, than in ${name} and most other masters, so the ${lines} of the others would pair with another part's; ${mend} the paths of ${odd} the ${give} they have in ${name}, with ${ops} on ${odd} alone (scope "this")${hint}${meant}`
+    : `${paths}${what} in ${name} than in the first master, so its ${lines} would pair with another part's; ${mend} them the first master's ${give}, with ${ops} on that layer alone (scope "this")${hint}${meant}` };
 }
 
 /** What mends the pairing on one layer alone, this one or the first master when it is the odd one out; landmarks shows where a master's path should start, and reads no intermediate layer. @param {any} layer @param {any} env @param {Turned[]} turned @param {string | null} odd */

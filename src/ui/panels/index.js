@@ -20,6 +20,8 @@ import spacing from './spacing.js';
 import treatments from './treatments.js';
 import { groupPanel } from './group.js';
 
+/** @typedef {import('./componentsModel.js').KeptView} KeptView */
+
 /**
  * @typedef {object} PanelContext
  * @property {any} session   the session: tools, canvas and state (read state through ui, not here)

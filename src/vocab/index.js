@@ -218,6 +218,20 @@ export function buildVocabulary(rawSchemes) {
     },
 
     /**
+     * The typeface class a style's plain name means: "script" and "script font" are the script typeface. For a word that
+     * was asked about by itself and has no sense of its own; in a sentence "display" is no typeface. Null when none fits.
+     * @param {string} name
+     */
+    style(name) {
+      const stem = normalizeLabel(name).replace(/ (font|face|type|typeface)s?$/, '');
+      for (const label of [`${stem} typeface`, stem]) {
+        const [found] = rankSenses(label, 'classification'); // a word has one meaning within a scheme
+        if (found) return found.id;
+      }
+      return null;
+    },
+
+    /**
      * Find the known terms in a sentence, longest phrase first: "add ink-bleed wells
      * to sharp inside corners" -> inkTrap, sharp, concaveCorner. Words that match
      * nothing come back in `leftover` (common function words are dropped).

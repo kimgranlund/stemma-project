@@ -3,7 +3,7 @@
 // derived italic recipes; skill reads one skill; writeSkill proposes a project skill.
 
 import { vocab } from '../vocab/index.js';
-import { changesNothing, readOnlyRefusal } from './commitTools.js';
+import { asksDesigner, changesNothing, readOnlyRefusal } from './commitTools.js';
 import { registry } from '../kernel/index.js';
 import { quoteWord } from '../core/words.js';
 import { createModelTools, listWord } from '../tools/modelTools.js';
@@ -104,7 +104,8 @@ export function projectTools(shared) {
      * new, projects, delete, storage, checkpoint, checkpoints, restore and export, and the File menu
      * all call it, so the same act takes the same path whoever asks.
      * { action: save | copy | list | open | new | delete | storage | free | export | accept | checkpoint | checkpoints | restore, ... }
-     * by says who asks. The agent (the default) cannot drop unsaved changes, delete a project, free
+     * by says how it is asked: 'person' for a typed line, a menu or a button, which has the designer's steps only when the
+     * running caller has them (asksDesigner), so a line the agent runs gets what its tool call gets. The agent (the default) cannot drop unsaved changes, delete a project, free
      * storage or accept an export (id: its $p), and its export is always a proposal: those steps cannot be undone, or write outside the
      * editor, so they are the person's.
      * @param {{ action?: string, id?: string, project?: string, discard?: boolean, format?: string, name?: string, why?: string, only?: string | null, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, masters?: boolean, propose?: boolean, direct?: boolean, permanently?: boolean, master?: string, unitsPerEm?: number | string, chars?: string }} [req]
@@ -113,10 +114,10 @@ export function projectTools(shared) {
     async project({ action, id, project, discard, format = 'zip', name, why, only, keepOverlaps, omitSkipped, autohint, masters, propose, direct, permanently, master, unitsPerEm, chars } = {}, { by = 'agent' } = {}) {
       const f = shared.api.files;
       if (!f) throw new Error(`${action ?? 'project'}: saving and opening are not available here: no project store is attached to this session.`);
-      const person = by === 'person';
       // Taken before any wait: the person's restore follows the running caller (a replayed agent act stays the agent's).
       // A tool call is the agent's unless a door runs it as an MCP client or a web page (src/doors/), whose rows are stricter.
       const { caller: running, turn } = shared.whoNow();
+      const person = by === 'person' && !asksDesigner(running);
       const caller = person || running !== 'person' ? running : 'agent';
       // A caller that changes nothing (a CI run) reads the store and exports; every other file act writes the
       // font, its folder or the session's project, and is refused whoever's spelling the line uses.

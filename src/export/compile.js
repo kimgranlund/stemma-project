@@ -409,16 +409,18 @@ export function postNamesNote(n) {
 
 /**
  * For the open check: instances (and masters) a static export would write to one file, and instance
- * filenames a file system cannot store, before anyone asks for an export (#237). [{ file, problem, fix }]
+ * filenames a file system cannot store, before anyone asks for an export (#237). [{ file, problem, fix, places }],
+ * a place with no file: it is the designspace, whose path the opener knows (src/store/places.js).
  * @param {any} font
+ * @returns {{ file: string, problem: string, fix: string, places: import('../core/problemIds.js').ProblemPlace[] }[]}
  */
 export function exportNameProblems(font) {
   const { targets } = exportTargets(font);
   const planned = plannedFiles(font, selectTargets(targets), 'ttf');
   const file = font.designspace?.file ?? 'designspace';
   return [
-    ...fileNameClashes(planned.filter((p) => p.fileName)).map((c) => ({ file, problem: `${c.targets.join(' and ')} would both be exported as ${c.fileName.replace(/\.ttf$/, '')}`, fix: 'Give one a different style name, postscriptFontName or filename in the designspace, or export one with --only <id>; fontmake writes one over the other.' })),
-    ...planned.filter((p) => p.problem).map((p) => ({ file, problem: `instance ${p.target.styleName}: ${p.problem}`, fix: 'Change the filename attribute of the instance.' })),
+    ...fileNameClashes(planned.filter((p) => p.fileName)).map((c) => ({ file, problem: `${c.targets.join(' and ')} would both be exported as ${c.fileName.replace(/\.ttf$/, '')}`, fix: 'Give one a different style name, postscriptFontName or filename in the designspace, or export one with --only <id>; fontmake writes one over the other.', places: [{ kind: /** @type {const} */ ('export-name'), file: '', at: c.targets }] })),
+    ...planned.filter((p) => p.problem).map((p) => ({ file, problem: `instance ${p.target.styleName}: ${p.problem}`, fix: 'Change the filename attribute of the instance.', places: [{ kind: /** @type {const} */ ('export-name'), file: '', at: [p.target.id ?? p.target.styleName], was: p.target.fileName }] })),
   ];
 }
 

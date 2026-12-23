@@ -8,7 +8,7 @@ Asked for by Kim on 22 December 2026 (#872, #875): "in-app chat should on-parity
 ## In short
 
 - **One tool, `command`.** It takes one line: a command, or a pipeline joined with `|`. The 32 tools the model has now stay.
-- **Before that, a recorded line is one command, and a line runs as whoever sent it.** Today some words, such as `accept` and `delete`, carry the designer's authority whoever types them.
+- **Before that, a recorded line is one command, and a line runs as whoever sent it.** Before step 2 some words, such as `accept` and `delete`, carried the designer's authority whoever typed them.
 - **Parity by construction.** The model finds commands with `describe("commands")`, built from the command table. A new command reaches the chat with no new tool, and the tool list does not change.
 - **One recorded paid run,** about $24, before the tool merges, against numbers written down before it.
 - **Not the same as the shell in one way.** A line in Claude Code runs as the shell, all of it directly. The chat stays the agent: an edit of more than 20 glyphs, overlap removal and an export still wait for the designer.
@@ -53,7 +53,7 @@ Some tools also lack options their command has:
 | Pictures of a glyph | Needed, and missing. Only an MCP client gets them today |
 | Reading the project's files | Possible inside the app's own storage. No command does it yet; `triage` covers the case we know of |
 | Writing source files directly | Left out on purpose: only operations change the font |
-| Git, other programs, the network, any folder on the disk | Cannot exist in a browser app. A folder needs the designer's click |
+| Git, other programs, the network, any folder on the disk | Not offered. A browser opens a folder only on the designer's click: the decision of 13 December 2026, "Steps only the person takes are listed", in [agent-tool-api.md](agent-tool-api.md) has the source |
 
 ## The tool
 
@@ -84,7 +84,7 @@ Some tools also lack options their command has:
 
 **What can be reached today** (Fable's review, 22 December 2026). Live, nothing: no model, MCP client or web page can run a command line. The session script is another matter. A tool call is written down as a line, and a value that is not quoted can add commands to it: an `inspect` target `n/Light/p1/n1 ; accept $p1`, a set named `$x ; export otf`, an `ids` value, or a glyph name, which the agent can make itself. If that script is replayed as the shell, the held proposal is accepted and a font is exported. Nothing replays the saved script by itself. A person who gives one to `stemma FOLDER --script` does, as the shell, and the checks replay recorded runs as the agent. It is mended first, apart from the tool.
 
-**What is wrong with the command line.** It gives the designer's authority by spelling. Lines run as the agent did all of this in a test:
+**What was wrong with the command line,** until step 2. It gave the designer's authority by spelling. Lines run as the agent did all of this in a test:
 
 - exported a font at once
 - accepted an export, a skill and anatomy tags
@@ -102,24 +102,10 @@ In `a ; b` and `a | b`, parts after the first wait ran as the designer.
 - **A command must say whose step it is:** anyone's, the designer's, or refused in a line for a reason it gives, as `render`, `explain`, `reference`, `lookupReference`, `gesture` and `report` are. The field in the command table is required and has no default, so a command that forgets it fails a check instead of running.
 - **An operation kept from the agent** (`agent: false`) is refused by caller in `edit`. Today only the tool's list of operations keeps it out, which a line does not read.
 - **A pipeline that fails** takes back its own steps and nothing the designer did meanwhile, and two pipelines at once do not share `$_`.
-- **An older script** (format 1) marks every line `# by agent`, the designer's own too. A replay of one skips the lines that this rule refuses and says which.
+- **An older script** (format 1) marks every line `# by agent`, the designer's own too. A replay of one stops at a line that this rule refuses, as at a line that fails, and says whose step it is. Going on without it would give a font the session never had.
 - **An edit that is stopped** because the designer changed the same value is written down as stopped, not as failed.
 
-| Step | The policy for the agent | Through the command tool |
-|---|---|---|
-| Edit up to 20 glyphs | Direct | Direct |
-| Larger edit, or overlap removal | Proposal | Proposal, also in a pipeline |
-| `accept` | Agent may commit an edit when asked | Means `commit`: exports, skills and tags are refused |
-| `open`, `new` | Refused over unsaved changes | The same; `--discard` is refused |
-| `save`, `checkpoint` | Direct | Direct |
-| `restore` | Judged as an edit | The same |
-| `export` | Proposal | Proposal, with or without `--propose` |
-| `delete`, `storage free` | Refused | Refused |
-| `writeSkill` | Proposal | Proposal |
-| `answer`, `sample delete` | Not offered by the tools; nothing in the policy stops them | Refused |
-| `gesture` | Skips the policy table | Refused, naming `edit` |
-| `report`, `diagnostics export` | A button through `view` | Refused, naming the button |
-| `# by`, `# ids`, `# request` | `# by` can only tighten; the other two are obeyed | Every `#` line is refused |
+**Whose step each one is** has one home: "What only the person does" in [agent-tool-api.md](agent-tool-api.md). Every other act of a line is judged by the policy table as the same tool call is: an edit of up to 20 glyphs lands, a larger one, overlap removal and an export wait as a proposal, also in a pipeline, `restore` is judged as an edit, and `save` and `checkpoint` run. In the tool's line every `#` line is refused too; elsewhere a `# by` mark can only tighten.
 
 **Ways round it.** A pipe cannot hold a file step, a browser step or an accept. An alias resolves to the same command. `project export` runs `export`, so it meets the same rule. A script file cannot be given.
 
@@ -181,7 +167,7 @@ With the rules above, the worst that is left is an act the agent may do anyway: 
 Step 2 of the build order. **Lane:** Deep.
 
 **Files,** besides the session methods that refuse (`answer`, `commitSteps`, `sample`, `edit`), `bin/host.mjs` and the eval runners:
-- `src/agent/cli.js`: caller and request number, recording as the caller, and the `PERSON` constant replaced by the running caller.
+- `src/agent/cli.js`: caller and request number, recording as the caller. `tools.project` reads the running caller itself, so the `PERSON` constant gives nothing.
 - `src/agent/pipeline.js`: each stage under the caller.
 - `src/agent/commandSpecs.js`: whose step each command is, and the reason where a line is refused.
 - `evals/geometric.json`, `test/policy.test.js`, `test/script.test.js`.
@@ -198,33 +184,15 @@ Step 2 of the build order. **Lane:** Deep.
 
 ## Open for Kim
 
-Asked on 22 December 2026. The plan follows the recommended answers until Kim says otherwise.
-
-**1. Do the designer's own steps stay theirs in the chat?** These are delete, free storage, drop unsaved changes, write an export, save a skill, confirm tags and answer a question. In Claude Code the shell runs all of them directly.
-- **A. They stay yours (recommended).** The chat names the line to run. This follows the list already decided, and most cannot be undone.
-- **B. The chat asks with a card, and one click runs it.** Closer to Claude Code's permission prompt, but it is new UI. It can follow later.
-- **C. The chat runs them directly.** Full parity, but a mistake or a hostile font name could delete a project.
-
-**2. Does this run also release what was held back for a paid run?** That means `system` with its two operations, and pictures of a glyph.
-- **A. Both.** Pictures then have to be built first, and the page cannot make a PNG today.
-- **B. `system` only (recommended since Fable's review).** Pictures follow, with a small run of their own.
-- **C. Neither.** The tool refuses `system`, and the chat stays short of the shell.
-
-**3. What does the one paid run cover, and when may the PR merge?**
-- **A. Every chat case and the multi-step set, about $24, and about $3 for the repeats of the new cases (recommended).** Merge when the numbers under "Guards" are met. A case that flips is run again, for about $1 to $2 each.
-- **B. The new cases and about 30 risky ones, about $6.** CI accepts this, but it would not show whether the chat got worse elsewhere.
-- **C. Everything three times, about $70.** Better evidence on small changes.
-
-**4. Do the other doors get the tool?** On 15 December it was decided that the MCP server has no such tool, because "a command line runs as the person". Step 2 removes that reason.
-- **A. MCP afterwards, the web page not (recommended).** An MCP client then has the same reach, and its edits still wait for review.
-- **B. The chat only.**
-- **C. All of them at once.** More to review in the PR that carries the paid run.
-
-**5. What does a command added later need before the chat can run it?**
-- **A. Free eval cases, run as the agent (recommended).** No paid run, so a new command reaches the chat at once.
-- **B. A paid run each time.** Surer, and slower.
+Nothing. The five questions asked on 22 December 2026 are answered; see Decisions.
 
 ## Decisions
 
 - **2026-12-22. The in-app chat gets access to every command, on a par with any other harness (Kim, #872, #875).** It is built now, with one recorded paid run before it merges.
 - **2026-12-22. The chat stays the `agent` caller (a thread's call, #875).** Settled decision SD3, on when the agent edits and when it proposes, still holds. Kim is asked about the steps that are the designer's.
+- **2026-12-22. The designer's own steps stay the designer's in the chat (Kim, question 1, option A).** They are delete, free storage, drop unsaved changes, write an export, save a skill, confirm tags and answer a question. The chat names the line to run. Not chosen: a card that runs the step on one click, which is new UI and can follow, and running them directly, where a mistake or a hostile font name could delete a project.
+- **2026-12-22. The paid run also releases `system`, and not pictures (Kim, question 2, option B).** `system` comes with its two operations. Pictures of a glyph follow with a small run of their own, since the page cannot make a PNG today.
+- **2026-12-22. One paid run covers every chat case, the multi-step set and the repeats of the new cases, capped at $30 in all (Kim, question 3, option A).** It is made once the `command` tool is built, the new cases have landed and the numbers it is held to are written down. It stops at the cap. A case that flips is run again within it.
+- **2026-12-22. The MCP server gets the tool after the chat, and the web page does not (Kim, question 4, option A).** This replaces the reason of 15 December, "a command line runs as the person", which step 2 removes.
+- **2026-12-22. A command added later needs free eval cases, run as the agent, and no paid run (Kim, question 5, option A).**
+- **2026-12-22. Step 2 is built: a line runs as its caller.** What it does, and where it differs from the plan above, is in [agent-tool-api.md](agent-tool-api.md), Decisions.

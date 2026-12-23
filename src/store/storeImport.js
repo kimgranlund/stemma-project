@@ -3,6 +3,7 @@
 // storage afterwards (settle, retryCopy). Split from store.js.
 
 import { createMemoryFS, eachFile } from './fs.js';
+import { placesInProject, settlePlaces } from './places.js';
 import { loadProject, saveProject, findProjectRoot, findSources, savedState } from './project.js';
 import { unzipTree } from './zip.js';
 import { join, dirname, basename, hashBytes, toText, safeName } from '../formats/filePaths.js';
@@ -100,6 +101,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     await saveProject(mem, font);
     await writeProject(id, (await mem.list()).map((p) => [p, () => mem.read(p)]));
     const loaded = await loadProject(mem);
+    placesInProject(report.problems, srcDir, loaded.font.designspace.file);
     // What the copy still has is said once, with the copy's path.
     const said = (/** @type {import('./openingReport.js').OpeningProblem} */ p) => JSON.stringify([p.glyph, p.file && basename(p.file), p.problem]);
     const again = new Set(loaded.report.problems.map(said));
@@ -114,7 +116,8 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     const { tree, report, formatVersion } = readGlyphsData(doc, { fileName });
     const r = await importTree(new Map([...tree].map(([p, t]) => [join('sources', p), t])));
     const skipped = Object.entries(report.notImported);
-    if (skipped.length) r.report.problems.push({ file: fileName, problem: `not imported from Glyphs: ${skipped.map(([k, n]) => `${k}${n > 1 ? ` (${n})` : ''}`).join(', ')}`, fix: 'Keep the Glyphs file for these; Stemma does not read them yet.', altered: true });
+    if (skipped.length) r.report.problems.push({ file: fileName, problem: `not imported from Glyphs: ${skipped.map(([k, n]) => `${k}${n > 1 ? ` (${n})` : ''}`).join(', ')}`, fix: 'Keep the Glyphs file for these; Stemma does not read them yet.', altered: true, places: skipped.map(([k]) => ({ kind: 'left-out', file: fileName, at: [k] })) });
+    settlePlaces(report.unreadable, r.font);
     for (const p of report.unreadable) r.report.problems.push(p);
     r.report.notImported = report.notImported;
     r.report.glyphsFormat = formatVersion;

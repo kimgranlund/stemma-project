@@ -115,7 +115,7 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     for (const fn of hooks.afterSave ?? []) fn(extra);
     attachments?.saved(Object.keys(attached));
     for (const p of pending) savedEntries.add(p.entry);
-    session.setProject({ ...(session.font.project ?? {}), dir: r.root, manifest: r.manifest });
+    session.setProject({ ...(session.font.project ?? {}), dir: r.root, manifest: r.manifest, ufoDirs: r.ufoDirs });
     savedRev = rev;
     const out = { saved: r.root, projectId: r.projectId, filesChanged: r.written.length, history: pending.length };
     let wrote = touchesSources(r), reloaded = false;

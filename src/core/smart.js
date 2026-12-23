@@ -18,6 +18,7 @@ import { glyphNamed } from './model.js';
 import { VariationModel, normalizeValue } from './variation.js';
 import { reversedPoints } from './geometry.js';
 /** @import { Vec, Layer, Glyph, Font, Component, Path, Transform } from './types.js' */
+/** @import { ProblemPlace } from './problemIds.js' */
 
 /** A layer drawn at a placement's values; smartProblem says why it fell back to the master shape. @typedef {Layer & { smartProblem?: string }} SmartLayer */
 /** What smartBase reads of a font. @typedef {{ glyphs: Record<string, Glyph> }} FontGlyphs */
@@ -169,14 +170,15 @@ const compose = ([a, b, c, d, e, f], [A, B, C, D, E, F]) => [a * A + c * B, b * 
 /**
  * Open-check problems: part glyphs whose smart layers cannot be interpolated in some master.
  * @param {Font} font
- * @returns {{ glyph: string, problem: string, fix: string }[]}
+ * @returns {{ glyph: string, problem: string, fix: string, places: ProblemPlace[] }[]} places: with the glyph's name and no file yet, for the opener to fill (src/store/places.js)
  */
 export function smartProblems(font) {
+  /** @type {ReturnType<typeof smartProblems>} */
   const out = [];
   for (const g of Object.values(font.glyphs)) {
     if (!isSmart(g)) continue;
-    const bad = font.masters.filter((m) => smartBase(font, g.name, m.id)?.smartProblem).map((m) => m.name);
-    if (bad.length) out.push({ glyph: g.name, problem: `${smartBase(font, g.name, font.masters.find((m) => m.name === bad[0])?.id ?? '')?.smartProblem} (${bad.join(', ')})`, fix: 'Placements draw the part at its master shape until every smart layer has the same paths and nodes as the master layer.' });
+    const bad = font.masters.filter((m) => smartBase(font, g.name, m.id)?.smartProblem);
+    if (bad.length) out.push({ glyph: g.name, problem: `${smartBase(font, g.name, font.masters.find((m) => m.name === bad[0].name)?.id ?? '')?.smartProblem} (${bad.map((m) => m.name).join(', ')})`, fix: 'Placements draw the part at its master shape until every smart layer has the same paths and nodes as the master layer.', places: bad.map((m) => ({ kind: 'masters-differ', file: '', at: ['smart layers', g.name], glyph: g.name, master: m.id })) });
   }
   return out;
 }
