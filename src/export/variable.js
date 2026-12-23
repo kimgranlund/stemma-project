@@ -26,7 +26,7 @@ import { perMasterReason } from '../core/interpolate.js';
 import { pairingMismatch } from '../core/checks.js';
 import { curvesToQuadratic } from './cu2qu.js';
 import { designModel, normalizeValue } from '../core/variation.js';
-import { boundsUnion, resolveInfo, postscriptName, notdefLayer, postNamesNote, caltForExport, weightValuesAreClasses } from './compile.js';
+import { boundsUnion, resolveInfo, checkFixedInfo, postscriptName, notdefLayer, postNamesNote, caltForExport, weightValuesAreClasses } from './compile.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, postNamesFit, customNameCount, makeGlyfLoca, otRound, otRoundPoint } from './tables.js';
 import { variableMarkAttachment } from './marks.js';
 import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore } from './vartables.js';
@@ -57,7 +57,55 @@ function variableAxes(font) {
   return all.filter((a) => !a.discrete);
 }
 
-function axesForFvar(axes) {
+/** An axis as a message names it: "the Weight axis (wght)". @param {{ tag: string, name?: string }} a */
+const axisWords = (a) => `the ${a.name ?? a.tag} axis${(a.name ?? a.tag) === a.tag ? '' : ` (${a.tag})`}`;
+
+/** The user limits of an axis record, each with what it is called. @param {any} rec */
+const limitsOf = (rec) => /** @type {[string, any][]} */ (rec ? [['minimum', rec.minimum], ['default', rec.default], ['maximum', rec.maximum]] : []);
+
+/**
+ * Why an axis reaches no number: a master's place on it, or its minimum or maximum, is missing or is none; null when
+ * every axis reaches one. A map gives such a limit its own end, and the default master's place stands in for a default.
+ * @param {any} font @param {{ tag: string, name?: string, min: number, max: number }[]} axes @returns {string | null}
+ */
+export function endlessAxis(font, axes) {
+  for (const a of axes) {
+    if (Number.isFinite(a.min) && Number.isFinite(a.max)) continue;
+    const lost = font.masters.filter((/** @type {any} */ m) => m.location?.[a.tag] != null && !Number.isFinite(m.location[a.tag])).map((/** @type {any} */ m) => m.name);
+    if (lost.length) return `the place of ${lost.join(' and ')} on ${axisWords(a)} is not a number. Set it in the Masters pane`;
+    const none = limitsOf(font.designspace?.axes?.find((/** @type {any} */ x) => x.tag === a.tag)).filter(([k, v]) => k !== 'default' && !Number.isFinite(v)).map(([k]) => k);
+    return `${axisWords(a)} has no ${none.join(' and no ') || 'range'}, or one that is not a number. Set it in the Masters pane`;
+  }
+  return null;
+}
+
+/**
+ * Which user values of an axis a font cannot hold, each with what gives it, and what would mend it; null for none.
+ * Every 16.16 number the font takes from an axis is its minimum, default or maximum, or an instance's place held between
+ * them (fvar, STAT); avar and the regions hold -1 to 1. One too large would wrap round: 40000 would be written as -25536.
+ * @param {any} font @param {any} a the axis, in design coordinates @param {number[]} values its user values
+ */
+function farValues(font, a, values) {
+  const far = [...new Set(values)].filter((v) => !fitsAxis(v));
+  if (!far.length) return null;
+  const limits = limitsOf(font.designspace?.axes?.find((/** @type {any} */ x) => x.tag === a.tag));
+  const masters = new Set(), own = new Set();
+  const said = far.map((v) => {
+    const at = font.masters.filter((/** @type {any} */ m) => m.location?.[a.tag] != null && mapToUser(a, m.location[a.tag]) === v).map((/** @type {any} */ m) => m.name);
+    const of = limits.filter(([, x]) => x === v).map(([k]) => k);
+    at.forEach((/** @type {string} */ n) => masters.add(n));
+    of.forEach((k) => own.add(k));
+    const from = [...of.map((k) => `its ${k}`), ...at.map((/** @type {string} */ n) => `the place of ${n}`)];
+    return `${v}${from.length ? ` (${from.join(', ')})` : ''}`;
+  });
+  const mend = [...(own.size ? [`change the axis's ${[...own].join(' and ')}`] : []), ...(masters.size ? [`move ${[...masters].join(' and ')}`] : [])].join(' and ') || 'change its map';
+  return `${axisWords(a)} has the user value${far.length === 1 ? '' : 's'} ${said.join(' and ')}, which a variable font cannot hold: an axis value is at least -32768 and at most 32767.99998. ${mend[0].toUpperCase()}${mend.slice(1)} in the Masters pane, or give the axis a map to user values that fit.`;
+}
+
+/** @param {any} font @param {any[]} axes */
+function axesForFvar(font, axes) {
+  const endless = endlessAxis(font, axes);
+  if (endless) throw new Error(`export variable: ${endless}.`);
   return axes.map((a) => {
     // An axis map must rise: avar cannot hold one that turns back, and fontTools varLib refuses it
     // ("mapping output values must be in ascending order", varLib/__init__.py _add_avar, 4.69.1, read 13 December 2026).
@@ -65,10 +113,8 @@ function axesForFvar(axes) {
     const back = pairs.findIndex(([, d], i) => i > 0 && d < pairs[i - 1][1]);
     if (back > 0) throw new Error(`export variable: the ${a.name ?? a.tag} axis map goes back down (user ${pairs[back - 1][0]} is design ${pairs[back - 1][1]}, user ${pairs[back][0]} is design ${pairs[back][1]}); fontmake refuses it too. Fix the axis map (in Glyphs, the masters' and instances' Axis Location values) so design values rise with user values.`);
     const user = { min: mapToUser(a, a.min), default: mapToUser(a, a.default), max: mapToUser(a, a.max) };
-    // Every 16.16 number the font takes from an axis is one of these, or an instance's place held between them (fvar, STAT);
-    // avar and the regions hold -1 to 1. One too large would wrap round: 40000 would be written as -25536.
-    const far = [...new Set([user.min, user.default, user.max])].filter((v) => !fitsAxis(v));
-    if (far.length) throw new Error(`export variable: the ${a.name ?? a.tag} axis${(a.name ?? a.tag) === a.tag ? '' : ` (${a.tag})`} has the user value${far.length === 1 ? '' : 's'} ${far.join(' and ')}, which a variable font cannot hold: an axis value is at least -32768 and less than 32768. Move the masters or change the axis range in the Masters pane, or give the axis a map to user values that fit.`);
+    const far = farValues(font, a, [user.min, user.default, user.max]);
+    if (far) throw new Error(`export variable: ${far}`);
     const segment = axisMap(a).map(([u, d]) => [normalizeValue(u, [user.min, user.default, user.max]), normalizeValue(d, [a.min, a.default, a.max])]);
     return { ...a, user, segment };
   });
@@ -219,7 +265,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   if (feaProblem) throw new Error(`export variable: ${feaProblem}`);
   const notes = new Set();
   const axes = variableAxes(font);
-  const fvarAxes = axesForFvar(axes);
+  const fvarAxes = axesForFvar(font, axes);
   const { targets, problems: targetProblems } = exportTargets(font);
   targetProblems.forEach((p) => notes.add(p));
   const masterTargets = targets.filter((t) => t.kind === 'master');
@@ -479,6 +525,8 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     if (slant && Object.keys(rest).length < Object.keys(all).length) notes.add(`The variable italic keeps its own style names; the upright's font info sets ${Object.keys(all).filter((k) => STYLE_INFO.includes(k)).join(', ')} for the upright only.`);
     if (openTypeOS2WeightClass != null || openTypeOS2WidthClass != null) notes.add('Its weight and width class stay the default master\'s, as fontmake 3.12.2 keeps them (ufo2ft 3.11.0 postProcessor apply_fontinfo restores both unless the key is openTypeOSWeightClass, a spelling no UFO uses).');
   }
+
+  checkFixedInfo(info, 'export variable: ');
 
   // Names: the default master's, then axis names and instance names from 256, each string once.
   const nameRecords = { ...info.names };

@@ -28,7 +28,7 @@
 import { designAxes, mapToDesign, mapToUser, readInstances } from '../formats/designspace.js';
 import { parseXML, elements, firstElement, sourceOf } from '../formats/xml.js';
 import { fileNameClashes } from './sources.js';
-import { compileVariable, libFontInfo, variableFontInfo } from './variable.js';
+import { compileVariable, libFontInfo, variableFontInfo, endlessAxis } from './variable.js';
 import { normalizeDerived, italicSuffix } from './derive.js';
 import { postscriptName } from './compile.js';
 
@@ -191,9 +191,12 @@ function subsetFont(font, vf) {
     const u = userOf(a.tag, loc?.[a.tag] ?? a.default);
     if (pin.has(a.tag)) return near(u, pin.get(a.tag));
     const r = range.get(a.tag);
-    return !r || (u >= r.min - 1e-6 && u <= r.max + 1e-6);
+    // A place that is not a number is not outside: the build says what it is.
+    return !r || !Number.isFinite(u) || (u >= r.min - 1e-6 && u <= r.max + 1e-6);
   });
   const trim = (loc) => Object.fromEntries(Object.entries(loc ?? {}).filter(([t]) => !pin.has(t)));
+  const endless = endlessAxis(font, axes.filter((a) => range.has(a.tag)));
+  if (endless) return { problem: endless, dropped: { masters: [], instances: [] } };
   const masters = font.masters.filter((m) => inside(m.location));
   const droppedMasters = font.masters.filter((m) => !masters.includes(m)).map((m) => m.name);
   // The default master sits at the region's default on every range axis (pinned axes are inside already).

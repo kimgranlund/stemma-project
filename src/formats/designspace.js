@@ -35,7 +35,7 @@ export function mapToUser(axis, value) {
   return maps[maps.length - 1][1];
 }
 
-/** Whether fvar can hold a user value: a Fixed, 32 bits with 16 of fraction (OpenType 1.9.1, fvar and "Data types", read 22 December 2026). @param {number} v */
+/** Whether fvar can hold a user value, head a font revision and post an italic angle: a Fixed, 32 bits with 16 of fraction (OpenType 1.9.1, fvar and "Data types", read 22 December 2026). @param {number} v */
 export const fitsAxis = (v) => { const n = Math.round(v * 65536); return n >= -(2 ** 31) && n < 2 ** 31; };
 
 /** Axes in design coordinates: [{ tag, name, min, default, max, inner, discrete? }]. */

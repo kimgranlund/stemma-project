@@ -33,7 +33,19 @@ export function exportTargets(font) {
     location: { ...Object.fromEntries(axes.map((a) => [a.tag, a.default])), ...(m.location ?? {}) },
     userLocation: Object.fromEntries(axes.map((a) => [a.tag, mapToUser(a, m.location?.[a.tag] ?? a.default)])),
   }));
-  const { instances, problems } = readInstances(font, axes);
+  const read = readInstances(font, axes), problems = read.problems;
+  // An instance whose place is text or missing its number (uservalue="wide") is nowhere to draw. A map would give it
+  // the axis's end, so the record is read, not the place made of it.
+  const records = new Map((font.designspace?.instances ?? []).map((/** @type {any} */ i) => [i.id, i]));
+  const instances = read.instances.filter((t) => {
+    const rec = records.get(t.instanceId);
+    const lost = axes.find((a) => {
+      const c = rec?.linkedMaster ? null : rec?.location?.[a.tag];
+      return !Number.isFinite(t.location[a.tag]) || (c && !Number.isFinite(c.design ?? c.user));
+    });
+    if (lost) problems.push(`Instance ${t.styleName} has a place on ${lost.name} (${lost.tag}) that is not a number, so it is not exported.`);
+    return !lost;
+  });
   return { axes, targets: [...masters, ...instances], problems };
 }
 

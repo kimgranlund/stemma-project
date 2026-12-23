@@ -11,7 +11,7 @@
 import { exportTargets, resolveExportTarget, skipExportGlyphs, selectTargets, instanceTwins, fileNameClashes, skippedTreatments, featuresSource, featureSyntaxProblem, fileStemOf, targetNameInfo } from './sources.js';
 import { staticScalars } from './feaScalars.js';
 import { fontLayout } from './features.js';
-import { designAxes } from '../formats/designspace.js';
+import { designAxes, fitsAxis } from '../formats/designspace.js';
 import { glyphOutline } from './outlines.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, postNamesFit, customNameCount, POST_NAMES_MAX, makeGlyfLoca, otRound } from './tables.js';
 import { caltRule, caltFeatureText, feaDefinesCalt } from '../core/alternates.js';
@@ -101,6 +101,16 @@ export function plannedFiles(font, targets, format) {
     if (own && 'problem' in own) return { target, problem: own.problem };
     return { target, fileName: `${own && 'stem' in own ? own.stem : psNameOf(font, target, targetNameInfo(font, target))}.${format}` };
   });
+}
+
+/**
+ * Refuse font info that head or post would hold as another number: both are 16.16, as an axis value is, so one too large
+ * would wrap round. Checked on the info a font is written with, not on every master's.
+ * @param {{ version: string, fontRevision: number, italicAngle: number }} info @param {string} [before] what the message opens with
+ */
+export function checkFixedInfo(info, before = '') {
+  const bad = !fitsAxis(info.fontRevision) ? `${info.version[0].toLowerCase()}${info.version.slice(1)}` : !fitsAxis(info.italicAngle) ? `italic angle ${info.italicAngle}` : null;
+  if (bad) throw new Error(`${before}the ${bad} in the font info cannot be written: a font holds it as a number from -32768 to 32767.99998. Change it in the font info.`);
 }
 
 /** Font info resolved with ufo2ft's fallbacks (fontInfoData.py). */
@@ -352,6 +362,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   const notes = new Set([...skippedTreatments(target.styleName, resolved.skipped, { omitSkipped }), ...(resolved.hints ?? []), ...derivedNotes]);
   const rule = weightRule(axes, font.masters.map((m) => m.location?.wght).filter((v) => v != null));
   const info = resolveInfo(font, target, { ...resolved, weightRule: rule });
+  checkFixedInfo(info);
   if (rule.note && !((target.kind === 'master' || target.source?.kind === 'master') && resolved.info.openTypeOS2WeightClass != null)) notes.add(rule.note);
   const maxErr = unitsPerEmOf(font) / 1000;
   const keep = target.kind === 'derived' ? target.recipe.overlap === 'keep' : keepOverlaps;
