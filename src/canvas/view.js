@@ -3,8 +3,8 @@
 // screen layers place each control at toScreen(x, y).
 
 /**
- * @param {{ zoom?: number, tx?: number, ty?: number, away?: (stage: { left: number, top: number }, view: string) => boolean }} [o]
- *   away: the canvas a held press began on is gone or has moved, given where the stage is now and its zoom and pan (pressPlace, stageHalf.js)
+ * @param {{ zoom?: number, tx?: number, ty?: number, away?: (stage: { left: number, top: number }) => boolean }} [o]
+ *   away: the canvas a held press began on has gone or moved, given where the stage is now (pressPlace, stageHalf.js)
  */
 export function createView({ zoom = 0.6, tx = 100, ty = 600, away = () => false } = {}) {
   const v = { zoom, tx, ty };
@@ -19,16 +19,16 @@ export function createView({ zoom = 0.6, tx = 100, ty = 600, away = () => false 
     toScreen(x, y) { return { x: x * v.zoom + v.tx, y: -y * v.zoom + v.ty }; },
     toModel(sx, sy) { return { x: (sx - v.tx) / v.zoom, y: -(sy - v.ty) / v.zoom }; },
     /**
-     * A pointer event on the stage in font units: the one conversion every tool uses. While the canvas a press began on
-     * is away, the point stays the last one read there, for a move and for the release (issue #958).
+     * A pointer event on the stage in font units: the one conversion every tool uses. Once the canvas a press began
+     * on has gone or moved, the point stays the last one read there, for a move and for the release (issue #958).
      */
     eventToModel(e, el) {
       const r = (el.ownerSVGElement ?? el).getBoundingClientRect();
-      holding = !!last && away(r, `${v.zoom} ${v.tx} ${v.ty}`);
+      holding = !!last && away(r);
       if (!holding) last = { x: (e.clientX - r.left - v.tx) / v.zoom, y: -(e.clientY - r.top - v.ty) / v.zoom };
       return { ...last };
     },
-    /** Whether the last event came while that canvas was away, so that its point is a held one. */
+    /** Whether the last event came after that canvas went, so that its point is a held one. */
     get holding() { return holding; },
     /** Screen pixels to font units at the current zoom. */
     units(px) { return px / v.zoom; },

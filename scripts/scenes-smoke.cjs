@@ -17,7 +17,7 @@
 // step, a key acts once, a key that edits the outline does nothing where no
 // letter canvas shows (a plain one is the page's; Backspace and one with Cmd, Ctrl
 // or Alt are kept from the browser, so an unsaved edit stays), a drag whose canvas
-// goes or moves stops where it was and follows again once it is back, each half zooms on its own, and a two-stage drag frame
+// goes or moves ends where it was, whatever comes back, each half zooms on its own, and a two-stage drag frame
 // fits the 4 ms budget; the scene and split are kept across a reload; every visible piece of text in each
 // scene has 4.5:1 contrast; no page errors.
 
@@ -359,7 +359,7 @@ async function run(browser, scheme) {
 
   // A drag whose canvas goes off the screen or moves under it (issue #958): 20 px, the change, 20 px more, let go.
   const midDrag = [];
-  for (const [change, back] of [['none'], ['proof'], ['proof', true], ['line'], ['split'], ['narrow']]) {
+  for (const [change, back] of [['none'], ['proof'], ['proof', 'back'], ['proof', 'back at once'], ['line'], ['split'], ['split', 'back at once'], ['narrow']]) {
     await page.setViewportSize({ width: 1280, height: 800 });
     const from = await page.evaluate(() => {
       const { canvas } = stemma.session;
@@ -376,11 +376,12 @@ async function run(browser, scheme) {
     if (change === 'narrow') await page.setViewportSize({ width: 1000, height: 800 });
     else await page.evaluate((c) => { const { canvas } = stemma.session; if (c === 'split') canvas.setSplit('letter'); else if (c !== 'none') canvas.setScene(c); }, change);
     await page.waitForTimeout(150);
+    if (back === 'back at once') { await page.evaluate(() => { const { canvas } = stemma.session; canvas.setSplit(null); canvas.setScene('letter'); }); await page.waitForTimeout(150); }
     await page.mouse.move(from.x + 40, from.y, { steps: 4 });
-    if (back) { await page.evaluate(() => stemma.session.canvas.setScene('letter')); await page.waitForTimeout(150); await page.mouse.move(from.x + 40, from.y + 1); await page.mouse.move(from.x + 40, from.y); }
+    if (back === 'back') { await page.evaluate(() => stemma.session.canvas.setScene('letter')); await page.waitForTimeout(150); await page.mouse.move(from.x + 40, from.y + 1); await page.mouse.move(from.x + 40, from.y); }
     await page.mouse.up();
     const got = await page.evaluate(() => { const q = stemma.session.layer.paths[0].points.find((z) => z.id === 'n16'); return { x: q.x, y: q.y, undo: stemma.session.state.undoStack.length }; });
-    const want = { x: Math.round(from.px + from.unit * (change === 'none' || back ? 2 : 1)), y: from.py, undo: from.undo + 1 };
+    const want = { x: Math.round(from.px + from.unit * (change === 'none' ? 2 : 1)), y: from.py, undo: from.undo + 1 };
     if (JSON.stringify(got) !== JSON.stringify(want)) midDrag.push({ change, back, got, want });
     await page.evaluate(() => stemma.session.tools.history('undo'));
   }
@@ -399,7 +400,7 @@ async function run(browser, scheme) {
   if (thenOn !== editing) midDrag.push({ change: 'a press on empty canvas, then Masters', got: thenOn, want: editing });
   await page.evaluate(() => { const { canvas } = stemma.session; canvas.setSplit(null); canvas.setScene('letter'); canvas.setSelection([]); });
   if (midDrag.length) fail(`${scheme}: a drag whose canvas went or moved ${JSON.stringify(midDrag)}`);
-  else ok(`${scheme}: a drag whose canvas goes (Proof), changes (Line, Split) or moves (a narrower window) stops where it was, as one undo step, and follows again once it is back`);
+  else ok(`${scheme}: a drag whose canvas goes (Proof), changes (Line, Split) or moves (a narrower window) ends where it was, as one undo step, and does not go on when it is back`);
 
   // The scene survives a reload.
   await scene('table');

@@ -17,7 +17,7 @@ import { createSelectTool } from '../src/canvas/selectTool.js';
 import { createPenTool } from '../src/canvas/penTool.js';
 import { masterById, findPoint } from '../src/core/model.js';
 import { readFileSync } from 'node:fs';
-import { editingInView, VIEW_PARTS } from '../src/core/scenes.js';
+import { editingInView, sceneById, VIEW_PARTS } from '../src/core/scenes.js';
 
 const BUDGET_MS = 4;
 const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
@@ -223,13 +223,14 @@ function pressRig() {
   const ac = new AbortController();
   const home = { left: 288, top: 44 };
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
-  const now = { rect: home, shows: 'letter', tool: 'select', clicks: 0 };
+  const now = { rect: home, tool: 'select', clicks: 0 };
+  const scene = () => (sceneById(s.state.scene)?.canvas ? s.state.scene : null);
   const input = /** @type {any} */ (Object.assign(new EventTarget(), { ownerDocument: doc, setPointerCapture() {}, getBoundingClientRect: () => now.rect }));
-  const place = pressPlace({ input, svg: input, shows: () => now.shows, held: () => presses.held, signal: ac.signal });
+  const place = pressPlace({ input, svg: input, session: s, scene, held: () => presses.held, signal: ac.signal });
   const view = createView({ zoom: 0.5, tx: 100, ty: 500, away: place.away });
   const shared = { session: s, view, input, requestRender() {} };
   const select = createSelectTool({ ...shared, isActive: () => now.tool === 'select', onEmptyClick: () => { now.clicks++; } });
-  const pen = createPenTool({ .../** @type {any} */ (shared), isActive: () => now.tool === 'pen' && now.shows !== 'null', signal: ac.signal });
+  const pen = createPenTool({ .../** @type {any} */ (shared), isActive: () => now.tool === 'pen' && scene() !== null, signal: ac.signal });
   const presses = holdPresses(input, page, () => {}, ac.signal);
   /** One event at a page point. id: the mouse is 1, a first finger 2, a second 3. */
   const send = (/** @type {string} */ type, /** @type {number} */ x, /** @type {number} */ y, id = 1) => {
@@ -238,7 +239,8 @@ function pressRig() {
   };
   return {
     s, now, home, view, pen, send,
-    go: (/** @type {any} */ rect, /** @type {string} */ shows) => { now.rect = rect; now.shows = shows; },
+    /** Put the stage somewhere and show a scene, with Split on when it says so. */
+    go: (/** @type {any} */ rect, /** @type {string} */ to) => { now.rect = rect; s.canvas.setSplit(to === 'split' ? 'letter' : null); if (to !== 'split') s.canvas.setScene(to); },
     /** A font point on the page, with the stage at home. */
     at: (/** @type {number} */ x, /** @type {number} */ y) => { const q = view.toScreen(x, y); return { x: q.x + home.left, y: q.y + home.top }; },
     node: (/** @type {string} */ id) => { const q = /** @type {any} */ (findPoint(s.layer, id)).point; return [q.x, q.y]; },
@@ -248,11 +250,12 @@ function pressRig() {
 
 /** What can become of a canvas during a drag: where its stage then is, and what its half shows. */
 const CANVAS_GOES = {
-  'hidden': [{ left: 0, top: 0 }, 'null'], 'hidden at the page\'s corner': [{ left: 288, top: 44 }, 'null'],
-  'moved': [{ left: 48, top: 44 }, 'letter'], 'moved down': [{ left: 288, top: 90 }, 'letter'], 'another scene': [{ left: 288, top: 44 }, 'line'],
+  'hidden': [{ left: 0, top: 0 }, 'proof'], 'hidden at the page\'s corner': [{ left: 288, top: 44 }, 'proof'],
+  'moved': [{ left: 48, top: 44 }, 'letter'], 'moved down': [{ left: 288, top: 90 }, 'letter'],
+  'another scene': [{ left: 288, top: 44 }, 'line'], 'split': [{ left: 288, top: 44 }, 'split'],
 };
 
-test('a drag stops where it was while its canvas is hidden, moved or another scene, and follows again once that is back (issue #958)', () => {
+test('a drag ends where it was when its canvas is hidden, moved, split or another scene, whatever comes back (issue #958)', () => {
   for (const [name, [there, scene]] of [['the same canvas', [{ left: 288, top: 44 }, 'letter']], ...Object.entries(CANVAS_GOES)]) for (const back of [false, true]) {
     const where = `${name}${back ? ', then back' : ''}`, follows = name === 'the same canvas';
     const { s, now, home, view, pen, send, go, at, node, dispose } = pressRig();
@@ -270,7 +273,7 @@ test('a drag stops where it was while its canvas is hidden, moved or another sce
         assert.equal(view.holding, false, `${where}: a hover after the release`);
         go(home, 'letter');
       };
-      const moved = follows || back ? 80 : 40;
+      const moved = follows ? 80 : 40;
       drag(290, 505);
       assert.deepEqual([...node('n16'), s.state.undoStack.length], [290 + moved, 505, 1], `${where}: a point, as one undo step`);
       drag(20, 620);
@@ -285,10 +288,32 @@ test('a drag stops where it was while its canvas is hidden, moved or another sce
       drag(300, 250);
       const ends = () => /** @type {any[]} */ (pen.overlay()).filter((o) => o.cls === 'pen-handle').map((o) => o.p.x).sort((a, b) => a - b);
       const pulled = pen.pressing ? null : ends();
-      assert.deepEqual(pulled, scene === 'null' && !back ? [260, 340] : [300 - moved, 300 + moved], `${where}: the Pen's handle`);
+      assert.deepEqual(pulled, [300 - moved, 300 + moved], `${where}: the Pen's handle`);
       send('pointermove', 900, 90);
       assert.deepEqual(ends(), pulled, `${where}: the Pen lets go of its handle`);
       pen.cancel();
+      // The canvas goes before the first move: nothing had moved, so nothing is written.
+      now.tool = 'select';
+      const font = s.font, [nx, ny] = node('n16'), q = at(nx, ny);
+      send('pointerdown', q.x, q.y); go(there, scene); send('pointermove', q.x + 20, q.y);
+      if (back) go(home, 'letter');
+      send('pointermove', q.x + 40, q.y); send('pointerup', q.x + 40, q.y);
+      assert.equal(s.font === font, !follows, `${where}: held still until then`);
+    } finally { dispose(); }
+  }
+});
+
+test('a scene or a split that comes and goes between two moves ends the drag, a stage that moves away and back does not (issue #958)', () => {
+  for (const [name, [there, scene]] of Object.entries(CANVAS_GOES)) {
+    const { view, home, send, go, at, node, dispose } = pressRig();
+    try {
+      const { x, y } = at(290, 505);
+      send('pointerdown', x, y); send('pointermove', x + 20, y);
+      view.pan(20, 0); send('pointermove', x + 40, y);
+      assert.equal(view.holding, false, `${name}: the person's own pan`); // it took the drawing along: still 20 px
+      go(there, scene); go(home, 'letter');
+      send('pointermove', x + 60, y); send('pointerup', x + 60, y);
+      assert.deepEqual(node('n16'), [scene === 'letter' ? 370 : 330, 505], name);
     } finally { dispose(); }
   }
 });
@@ -302,24 +327,6 @@ test('a stage that shifts by less than a pixel is no move, and by a pixel it is 
       go({ left: home.left + left, top: home.top + top }, 'letter');
       send('pointermove', x + 20, y);
       assert.equal(view.holding, held, `${left}, ${top}`);
-    } finally { dispose(); }
-  }
-});
-
-test('a canvas that comes back with another zoom or pan is not back, and the person may zoom and pan until it goes (issue #958)', () => {
-  for (const [name, change, follows] of /** @type {[string, (view: any) => void, boolean][]} */ ([['as it was', () => {}, true], ['zoomed', (v) => v.zoomAt(1.2, 100, 100), false], ['panned', (v) => v.pan(-30, 0), false]])) {
-    const { view, home, send, go, at, node, dispose } = pressRig();
-    try {
-      const { x, y } = at(290, 505);
-      send('pointerdown', x, y); send('pointermove', x + 20, y);
-      view.pan(20, 0);
-      send('pointermove', x + 40, y); // the pan took the drawing along: still 20 px
-      assert.equal(view.holding, false, `${name}: the person's own pan`);
-      go(home, 'line'); send('pointermove', x + 60, y);
-      change(view); go(home, 'letter'); send('pointermove', x + 60, y); send('pointerup', x + 60, y);
-      assert.deepEqual(node('n16'), [follows ? 370 : 330, 505], name);
-      send('pointerdown', 700, 90); send('pointermove', 710, 90);
-      assert.equal(view.holding, false, `${name}: the next press starts afresh`);
     } finally { dispose(); }
   }
 });
