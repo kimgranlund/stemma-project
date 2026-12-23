@@ -1,6 +1,6 @@
 # The pull request guard (scripts/pr-guard.mjs; lanes in docs/design/code-rubric.md,
 # Decisions of 16 December 2026). It posts the commit status `pr-guard` on each
-# pull request's head commit: success once the lane's review is done (Fable's
+# pull request's head commit: success once its review is done (the reviewer's
 # approval of that exact commit, or none for a small Quick change) and, for a
 # change only Kim merges, once Kim has added the kim-approved label. The main
 # ruleset requires `pr-guard` beside `check`, so auto-merge waits for both.

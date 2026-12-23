@@ -302,7 +302,7 @@ Every pull request gets a link to try it in the browser, posted as a comment on 
 
 A preview is the same app with no gateway and no key: the chat replays the recorded run (the four requests above), commands work as usual, and projects saved in a preview stay in that preview's own browser storage. `node scripts/build-preview.mjs --src . --out /tmp/site --scope main` builds one locally and `node scripts/preview-smoke.cjs /tmp/site` checks it in Chromium. Details and limits are in [the model gateway](docs/design/model-gateway.md#static-previews). A pull request from a fork gets no preview, and one branched before 11 December 2026 needs a rebase on main for its chat to replay.
 
-Pull requests merge themselves once the required `check` and `pr-guard` statuses are green. Each declares a lane: a Quick one (a small doc, copy or config fix) needs no review, and a Standard or Deep one waits for Fable's approval of its exact head commit; `scripts/pr-guard.mjs` posts `pr-guard`, and changes to dependencies or CI also wait for Kim. The lanes and their reasons are in [the code rubric](docs/design/code-rubric.md), Decisions of 16 December 2026.
+Pull requests merge themselves once the required `check` and `pr-guard` statuses are green. Each declares a lane: a Quick one (a small doc, copy or config fix) needs no review, and a Standard or Deep one waits for its reviewer (Fable, Opus or Sonnet, by what a miss would cost) to approve its exact head commit; `scripts/pr-guard.mjs` posts `pr-guard`, and changes to dependencies or CI also wait for Kim. The lanes and their reasons are in [the code rubric](docs/design/code-rubric.md), Decisions of 16 and 23 December 2026.
 
 ## Corner angles
 
