@@ -370,6 +370,7 @@ export const COMMAND_TABLE = {
     // --glyph and --master: the glyph and master the steps default to (the model's lines name the ones in view).
     for (const name of ['glyph', 'master']) { const o = takeOption(body, name); if (o.value !== undefined) opts[name] = o.value; body = o.rest; }
     body = body.trim();
+    if (!body) throw new Error(`${cmd}: give an operation, as in ${cmd} setWidth width=640 -- Wider n. help lists the operations.`);
     if (body.startsWith('[') || body.startsWith('{')) { const parsed = JSON.parse(body); return t.edit(scoped(Array.isArray(parsed) ? parsed : [parsed]), opts); }
     const [op, ...tokens] = tokenize(body);
     const args = parseArgs(op, tokens);

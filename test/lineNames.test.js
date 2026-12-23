@@ -74,10 +74,10 @@ const LINES = {
 };
 const PLAIN = 'plainname';
 
-/** What a line does in a font with a glyph of this name: did, its answer or error and what it changed, and the font. @param {string} name @param {string | string[]} line @param {boolean} [known] false: the font has no such glyph */
+/** What a line does in a font with a glyph of this name: did, its answer or error and what it changed, and the font. @param {string} name @param {string | string[]} line @param {boolean} [known] false: the line names another glyph, which the font does not have */
 async function outcome(name, line, known = true) {
   const font = /** @type {any} */ (createSampleFont());
-  if (known) font.glyphs[name] = { ...structuredClone(font.glyphs.o), name, id: 'gnamed', unicodes: [] };
+  font.glyphs[name] = { ...structuredClone(font.glyphs.o), name, id: 'gnamed', unicodes: [] };
   const { session, run, downloads } = setup({ font }), before = session.font;
   const lines = [line].flat();
   for (const l of lines.slice(0, -1)) await run(l).catch((/** @type {any} */ err) => { if (known) throw err; });
@@ -103,10 +103,10 @@ test('a quoted name that holds the command\'s own options, a why and separators 
     if (typeof lines === 'string') continue;
     for (const flag of [...Object.keys(COMMAND_SPECS[cmd].flags ?? {}), 'why']) {
       for (const name of [`o --${flag} x -- y z=1 | undo ; q's w`, `o -- y z=1 | undo ; q's w --${flag} $x`]) {
-        const [odd, plain] = [lines(`"${name}"`, name, (end) => `"${name}${end}"`), lines(PLAIN, PLAIN, (end) => PLAIN + end)];
+        const bare = (/** @type {string} */ n) => lines(n, n, (end) => n + end), odd = lines(`"${name}"`, name, (end) => `"${name}${end}"`), plain = bare(PLAIN), other = bare('elsewhere');
         for (const i of odd.keys()) {
           const got = await outcome(name, odd[i]), want = await outcome(PLAIN, plain[i]);
-          for (const [line, r, as] of [[plain[i], want, PLAIN], [odd[i], got, name]]) assert.ok(r.did.includes('<name>') || r.did !== (await outcome(as, line, false)).did, `${line}: what it did tells whether the name was read: ${r.did}`);
+          for (const [line, r, as] of [[plain[i], want, PLAIN], [odd[i], got, name]]) assert.notEqual(r.did, (await outcome(as, other[i], false)).did, `${line}: what it did tells whether the name was read: ${r.did}`);
           if (!String(odd[i]).startsWith('!')) { assert.equal(got.did, want.did, String(odd[i])); assert.equal(got.font, want.font, String(odd[i])); }
           compared++;
         }
@@ -126,14 +126,16 @@ test('a proposal in quotes is drawn as the one without them', async () => {
 
 test('a line is split in the same places for every command: a quote or a bracket with no partner hides no why', async () => {
   const { run } = setup();
-  for (const [line, name, why] of [["checkpoint 'til later -- Kim's idea", "'til later", "Kim's idea"], ['checkpoint a(b -- why :)', 'a(b', 'why :)'], ['checkpoint A -- one -- two', 'A', 'one -- two'], ['checkpoint 5" -- why "so"', '5"', 'why "so"']]) {
+  for (const [line, name, why] of [["checkpoint 'til later -- Kim's idea", "'til later", "Kim's idea"], ['checkpoint Last --', 'Last', ''], ['checkpoint a(b -- why :)', 'a(b', 'why :)'], ['checkpoint A -- one -- two', 'A', 'one -- two'], ['checkpoint 5" -- why "so"', '5"', 'why "so"']]) {
     await run(line);
     assert.equal((await run('checkpoints')).find((/** @type {any} */ c) => c.name === name)?.why, why, line);
   }
   const of = (/** @type {string} */ line) => { const { body, why: said } = splitWhy(line); return [body, said]; };
   assert.deepEqual(of('edit addAnchor name=k:"a -- b" x=1 y=2 -- w'), ['edit addAnchor name=k:"a -- b" x=1 y=2', 'w']);
   assert.deepEqual(of('apply inkTrap n --shape k:"a -- b" -- w'), ['apply inkTrap n --shape k:"a -- b"', 'w']);
-  assert.deepEqual(splitTop('scene proof (a -- b) ; undo', ';'), ['scene proof (a -- b) ; undo'], 'nothing after a why runs');
+  assert.deepEqual(of('spacing refresh n --'), ['spacing refresh n', '']);
+  assert.deepEqual(splitTop('metrics (a -- b) ; undo', ';'), ['metrics (a -- b) ; undo'], 'nothing after a why runs');
+  assert.deepEqual(splitTop('metrics (a ; [b ; c] ; d) ; undo', ';'), ['metrics (a ; [b ; c] ; d)', 'undo'], 'a bracket keeps its separators');
   await assert.rejects(run('anatomy n --taper "6"'), /not "\\"6\\""/);
 });
 
@@ -146,7 +148,8 @@ test('a line with its quoted values filled in keeps every other character in its
   same("checkpoint 'til later -- Kim's idea", "checkpoint 'til later -- Kim's idea");
   same("spacing 'til later --master Bold -- Kim's idea", "spacing 'til later --master Bold -- Kim's idea");
   same('name=k:"a -- b" x=1', 'name=k:"xxxxxx" x=1');
-  for (const end of [' ', ',', ')', ']', '}', ':', '']) same(`a "b c"${end}`, `a "xxx"${end}`);
+  for (const end of [' ', ',', ')', ']', '}', ':', '', '/', '-', '.', '=', '"']) same(`a "b c"${end}`, `a "xxx"${end}`);
+  for (const end of ['s', 'É', '9', '\u{1d5d4}']) same(`a "b c"${end}`, `a "b c"${end}`);
   same('--glyph n [{"a":"o\\" --plan \\"x"}] -- w', '--glyph n [{"x":"xxxxxxxxxxxxxx"}] -- w');
   same('ask {"a":"b" -- c "d e"', 'ask {"x":"x" -- c "xxx"');
   same('[draft] -- why', '[draft] -- why');
@@ -161,4 +164,29 @@ test('a body or a quote that does not close is looked for once, so a long line t
     assert.equal(hideQuoted(line).length, line.length);
     assert.ok(performance.now() - t < 500, line.slice(0, 12));
   }
+});
+
+test('a quote before a slash closes its value, so what is in it runs nothing', async () => {
+  const { session, run } = setup();
+  await run('checkpoint "v1 ; edit setWidth width=999 --glyph o -- x"/final');
+  assert.deepEqual([(await run('checkpoints')).length, session.state.undoStack.length], [1, 0]);
+  await assert.rejects(run('apply inkTrap "o --plan x"/all --depth 20 -- why'));
+  assert.doesNotMatch(session.scriptText(), /^# plan/m);
+});
+
+test('a string in a JSON body keeps its escaped quotes and the flags between them', async () => {
+  for (const flag of ['plan', 'nonsense']) {
+    const { session, run } = setup(), name = `a " --${flag} " b`;
+    await run(`edit [{"op":"addAnchor","args":{"name":${JSON.stringify(name)},"x":1,"y":2}}] -- why`);
+    assert.ok(Object.values(session.layer.anchors ?? {}).some((/** @type {any} */ a) => a.name === name), name);
+  }
+});
+
+test('edit and propose without an operation, and the two scopes together, are refused by the command that was typed', async () => {
+  const { session, run } = setup();
+  for (const cmd of ['edit', 'propose']) for (const rest of ['', ' -- x', ' --glyph o -- x', ' --this-master -- x', ...(cmd === 'edit' ? [' --plan', ' --plan -- x'] : [])]) {
+    await assert.rejects(run(cmd + rest), new RegExp(`${cmd}: give an operation, as in ${cmd} setWidth width=640 -- Wider n`), cmd + rest);
+  }
+  for (const cmd of ['edit', 'propose', 'explain']) await assert.rejects(run(`${cmd} setWidth width=700 --this-master --every-master -- x`), new RegExp(`^Error: ${cmd}: give --this-master or --every-master, not both`));
+  assert.equal(session.state.undoStack.length, 0);
 });

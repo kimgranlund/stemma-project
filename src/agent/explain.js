@@ -15,6 +15,7 @@ import { treatments } from '../treatments/index.js';
 import { parseAddress, layerInView, masterOfTarget, glyphNamed } from '../core/model.js';
 import { quoteWord, wordsOf, isFlag } from '../core/words.js';
 import { createSession } from './session.js';
+import { takeFlags } from './commandSpecs.js';
 import { splitWhy } from './pipeline.js';
 
 /**
@@ -93,6 +94,7 @@ export async function explainLine(session, rest, run, treatmentOf) {
   const isTreatment = named !== null && Boolean(treatments[vocab.resolve(named) ?? named]);
   const cmd = json ? 'edit' : isTreatment ? 'apply' : registry.has(first) ? 'edit' : null;
   if (!cmd) throw new Error(`explain: ${first} is neither an op nor a treatment. help lists the ops; man <name> describes one.`);
+  if (cmd === 'edit' && takeFlags(words, ['this-master', 'every-master']).found.size > 1) throw new Error('explain: give --this-master or --every-master, not both');
   const label = isTreatment ? /** @type {string} */ (named) : first;
   const line = (/** @type {string} */ flags) => `${cmd} ${words} ${flags}${has ? ` -- ${why}` : ''}`;
   const plan = await run(scratch, line('--plan --json'));

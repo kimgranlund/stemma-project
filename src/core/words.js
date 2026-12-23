@@ -109,8 +109,8 @@ let last = { line: '', hidden: '' };
 /**
  * A line with the inside of each quoted value filled in, every character still at its place: what a reader searches
  * for flags and the why, so that none is found in a value. A quote opens a value at the start of a word or after = and
- * the like (Kim's is a word), and closes it at the next quote of its kind if a value can end there, before a space, a
- * closing bracket, a comma or a colon. Any other quote is an ordinary character. The strings of a JSON body, at
+ * the like (Kim's is a word), and closes it at the next quote of its kind, unless a letter or a digit
+ * follows (the one in Kim's). Any other quote is an ordinary character. The strings of a JSON body, at
  * the start of a word, are read as JSON reads them.
  * @param {string} line
  */
@@ -129,7 +129,7 @@ export function hideQuoted(line) {
       i = end;
     } else if ((c === '"' || c === "'") && (i === 0 || /[\s=(,[{:]/.test(line[i - 1]))) {
       const end = line.indexOf(c, i + 1);
-      if (end > 0 && (end + 1 === line.length || /[\s,)\]}:]/.test(line[end + 1]))) {
+      if (end > 0 && !/^[\p{L}\p{N}]/u.test(line.slice(end + 1, end + 3))) {
         out += line.slice(at, i + 1) + 'x'.repeat(end - i - 1);
         at = end;
         i = end;
