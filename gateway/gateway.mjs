@@ -192,7 +192,11 @@ export function createGateway(cfg, {
     const req = requestFor(cfg, model);
     const eff = pick.effort ?? defaultEffort;
     if (eff != null) req.output_config = { ...(req.output_config ?? {}), effort: eff };
-    return { model, stream: true, system: cfg.system, tools, tool_choice: { type: 'auto' }, messages, ...req };
+    // The request's own cache_control marks the last message, whose entry only the same conversation finds again. This
+    // second mark ends an entry at the tools and the system prompt, the same in every conversation, so all share it
+    // (platform.claude.com/docs/en/build-with-claude/prompt-caching, checked 22 December 2026). The text is unchanged.
+    const system = [{ type: 'text', text: cfg.system, ...(req.cache_control ? { cache_control: req.cache_control } : {}) }];
+    return { model, stream: true, system, tools, tool_choice: { type: 'auto' }, messages, ...req };
   }
 
   /** null if the page's model and effort are on the allow-list, else what is wrong. */
