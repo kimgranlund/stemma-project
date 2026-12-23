@@ -64,7 +64,7 @@ async function withSourceNames(font, project, hash) {
   const now = new Map(font.masters.map((/** @type {any} */ m) => [m.id, m.ufo?.sourceName]));
   const nameless = new Set(project.masters.filter((/** @type {any} */ m) => !m.ufo?.sourceName && now.get(m.id)).map((/** @type {any} */ m) => m.id));
   if (!nameless.size) return project;
-  const bare = (/** @type {any} */ m) => { const { sourceName: _, ...ufo } = m.ufo; return { ...m, ufo }; };
+  const bare = (/** @type {any} */ m) => { const { ufo: { sourceName: _, ...ufo }, ...rest } = m; return Object.keys(ufo).length ? { ...m, ufo } : rest; };
   if ((await snapshotProject({ ...font, masters: font.masters.map((/** @type {any} */ m) => (nameless.has(m.id) ? bare(m) : m)) })).hash === hash) return null;
   return { ...project, masters: project.masters.map((/** @type {any} */ m) => (nameless.has(m.id) ? { ...m, ufo: { ...m.ufo, sourceName: now.get(m.id) } } : m)) };
 }

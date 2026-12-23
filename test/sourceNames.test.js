@@ -103,6 +103,15 @@ test('a checkpoint made before the names were kept leaves the masters theirs, an
   assert.deepEqual((await sources(s)).names, [['master.Regular', 'Regular'], ['master.Bold', 'Bold']]);
 });
 
+test('a checkpoint from before the first save, restored twice, is nothing to restore the second time', async () => {
+  const s = setup({ font: createSampleFont() });
+  await s.run('checkpoint Before'); // its masters hold nothing of a UFO
+  await s.run('save');
+  await reopen(s);
+  assert.ok((await s.run('restore Before')).applied);
+  assert.equal((await s.run('restore Before')).unchanged, true);
+});
+
 test('a new master has a name of its own: not its donor\'s, and not one a renamed master still has', async () => {
   const s = await opened(fixture('external', (t) => t.replace('master.Bold', 'Bold')));
   rename(s, 'Bold', 'Heavy');
