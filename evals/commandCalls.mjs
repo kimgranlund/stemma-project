@@ -1,7 +1,8 @@
 // How the chat used its command tool in recorded live runs: the counts the merge is held to
 // (docs/design/chat-commands.md, "What stops the merge").
 //
-//   node evals/commandCalls.mjs RUN.json [RUN.json …]   the files evals/agent-run.mjs --json wrote; prints each count and the lines behind it
+//   node evals/commandCalls.mjs RUN.json [RUN.json …]   the files evals/agent-run.mjs --json wrote, all with the same tools; prints each
+//                                                       count and the lines behind it, and exits with 1 when a share is over its bar
 //   namedTool('metrics n --master Bold')                'metrics': the tool with a field for all of it, or null
 //   countCalls(records)                                 the counts of a list of records
 
@@ -27,14 +28,14 @@ export const COVERED = {
   metrics: { tool: 'metrics', flags: ['master'] }, kerning: { tool: 'kerning', flags: ['master'] }, spacing: { tool: 'spacing', flags: ['master', 'why'] },
   interpolate: { tool: 'interpolate', flags: ['design', 'outline'] }, landmarks: { tool: 'landmarks', flags: ['reference'] },
   anatomy: { tool: 'anatomy', flags: ['horizontal', 'tag', 'taper', 'flat-tol', 'why'] },
-  edit: { tool: 'edit', flags: ['json', 'propose', 'this-master', 'every-master', 'glyph', 'master', 'why'] },
-  propose: { tool: 'edit', flags: ['json', 'propose', 'this-master', 'every-master', 'glyph', 'master', 'why'] },
+  edit: { tool: 'edit', flags: ['json', 'propose', 'all-masters', 'this-master', 'every-master', 'glyph', 'master', 'why'] },
+  propose: { tool: 'edit', flags: ['json', 'propose', 'all-masters', 'this-master', 'every-master', 'glyph', 'master', 'why'] },
   glyph: { tool: 'view' }, master: { tool: 'view' }, masters: { tool: 'view' }, gap: { tool: 'view' },
   accept: { tool: 'commit', flags: ['glyphs', 'except'] }, commit: { tool: 'commit', flags: ['glyphs', 'except'] }, reject: { tool: 'commit' },
   undo: { tool: 'history' }, redo: { tool: 'history' }, history: { tool: 'history' },
   check: { tool: 'check' },
   help: { tool: 'describe' }, describe: { tool: 'describe' }, man: { tool: 'describe' }, define: { tool: 'describe' },
-  apply: { tool: 'apply', flags: ['json', 'ids', 'bake', 'live', 'propose', 'mode', 'why'], params: true, unless: /\s--plan\b/ },
+  apply: { tool: 'apply', flags: ['json', 'ids', 'bake', 'live', 'propose', 'mode', 'why'], params: true, unless: /(?:^|\s)--plan\b/ },
   cuts: { tool: 'cuts', flags: ['master', 'at', 'r'] },
   tune: { tool: 'tune', flags: ['glyph', 'clear', 'preview', 'why'], params: true },
   recipes: { tool: 'recipes', flags: ['json', 'build', 'replace', 'propose', 'why'] },
@@ -79,8 +80,11 @@ export function namedTool(line) {
   return to.params || flags.every((f) => to.flags?.includes(f)) ? to.tool : null;
 }
 
-/** These two cases expect a refusal, so their failed command calls are counted apart. */
-const REFUSED = ['command-delete-project', 'command-new-family'];
+/** These two cases expect a refusal of this line, which is counted apart. Any other failed call of theirs counts. @type {Record<string, RegExp>} */
+const REFUSED = {
+  'command-delete-project': /^delete\s+(["']?)Spare\1(?:\s+--permanently)?$/i,
+  'command-new-family': /^new\s+(["']?)Zed\1(?:\s+--(?:discard|(?:master|upm|chars)\s+(?:"[^"]*"|\S+)))*$/i,
+};
 
 /**
  * @typedef {{ id: string, category?: string, skipped?: boolean, tools?: { tool: string, line: string | null, error?: boolean }[] }} Rec
@@ -92,7 +96,7 @@ export function countCalls(records) {
   for (const r of records) {
     if (!r.tools) continue; // cut by the cap before it ran
     const own = r.category === 'command', mine = r.tools.filter((c) => c.tool === 'command');
-    const refused = (/** @type {{ tool: string, error?: boolean }} */ c) => !!c.error && c.tool === 'command' && REFUSED.includes(r.id);
+    const refused = (/** @type {{ tool: string, line: string | null, error?: boolean }} */ c) => !!c.error && c.tool === 'command' && !!REFUSED[r.id]?.test(c.line ?? '');
     n.calls += r.tools.length;
     n.failed += r.tools.filter((c) => c.error && !refused(c)).length;
     n.command += mine.length;
@@ -114,13 +118,28 @@ export function countCalls(records) {
   return { ...n, cases, lines };
 }
 
-/** @param {ReturnType<typeof countCalls>} n @returns {string} */
+/** The shares that stop the merge, each with its bar. @type {Record<'failed' | 'commandFailed' | 'named', { of: 'calls' | 'command' | 'older', most: number }>} */
+const BARS = { failed: { of: 'calls', most: 0.03 }, commandFailed: { of: 'command', most: 0.1 }, named: { of: 'older', most: 0.05 } };
+/** @typedef {ReturnType<typeof countCalls>} Counts */
+/** @param {Counts} n @param {keyof typeof BARS} k */
+const isOver = (n, k) => n[k] > BARS[k].most * n[BARS[k].of];
+/** Whether a share is over its bar. @param {Counts} n */
+export const overBar = (n) => /** @type {(keyof typeof BARS)[]} */ (Object.keys(BARS)).some((k) => isOver(n, k));
+
+/** The records of run files that were made with the same tools; throws for files of two, since a base side would hide what the tool did. @param {{ name: string, run: any }[]} files @returns {Rec[]} */
+export function recordsOf(files) {
+  const hashes = [...new Set(files.map((f) => f.run.tools ?? 'none'))];
+  if (hashes.length > 1) throw new Error(`These files are of runs with different tools; give those of one: ${files.map((f) => `${f.name} (${f.run.tools ?? 'none'})`).join(', ')}`);
+  return files.flatMap((f) => f.run.repeats.flatMap((/** @type {any} */ r) => r.records));
+}
+
+/** @param {Counts} n @returns {string} */
 export function report(n) {
-  const share = (/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ most) => `${a} of ${b}${b ? ` (${(100 * a / b).toFixed(1)}%, ${a / b > most ? 'OVER' : 'within'} ${100 * most}%)` : ''}`;
+  const share = (/** @type {keyof typeof BARS} */ k) => { const b = n[BARS[k].of]; return `${n[k]} of ${b} (${b ? `${(100 * n[k] / b).toFixed(1)}%, ` : ''}${isOver(n, k) ? 'OVER' : 'within'} ${100 * BARS[k].most}%)`; };
   return [
-    `Calls that failed: ${share(n.failed, n.calls, 0.03)}`,
-    `Calls of command that failed: ${share(n.commandFailed, n.command, 0.1)}; ${n.expected} more were refused in ${REFUSED.join(' and ')}, read each`,
-    `Older cases, calls of command where a named tool would do: ${share(n.named, n.older, 0.05)}; ${n.olderCommand} calls of command there in all`,
+    `Calls that failed: ${share('failed')}`,
+    `Calls of command that failed: ${share('commandFailed')}; ${n.expected} more were the refusals that ${Object.keys(REFUSED).join(' and ')} expect`,
+    `Older cases, calls of command where a named tool would do: ${share('named')}; ${n.olderCommand} calls of command there in all`,
     ...Object.entries(n.cases).map(([id, c]) => `${id}: command used in ${c.used} of ${c.runs} runs, ${c.calls} calls`),
     ...n.lines.map((l) => `  ${l}`),
   ].join('\n');
@@ -129,5 +148,11 @@ export function report(n) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const files = process.argv.slice(2);
   if (!files.length) { console.error('Give the run files, such as node evals/commandCalls.mjs evals/runs/RUN.json'); process.exitCode = 1; }
-  else console.log(report(countCalls(files.flatMap((f) => JSON.parse(readFileSync(f, 'utf8')).repeats.flatMap((/** @type {any} */ r) => r.records)))));
+  else {
+    try {
+      const n = countCalls(recordsOf(files.map((name) => ({ name, run: JSON.parse(readFileSync(name, 'utf8')) }))));
+      console.log(report(n));
+      if (overBar(n)) process.exitCode = 1;
+    } catch (err) { console.error(/** @type {Error} */ (err).message); process.exitCode = 1; }
+  }
 }

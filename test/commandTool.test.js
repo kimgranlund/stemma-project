@@ -185,3 +185,46 @@ test('the lines a command\'s page shows run as they are written', async () => {
     for (const line of forms ?? []) { const r = await send(s, line); assert.equal(r.isError, false, `${line}: ${r.content}`); }
   }
 });
+
+test('a command that keeps no why refuses one after --, and names the line without it', async () => {
+  for (const [line, without] of [['new Zed -- Start', 'new Zed'], ['new "Zed" --master Regular -- Start', 'new "Zed" --master Regular'], ['open Spare -- Look', 'open Spare'], ['restore Before -- Back', 'restore Before'], ['reject $p1 -- Not now', 'reject $p1']]) {
+    const { session } = setup();
+    for (const l of ['save', 'save --as Spare', 'open "Stemma Test"', 'checkpoint Before', 'propose setWidth width=700 -- Wider', 'save']) await runCommand(session, l);
+    const before = session.font, lines = session.scriptText();
+    const r = await send(session, line);
+    assert.equal(r.isError, true, line);
+    assert.ok(String(r.content).includes(`takes no why. Write ${without}, or`), String(r.content));
+    assert.equal(session.font, before);
+    assert.equal(session.state.proposals.size, 1);
+    assert.notEqual(session.scriptText(), lines, 'written as failed');
+    if (line.startsWith('reject')) assert.equal((await send(session, without)).isError, false);
+  }
+  const { session } = setup();
+  await runCommand(session, 'save');
+  assert.equal((await send(session, 'new "Zed -- Start"')).isError, false);
+  assert.equal(session.font.familyName ?? session.font.family, 'Zed -- Start', 'in quotes it is a name');
+});
+
+test('a skill by name, a text that swallows a second command and a stray why are refused with what to do', async () => {
+  const s = fresh(), { scene } = s.state;
+  for (const line of ['skill ink-traps', 'skill "ink-traps"', '/skill ink-traps']) assert.match(String((await send(s, line)).content), /skill with a name does not run in this tool: .*call the skill tool/, line);
+  for (const line of ['skill', 'skills traps']) assert.equal((await send(s, line)).isError, false, line);
+  assert.match(String((await send(s, 'describe skill')).content), /with a name not in a line the agent runs/);
+  for (const line of ['scene proof HOH ; edit setWidth width=700 -- W', 'scene proof HOH; edit setWidth width=700 -- W', 'scene proof HOH | edit setWidth width=700 -- W', 'define stem ; undo', 'view --glyph o ; undo']) assert.match(String((await send(s, line)).content), /in quotes\. Run the next command in a call of its own/, line);
+  assert.equal(s.state.scene, scene, 'nothing ran');
+  assert.deepEqual(script(s).filter((/** @type {string} */ l) => /scene|define|view/.test(l)), []);
+  const quoted = await send(s, 'scene proof "HOH ; n | o"');
+  assert.equal(quoted.value.proofText, 'HOH ; n | o');
+  assert.equal((await send(s, 'ask {"question":"One ; or | two?","choices":["a","b"]}')).isError, false);
+  const stray = await tools.dispatch(s, 'command', { line: 'edit setWidth width=700', why: 'Wider' }, { by: 'agent' });
+  assert.match(String(stray.content), /leave out why; an edit says it in its line, after --/);
+  assert.match(String((await tools.dispatch(s, 'command', { line: 'check n', note: 'x' }, { by: 'agent' })).content), /input\.note is not a known argument/);
+});
+
+test('two edits in a pipeline: the tool is told a call each, the shell a line each', async () => {
+  const line = 'edit setWidth width=700 | edit setWidth width=710 -- W', s = fresh();
+  const said = String((await send(s, line)).content);
+  assert.match(said, /Run each edit in a call of its own\./);
+  assert.doesNotMatch(said, /;/);
+  await assert.rejects(runCommand(s, line), /on its own line, or join the lines with ;/);
+});

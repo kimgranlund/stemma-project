@@ -25,6 +25,7 @@
 //             inside another command (designers); or { refused: why }, which runToolLine does not run for a tool
 // designers   the part of an 'anyone' command that is the designer's step, as describe("commands") names it
 // guests      the part that is the designer's step for an MCP client and a web page, which work on the project that is open
+// refusedNamed why runToolLine does not run it with a name after it, for a tool; alone it runs (skill)
 // forms       lines that show how its words are written, for a command whose flags do not say it (test/commandSpecs.test.js runs them)
 // tools       the session tools it runs (test/surfaceGate.test.js checks them against the command's code), so a
 //             pipeline asks the surface about every stage before any runs (src/surfaces/)
@@ -38,6 +39,7 @@ import { hideQuoted } from '../core/words.js';
  * @property {string} [summary] what it does, in one line; only an alias has none (test/commandSpecs.test.js)
  * @property {string} [designers] the part of the command that is the designer's step
  * @property {string} [guests] the part that is the designer's step for an MCP client and a web page
+ * @property {string} [refusedNamed] why a tool's line does not run it with a name after it, while alone it runs
  * @property {'anyone' | 'designer' | { refused: string }} [whose] whose step it is; only an alias has none (test/commandSpecs.test.js)
  * @property {Effect} [effect]
  * @property {Record<string, 'bool' | 'value'>} [flags]
@@ -114,7 +116,7 @@ export const COMMAND_SPECS = {
   tune: { summary: "Change settings of treatments that are already in place.", whose: 'anyone', tools: ['tune'], effect: 'edit', flags: { glyph: 'value', clear: 'value', preview: 'bool', why: 'value' }, params: true },
   recipes: { summary: "Build composite glyphs from recipes such as U+dieresiscomb=Udieresis; show what they would build without --build.", whose: 'anyone', tools: ['recipes'], effect: 'edit', flags: { ...PLAN_FLAGS, build: 'bool', replace: 'bool', propose: 'bool', why: 'value' } },
   draw: { summary: "Draw a letter from its skeleton, built in or given.", whose: 'anyone', tools: ['draw'], effect: 'edit', flags: { ...PLAN_FLAGS, replace: 'bool', propose: 'bool', skeleton: 'value', why: 'value' } },
-  system: { summary: "Show, set or name the stem, counter and other values letters are drawn from; redraw letters from them.", whose: 'anyone', tools: ['system'], effect: 'edit', flags: { ...PLAN_FLAGS, case: 'value', master: 'value', propose: 'bool', piece: 'value' }, forms: ['system show --case upper', 'system set stem=90 --case upper --master Light -- Lighter capitals', 'system set stem=null -- Measure the stem again', 'system name bar=H*0.52 --case upper -- Name the bar height', 'system redraw --case upper --plan', 'edit setSystem parts={"bar":{"strokes":[{"points":[["stem/2","H*0.5"],["W - stem/2","H*0.5"]],"width":"thin"}]}} -- A part of our own', 'edit setSystem letters={"n":{"case":"lower","stems":2,"counters":1,"use":[{"part":"arch","left":"s1","right":"s2"}]}} -- A recipe for n', 'edit setSkeleton glyph=n skeleton=null -- Forget the skeleton of n'] },
+  system: { summary: "Show, set or name the stem, counter and other values letters are drawn from; redraw letters from them.", guests: 'set, name', whose: 'anyone', tools: ['system'], effect: 'edit', flags: { ...PLAN_FLAGS, case: 'value', master: 'value', propose: 'bool', piece: 'value' }, forms: ['system show --case upper', 'system set stem=90 --case upper --master Light -- Lighter capitals', 'system set stem=null -- Measure the stem again', 'system name bar=H*0.52 --case upper -- Name the bar height', 'system redraw --case upper --plan', 'edit setSystem parts={"bar":{"strokes":[{"points":[["stem/2","H*0.5"],["W - stem/2","H*0.5"]],"width":"thin"}]}} -- A part of our own', 'edit setSystem letters={"n":{"case":"lower","stems":2,"counters":1,"use":[{"part":"arch","left":"s1","right":"s2"}]}} -- A recipe for n', 'edit setSkeleton glyph=n skeleton=null -- Forget the skeleton of n'] },
   project: { summary: "Save, copy, list, open, export, checkpoint or restore, in the model tool's spelling.", designers: "open --discard", guests: "copy, open", whose: 'anyone', tools: ['project'], effect: 'file', params: true },
   save: { summary: "Save the project, or a copy of it as a new one.", guests: "--as", whose: 'anyone', tools: ['project'], effect: 'file', flags: { as: 'value' } },
   projects: { summary: "List the saved projects.", whose: 'anyone', tools: ['project'], effect: 'file' },
@@ -127,7 +129,7 @@ export const COMMAND_SPECS = {
   restore: { summary: "Bring the glyphs back to a checkpoint, as an edit.", whose: 'anyone', tools: ['project'], effect: 'file' },
   export: { summary: "Build font or source files; --propose holds them for the designer.", whose: 'anyone', tools: ['project'], effect: 'file', flags: { propose: 'bool', only: 'value', masters: 'bool', 'keep-overlaps': 'bool', 'omit-skipped': 'bool', autohint: 'bool' } },
   words: { summary: "List the words the vocabulary did not know.", whose: 'anyone', tools: ['words'], effect: 'read' },
-  skill: { summary: "Print a skill's steps and rules.", whose: 'anyone', tools: ['skill'], effect: 'help' },
+  skill: { summary: "Print a skill's steps and rules.", whose: 'anyone', refusedNamed: 'it would print the skill without starting it; call the skill tool', tools: ['skill'], effect: 'help' },
   skills: { summary: "List the skills, or those that match some words.", whose: 'anyone', tools: ['skill'], effect: 'help', freeText: true },
   writeskill: { summary: "Draft or check a project skill, or propose one to save, change or delete.", whose: 'anyone', tools: ['writeSkill'], effect: 'file', freeText: true },
   ask: { summary: "Ask the designer a question with choices.", guests: "variants it did not propose", whose: 'anyone', tools: ['ask'], effect: 'view', freeText: true },
@@ -223,10 +225,11 @@ export function unknownFlagError(cmd, bad) {
 }
 
 /** Whose step a command is, in words. @param {CommandSpec} spec */
-function whoseWords({ whose, designers, guests }) {
+function whoseWords({ whose, designers, guests, refusedNamed }) {
   if (typeof whose === 'object') return `not in a line the agent runs: ${whose.refused}`;
   if (whose === 'designer') return "the designer's step";
   const parts = [designers, guests && `for an MCP client or a web page, ${guests}`].filter(Boolean);
+  if (refusedNamed) return `anyone's, but with a name not in a line the agent runs: ${refusedNamed}`;
   return parts.length ? `anyone's, but the designer's step: ${parts.join('; ')}` : "anyone's";
 }
 

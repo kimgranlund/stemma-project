@@ -64,11 +64,11 @@ Some tools also lack options their command has:
 | **C. One command tool, and most others removed** | One way to do an act | Drops checked fields from what the model does well now, with no evidence |
 
 - **The model still prefers the named tool.** The description says to use `command` only when no other tool does the act.
-- **Budget.** The tool list was 38,935 characters of 39,400. The definition takes 399, so it is 39,334. A fuller one of 617 does not fit. `gateway/system.md` has 1,493 words of 1,500, so the guidance goes in the tool's description.
+- **Budget.** The tool list was 38,935 characters of 39,400. The definition takes 422, so it is 39,357. A fuller one of 617 does not fit. `gateway/system.md` has 1,493 words of 1,500, so the guidance goes in the tool's description.
 - **The definition is a fixed text.** It is not made from the command table and names no command but `describe`. Otherwise each new command would need a paid run.
 - **A name.** The rule that a model tool has a command of the same word (N5, held by `cli-parity`) is met by a `command` command that runs the line it is given. It lands before the tool.
 - **An edit needs a why.** The `edit` tool requires one. Step 2 refuses an `edit` or `propose` line without `-- why` from the agent, an MCP client or a web page, or the undo step would carry the operation's name. The designer and the shell may leave it out, as now.
-- **One command or one pipeline a call.** `;`, line breaks and `#` lines are refused.
+- **One command or one pipeline a call.** `;`, line breaks and `#` lines are refused. So is a `;` or `|` outside quotes in the free text of a command such as `scene` or `define`, which would take a second command as text and answer that all is well.
 - **The script** holds the line itself, written once, as the agent's. A `--plan` stays a comment and a file step stays a file step, as for a typed line.
 - **Replay** sees no difference between the two routes, so the eval runner records which tool each call used, with its line (`tools` in a record).
 - **Streaming** is as for every tool: the line runs when the model's message is complete.
@@ -76,9 +76,9 @@ Some tools also lack options their command has:
 - **Output** is cut at 16,000 characters, as now. `describe()` takes 12,343 of them, so the commands get a page of their own.
 - **`render` and `explain` answer with SVG text,** which was decided against for the model (`docs/design/agent-tool-api.md`), so both are refused in a line until a picture can be shown.
 - **`lookupReference` and `reference` are refused in a line.** The first must stay out of the records. The second loses its picture on the command line. Both keep their tools.
-- **Skills.** While a skill is active only its listed tools run, so `command` is refused. A project skill may not list it at first.
+- **Skills.** `skill NAME` is refused in a line, since it would print the skill without starting it. While a skill is active only its listed tools run, so `command` is refused. A project skill may not list it at first.
 
-**The system through a line.** The agent sets the font's system with `system set` and `system name`, and draws from it again with `system redraw`. Parts and letter recipes (`setSystem`) and forgetting a skeleton (`setSkeleton`) are steps of an `edit` or `propose` line. The two operations are marked `agent: 'line'` in the registry: the `edit` tool does not list them and refuses them, so its budget stays as it is, and an MCP client and a web page, which have no command lines, are refused them everywhere. `edit` in `src/agent/editTools.js` is the one place that refuses by caller.
+**The system through a line.** The agent sets the font's system with `system set` and `system name`, and draws from it again with `system redraw`. Parts and letter recipes (`setSystem`) and forgetting a skeleton (`setSkeleton`) are steps of an `edit` or `propose` line. The two operations are marked `agent: 'line'` in the registry: the `edit` tool does not list them and refuses them, so its budget stays as it is, and an MCP client and a web page, which have no command lines, are refused them everywhere, `system set` and `system name` too. `edit` in `src/agent/editTools.js` refuses the operations by caller, and `system` in `src/agent/systemTools.js` the two actions.
 
 | Line | Judged by the policy table as |
 |---|---|
@@ -220,7 +220,7 @@ So two of the eight fail for a model that has no `command` tool. The other six s
 - *Multi-step cases.* $2.12 − 12 × $0.0984 = $0.94.
 - *New cases.* 16 × $0.08, the mean of the skill cases reckoned the same way.
 - *Writing the shared part.* Cases that start together cannot read what none has finished writing, so a command writes it as often as it starts cases at once: 1 + 4 + 2 + 4 + 4 + 4 = 19 times, at $0.10. Less if the commands follow each other within 5 minutes.
-- *The definition.* It has 399 characters. The tools and the prompt have 2.4 bytes to a token, so about 160 tokens, written 19 times and read in about 650 calls.
+- *The definition.* It has 422 characters. The tools and the prompt have 2.4 bytes to a token, so about 175 tokens, written 19 times and read in about 650 calls.
 - *Repeats.* A flip takes at most 12 runs. At the mean of $0.061 ($7.87 for 129 cases), with one write on each side, that is $0.93. A side that waits over 5 minutes for the other writes again. Only the two cases of 56 seconds can wait that long, and `image-rebuild-sketch`, at 48 seconds, comes close: at most 6 more writes, $0.60. The five dearest cases with a bar cost $1.07 together, so if just those flipped: 12 × $1.07 + 10 × $0.10 = $13.80. A third run of every new case is $0.70, and two more of `skill-harmonize-o-far` $0.22.
 - *It fits.* $12.00 + $13.80 + $0.60 + $0.92 = $27.32, under the $27.70 where calls stop. One broken stream counts as about $2, which this worst case does not have room for. Nor does it for a run that breaks off on all four attempts, which can hold about $7.82. Five flips of mean cost are $4.66, which does.
 
@@ -368,5 +368,7 @@ Nothing. The five questions asked on 22 December 2026 are answered; see Decision
   - *`command LINE` typed* is the line it is given, as whoever types it, with the tool's refusals, and the script holds the line alone.
   - *The page of `system`, `scene`, `gap`, `masters` and `interpolate` shows lines* (`forms`), since their flags do not say how their words are written. A test runs each.
   - *While a skill is active* `command` is refused also when the skill lists it, and a skill that lists it does not load.
-  - *A lookup in a line* is refused, and its words stay out of every record, in quotes, after `command` and after what may stand before a command too, and when the stream breaks off.
-  - *The counter* (`evals/commandCalls.mjs`) says which tool does the same and which options that tool has a field for. A test takes every line the tools write for their own calls, and each counts; a new command must be added.
+  - *A lookup in a line* is refused, and its words stay out of every record, in quotes, after `command` after what may stand before a command and after a line end too, in any field of the call, and when the stream breaks off. Where it cannot be told whether a line holds a lookup, the words are left out and the line is refused.
+  - *The counter* (`evals/commandCalls.mjs`) says which tool does the same and which options that tool has a field for. A test takes every line the tools write for their own calls, and each counts; a new command must be added. It exits with 1 when a share is over its bar, and refuses run files of two tool lists. In the two cases that expect a refusal only the expected line is excused.
+  - *The definition says that only an edit ends with a why.* "End an edit with -- and why" led to `new Zed -- Start`, which opened a family of that name. `new`, `open`, `restore` and `reject` now refuse a why outside quotes, for every caller, and name the line without it.
+  - *A proposal saved before this change that holds a `draw`* counts as edited once accepted, as run on a project that the older code wrote: the redraw leaves the letter and names it, and draws it when it is named.

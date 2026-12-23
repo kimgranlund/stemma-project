@@ -687,7 +687,7 @@ function specs(registry) {
       writesItself: true,
       // The chat's alone until stemma mcp gets it (docs/design/chat-commands.md, step 7); src/doors/ leaves it out.
       chatOnly: true,
-      description: 'Run one line of Stemma\'s command line: a command, or a pipeline joined with |. Use it only when no other tool does the act. describe("commands") lists the commands, describe(<command>) its flags. Quote a name that holds spaces or symbols. End an edit with -- and why.',
+      description: 'Run one line of Stemma\'s command line: a command, or a pipeline joined with |. Use it only when no other tool does the act. describe("commands") lists the commands, describe(<command>) its flags. Quote a name that holds spaces or symbols. End an edit, but no other command, with -- and why.',
       input_schema: { type: 'object', properties: { line: { type: 'string' } }, required: ['line'], additionalProperties: false },
       run: (/** @type {any} */ s, /** @type {{ line: string }} */ i) => s.tools.command(i.line),
       cli: (/** @type {{ line: string }} */ i) => i.line,
@@ -738,6 +738,8 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
     if (no) return `${name}: ${no.problem}`;
     if (input === null || typeof input !== 'object' || Array.isArray(input)) return `${name}: input must be a JSON object.`;
     const problems = validate(/** @type {Schema} */ (by === 'person' && name === 'edit' ? personEdit : t.input_schema), input, 'input');
+    // The other tools have a field for it.
+    if (name === 'command' && 'why' in input) return 'command: leave out why; an edit says it in its line, after -- at the end, as in edit setWidth width=700 -- Wider.';
     // Unknown property names can contain private source text.
     if (problems.length && name === 'lookupReference') return 'lookupReference: invalid input. Use describe lookupReference for the accepted fields.';
     return problems.length ? `${name}: ${problems.join('; ')}` : null;

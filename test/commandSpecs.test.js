@@ -46,11 +46,12 @@ test('describe("commands") lists every command once, with what it does and whose
   for (const [cmd, spec] of Object.entries(COMMAND_SPECS)) {
     const mine = lines.filter((/** @type {string} */ l) => l.slice(0, l.indexOf(':')).split(', ').includes(cmd));
     assert.equal(mine.length, 1, `${cmd} is listed once`);
-    const { whose, designers, guests, summary, effect } = commandSpec(cmd);
+    const { whose, designers, guests, refusedNamed, summary, effect } = commandSpec(cmd);
     assert.ok(mine[0].includes(`: ${summary}`) && page.commands[/** @type {string} */ (effect)].includes(mine[0]), cmd);
     if (typeof whose === 'object') assert.match(mine[0], /Not in a line the agent runs: /, cmd);
     else assert.equal(/designer's step/.test(mine[0]), whose === 'designer' || !!(designers || guests), cmd);
     if (designers) assert.ok(mine[0].includes(designers), cmd);
+    if (refusedNamed) assert.ok(mine[0].includes(refusedNamed), cmd);
     if (guests) assert.ok(mine[0].includes(`for an MCP client or a web page, ${guests}`), cmd);
     assert.ok(!spec.alias || spec.alias === mine[0].split(/[,:]/)[0], cmd);
   }

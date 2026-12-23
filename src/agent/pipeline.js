@@ -184,7 +184,7 @@ export async function runPipeline(session, stages, run, { by = 'person', changed
   });
   const editAt = parsed.findIndex((p) => p.spec.effect === 'edit');
   const edits = parsed.filter((p) => p.spec.effect === 'edit');
-  if (edits.length > 1) throw new Error(`One edit per pipeline: this one has ${edits.map((p) => p.cmd).join(' and ')}. Run each edit on its own line, or join the lines with ;.`);
+  if (edits.length > 1) throw new Error(`One edit per pipeline: this one has ${edits.map((p) => p.cmd).join(' and ')}. ${asksDesigner(by) ? 'Run each edit in a call of its own' : 'Run each edit on its own line, or join the lines with ;'}.`);
   const checkAt = parsed.findIndex((p, i) => p.cmd === 'check' && editAt >= 0 && i > editAt);
   // Checked before anything runs, so a refused stage never leaves an earlier one done.
   // Whether a set flows into each stage: only a find makes one; an edit passes on what it read.

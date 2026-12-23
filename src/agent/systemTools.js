@@ -26,6 +26,7 @@ import { settingsOf, glyphNamed } from '../core/model.js';
 import { measureFont } from '../draw/measure.js';
 import { editedSinceDrawn } from '../core/skeleton.js';
 import { drawSteps } from './editTools.js';
+import { landsChanges, refuseDesignersStep } from './commitTools.js';
 import { BUILTIN_PARTS, skeletonPartsOf, partsUsedBy, namesUsedBy, namesProblem } from '../core/parts.js';
 import { namedValuesIn } from '../draw/index.js';
 import { compileRecipe, recipesOf, recipeMatrix } from '../core/letterRecipes.js';
@@ -116,6 +117,9 @@ export function systemTools(shared) {
       if (action === 'show') return show(kase);
       if (action === 'score') return score(options.piece, master);
       if (action === 'fit') return fitSystem(shared, { piece: options.piece, master, kase: kase === undefined ? 'upper' : kase });
+      const by = shared.whoNow().caller;
+      // setSystem under another name, which an MCP client and a web page may not run (editTools.js, edit).
+      if ((action === 'set' || action === 'name') && !landsChanges(by)) refuseDesignersStep(by, 'system', `${action} the font's system`, 'Name the line, and ask the designer to run it.');
       if (options.piece !== undefined) throw new Error(`system ${action}: --piece belongs to system score and system fit`);
       if (action === 'set') {
         if (!(values && Object.keys(values).length) && curve === undefined && terminal === undefined) throw new Error('system set: give at least one name=value, such as system set stem=118 --case upper');

@@ -13748,6 +13748,30 @@
    ]
   },
   {
+   "id": "line-agent-skeleton-says-drawn",
+   "category": "doors",
+   "request": "(The agent runs a command line) Say that a hand-drawn n was drawn from a skeleton, so a redraw would draw over it.",
+   "calls": [
+    {
+     "line": "command edit setSkeleton glyph=n skeleton={\"case\":\"lower\",\"width\":\"stem\",\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"points\":[[\"stem/2\",0],[\"stem/2\",\"H\"]],\"width\":\"stem\"}]} drawn=true -- Drawn from it",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "error": "drawn is for draw and system redraw to say"
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
    "id": "line-agent-skeleton-not-drawn",
    "category": "doors",
    "request": "(The agent runs a command line) Keep a skeleton with an H that was not drawn from it; a redraw from the system does not draw over the H.",

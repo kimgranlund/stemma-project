@@ -121,3 +121,10 @@ test('a malformed lookup fails one JSON line and prevents the batch save without
   assert.match(rows[1].error, /JSON/);
   assert.deepEqual(await readFile(glif), before);
 });
+
+test('the echo looks past every line end', () => {
+  for (const end of ['\n', '\r', '\r\n', '\u2028', '\u2029']) for (const first of ['check n', '# a note', 'edit setWidth width=700 -- W']) {
+    assert.equal(commandEcho(`${first}${end}lookupReference the private words`), LOOKUP_SUMMARY, JSON.stringify(first + end));
+    assert.equal(commandEcho(`${first}${end}help lookupReference`), `${first}${end}help lookupReference`);
+  }
+});

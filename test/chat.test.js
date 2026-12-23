@@ -11,6 +11,7 @@ import { SSEParser, StreamError, Turn, echo } from '../src/agent/stream.js';
 import { turnEvents, toSSE } from './support/sse.js';
 import { boundBlock, stripThinkingFrom } from '../src/agent/history.js';
 import { TOOL_IMAGE_LEFT_OUT } from '../src/agent/images.js';
+import { callRecord } from '../evals/agent-run.mjs';
 
 const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
 const middle = { steps: [{ op: 'insertNode', args: { segment: 's7', at: { arc: 0.5 } } }], why: 'Add a point in the middle of the shoulder' };
@@ -378,6 +379,23 @@ test('discovery before an interrupted lookup cannot leave the private request in
   assert.doesNotMatch(chat.script(), /sémaphore/);
 });
 
+test('a lookup after a line end in a line of the command tool leaves no word in a record, also after an edit that landed', async () => {
+  const phrase = 'Find 2 with sémaphore', body = JSON.stringify({ action: 'interpret', phrase });
+  const lines = ['\n', '\r', '\r\n', '\u2028', '\u2029'].flatMap((end) => [`check n${end}lookupReference ${body}`, `# a note${end}command lookupReference ${body}`])
+    // Where it cannot be told whether the line holds a lookup, the words are left out.
+    .concat([`# lookupReference ${body}`, `check n lookupReference ${body}`, 'check n lookupReference Find 2 with sémaphore', `check "n\nlookupReference ${body}`, `edit setWidth width=700 -- see lookupReference ${body}`]);
+  const edit = turnEvents([{ type: 'tool_use', id: 'e', name: 'edit', input: { steps: [{ op: 'setWidth', args: { width: 700 } }], why: 'Wider' } }], { stopReason: 'tool_use' });
+  for (const line of lines) for (const input of [{ line }, { why: 'x', line }, { line: 'check n', why: line }]) for (const broken of [false, true]) {
+    const call = turnEvents([{ type: 'tool_use', id: 'a', name: 'command', input }], { stopReason: 'tool_use' });
+    const { chat, session, events } = run([edit, ...(broken ? [call.slice(0, -2)] : [call, turnEvents([{ type: 'text', text: 'No.' }])])]);
+    await chat.send(phrase);
+    const what = `${JSON.stringify(input)}${broken ? ', broken off' : ''}`;
+    assert.match(chat.script(), /setWidth/, 'the edit landed');
+    assert.equal(session.state.undoStack.length, 1, 'and nothing after it');
+    assert.doesNotMatch(JSON.stringify([events, chat.transcript, chat.script(), session.scriptText(), session.state.log, chat.transcript.map((c) => callRecord({ ...c, name: c.tool }))]), /sémaphore/, what);
+  }
+});
+
 test('a lookup in a line of the command tool leaves no word of it in a record, also when the stream breaks off', async () => {
   const phrase = 'Find 2 with sémaphore', body = JSON.stringify({ action: 'interpret', phrase });
   for (const line of [`lookupReference ${body}`, `"lookupReference" ${body}`, `command lookupReference ${body}`, `command 'lookupreference' ${body}`, `command /lookupReference ${body}`, `command stemma command > lookupReference ${body}`, `find n / all >> node | lookupReference ${body}`]) for (const broken of [false, true]) {
@@ -390,10 +408,18 @@ test('a lookup in a line of the command tool leaves no word of it in a record, a
     assert.doesNotMatch(JSON.stringify([events, chat.transcript, chat.script(), session.state.log]), /sémaphore/, `${line}${broken ? ', broken off' : ''}`);
     if (!broken) assert.equal(requests[2].at(-1).content[0].is_error, true, 'refused in a line');
   }
-  // Any other line keeps the request beside it.
-  const { chat } = run([turnEvents([{ type: 'tool_use', id: 'a', name: 'command', input: { line: 'check n' } }], { stopReason: 'tool_use' }), turnEvents([{ type: 'text', text: 'Fine.' }])]);
-  await chat.send('Check the n');
-  assert.equal(chat.script(), '# request: Check the n\nglyph n\nmaster Light\ncheck n\n# end of request');
+  // The name can arrive with an escape in it.
+  const raw = JSON.stringify({ line: `lookupReference ${body}` }).replace('lookup', '\\u006cookup');
+  const spelt = run([turnEvents([{ type: 'tool_use', id: 'doc', name: 'describe', input: { name: 'n' } }], { stopReason: 'tool_use' }), turnEvents([{ type: 'tool_use', id: 'a', name: 'command', raw }]).slice(0, -2)]);
+  await spelt.chat.send(phrase);
+  assert.match(spelt.chat.script(), /help n|describe n/);
+  assert.doesNotMatch(spelt.chat.script(), /sémaphore/);
+  // Any other line keeps the request beside it, also one that asks what the lookup does.
+  for (const line of ['check n', 'help lookupReference']) {
+    const { chat } = run([turnEvents([{ type: 'tool_use', id: 'a', name: 'command', input: { line } }], { stopReason: 'tool_use' }), turnEvents([{ type: 'text', text: 'Fine.' }])]);
+    await chat.send('Check the n');
+    assert.equal(chat.script(), `# request: Check the n\nglyph n\nmaster Light\n${line}\n# end of request`);
+  }
 });
 
 test("a private phrase in the designer's own message stays out of the request comment and replay", async (t) => {

@@ -146,6 +146,12 @@ const glyphWords = (rest) => wordsOf(rest).flatMap((w) => (w.quoted ? [w.text] :
  */
 const isName = (w, first) => !w.text.startsWith('--') || (w.quoted && first);
 
+/** Refuse a why after a lone -- for a command that keeps none: it would be read as part of the name. @param {string} cmd @param {string} rest */
+function refuseWhy(cmd, rest) {
+  const { body, has } = splitWhy(rest);
+  if (has) throw new Error(`${cmd} takes no why. Write ${`${cmd} ${body.trim()}`.trim()}, or put a name that holds -- in quotes.`);
+}
+
 /**
  * A line's words and its why, which stands after a lone -- or, where it would not read back there, as --why "…".
  * --why is read as a word of its own, never inside a quoted value. Quotes inside a JSON body do not pair as words do,
@@ -438,7 +444,10 @@ export const COMMAND_TABLE = {
     return t.commit(id, opts);
   },
   commit: (c) => COMMAND_TABLE.accept(c),
-  reject: ({ t, rest }) => t.commit(rest ? phraseOf(rest) : undefined, { reject: true }),
+  reject({ t, rest }) {
+    refuseWhy('reject', rest);
+    return t.commit(rest ? phraseOf(rest) : undefined, { reject: true });
+  },
   // undo --turn: every step of the agent's last answer, or none (turnSteps.js).
   undo: ({ t, rest, cmd }) => {
     const flags = takeFlags(rest, ['turn']);
@@ -581,6 +590,7 @@ export const COMMAND_TABLE = {
   projects: ({ t }) => t.project({ action: 'list' }, PERSON),
   new({ t, rest }) {
     // new "Brisa" [--master Regular] [--upm 1000] [--chars A-Z] [--discard]
+    refuseWhy('new', rest);
     const read = wordsOf(rest), toks = read.map((w) => w.text);
     const opts = { discard: false }, words = [];
     const FLAGS = { '--master': 'master', '--upm': 'unitsPerEm', '--chars': 'chars' };
@@ -593,6 +603,7 @@ export const COMMAND_TABLE = {
     return t.project({ action: 'new', name: words.join(' '), ...opts }, PERSON);
   },
   open({ t, rest }) {
+    refuseWhy('open', rest);
     const read = wordsOf(rest), words = read.filter((w, i) => isName(w, i === 0) || w.text !== '--discard'), discard = words.length < read.length;
     return t.project({ action: 'open', project: words.map((w) => w.text).join(' ') || undefined, discard }, PERSON);
   },
@@ -613,7 +624,10 @@ export const COMMAND_TABLE = {
     return t.project({ action: 'checkpoint', name: tokenize(name).join(' ') || undefined, why }, PERSON);
   },
   checkpoints: ({ t }) => t.project({ action: 'checkpoints' }, PERSON),
-  restore: ({ t, rest }) => t.project({ action: 'restore', name: tokenize(rest).join(' ') || undefined }, PERSON),
+  restore({ t, rest }) {
+    refuseWhy('restore', rest);
+    return t.project({ action: 'restore', name: tokenize(rest).join(' ') || undefined }, PERSON);
+  },
   export({ t, rest }) {
     const read = wordsOf(rest), toks = read.filter(isFlag).map((w) => w.text);
     const propose = toks.includes('--propose');
@@ -846,6 +860,8 @@ const bareLine = (line) => line.trim().replace(/^[/>]\s*/, '').replace(/^stemma\
  */
 export function commandEcho(line) {
   if (!/lookupreference/i.test(line)) return line;
+  // A tool's line can hold line ends. It is refused then, but its words must not stay in a record.
+  if (LINE_END.test(line)) return line.split(new RegExp(LINE_END.source, 'g')).some((part) => commandEcho(part) === LOOKUP_SUMMARY) ? LOOKUP_SUMMARY : line;
   // Use the same splitter as dispatch first. An apostrophe inside a name
   // (Kim's) does not open a quote and must not hide the stage that follows.
   const isLookup = (/** @type {string} */ stage) => {
@@ -861,8 +877,20 @@ export function commandEcho(line) {
   return visible.split(/[|;]/).some(isLookup) ? LOOKUP_SUMMARY : line;
 }
 
+/**
+ * Whether a line given to the command tool holds a lookup, or may hold one: then its words stay out of every record and
+ * it does not run. Beyond what commandEcho finds, the name counts before a brace anywhere, and outside quotes and the
+ * why anywhere but as the one word that help is asked about.
+ * @param {string} line
+ */
+export function holdsLookup(line) {
+  if (!/lookupreference/i.test(line)) return false;
+  if (commandEcho(line) === LOOKUP_SUMMARY || /lookupreference\W*\{/i.test(line)) return true;
+  return line.split(new RegExp(LINE_END.source, 'g')).some((part) => /lookupreference/i.test(hideQuoted(splitWhy(part).body)) && !/^(?:help|describe|man|define)\s+lookupreference$/i.test(bareLine(part)));
+}
+
 /** The line of a command call for a transcript: a lookup's words left out, and on one line also when it was given on more. @param {string} line */
-export const toolLineEcho = (line) => commandEcho(line).replace(/[\n\r\u2028\u2029]+/g, ' ⏎ ');
+export const toolLineEcho = (line) => (holdsLookup(line) ? LOOKUP_SUMMARY : line.replace(/[\n\r\u2028\u2029]+/g, ' ⏎ '));
 
 /** A line that is one find and nothing else, as it can be run again; null for any other, such as a find piped on or followed by an edit. @param {string} line */
 export function findLine(line) {
@@ -926,11 +954,16 @@ export async function runToolLine(session, line, { record = true, by = 'agent', 
   const text = bareLine(line);
   if (LINE_END.test(text) || commandParts(text, ';')) throw new Error('Give one command, or one pipeline joined with |. Run the next one in a call of its own.');
   if (!text || text.startsWith('#')) throw new Error('Give a command, such as check n. A # line is a note for the session script and runs nothing.');
-  const words = commandEcho(text) === LOOKUP_SUMMARY ? ['lookupreference'] : (commandParts(text, '|') ?? [text]).map((stage) => stage.split(/\s/)[0].toLowerCase());
-  for (const cmd of words) {
-    const whose = Object.hasOwn(COMMAND_TABLE, cmd) ? commandSpec(cmd).whose : 'anyone'; // a word that is no command gets runCommand's error
+  const stages = holdsLookup(text) ? ['lookupreference'] : commandParts(text, '|') ?? [text];
+  for (const stage of stages) {
+    const cmd = stage.split(/\s/)[0].toLowerCase(), rest = stage.slice(cmd.length).trim();
+    const spec = Object.hasOwn(COMMAND_TABLE, cmd) ? commandSpec(cmd) : /** @type {import('./commandSpecs.js').CommandSpec} */ ({ whose: 'anyone' }); // a word that is no command gets runCommand's error
+    const { whose } = spec;
     if (!whose) throw new Error(`${cmd}: its declaration does not say whose step it is, so it does not run here (src/agent/commandSpecs.js)`);
     if (typeof whose === 'object') throw new Error(`${cmd} does not run in this tool: ${whose.refused}.`);
+    if (spec.refusedNamed && rest) throw new Error(`${cmd} with a name does not run in this tool: ${spec.refusedNamed}.`);
+    // A command that takes free text reads another command after ; or | as text, and says it went well.
+    if (spec.freeText && (splitTop(rest, ';').length > 1 || splitTop(rest, '|').length > 1 || (cmd === 'scene' && hideQuoted(splitWhy(rest).body).includes(';')))) throw new Error(`${cmd}: put a text that holds ; or | in quotes. Run the next command in a call of its own.`);
   }
   return runCommand(session, line, { record, by, turn });
 }

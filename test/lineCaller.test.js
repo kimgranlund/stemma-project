@@ -181,7 +181,7 @@ test('the command table says what is the designer\'s step for an MCP client and 
     [[], 'status'], [[], 'find n / all >> corner'], [[], 'select --ids n4'], [[], 'inspect n4'], [[], 'measure x n4'], [[], 'uses n'], [[], 'metrics n'], [[], 'kerning n'],
     [[], 'spacing refresh'], [[], 'interpolate n'], [[], 'landmarks n'], [[], 'anatomy n'], [[], EDIT], [[], 'edit setSystem case=upper values={"stem":90} -- s', true], [[], 'edit setSkeleton glyph=n skeleton=null -- f', true], [[], 'glyph o'], [[], 'master Bold'], [[], 'masters all'],
     [[WIDER], 'accept $p1', true], [[WIDER], 'reject $p1', true], [[`# by guest`, WIDER], 'reject $p1'], [[EDIT], 'undo', true], [[], 'history'], [[], 'check n'], [[], 'help'], [[], 'define stem'],
-    [[], TREATED], [[], 'cuts n'], [[TREATED], 'tune t1 --depth 30 -- u'], [[], 'recipes n=ntilde --build -- r'], [[], 'draw K -- k'], [[], 'system set stem=90 --case upper -- s'],
+    [[], TREATED], [[], 'cuts n'], [[TREATED], 'tune t1 --depth 30 -- u'], [[], 'recipes n=ntilde --build -- r'], [[], 'draw K -- k'], [[], 'system set stem=90 --case upper -- s', true], [[], 'system name wide=2*stem --case upper -- s', true], [[], 'system show'],
     [[], 'project list'], [[], 'project save'], [['save'], 'project copy Spare', true], [TWO, 'project open @first', true], [[], 'save'], [[], 'save --as Spare', true], [[], 'projects'], [[], 'new Zed', true], [TWO, 'open @first', true],
     [[], 'storage'], [[], 'checkpoint A'], [[], 'checkpoints'], [['checkpoint A', EDIT], 'restore A'], [[], 'export otf'], [[], 'words'], [[], 'skill ink-traps'], [[], 'skills'],
     [[], `writeSkill ${SKILL}`], [[], 'ask {"question":"Which?","choices":["a","b"]}'], [[WIDER, 'propose setWidth width=650 -- v'], 'ask {"question":"Which?","variants":["$p1","$p2"]}', true], [[], 'sample save EVE EVE'], [[], 'derive set Light --angle 9'], [[], 'gap off'],
@@ -306,11 +306,11 @@ test('an operation for a line only: refused as a step of the edit tool and to an
   }
   // One an MCP client proposed and the project kept opens again as the client's, held.
   const kept = setup();
-  await runToolLine(kept.session, 'system set stem=90 --case upper -- Stem', { by: 'mcp' });
+  await runToolLine(kept.session, 'draw K -- A K', { by: 'mcp' });
   await kept.run('save');
   const [{ name }] = await kept.run('projects');
   const opened = await kept.run(`open ${JSON.stringify(name)}`);
-  assert.deepEqual([...kept.session.state.proposals.values()].map((p) => [p.why, p.by]), [['Stem', 'mcp']], JSON.stringify(opened));
+  assert.deepEqual([...kept.session.state.proposals.values()].map((p) => [p.why, p.by]), [['A K', 'mcp']], JSON.stringify(opened));
 });
 
 test('both spellings of a why count, and a plan needs none', async () => {

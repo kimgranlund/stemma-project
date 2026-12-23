@@ -291,7 +291,7 @@ export function editTools(shared) {
       for (const st of steps) checkStep(st); // one envelope (A2), before anything reads a step
       for (const st of steps) registry.get(st.op); // an unknown operation fails before anything runs
       const kept = !toolSteps && asksDesigner(caller) && !(line && landsChanges(caller)) ? steps.find((st) => registry.get(st.op).agent === 'line') : null;
-      if (kept) throw new Error(`edit: ${callerLabel(caller)} may not run ${kept.op} as a step of its own. ${landsChanges(caller) ? `Give it to command as a line, such as edit ${kept.op} … -- why.` : kept.op === 'setSystem' ? 'The command system set does it, as in system set stem=90 --case upper -- Heavier.' : 'draw keeps the skeleton of the letter it draws.'} describe() lists the operations edit takes.`);
+      if (kept) throw new Error(`edit: ${callerLabel(caller)} may not run ${kept.op} as a step of its own. ${landsChanges(caller) ? `Give it to command as a line, such as edit ${kept.op} … -- why.` : kept.op === 'setSystem' ? "It is the designer's step: name the line, and ask the designer to run it." : 'draw keeps the skeleton of the letter it draws.'} describe() lists the operations edit takes.`);
       // Only draw knows that an outline came from a skeleton; a step that says so would let a redraw take a hand drawing away.
       if (!toolSteps && steps.some((st) => st.op === 'setSkeleton' && st.args?.drawn)) throw new Error('setSkeleton: drawn is for draw and system redraw to say; leave it out, and name the glyph to draw it from the skeleton, as in system redraw H.');
       // An image is placed by its hash: one the chat was never sent, or the project does not hold, would draw nothing.
