@@ -107,7 +107,7 @@ let activeTool = 'select';
 // the split half session.state.split, each on its own stage with its own zoom and tools. Both read and
 // edit the one session, so they share the font, the history, the glyph, the master and the selection.
 const editingScene = (id) => (sceneById(id)?.canvas ? sceneById(id).id : null);
-const halfOptions = { session, tool: () => activeTool, requestRender, onStatus, onEmptyClick: switchInScene, onFit: (half) => fit(half), onRelease: (half) => refit(half) };
+const halfOptions = { session, tool: () => activeTool, requestRender, onStatus, onEmptyClick: switchInScene, onFit: (half) => fit(half), onRelease: released };
 const halves = {
   main: createStageHalf({ ...halfOptions, name: 'main', svg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('stage'))), scene: () => editingScene(session.state.scene), focused: () => workHalf() === halves.main }),
   split: createStageHalf({ ...halfOptions, name: 'split', svg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('stage-split'))), scene: () => editingScene(session.state.split), focused: () => workHalf() === halves.split }),
@@ -323,6 +323,25 @@ function barCovers(half) {
   return bar ? Math.max(0, half.svg.getBoundingClientRect().bottom - bar.top) : 0;
 }
 
+/** The view of the half in work for a panel to keep, with where it was: a zoom means nothing in another half or scene. @returns {import('./ui/panels/index.js').KeptView} */
+function keptView() {
+  const half = workHalf(), { zoom, tx, ty } = half.view;
+  return { zoom, tx, ty, fitted: stillFitted(half), half: half.name, scene: half.scene(), split: !!session.state.split };
+}
+/**
+ * Put back a view a panel kept, in its own half and scene. One left fitted is fitted to the half as it is now, and so is
+ * one whose place is gone, or where Split has opened or closed since, which fits a zoomed view anyway. Another is
+ * held through the glyph effect's own fit.
+ */
+function restoreView(/** @type {import('./ui/panels/index.js').KeptView} */ v) {
+  const half = halves[v.half];
+  if (v.fitted || !v.scene || half.scene() !== v.scene || !!session.state.split !== v.split) { fit(); return; }
+  half.view.set(v);
+  keepView = half;
+  requestAnimationFrame(() => { keepView = null; }); // the effect reads it before the next frame; with the same glyph in view it never runs
+  requestRender();
+}
+
 /** Fit one half's scene to its box, above the floating bar. */
 function fit(half = workHalf()) {
   if (!half.scene()) return;
@@ -335,6 +354,22 @@ function refit(half) {
   if (!half.scene()) return;
   refitHalf(half, session, barCovers(half));
   requestRender();
+}
+
+/**
+ * The pane the agent asked for while a pointer was held on a stage (null closes), undefined for none. A docked pane moves
+ * the canvas's left edge, and with it the drawing from under the pointer, so the pane waits for the release as the fit does.
+ * @type {string | null | undefined}
+ */
+let latePane;
+function openAgentPane(/** @type {string | null} */ name) {
+  if (halves.main.held || halves.split.held) latePane = name;
+  else layout.openPane(name);
+}
+/** The last pointer pressed on a half was let go: the pane that waited opens, then the scene is fitted to what is left. */
+function released(half) {
+  if (latePane !== undefined && !halves.main.held && !halves.split.held) layout.openPane(latePane);
+  refit(half);
 }
 
 /** Fit every editing half but one (the half whose own click changed what it shows). */
@@ -505,8 +540,9 @@ let problems = null; // mounted below; the saved tab can be Problems, so onTab m
 layout = mountLayout({
   panels: PANELS,
   // A panel that navigates (Components' Back) puts the viewport back as the designer left it.
-  panelContext: { session, ui, viewport: { get: () => { const v = workHalf().view; return { zoom: v.zoom, tx: v.tx, ty: v.ty }; }, set: (v) => { workHalf().view.set(v); requestRender(); }, fit: () => fit() } },
+  panelContext: { session, ui, viewport: { get: keptView, set: restoreView, fit: () => fit() } },
   onPane(name) {
+    latePane = undefined; // the last pane asked for wins, whoever asked
     session.canvas.setUi({ pane: name });
     if (name === 'glyphs') renderGlyphList();
     if (name === 'find') findMatches.draw();
@@ -520,7 +556,7 @@ layout = mountLayout({
 // The view tool asks the page for what only the page holds (src/agent/canvasSide.js requestUi): the
 // open pane, the right tab, the canvas tool and the zoom. Each goes through the same call a click makes.
 session.canvas.handleUiRequests((req) => {
-  if (req.pane !== undefined) layout.openPane(req.pane);
+  if (req.pane !== undefined) openAgentPane(req.pane);
   if (req.tab !== undefined) layout.selectTab(req.tab);
   if (req.tool !== undefined) setTool(req.tool);
   if (req.run) pageAction(req.run);

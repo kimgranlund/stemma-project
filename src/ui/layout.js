@@ -442,7 +442,7 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
     setAgentOpen(false);
   }
   agentBtn?.addEventListener('click', () => setAgentOpen(!agentOpen), { signal });
-  right?.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.narrow && agentOpen) { setAgentOpen(false); agentBtn.focus(); } }, { signal });
+  right?.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.isComposing && state.narrow && agentOpen) { setAgentOpen(false); agentBtn.focus(); } }, { signal });
   // Escape on a control that a floating pane hides folds the pane and leaves focus on the control (WCAG 2.2, 2.4.11,
   // docs/design/screen-layout.md, 22 December 2026). Heard as the key leaves the layout: after a menu or a field that
   // used it, and before the canvas's own Escape on the window, which would deselect as well. Two panes that hide it
