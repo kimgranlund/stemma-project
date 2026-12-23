@@ -205,6 +205,13 @@ async function typedElsewhere(browser) {
   const angle = (s) => s.tools.edit([{ op: 'setTreatmentParams', args: { id: s.layer.treatments[0].id, set: { angle: 10 } } }], { why: 'The agent turns the hatch' });
   const all = (s) => s.canvas.setAllMasters(true);
   const placed = (s) => { s.tools.edit([{ op: 'addComponent', args: { base: 'o', transform: [1, 0, 0, 1, 900, 0] } }], { why: 'Place o' }); s.canvas.setSelection([s.layer.components.at(-1).id]); };
+  /** Sets kerning in Light: o for the pair n o, v for o v and n for v n. */
+  const kernAs = (to) => `(s) => s.tools.edit(${JSON.stringify(Object.entries(to).map(([k, value]) => ({ op: 'setKerningPair', args: { first: { o: 'n', v: 'o', n: 'v' }[k], second: k, value, masters: ['m-light'] } })))}, { why: 'The agent kerns' })`;
+  const trio = (s) => s.tools.edit([['n', 'o', -10], ['o', 'v', -40], ['v', 'n', 20]].map(([first, second, value]) => ({ op: 'setKerningPair', args: { first, second, value, masters: ['m-light'] } })), { why: 'Kern' });
+  const byValue = async (s) => { trio(s); await new Promise((r) => setTimeout(r, 60)); document.querySelector('[data-sort="value"]').click(); };
+  const even = (s) => s.tools.edit([{ op: 'setKerningPair', args: { first: 'n', second: 'o', value: -10, masters: ['m-light', 'm-bold'] } }], { why: 'Kern' });
+  const inV = (s) => s.tools.edit([{ op: 'moveNodes', args: { ids: ['n2'], dx: 5, dy: 0 } }], { glyph: 'v', why: 'The agent moves a node of v' });
+  const otherCut = (s) => s.tools.edit([{ op: 'setTreatmentParams', args: { id: s.layer.treatments[1].id, set: { weight: 9 } } }], { why: 'The agent changes the other cut' });
   const stay = () => {}, next = (s) => s.canvas.setSelection(['n4']);
   /** @type {[string, string | null, Function, string, (string | Function)[], Record<string, unknown>, string?][]} */
   const again = [
@@ -225,6 +232,17 @@ async function typedElsewhere(browser) {
       ...['', '-'].flatMap((text) => [[`${w}, "${text}" writes nothing`, pane, point, field, [text, '[Tab]'], {}], [`${w}, "${text}" brings the value back`, pane, point, field, [text, '[Tab]'], { shows: '80' }]]),
       [`${w}, a component's x left blank`, pane, placed, field, ['', '[Tab]'], { shows: '900' }],
     ]),
+    // Kerning and the cuts keep a waiting value too (#961), its row, text and focus with their pair wherever the sort puts it.
+    ...[['a node', away, { 'n/m-light/n4': 'moved' }], ['another glyph', inV, { 'v/m-light/n2': 'moved' }], ['another pair', kernAs({ v: -5 }), { 'm-light o v': -5 }]].flatMap(([w, edit, also]) => [
+      [`kerning, ${w} edited meanwhile`, 'kerning', trio, K, ['33', edit, '[Tab]'], { 'm-light n o': 33, ...also }],
+      [`cut, ${w} edited meanwhile`, 'treatments', async (s) => { await fills(s); trio(s); }, A, ['33', edit, '[Tab]'], { proposal: 1 }],
+    ]),
+    ['cut, the other cut edited meanwhile', 'treatments', fills, A, ['33', otherCut, '[Tab]'], { proposal: 1 }],
+    ...[['down', { v: 50 }], ['up', { n: -50 }], ['both ways', { v: 50, n: -50 }]].map(([w, to]) => [`kerning by value, other pairs moved ${w}`, 'kerning', byValue, K, ['33', kernAs(to), '[4]', '[Enter]'], { 'm-light n o': 334, ...(to.v && { 'm-light o v': to.v }), ...(to.n && { 'm-light v n': to.n }) }]),
+    ['kerning, the same pair edited meanwhile', 'kerning', trio, K, ['33', kernAs({ o: -15 }), '[Tab]'], { 'm-light n o': -15 }],
+    ['kerning, a master with the same value', 'kerning', even, K, ['33', bold, '[Tab]'], {}],
+    ['kerning, a master with the same value shows it', 'kerning', even, K, ['33', bold], { shows: '-10' }],
+    ['kerning, another font shows its value', 'kerning', trio, K, ['33', font], { shows: '-10' }],
     ['cut, its parameter edited meanwhile', 'treatments', fills, A, ['33', angle, '[Tab]'], { proposal: 0 }],
     ...[['Info', null, point, X, '80.4', '80'], ['Info', null, point, X, '79.6', '80'], ['kerning', 'kerning', kern, K, '-10.0', '-10'], ['width', null, two, W, '200.4', '200'], ['cut', 'treatments', fills, A, '999', '0']]
       .map(([w, pane, first, field, text, shows]) => [`${w}, ${text} entered shows what holds`, pane, first, field, [text, '[Enter]'], { shows }]),
@@ -235,15 +253,15 @@ async function typedElsewhere(browser) {
     await page.goto(url);
     await page.waitForFunction(() => window.stemma?.session);
     if (pane) await openPane(page, pane);
-    const act = (fn) => page.evaluate(`(async () => { await (${fn})(window.stemma.session); })()`);
+    const helpers = `const trio = ${trio}, fills = ${fills};`, act = (fn) => page.evaluate(`(async () => { ${helpers} await (${fn})(window.stemma.session); })()`);
     await act(prepare);
     await page.waitForTimeout(60);
     const before = await now(), sets = () => page.evaluate(() => window.stemma.session.state.undoStack.filter((e) => e.label.startsWith('Set Tall')).length);
     let into = field;
     for (const step of steps) {
-      if (typeof step === 'function') { await act(step); if (then) into = then; }
+      if (typeof step === 'function' || step.startsWith('(s)')) { await act(step); if (then) into = then; }
       else if (step === '[blur]') await page.evaluate(() => document.activeElement?.blur());
-      else if (step === '[Enter]' || step === '[Tab]') await page.keyboard.press(step.slice(1, -1));
+      else if (/^\[(Enter|Tab|\d)\]$/.test(step)) await page.keyboard.press(step.slice(1, -1));
       else if (step === '[up]') await page.mouse.up();
       else if (step === '[down]') { const b = await page.locator(field).boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.mouse.move(b.x + b.width / 4, b.y + b.height / 2, { steps: 3 }); }
       else { await page.locator(into).click(); await page.keyboard.press('ControlOrMeta+a'); await (step ? page.keyboard.type(step) : page.keyboard.press('Backspace')); }
@@ -251,7 +269,7 @@ async function typedElsewhere(browser) {
     }
     const after = await now();
     const keys = Object.keys(after.at).filter((k) => before.at[k] !== after.at[k]);
-    const got = 'shows' in want ? { shows: await page.locator(field).inputValue() } : 'sliders' in want ? { sliders: await sets() } : 'proposal' in want ? { proposal: keys.length } : Object.fromEntries(keys.map((k) => [k, want[k] === 'moved' ? 'moved' : after.at[k]]));
+    const got = 'shows' in want ? { shows: await page.locator(field).inputValue() } : 'sliders' in want ? { sliders: await sets() } : 'proposal' in want ? { proposal: keys.filter((k) => typeof after.at[k] === 'string').length } : Object.fromEntries(keys.map((k) => [k, want[k] === 'moved' ? 'moved' : after.at[k]]));
     const same = (o) => JSON.stringify(Object.entries(o).sort());
     check(same(got) === same(want) && !errors.length, `a value typed again: ${what}`, JSON.stringify({ got, want, errors }));
     errors.length = 0;

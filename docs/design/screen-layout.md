@@ -156,6 +156,9 @@ The agent asks with its `ask` tool (CLI `ask {json}`): a question, 2 to 6 choice
 
 ## Decisions
 
+- **2026-12-23. Kerning and a cut's parameter keep a value waiting through an edit elsewhere (#961),** as Selection and Info do: an edit of another node, glyph, pair or cut. Measured in Chromium and in Playwright's WebKit on macOS.
+  - **It is dropped** when that same value is edited, when the pair or the cut goes, when another cut is picked, when another font is opened, and when the master changes to one that has the pair too, with the same value or another.
+  - **Sorted by value, the row may move while someone types.** The text and the focus stay with their pair.
 - **2026-12-23. Selection and Info have the same x and y fields (#954, #955).** Both draw `coordinateInput` in `src/ui/inspector.js`. Measured in Chromium and in Playwright's WebKit on macOS.
   - **A blank, or text that is no number, writes nothing** and the old value comes back. In Info it moved the point to 0.
   - **An edit elsewhere in the font keeps a value waiting,** an undo or an edit by the agent too. In Selection any edit dropped it. An edit of that same coordinate still drops it, in both.
