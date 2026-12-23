@@ -229,12 +229,12 @@ test('a drag stops where it was while its canvas is hidden, moved or another sce
       const where = `${name}${back ? ', then back' : ''}`;
       const ac = new AbortController();
       const s = createSession({ font: createSampleFont(), glyph: 'n' });
-      let rect = home, shows = 'letter', tool = 'select';
+      let rect = home, shows = 'letter', tool = 'select', clicks = 0;
       const input = /** @type {any} */ (Object.assign(new EventTarget(), { ownerDocument: doc, setPointerCapture() {}, getBoundingClientRect: () => rect }));
       const place = pressPlace({ input, svg: input, shows: () => shows, held: () => presses.held, signal: ac.signal });
       const view = createView({ zoom: 0.5, tx: 100, ty: 500, away: place.away });
       const shared = { session: s, view, input, requestRender() {} };
-      const select = createSelectTool({ ...shared, isActive: () => tool === 'select' });
+      const select = createSelectTool({ ...shared, isActive: () => tool === 'select', onEmptyClick: () => { clicks++; } });
       const pen = createPenTool({ .../** @type {any} */ (shared), isActive: () => tool === 'pen' && shows !== 'null', signal: ac.signal });
       const presses = holdPresses(input, page, () => {}, ac.signal);
       const send = (/** @type {string} */ type, /** @type {number} */ x, /** @type {number} */ y) => {
@@ -257,6 +257,12 @@ test('a drag stops where it was while its canvas is hidden, moved or another sce
       assert.deepEqual([p.x, p.y, s.state.undoStack.length], [290 + moved, 505, 1], `${where}: a point, as one undo step`);
       drag(20, 620);
       assert.deepEqual([...s.state.selection], [], `${where}: a marquee over nothing selects nothing`);
+      send('pointerdown', 398, 292); rect = there; shows = scene; send('pointerup', 398, 292); rect = home; shows = 'letter';
+      assert.equal(clicks, follows ? 1 : 0, `${where}: a press on empty canvas is a click where it began`);
+      // A press whose release was never heard, then another once the canvas has changed: the new one begins there.
+      send('pointerdown', 398, 292); rect = there; shows = scene; send('pointerdown', 500, 292);
+      assert.equal(view.holding, false, `${where}: the press after a lost release is not held`);
+      send('pointerup', 500, 292); rect = home; shows = 'letter';
       tool = 'pen';
       drag(300, 250);
       const ends = () => /** @type {any[]} */ (pen.overlay()).filter((o) => o.cls === 'pen-handle').map((o) => o.p.x).sort((a, b) => a - b);

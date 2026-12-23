@@ -95,9 +95,10 @@ export function createStageHalf({ name, svg, session, scene, focused, tool, clip
  */
 export function pressPlace({ input, svg, shows, held, signal }) {
   let at = { shows: '', left: 0, top: 0 };
-  // Captured, so that it comes before the press counts as held. A second finger does not move the start.
-  input.addEventListener('pointerdown', () => {
-    if (held()) return;
+  // Captured, so that it comes before the press counts as held. A second finger does not move the start; a first pointer
+  // pressed while one is held takes over from a press whose release was never heard (holdPresses), so it does.
+  input.addEventListener('pointerdown', (/** @type {any} */ e) => {
+    if (held() && !e.isPrimary) return;
     const { left, top } = svg.getBoundingClientRect();
     at = { shows: shows(), left, top };
   }, { capture: true, signal });

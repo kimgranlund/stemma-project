@@ -385,6 +385,18 @@ async function run(browser, scheme) {
     await page.evaluate(() => stemma.session.tools.history('undo'));
   }
   await page.setViewportSize({ width: 1280, height: 800 });
+  // A press on empty canvas let go in another scene is no click on what stands there now.
+  const beside = await page.evaluate(() => new Promise((done) => {
+    stemma.session.canvas.setScene('letter');
+    setTimeout(() => { stemma.session.canvas.requestUi({ zoom: 'fit' }); const { svg, view } = stemma.halves.main, r = svg.getBoundingClientRect(), at = view.toScreen(760, 250); done({ x: r.left + at.x, y: r.top + at.y }); }, 400);
+  }));
+  await page.mouse.move(beside.x, beside.y);
+  await page.mouse.down();
+  const editing = await page.evaluate(() => { const s = stemma.session; const at = `${s.state.glyph} ${s.state.master}`; s.canvas.setScene('masters'); return at; });
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+  const thenOn = await page.evaluate(() => `${stemma.session.state.glyph} ${stemma.session.state.master}`);
+  if (thenOn !== editing) midDrag.push({ change: 'a press on empty canvas, then Masters', got: thenOn, want: editing });
   await page.evaluate(() => { const { canvas } = stemma.session; canvas.setSplit(null); canvas.setScene('letter'); canvas.setSelection([]); });
   if (midDrag.length) fail(`${scheme}: a drag whose canvas went or moved ${JSON.stringify(midDrag)}`);
   else ok(`${scheme}: a drag whose canvas goes (Proof), changes (Line, Split) or moves (a narrower window) stops where it was, as one undo step, and follows again once it is back`);

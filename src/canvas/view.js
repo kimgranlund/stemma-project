@@ -10,6 +10,7 @@ export function createView({ zoom = 0.6, tx = 100, ty = 600, away = () => false 
   const v = { zoom, tx, ty };
   /** The last point read on the canvas. @type {{ x: number, y: number } | null} */
   let last = null;
+  let holding = false;
   return {
     get zoom() { return v.zoom; },
     get tx() { return v.tx; },
@@ -23,9 +24,12 @@ export function createView({ zoom = 0.6, tx = 100, ty = 600, away = () => false 
      */
     eventToModel(e, el) {
       const r = (el.ownerSVGElement ?? el).getBoundingClientRect();
-      if (!last || !away(r)) last = { x: (e.clientX - r.left - v.tx) / v.zoom, y: -(e.clientY - r.top - v.ty) / v.zoom };
+      holding = !!last && away(r);
+      if (!holding) last = { x: (e.clientX - r.left - v.tx) / v.zoom, y: -(e.clientY - r.top - v.ty) / v.zoom };
       return { ...last };
     },
+    /** Whether the last event came while that canvas was away, so that its point is a held one. */
+    get holding() { return holding; },
     /** Screen pixels to font units at the current zoom. */
     units(px) { return px / v.zoom; },
     pan(dx, dy) { v.tx += dx; v.ty += dy; },
