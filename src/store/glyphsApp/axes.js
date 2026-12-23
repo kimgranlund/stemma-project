@@ -28,6 +28,12 @@ function param(list, name) {
 /** fontTools' floatToFixedToFloat(v, 16): the value as fvar can hold it. */
 const fixed16 = (v) => Math.round(v * 65536) / 65536;
 
+/** Whether fvar can hold a user value: a Fixed, 32 bits with 16 of fraction (OpenType 1.9.1, fvar and "Data types", read 22 December 2026). @param {number} v */
+export const fitsAxis = (v) => { const n = Math.round(v * 65536); return n >= -(2 ** 31) && n < 2 ** 31; };
+
+/** What axisNumbers.js found: on an instance, the axes, by number, whose map it makes no point of; on a master, the axes it has no Axis Location for; on the font, the axes read without any Axis Location and without the Axis Mappings. */
+export const REPLACED = Symbol('replaced'), NO_LOCATION = Symbol('no location'), NO_LOCATIONS = Symbol('no locations'), NO_MAPPING = Symbol('no mapping');
+
 /** fontTools.varLib.models.piecewiseLinearMap. */
 export function piecewiseLinearMap(v, mapping) {
   const keys = Object.keys(mapping).map(Number).sort((a, b) => a - b);
@@ -46,7 +52,7 @@ function userLocFromCode(tag, value) {
   const lookup = (codes, v) => codes[v] ?? codes[String(v).split(/\s+/).join('')] ?? Object.entries(codes).find(([k]) => k.replace(/\s+/g, '') === String(v).replace(/\s+/g, ''))?.[1];
   if (tag === 'wght') {
     const n = value === undefined || value === null ? 400 : /^-?\d+(\.\d+)?$/.test(String(value)) ? Math.trunc(Number(value)) : lookup(WEIGHT_CODES, value);
-    return n == null ? null : n;
+    return Number.isFinite(n) ? n : null;
   }
   const c = value === undefined || value === null ? 5 : /^\d+$/.test(String(value)) ? Number(value) : lookup(WIDTH_CODES, value);
   return c == null ? null : WIDTH_CLASS_TO_VALUE[c] ?? null;
@@ -56,7 +62,7 @@ function userLocFromCode(tag, value) {
  * glyphsLib's AxisDefinition for each axis: { name, tag, index }. A master or instance is
  * { axesValues, customParameters, weightClass?, widthClass?, isInstance }.
  */
-function designLoc(obj, axis) {
+export function designLoc(obj, axis) {
   const v = obj.axesValues?.[axis.index];
   return v === undefined ? (axis.index < 2 ? 100 : 0) : numberOr(v, 0);
 }
@@ -76,14 +82,15 @@ function userLoc(obj, axis) {
     const v = userLocFromCode(axis.tag, code);
     if (v != null) u = v;
     const cls = param(obj.customParameters, axis.tag === 'wght' ? 'weightClass' : 'widthClass');
-    if (cls !== undefined) u = axis.tag === 'wght' ? Math.trunc(Number(cls)) : WIDTH_CLASS_TO_VALUE[Math.trunc(Number(cls))] ?? u;
+    if (cls !== undefined && Number.isFinite(Number(cls))) u = axis.tag === 'wght' ? Math.trunc(Number(cls)) : WIDTH_CLASS_TO_VALUE[Math.trunc(Number(cls))] ?? u;
   }
   const al = axisLocationCP(obj, axis);
   return al == null ? u : al;
 }
 
 const isIdentity = (m) => Object.entries(m).every(([u, d]) => Number(u) === d);
-const covers = (m, locs) => Object.keys(m).length > 0 && Math.min(...Object.values(m)) <= Math.min(...locs) && Math.max(...locs) <= Math.max(...Object.values(m));
+/** Whether design values reach from the lowest location to the highest. @param {number[]} design @param {number[]} locs */
+export const covers = (design, locs) => design.length > 0 && Math.min(...design) <= Math.min(...locs) && Math.max(...locs) <= Math.max(...design);
 const reverse = (m) => Object.fromEntries(Object.entries(m).sort((a, b) => Number(a[0]) - Number(b[0])).map(([u, d]) => [d, Number(u)]));
 const interpolatedUserLoc = (m, d) => fixed16(piecewiseLinearMap(d, reverse(m)));
 
@@ -101,7 +108,7 @@ function extendToMasters(tag, mapping, masterLocs) {
     const [[d0, u0], [d1, u1]] = seg;
     if (!(d0 < d1 && u0 !== u1)) return null;
     const u = fixed16(u0 + ((d - d0) * (u1 - u0)) / (d1 - d0));
-    if (!valid(u)) return null;
+    if (!valid(u) || !fitsAxis(u)) return null;
     out[u] = d;
   }
   return out;
@@ -118,7 +125,7 @@ function trimToMasters(mapping, masterLocs) {
 const sameMapping = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([u, d]) => b[u] === d);
 
 /** Is an instance built? Glyphs reads both exports = 0 and active = 0 as off; variable-font settings are not instances. */
-function instanceActive(inst) {
+export function instanceActive(inst) {
   return String(inst.exports ?? '1') !== '0' && String(inst.active ?? '1') !== '0' && inst.type !== 'variable';
 }
 
@@ -129,38 +136,40 @@ function instanceActive(inst) {
  */
 export function designspaceAxes(src, axes, masters, def) {
   const custom = param(src.customParameters, 'Axis Mappings');
-  const instances = (src.instances ?? []).filter(instanceActive).map((i) => ({ ...i, isInstance: true }));
+  const active = (src.instances ?? []).filter(instanceActive).map((i) => ({ ...i, isInstance: true }));
   const usesAxisLocation = axes.length > 0 && masters.every((m) => Array.isArray(param(m.customParameters, 'Axis Location')));
   const out = [];
   const unmapped = new Set();
   axes.forEach((a, index) => {
     const axis = { ...a, index };
+    const instances = active.filter((i) => !i[REPLACED]?.includes(index)); // a value put in for one that cannot be read maps nothing
     const masterLocs = masters.map((m) => designLoc(m, axis));
     const regularDesign = designLoc(def, axis);
     let mapping, regularUser, wanted = false;
-    if (custom && typeof custom === 'object') {
-      if (!custom[axis.tag]) return; // glyphsLib skips an axis the Axis Mappings leave out
+    const mapped = custom && typeof custom === 'object';
+    if (mapped && !custom[axis.tag]) return; // glyphsLib skips an axis the Axis Mappings leave out
+    if (mapped && !src[NO_MAPPING]?.has(axis.tag) && Object.keys(custom[axis.tag]).length) {
       mapping = Object.fromEntries(Object.entries(custom[axis.tag]).map(([u, d]) => [Number(u), numberOr(d)]));
       regularUser = piecewiseLinearMap(regularDesign, reverse(mapping));
-    } else if (usesAxisLocation) {
+    } else if (usesAxisLocation && !src[NO_LOCATIONS]?.has(axis.name)) {
       mapping = {};
-      for (const m of masters) mapping[userLoc(m, axis)] = designLoc(m, axis);
+      for (const m of masters) if (!m[NO_LOCATION]?.includes(axis.name)) mapping[userLoc(m, axis)] = designLoc(m, axis);
       for (const i of instances) { const u = axisLocationCP(i, axis); if (u != null) mapping[u] = designLoc(i, axis); }
       const trimmed = trimToMasters(mapping, masterLocs);
       if (!sameMapping(trimmed, mapping)) unmapped.add(axis.tag);
       mapping = trimmed;
-      regularUser = userLoc(def, axis);
+      regularUser = def[NO_LOCATION]?.includes(axis.name) ? piecewiseLinearMap(regularDesign, reverse(mapping)) : userLoc(def, axis);
     } else {
       const fromInstances = {};
       for (const i of instances) { const u = userLoc(i, axis); if (u != null) fromInstances[u] = designLoc(i, axis); }
       const fromMasters = Object.fromEntries(masterLocs.map((d) => [d, d]));
       let unm = false;
       if (!Object.keys(fromInstances).length) mapping = fromMasters;
-      else if (isIdentity(fromInstances)) { mapping = fromMasters; unm = !covers(fromMasters, Object.values(fromInstances)); }
+      else if (isIdentity(fromInstances)) { mapping = fromMasters; unm = !covers(Object.values(fromMasters), Object.values(fromInstances)); }
       else {
         let im = fromInstances;
         let usable = true;
-        if (!covers(im, masterLocs)) { const ext = extendToMasters(axis.tag, im, masterLocs); if (ext) im = ext; else { mapping = fromMasters; unm = true; usable = false; } }
+        if (!covers(Object.values(im), masterLocs)) { const ext = extendToMasters(axis.tag, im, masterLocs); if (ext) im = ext; else { mapping = fromMasters; unm = true; usable = false; } }
         if (usable) {
           mapping = trimToMasters(im, masterLocs);
           unm = !sameMapping(mapping, im);
@@ -249,16 +258,16 @@ export function designspaceInstances(src, axes, kept, unmapped, family) {
  * @param {any} src the .glyphs document
  * @param {{ name: string }[]} kept the designspace axes
  * @param {string} family the font's family name
- * @returns {{ name: string, filename: string, axes: string[], info: Record<string, any>, mapped: Set<string> }[]}
+ * @returns {{ name: string, number: number, filename: string, axes: string[], info: Record<string, any>, mapped: Set<string> }[]} number: which instance of the file it is, from 1
  */
 export function variableFontSettings(src, kept, family) {
-  return (src.instances ?? []).filter((inst) => inst.type === 'variable' && String(inst.exports ?? '1') !== '0' && String(inst.active ?? '1') !== '0').map((inst) => {
+  return (src.instances ?? []).map((inst, i) => ({ inst, number: i + 1 })).filter(({ inst }) => inst.type === 'variable' && String(inst.exports ?? '1') !== '0' && String(inst.active ?? '1') !== '0').map(({ inst, number }) => {
     const name = String(inst.name ?? 'Regular');
     const fileParam = (inst.customParameters ?? []).find((p) => p.name === 'fileName' && String(p.disabled ?? '0') !== '1');
     const filename = fileParam ? String(fileParam.value) : `${family}${name !== 'Regular' ? `-${name}` : ''}VF`.replace(/ /g, '');
     const { info, mapped } = variableSettingInfo(inst);
     if (fileParam) mapped.add('fileName');
-    return { name, filename, axes: kept.map((a) => a.name), info, mapped };
+    return { name, number, filename, axes: kept.map((a) => a.name), info, mapped };
   });
 }
 

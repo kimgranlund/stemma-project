@@ -27,6 +27,9 @@ const instance = (/** @type {string} */ name, file = '') => `<instance name="${n
 const skill = (/** @type {string} */ name, /** @type {string[]} */ ...lines) => `---\nname: ${name}\ndescription: What it does\n${lines.join('\n')}\n---\n\nSteps.\n`;
 const bad = '<key>params</key><dict><key>depth</key><real>1e999</real></dict>';
 
+const GLYPH_ID = /(<key>com\.stemma\.glyphId<\/key>\s*<string>)([^<]*)(<\/string>)/;
+const idOfN = (/** @type {string} */ t, /** @type {(p: string) => string} */ all) => t.replace(GLYPH_ID, `$1${GLYPH_ID.exec(all(N))?.[2]}$3`);
+
 /** More kinds, on richFont. @type {[string, import('./support/problemKinds.js').Edits][]} */
 const MORE = [
   ['a component by its id and one with none, and an anchor', { [NN]: (t) => t.replaceAll('base="n"', 'base="n" xScale="1OO"').replace(' identifier="c2"', '').replace(/(<anchor[^>]*) y="[^"]*"/, '$1 y=""') }],
@@ -39,6 +42,8 @@ const MORE = [
   ['one file for two glyphs in two masters', { [`${LIGHT}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>v.glif<'), [`${BOLD}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>v.glif<') }],
   ['one file for three glyphs', { [`${LIGHT}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>nn.glif<').replace('>v.glif<', '>nn.glif<') }],
   ['a glyph with no id that shares a file in another master only', { [`${LIGHT}glyphs/o.glif`]: noId, [`${BOLD}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>n.glif<') }],
+  ['a glyph with another\'s id in its own file that shares a file in another master only', { [`${LIGHT}glyphs/o.glif`]: idOfN, [`${BOLD}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>n.glif<') }],
+  ['a glyph with another\'s id whose file a third glyph shares', { [`${LIGHT}glyphs/o.glif`]: idOfN, [`${LIGHT}glyphs/contents.plist`]: (t) => t.replace('>v.glif<', '>o.glif<') }],
   ['two glyphs of one file with no id', { [N]: noId, [`${LIGHT}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>n.glif<') }],
   ['a glyph only one master has, listed with another\'s file', { [`${LIGHT}glyphs/contents.plist`]: unlist, [`${MEDIUM}glyphs/contents.plist`]: unlist, [`${BOLD}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>n.glif<') }],
   ['a list and a dictionary for the units per em', { [`${LIGHT}fontinfo.plist`]: (t) => t.replace('<integer>1000</integer>', '<array><real>1OO</real></array>'), [`${BOLD}fontinfo.plist`]: (t) => t.replace('<integer>1000</integer>', '<dict><key>a</key><integer>1</integer></dict>') }],
@@ -143,6 +148,19 @@ const EXPECTED = {
     'masters-differ | Bold glyphs/n.glif | point ids o |  | o m-bold',
     'unlisted | Bold glyphs/o.glif |  |  | m-bold',
     'no-glyph-id | Light glyphs/o.glif | lib com.stemma.glyphId |  | o m-light',
+  ],
+  'a glyph with another\'s id in its own file that shares a file in another master only': [
+    'shared-file | Bold glyphs/contents.plist | o | "n.glif" > undefined | o m-bold',
+    'masters-differ | Bold glyphs/n.glif | point ids o |  | o m-bold',
+    'unlisted | Bold glyphs/o.glif |  |  | m-bold',
+    'repeated-glyph-id | Light glyphs/o.glif | lib com.stemma.glyphId | "ULID" > ULID | o m-light',
+  ],
+  'a glyph with another\'s id whose file a third glyph shares': [
+    'shared-file | Light glyphs/contents.plist | v | "o.glif" > undefined | v m-light',
+    'masters-differ | Medium glyphs/v.glif | point ids v |  | v m-medium',
+    'masters-differ | Bold glyphs/v.glif | point ids v |  | v m-bold',
+    'unlisted | Light glyphs/v.glif |  |  | m-light',
+    'repeated-glyph-id | Light glyphs/o.glif | lib com.stemma.glyphId | "ULID" > ULID | o m-light',
   ],
   'two glyphs of one file with no id': [
     'shared-file | Light glyphs/contents.plist | o | "n.glif" > undefined | o m-light',
@@ -329,10 +347,50 @@ glyphs = ({ glyphname = A; unicode = "0041,6S "; layers = ({ layerId = m1; width
   ]);
 });
 
-test('a bad number in a variable font setting does not get into the designspace unsaid', async () => {
+for (const [format, source] of /** @type {[string, (m: string, a: string, b: string) => string][]} */ ([
+  ['3', (m, a, b) => `{ .formatVersion = 3; familyName = T; unitsPerEm = 1000; axes = ({ name = Weight; tag = wght; }); fontMaster = ({ id = m1; name = Light; axesValues = (0); }, { id = m2; name = Bold; axesValues = (${m}); });
+instances = ({ name = L; weightClass = 300; axesValues = (0); }, { name = Mid; weightClass = 500; axesValues = (${a}); }, { name = Mid; weightClass = 600; axesValues = (${b}); }, { name = Off; exports = 0; axesValues = (x); }, { name = B; weightClass = 700; axesValues = (100); });
+glyphs = ({ glyphname = A; unicode = 65; layers = ({ layerId = m1; width = 1; }, { layerId = m2; width = 500; }); }); }`],
+  ['2', (m, a, b) => `{ familyName = T; unitsPerEm = 1000; fontMaster = ({ id = m1; weight = Light; weightValue = 0; }, { id = m2; weight = Bold; weightValue = ${m}; });
+instances = ({ name = L; weightClass = Light; interpolationWeight = 0; }, { name = Mid; weightClass = Medium; interpolationWeight = ${a}; }, { name = Mid; weightClass = SemiBold; interpolationWeight = ${b}; }, { name = Off; exports = 0; interpolationWeight = x; }, { name = B; weightClass = Bold; interpolationWeight = 100; });
+glyphs = ({ glyphname = A; unicode = 0041; layers = ({ layerId = m1; width = 1; }, { layerId = m2; width = 500; }); }); }`],
+])) {
+  test(`an axis value that is not a number, of a master or an instance in a Glyphs ${format} file, is replaced and said (#910)`, async () => {
+    for (const bad of ['1OO', '1e999']) {
+      const s = setup(), opened = await s.files.openGlyphs({ bytes: new TextEncoder().encode(source(bad, bad, bad)), name: 'T.glyphs', discard: true });
+      const said = opened.problems.filter((/** @type {any} */ p) => p.places[0].kind === 'unread');
+      assert.deepEqual(said.map((/** @type {any} */ p) => p.problem), ['Bold', 'the instance Mid', 'the instance Mid'].map((what) => `${what}: the Weight value was ${bad}, which is not a number a font can hold, and is now 100. Set it again`));
+      const at = [['master', 'm2'], ['instance', '2'], ['instance', '3']].map((x) => ({ kind: 'unread', file: 'T.glyphs', at: [...x, ...(format === '3' ? ['axesValues', '1'] : [x[0] === 'master' ? 'weightValue' : 'interpolationWeight'])], was: bad, used: 100 }));
+      assert.deepEqual(said.flatMap((/** @type {any} */ p) => p.places), [{ ...at[0], master: 'm2' }, at[1], at[2]]);
+      const { masters, designspace } = s.session.font;
+      assert.deepEqual(masters.map((/** @type {any} */ m) => m.location), [{ wght: 0 }, { wght: 100 }]);
+      assert.deepEqual(designspace.instances.map((/** @type {any} */ i) => i.location.wght.design), [0, 100, 100, 100]);
+      assert.deepEqual(designspace.axes.map((/** @type {any} */ a) => [a.minimum, a.default, a.maximum, a.inner.match(/\d+/g)]), [[300, 300, 700, ['300', '0', '700', '100']]], 'no map point is made from a value put in');
+      const path = (await s.rootFS.list()).find((/** @type {string} */ p) => p.endsWith('.designspace'));
+      assert.doesNotMatch(new TextDecoder().decode(await s.rootFS.read(path)), /NaN|Infinity/);
+      await s.run('export variable');
+    }
+  });
+}
+
+test('the third axis of a Glyphs 2 file with no Axes parameter gets 0, so one bad value makes no axis', async () => {
+  const source = `{ familyName = T; unitsPerEm = 1000; fontMaster = ({ id = m1; weight = Light; weightValue = 0; }, { id = m2; weight = Bold; weightValue = 200; customValue = 5O; }); glyphs = (); }`;
+  const s = setup(), { problems } = await s.files.openGlyphs({ bytes: new TextEncoder().encode(source), name: 'T.glyphs', discard: true });
+  assert.deepEqual(problems.map((/** @type {any} */ p) => p.places[0].used), [0]);
+  assert.deepEqual(s.session.font.designspace.axes.map((/** @type {any} */ a) => a.tag), ['wght']);
+});
+
+test('a bad coordinate of a Glyphs 2 node does not stop the open, as in Glyphs 3', async () => {
+  const source = `{ familyName = T; fontMaster = ({ id = m1; weight = Light; }); glyphs = ({ glyphname = A; layers = ({ layerId = m1; width = 1; paths = ({ closed = 1; nodes = ("0 0 LINE", "10 0 LINE", "5O 10 LINE"); }); }); }); }`;
+  const { problems } = await setup().files.openGlyphs({ bytes: new TextEncoder().encode(source), name: 'T.glyphs', discard: true });
+  assert.deepEqual(problems.flatMap((/** @type {any} */ p) => p.places).filter((/** @type {any} */ p) => p.kind === 'unread').map((/** @type {any} */ p) => [p.at.join(' '), p.used]), [['point id n2 x', 0]]);
+});
+
+test('a bad number in a variable font setting is left out and said', async () => {
   const source = `{ .formatVersion = 3; familyName = T; axes = ({ name = Weight; tag = wght; }); fontMaster = ({ id = m1; name = Light; axesValues = (0); }, { id = m2; name = Bold; axesValues = (100); });
 instances = ({ name = V; type = variable; customParameters = ({ name = panose; value = (2,x); }); }); glyphs = (); }`;
-  await assert.rejects(setup().files.openGlyphs({ bytes: new TextEncoder().encode(source), name: 'T.glyphs', discard: true }), /cannot write NaN/);
+  const { problems } = await setup().files.openGlyphs({ bytes: new TextEncoder().encode(source), name: 'T.glyphs', discard: true });
+  assert.deepEqual(problems.map((/** @type {any} */ p) => [p.problem, p.places]), [['the variable font setting V: the font info openTypeOS2Panose was NaN, which is not a number a font can hold, so it was left out. Set it again', [{ kind: 'unread', file: 'T.glyphs', at: ['instance', '1', 'openTypeOS2Panose'], was: 'x' }]]]);
 });
 
 test('places: a compiled font', async () => {

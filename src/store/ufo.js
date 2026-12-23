@@ -386,7 +386,7 @@ function bluesToZones(info, metrics) {
  * parsed gives the plist's value in place of its text (a compiled font's glyph order and contents).
  * @param {Map<string, any>} tree @param {string} designspacePath
  * @param {{ parsed?: Map<string, any> | null }} [opts]
- * @returns {{ font: any, report: { assignedIds: number, problems: any[], sharing: Set<string> } }} sharing: the glyphs listed with another's file, which it keeps
+ * @returns {{ font: any, report: { assignedIds: number, problems: any[] } }}
  */
 export function readSources(tree, designspacePath, { parsed = null } = {}) {
   return drain(readSourcesSteps(tree, designspacePath, { parsed }));
@@ -397,10 +397,10 @@ export function readSources(tree, designspacePath, { parsed = null } = {}) {
  * a font in slices (a compiled font's open, src/store/fontFile.js) with the code every reader runs.
  * @param {Map<string, any>} tree @param {string} designspacePath
  * @param {{ parsed?: Map<string, any> | null }} [opts]
- * @returns {Generator<void, { font: any, report: { assignedIds: number, problems: import('./openingReport.js').OpeningProblem[], sharing: Set<string> } }, unknown>}
+ * @returns {Generator<void, { font: any, report: { assignedIds: number, problems: import('./openingReport.js').OpeningProblem[] } }, unknown>}
  */
 export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {}) {
-  const report = { assignedIds: 0, problems: [], sharing: new Set() };
+  const report = { assignedIds: 0, problems: [] };
   const text = toText(tree.get(designspacePath));
   if (text == null) throw new Error(`The designspace ${designspacePath} is missing.`);
   const root = parseXML(text);
@@ -676,7 +676,7 @@ function* readUFO(tree, ufo, report, parsed, styleName) {
 
 /**
  * Glyphs that a contents.plist lists with one file (#883): one line for the glyphs, however many UFOs list them so.
- * @param {any} font @param {{ problems: any[], sharing: Set<string> }} report @param {string[]} ufos the masters' UFOs
+ * @param {any} font @param {{ problems: any[] }} report @param {string[]} ufos the masters' UFOs
  */
 function reportSharedFiles(font, report, ufos) {
   /** @type {Map<string, { file: string, glif: string, names: string[], more: number, places: import('../core/problemIds.js').ProblemPlace[] }>} */
@@ -699,7 +699,6 @@ function reportSharedFiles(font, report, ufos) {
     }
   });
   for (const { file, glif, names: [first, ...others], more, places } of found.values()) {
-    for (const name of others) report.sharing.add(name);
     const rest = others.length > 1 ? `${others.slice(0, -1).join(', ')} and ${others.at(-1)}` : others[0];
     report.problems.push({
       file, problem: `lists one file, ${glif}, for ${others.length > 1 ? `${first}, ${rest}` : `${first} and ${rest}`}${more ? `, as ${more === 1 ? 'one other UFO does' : `${more} other UFOs do`}` : ''}. ${first} keeps it, and ${rest} ${others.length > 1 ? 'each get' : 'gets'} a copy with a file and a glyph id of its own`,

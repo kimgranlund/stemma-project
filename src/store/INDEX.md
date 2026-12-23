@@ -45,6 +45,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | File | What it is |
 |---|---|
 | `axes.js` | Axis mappings and instances of a .glyphs file (Glyphs 3 shape; Glyphs 2 files arrive upgraded by glyphs2.js), as glyphsLib 6.17.2 builds them for fontmake (minimal mode). |
+| `axisNumbers.js` | The numbers of a .glyphs file that say where a master or an instance is on an axis, made sound before anything reads them: the locations, the axes' ranges and their maps are each … |
 | `brackets.js` | Glyphs bracket (alternate) layers -> free-standing glyphs named <glyph>.BRACKET.varAltNN plus designspace rules that swap them in by location, as glyphsLib 6.17.2 builds them … |
 | `customParams.js` | Font and master custom parameters of a .glyphs file -> UFO font info, as glyphsLib 6.17.2 maps them (builder/custom_params.py, read 13 December 2026): the parameters with a … |
 | `glyphs2.js` | A Glyphs 2 file (format "version 1" in the Glyphs SDK: no .formatVersion key), parsed, -> the Glyphs 3 shape that readGlyphs.js reads. |

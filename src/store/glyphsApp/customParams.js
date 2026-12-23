@@ -37,16 +37,16 @@ const truthy = (v) => v === true || v === 1 || String(v) === '1' || String(v).to
  * Writes the mapped parameters into `info` (a fontinfo.plist dictionary) and returns their names.
  * @param {{ name: string, value?: any, disabled?: any }[] | undefined} params
  * @param {Record<string, any>} info
- * @param {typeof numberOr} [number] reads one of a list; the default keeps a bad one's text, for a caller that takes it out with soundEntries
+ * One of a list that cannot be read keeps its text, for the caller to take out with soundEntries.
  * @returns {Set<string>}
  */
-export function infoFromParams(params, info, number = numberOrText) {
+export function infoFromParams(params, info) {
   const mapped = new Set();
   for (const p of params ?? []) {
     if (!enabled(p)) { mapped.add(p.name); continue; }
     const key = PARAM_INFO[p.name];
     if (key) {
-      const v = Array.isArray(p.value) ? p.value.map((x) => number(x)) : numberOr(p.value, NaN);
+      const v = Array.isArray(p.value) ? p.value.map((x) => numberOrText(x)) : numberOr(p.value, NaN);
       if (Array.isArray(v) || Number.isFinite(v)) {
         info[key] = typeof v === 'number' && (p.name === 'winAscent' || p.name === 'winDescent') ? Math.abs(v) : v;
         mapped.add(p.name);
@@ -129,7 +129,7 @@ export function propertyValue(list, key) {
  */
 export function variableSettingInfo(inst) {
   const info = /** @type {Record<string, any>} */ ({});
-  const mapped = infoFromParams(inst.customParameters, info, numberOr); // written as it is
+  const mapped = infoFromParams(inst.customParameters, info);
   const params = (inst.customParameters ?? []).filter(enabled);
   for (const [name, key, prop] of PROPERTY_INFO) {
     const fromProp = propertyValue(inst.properties, prop);
