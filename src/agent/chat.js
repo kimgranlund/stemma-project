@@ -43,8 +43,8 @@ import { answerSteps } from './turnSteps.js';
 
 /** Whether a call of the command tool holds a lookup in any field, whose words stay out of every record. @param {any} input */
 const isLookupLine = (input) => Object.values(input ?? {}).some((v) => holdsLookup(typeof v === 'string' ? v : JSON.stringify(v) ?? ''));
-/** Every text in a call's input as far as it has arrived, its escapes read. @param {string} json */
-const textsSoFar = (json) => [...json.matchAll(/"((?:\\.|[^"\\])*)"?/gs)].map((m) => m[1].replace(/\\(?:u([\da-f]{4})|(.))/gi, (_, hex, c) => (hex ? String.fromCharCode(parseInt(hex, 16)) : { n: '\n', r: '\r', t: '\t' }[c] ?? c)));
+/** Every text in a call's input as far as it has arrived, its escaped letters read; a line end comes out as a letter, which hides no name. @param {string} json */
+const textsSoFar = (json) => [...json.matchAll(/"((?:\\.|[^"\\])*)"?/gs)].map((m) => m[1].replace(/\\(?:u([\da-f]{4})|(.))/gi, (_, hex, c) => (hex ? String.fromCharCode(parseInt(hex, 16)) : c)));
 
 /** What the history keeps for a model turn that ended with no content. */
 export const EMPTY_TURN = '(Ended the turn without a reply.)';
