@@ -19,7 +19,7 @@ import { glyphNameFor, codePointForName } from '../core/unicode.js';
 import { labelledFields } from '../core/projectFields.js';
 import { EXAMPLES, fmtLength, kerningSummary, describeSteps, noGlyph } from './toolOutput.js';
 import { pathOps } from '../pathops/index.js';
-import { asksDesigner, idEpochsOf, argGlyphIdsOf, namingOf } from './commitTools.js';
+import { asksDesigner, landsChanges, idEpochsOf, argGlyphIdsOf, namingOf } from './commitTools.js';
 import { UnseenChange } from './unseen.js';
 import { callerLabel, decide } from '../core/policy.js';
 import { designspacePreview } from './designspacePreview.js';
@@ -51,7 +51,7 @@ export function drawSteps(font, name, sk, { master, codePoint = null, held } = {
   }
   const { [name]: _self, ...others } = font.glyphs;
   const compiled = compileSkeleton({ ...font, glyphs: others }, sk, { glyph: name, held });
-  steps.push(...compiled.steps, { op: 'setSkeleton', args: { glyph: name, skeleton: withoutNulls(sk), values: compiled.used } });
+  steps.push(...compiled.steps, { op: 'setSkeleton', args: { glyph: name, skeleton: withoutNulls(sk), values: compiled.used, drawn: true } });
   return { steps, compiled };
 }
 
@@ -279,18 +279,21 @@ export function editTools(shared) {
      * $p number, no history, no checkpoint, nothing changed; propose then only says the real run would propose.
      * impliedOps: ops the steps amount to without naming them (a bake at a junction removes overlap), judged by the caller policy as if they ran.
      * toolSteps: a tool made the steps (draw, system, a reopened proposal), so they may hold the operations that a
-     * caller other than the designer is not offered by name (agent: false in the registry).
-     * @param {{ why?: string, toolSteps?: boolean, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[], caller?: import('../core/policy.js').CallerKind, turn?: number | null }} [opts]
+     * caller other than the designer is not offered by name (agent: 'line' in the registry). line: the steps come from a
+     * command line, where the chat's agent may give them too.
+     * @param {{ why?: string, toolSteps?: boolean, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[], line?: boolean, caller?: import('../core/policy.js').CallerKind, turn?: number | null }} [opts]
      */
-    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped, toolSteps = false, caller: given, turn: givenTurn = null } = {}) {
+    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped, toolSteps = false, line = false, caller: given, turn: givenTurn = null } = {}) {
       // Who asks: the caller a tool passes (one that waits on workers takes it before it waits), else the
       // caller whose call is running now (asCaller), else the person. turn, the chat request answered, goes with it.
       const { caller, turn } = given ? { caller: given, turn: givenTurn } : shared.whoNow();
       if (!Array.isArray(steps)) steps = [steps];
       for (const st of steps) checkStep(st); // one envelope (A2), before anything reads a step
       for (const st of steps) registry.get(st.op); // an unknown operation fails before anything runs
-      const kept = !toolSteps && asksDesigner(caller) ? steps.find((st) => registry.get(st.op).agent === false) : null;
-      if (kept) throw new Error(`edit: ${callerLabel(caller)} may not run ${kept.op} as a step of its own. ${kept.op === 'setSystem' ? 'The command system set does it, as in system set stem=90 --case upper -- Heavier.' : 'draw keeps the skeleton of the letter it draws.'} describe() lists the operations edit takes.`);
+      const kept = !toolSteps && asksDesigner(caller) && !(line && landsChanges(caller)) ? steps.find((st) => registry.get(st.op).agent === 'line') : null;
+      if (kept) throw new Error(`edit: ${callerLabel(caller)} may not run ${kept.op} as a step of its own. ${landsChanges(caller) ? `Give it to command as a line, such as edit ${kept.op} … -- why.` : kept.op === 'setSystem' ? 'The command system set does it, as in system set stem=90 --case upper -- Heavier.' : 'draw keeps the skeleton of the letter it draws.'} describe() lists the operations edit takes.`);
+      // Only draw knows that an outline came from a skeleton; a step that says so would let a redraw take a hand drawing away.
+      if (!toolSteps && steps.some((st) => st.op === 'setSkeleton' && st.args?.drawn)) throw new Error('setSkeleton: drawn is for draw and system redraw to say; leave it out, and name the glyph to draw it from the skeleton, as in system redraw H.');
       // An image is placed by its hash: one the chat was never sent, or the project does not hold, would draw nothing.
       for (const st of steps) {
         const ref = st.op === 'addImage' ? st.args?.image : null;

@@ -25,7 +25,9 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `collapse.test.js` | Export guard for contours that collapse between masters (fixture G3, #58): the masters start a contour at different points, so it blends to nothing; static and variable export … |
 | `collection.test.js` | Numeral collections (#790): build from a synthetic specimen and a compiled test face, verify independent pins, then attack the byte budgets, approvals and computed counts. |
 | `collectionHosts.test.js` | #830 through the binary, the Node file service and the same approval provider the editor uses. |
+| `commandCalls.test.js` | The counts of the command tool that a merge is held to (evals/commandCalls.mjs, #875). |
 | `commandSpecs.test.js` | The command table's declarations (src/agent/commandSpecs.js) and the strict selector errors: every command is declared, an unknown flag is refused before anything runs, and a … |
+| `commandTool.test.js` | The chat's command tool through its real entry, dispatch (docs/design/chat-commands.md, "The tool", #875). |
 | `companion.test.js` | Exercise the real chat dispatcher, including the turn that hands off to review. |
 | `componentCanvas.test.js` | Components on the canvas and in selectors (docs/design/smart-components.md, part 2): the selectors component[smart] and component[base=…], hit testing on the drawn outline, and … |
 | `components.test.js` | Tests `src/core/model.js`, `src/core/checks.js`, `src/store/glif.js`. |

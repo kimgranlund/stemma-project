@@ -7,5 +7,5 @@ export const COMMANDS = [
   'history', 'check', 'render', 'help', 'describe', 'man', 'explain', 'define', 'apply', 'cuts', 'tune', 'recipes',
   'draw', 'system', 'project', 'save', 'projects', 'new', 'open', 'delete', 'storage', 'checkpoint', 'checkpoints', 'restore',
   'export', 'words', 'skill', 'skills', 'writeSkill', 'ask', 'answer', 'sample', 'derive', 'lookupReference', 'reference', 'gap',
-  'report', 'ticket', 'diagnostics', 'view', 'scene',
+  'report', 'ticket', 'diagnostics', 'view', 'command', 'scene',
 ];

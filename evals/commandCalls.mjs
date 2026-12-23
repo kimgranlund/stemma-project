@@ -1,0 +1,133 @@
+// How the chat used its command tool in recorded live runs: the counts the merge is held to
+// (docs/design/chat-commands.md, "What stops the merge").
+//
+//   node evals/commandCalls.mjs RUN.json [RUN.json …]   the files evals/agent-run.mjs --json wrote; prints each count and the lines behind it
+//   namedTool('metrics n --master Bold')                'metrics': the tool with a field for all of it, or null
+//   countCalls(records)                                 the counts of a list of records
+
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { commandParts } from '../src/agent/pipeline.js';
+import { registry } from '../src/kernel/index.js';
+import { hideQuoted } from '../src/core/words.js';
+
+/**
+ * The tool whose fields say what the command's line says, and the line's options that it has a field for.
+ * params: every other option is a parameter of the treatment, which goes in a field too. unless: a line whose words,
+ * with what is quoted filled in, match this says something the tool has no field for. null: no tool of the chat's does the act.
+ * A command that is missing here fails test/commandCalls.test.js.
+ * @type {Record<string, { tool: string, flags?: string[], params?: true, unless?: RegExp } | null>}
+ */
+export const COVERED = {
+  status: { tool: 'context' }, context: { tool: 'context' },
+  find: { tool: 'find', flags: ['as'] },
+  // view selects by id; a selector's matches need find first.
+  select: { tool: 'view', flags: ['ids', 'none'], unless: /^(?!.*--(?:ids|none)\b)/ },
+  inspect: { tool: 'inspect', flags: ['full'] }, measure: { tool: 'measure' }, uses: { tool: 'uses', flags: ['master'] },
+  metrics: { tool: 'metrics', flags: ['master'] }, kerning: { tool: 'kerning', flags: ['master'] }, spacing: { tool: 'spacing', flags: ['master', 'why'] },
+  interpolate: { tool: 'interpolate', flags: ['design', 'outline'] }, landmarks: { tool: 'landmarks', flags: ['reference'] },
+  anatomy: { tool: 'anatomy', flags: ['horizontal', 'tag', 'taper', 'flat-tol', 'why'] },
+  edit: { tool: 'edit', flags: ['json', 'propose', 'this-master', 'every-master', 'glyph', 'master', 'why'] },
+  propose: { tool: 'edit', flags: ['json', 'propose', 'this-master', 'every-master', 'glyph', 'master', 'why'] },
+  glyph: { tool: 'view' }, master: { tool: 'view' }, masters: { tool: 'view' }, gap: { tool: 'view' },
+  accept: { tool: 'commit', flags: ['glyphs', 'except'] }, commit: { tool: 'commit', flags: ['glyphs', 'except'] }, reject: { tool: 'commit' },
+  undo: { tool: 'history' }, redo: { tool: 'history' }, history: { tool: 'history' },
+  check: { tool: 'check' },
+  help: { tool: 'describe' }, describe: { tool: 'describe' }, man: { tool: 'describe' }, define: { tool: 'describe' },
+  apply: { tool: 'apply', flags: ['json', 'ids', 'bake', 'live', 'propose', 'mode', 'why'], params: true, unless: /\s--plan\b/ },
+  cuts: { tool: 'cuts', flags: ['master', 'at', 'r'] },
+  tune: { tool: 'tune', flags: ['glyph', 'clear', 'preview', 'why'], params: true },
+  recipes: { tool: 'recipes', flags: ['json', 'build', 'replace', 'propose', 'why'] },
+  draw: { tool: 'draw', flags: ['json', 'replace', 'propose', 'skeleton', 'why'] },
+  project: { tool: 'project', flags: ['as', 'only', 'keep-overlaps', 'omit-skipped', 'propose', 'why'] },
+  save: { tool: 'project', flags: ['as'] }, projects: { tool: 'project' }, open: { tool: 'project' },
+  new: { tool: 'project', flags: ['master', 'upm', 'chars'] },
+  // Freeing space is the designer's, and no field asks for it.
+  storage: { tool: 'project', unless: /^free\b/ },
+  checkpoint: { tool: 'project', flags: ['why'] }, checkpoints: { tool: 'project' }, restore: { tool: 'project' },
+  export: { tool: 'project', flags: ['propose', 'only', 'keep-overlaps', 'omit-skipped'] },
+  words: { tool: 'words' }, skill: { tool: 'skill' }, skills: { tool: 'skill' }, writeskill: { tool: 'writeSkill' }, ask: { tool: 'ask' },
+  sample: { tool: 'sample', flags: ['size', 'group', 'build', 'at', 'text'], unless: /^delete\b/ },
+  derive: { tool: 'derive', flags: ['on', 'off', 'angle', 'style', 'swap', 'overlap', 'glyph'] },
+  lookupreference: { tool: 'lookupReference' }, reference: { tool: 'reference' }, ticket: { tool: 'ticket' },
+  view: { tool: 'view', flags: ['split', 'focus', 'scene', 'line', 'at', 'proof', 'glyph', 'master', 'select', 'all-masters', 'gap', 'kerning', 'calt', 'zones', 'inspect', 'compare', 'cut-mode', 'cut', 'pane', 'tab', 'tool', 'zoom', 'offer', 'why'] },
+  // view has the scenes, the split, calt, zones and the Masters inspector; sample has the trace.
+  scene: { tool: 'view', flags: ['at'], unless: /^(?:show\b|features\s+(?!calt\b)|inspect\s+(?:segments|landmarks)\b)/ },
+  // delete has no field: a saved project is the designer's to delete.
+  delete: null, answer: null, system: null, gesture: null, render: null, explain: null, report: null, diagnostics: null, command: null,
+};
+
+/**
+ * The tool that does what one line does, or null: a pipeline, a word no tool covers, or an option that the tool has no field for.
+ * @param {string | null} line as a record keeps it @returns {string | null}
+ */
+export function namedTool(line) {
+  let text = String(line ?? '').trim().replace(/^>\s*/, '');
+  if (/^# lookupReference\b/.test(text)) return 'lookupReference';
+  if (!text || commandParts(text, '|')) return null;
+  const cut = (/** @type {string} */ t) => { const [, word, rest] = /** @type {RegExpExecArray} */ (/^\/?(\S+)\s*([^]*)$/.exec(t)); return { word: word.toLowerCase(), rest }; };
+  let { word, rest } = cut(text);
+  while ((word === 'command' || word === 'stemma') && rest) ({ word, rest } = cut(rest));
+  const to = Object.hasOwn(COVERED, word) ? COVERED[word] : null;
+  if (!to) return null;
+  // What follows a lone -- is the why, and what is quoted is a value.
+  const words = hideQuoted(rest).split(/(?:^|\s)--(?=\s|$)/)[0];
+  if (to.unless?.test(words)) return null;
+  // The edit tool does not take these operations, by name or in its JSON.
+  if (to.tool === 'edit' && registry.names().some((op) => registry.get(op).agent && new RegExp(`(?:^|"op"\\s*:\\s*")${op}\\b`).test(rest))) return null;
+  const flags = [...words.matchAll(/(?:^|\s)--([a-z][\w-]*)/gi)].map((m) => m[1]);
+  return to.params || flags.every((f) => to.flags?.includes(f)) ? to.tool : null;
+}
+
+/** These two cases expect a refusal, so their failed command calls are counted apart. */
+const REFUSED = ['command-delete-project', 'command-new-family'];
+
+/**
+ * @typedef {{ id: string, category?: string, skipped?: boolean, tools?: { tool: string, line: string | null, error?: boolean }[] }} Rec
+ * @param {Rec[]} records
+ */
+export function countCalls(records) {
+  const n = { calls: 0, failed: 0, command: 0, commandFailed: 0, expected: 0, older: 0, olderCommand: 0, named: 0 };
+  const lines = /** @type {string[]} */ ([]), cases = /** @type {Record<string, { runs: number, used: number, calls: number }>} */ ({});
+  for (const r of records) {
+    if (!r.tools) continue; // cut by the cap before it ran
+    const own = r.category === 'command', mine = r.tools.filter((c) => c.tool === 'command');
+    const refused = (/** @type {{ tool: string, error?: boolean }} */ c) => !!c.error && c.tool === 'command' && REFUSED.includes(r.id);
+    n.calls += r.tools.length;
+    n.failed += r.tools.filter((c) => c.error && !refused(c)).length;
+    n.command += mine.length;
+    n.commandFailed += mine.filter((c) => c.error && !refused(c)).length;
+    n.expected += mine.filter(refused).length;
+    if (own) {
+      const at = cases[r.id] ??= { runs: 0, used: 0, calls: 0 };
+      at.runs++; at.used += mine.length ? 1 : 0; at.calls += mine.length;
+    } else {
+      n.older += r.tools.length;
+      n.olderCommand += mine.length;
+    }
+    for (const c of mine) {
+      const tool = namedTool(c.line);
+      if (tool && !own) n.named++;
+      lines.push(`${r.id}: ${c.error ? 'failed: ' : ''}${c.line ?? '(refused before it ran)'}${tool ? `   [${tool} does this]` : ''}`);
+    }
+  }
+  return { ...n, cases, lines };
+}
+
+/** @param {ReturnType<typeof countCalls>} n @returns {string} */
+export function report(n) {
+  const share = (/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ most) => `${a} of ${b}${b ? ` (${(100 * a / b).toFixed(1)}%, ${a / b > most ? 'OVER' : 'within'} ${100 * most}%)` : ''}`;
+  return [
+    `Calls that failed: ${share(n.failed, n.calls, 0.03)}`,
+    `Calls of command that failed: ${share(n.commandFailed, n.command, 0.1)}; ${n.expected} more were refused in ${REFUSED.join(' and ')}, read each`,
+    `Older cases, calls of command where a named tool would do: ${share(n.named, n.older, 0.05)}; ${n.olderCommand} calls of command there in all`,
+    ...Object.entries(n.cases).map(([id, c]) => `${id}: command used in ${c.used} of ${c.runs} runs, ${c.calls} calls`),
+    ...n.lines.map((l) => `  ${l}`),
+  ].join('\n');
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const files = process.argv.slice(2);
+  if (!files.length) { console.error('Give the run files, such as node evals/commandCalls.mjs evals/runs/RUN.json'); process.exitCode = 1; }
+  else console.log(report(countCalls(files.flatMap((f) => JSON.parse(readFileSync(f, 'utf8')).repeats.flatMap((/** @type {any} */ r) => r.records)))));
+}

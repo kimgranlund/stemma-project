@@ -13214,13 +13214,13 @@
    ]
   },
   {
-   "id": "line-agent-kept-op",
+   "id": "line-mcp-kept-op",
    "category": "doors",
-   "request": "(The agent runs the designer's line) Set the upper stem with the operation itself.",
+   "request": "(An MCP client runs the designer's line) Set the upper stem with the operation itself.",
    "calls": [
     {
      "line": "edit setSystem case=upper values={\"stem\":90} -- Stem",
-     "by": "agent"
+     "by": "mcp"
     }
    ],
    "expect": [
@@ -13519,6 +13519,279 @@
     },
     {
      "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-system-set",
+   "category": "doors",
+   "request": "(The agent runs a command line) Set the capitals' stem to 90 in Light, in the font's system.",
+   "calls": [
+    {
+     "line": "command system set stem=90 --case upper --master Light -- Lighter capitals",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "system": "upper",
+     "master": "Light",
+     "values": {
+      "stem": 90
+     }
+    },
+    {
+     "undoDepth": 1
+    }
+   ]
+  },
+  {
+   "id": "line-agent-system-redraw",
+   "category": "doors",
+   "request": "(The agent runs a command line) Draw an H, set the capitals' stem to 100 and redraw what was drawn from the system.",
+   "calls": [
+    {
+     "line": "command draw H -- H",
+     "by": "agent"
+    },
+    {
+     "line": "command system set stem=100 --case upper -- Stem 100",
+     "by": "agent"
+    },
+    {
+     "line": "command system redraw -- Redraw",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "ink": "H/Light",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      100,
+      100
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "H/Bold",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      100,
+      100
+     ],
+     "tolerance": 1
+    },
+    {
+     "undoDepth": 3
+    }
+   ]
+  },
+  {
+   "id": "line-agent-command-sequence",
+   "category": "doors",
+   "request": "(The agent runs a command line) Two commands in one line of the tool.",
+   "calls": [
+    {
+     "line": "command check n ; edit setWidth width=700 -- Wider",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "error": "one command, or one pipeline"
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-system-part",
+   "category": "doors",
+   "request": "(The agent runs a command line) Name a part of the font's own, a foot at the baseline, and draw an I that stands on it.",
+   "calls": [
+    {
+     "line": "command edit setSystem parts={\"foot\":{\"strokes\":[{\"points\":[[0,\"stem/2\"],[\"W\",\"stem/2\"]],\"width\":\"stem\"}]}} -- A foot",
+     "by": "agent"
+    },
+    {
+     "line": "command draw I --skeleton '{\"case\":\"upper\",\"width\":\"3*stem\",\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"points\":[[\"W/2\",0],[\"W/2\",\"H\"]],\"width\":\"stem\"},{\"part\":\"foot\"}]}' -- An I on a foot",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "ink": "I/Light",
+     "y": 30,
+     "runs": 1,
+     "widths": [
+      120
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "I/Light",
+     "y": 400,
+     "runs": 1,
+     "widths": [
+      40
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "I/Bold",
+     "y": 30,
+     "runs": 1,
+     "widths": [
+      330
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "I/Bold",
+     "y": 400,
+     "runs": 1,
+     "widths": [
+      110
+     ],
+     "tolerance": 1
+    },
+    {
+     "undoDepth": 2
+    }
+   ]
+  },
+  {
+   "id": "line-agent-system-letter",
+   "category": "doors",
+   "request": "(The agent runs a command line) Write a recipe for the eng, two stems joined by an arch, and draw it. No skeleton is built in for it.",
+   "calls": [
+    {
+     "line": "command edit setSystem letters={\"eng\":{\"case\":\"lower\",\"stems\":2,\"counters\":1,\"use\":[{\"part\":\"arch\",\"left\":\"s1\",\"right\":\"s2\"}]}} -- A recipe for eng",
+     "by": "agent"
+    },
+    {
+     "line": "command draw eng -- eng",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "ink": "eng/Light",
+     "y": 100,
+     "runs": 2
+    },
+    {
+     "ink": "eng/Bold",
+     "y": 100,
+     "runs": 2
+    },
+    {
+     "undoDepth": 2
+    }
+   ]
+  },
+  {
+   "id": "line-agent-forget-skeleton",
+   "category": "doors",
+   "request": "(The agent runs a command line) Draw an H and forget its skeleton, so a redraw from the system leaves it as it is.",
+   "calls": [
+    {
+     "line": "command draw H -- H",
+     "by": "agent"
+    },
+    {
+     "line": "command edit setSkeleton glyph=H skeleton=null -- Forget the skeleton of H",
+     "by": "agent"
+    },
+    {
+     "line": "command system set stem=100 --case upper -- Stem 100",
+     "by": "agent"
+    },
+    {
+     "line": "command system redraw -- Redraw",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "ink": "H/Light",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      40,
+      40
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "H/Bold",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      110,
+      110
+     ],
+     "tolerance": 1
+    },
+    {
+     "undoDepth": 3
+    }
+   ]
+  },
+  {
+   "id": "line-agent-skeleton-not-drawn",
+   "category": "doors",
+   "request": "(The agent runs a command line) Keep a skeleton with an H that was not drawn from it; a redraw from the system does not draw over the H.",
+   "calls": [
+    {
+     "line": "command draw H -- H",
+     "by": "agent"
+    },
+    {
+     "line": "command edit setSkeleton glyph=H skeleton={\"case\":\"upper\",\"width\":\"stem\",\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"points\":[[\"stem/2\",0],[\"stem/2\",\"H\"]],\"width\":\"stem\"}]} -- The skeleton of an I",
+     "by": "agent"
+    },
+    {
+     "line": "command system set stem=100 --case upper -- Stem 100",
+     "by": "agent"
+    },
+    {
+     "line": "command system redraw -- Redraw",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "ink": "H/Light",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      40,
+      40
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "H/Bold",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      110,
+      110
+     ],
+     "tolerance": 1
+    },
+    {
+     "undoDepth": 3
     }
    ]
   }

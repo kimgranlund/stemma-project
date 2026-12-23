@@ -114,8 +114,8 @@ test('a command added to the table changes no tool definition, and the command t
   const without = definitionsAtLoad(false), withIt = definitionsAtLoad(true);
   assert.deepEqual([without.there, withIt.there], [[false, false], [true, true]], 'the command is in both lists');
   assert.deepEqual(withIt.definitions, without.definitions);
-  // The command tool is not built yet; the rule is held for it here, and shown to work on drafts of its text.
-  for (const def of definitions()) if (def.name === 'command') assert.deepEqual(namesCommands(def), []);
+  // The rule is held for the tool's text, and shown to work on drafts of it.
+  assert.deepEqual(namesCommands(definitions().find((d) => d.name === 'command')), []);
   const draft = (/** @type {string} */ description, line = 'The line.') => ({ name: 'command', description, input_schema: { properties: { line: { type: 'string', description: line } } } });
   assert.deepEqual(namesCommands(draft('Run one Stemma command line when no other tool does the act; check the result. describe("commands") lists them, describe(<command>) its flags.')), []);
   assert.deepEqual(namesCommands(draft('Run a line, such as `interpolate n`.')), ['interpolate']);

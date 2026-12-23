@@ -44,6 +44,7 @@ const LINES = {
   check: (q) => [`check ${q} --strict`],
   render: 'a proposal, which has a test of its own',
   help: (q) => [`help ${q}`],
+  command: (q) => [`command metrics ${q} --master Bold`, `command edit setWidth width=700 --glyph ${q} -- why`],
   explain: (q) => [`explain setWidth width=700 --on ${q} --master Bold`],
   define: (q) => [`define ${q}`],
   apply: (q) => [`!apply inkTrap ${q} --depth 20 -- why`, `apply inkTrap --ids ${q} --depth 20 -- why`],

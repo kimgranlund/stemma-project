@@ -26,6 +26,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `history.js` | Keeping the chat's history valid for the thinking blocks in it. |
 | `images.js` | Images in the chat: a picture pasted, dropped or picked in the composer goes with the next message as a Messages API image block (docs/design/chat-images.md). |
 | `interpretLookup.js` | Read-only English lookup (#824). |
+| `lineTools.js` | The session's command tool: one line of the command line, as whoever is running (docs/design/chat-commands.md, "The tool"). |
 | `lookupEvidence.js` | External evidence has no edit addresses. |
 | `lookupTools.js` | Structured, read-only search and inspection (#796). |
 | `markdown.js` | A small, safe reader for the Markdown the model writes in chat replies: the GitHub-flavoured subset a reply uses. |

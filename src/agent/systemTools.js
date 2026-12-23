@@ -17,8 +17,8 @@
 // glyph's stored skeleton and the values it was drawn with, the spec's values taking their place, and
 // runs them all through edit as one step. A glyph whose outline was edited since it was drawn is
 // skipped and named, unless the command names it; one with live treatments is always skipped. redraw has
-// no --propose: a proposal accepted later would redraw over a hand edit made meanwhile. CLI and API only
-// until a keyed run (rule X10).
+// no --propose: a proposal accepted later would redraw over a hand edit made meanwhile. The chat's
+// agent reaches it through a command line (docs/design/chat-commands.md, "The system through a line").
 
 import { registry } from '../kernel/index.js';
 import { decide } from '../core/policy.js';

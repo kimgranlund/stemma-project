@@ -20,12 +20,15 @@ import { activeSurface, SURFACES } from '../surfaces/index.js';
 import { glyphIdOf } from '../core/ids.js';
 import { EXAMPLES, SERIF_TARGETS, round, noGlyph } from './toolOutput.js';
 import { COMMAND_SPECS, commandPage, commandsPage } from './commandSpecs.js';
+import { asksDesigner, landsChanges } from './commitTools.js';
 
 /** A name find keeps a set under: one word, with or without its $. */
 const SET_NAME = /^\$?[\p{L}\p{N}_][\p{L}\p{N}\p{M}_.-]*$/u;
 
 /** What no target holds, but a second command or a flag after one does: a lone ; or |, a line break, a --. */
 const MORE_THAN_A_TARGET = /(?:^|\s)(?:[;|](?:\s|$)|--)|[\n\r\u2028\u2029]/;
+
+const docTools = createModelTools(registry);
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function readTools(shared) {
@@ -39,10 +42,11 @@ export function readTools(shared) {
    */
   function describeAll() {
     const operations = {};
-    // An op kept out of the model's edit list until a keyed run (agent: false, rule X10) is left out here too;
-    // describe(<op>) still explains it to the CLI.
-    for (const o of registry.list()) if (registry.get(o.name)?.agent !== false) (operations[o.namespace] ??= []).push(`${o.name}: ${firstSentence(o.summary)}`);
-    return { operations, tools: modelToolDocs().map((d) => d.name), more: 'describe(<operation>) gives its whole summary, arguments and an example; describe(<tool>) explains a tool; describe("skeleton") the format draw takes; describe("ui") every scene, pane, tab, tool and mode of the screen; describe("surface") what the surface Stemma runs on can do.' };
+    // An op kept out of the edit tool's list (agent: 'line') is left out here too; describe(<op>) and the page of system explain it.
+    for (const o of registry.list()) if (!registry.get(o.name)?.agent) (operations[o.namespace] ??= []).push(`${o.name}: ${firstSentence(o.summary)}`);
+    // An MCP client and a web page have no tool that runs a line, so they are told of none.
+    const { caller } = shared.whoNow(), noLines = asksDesigner(caller) && !landsChanges(caller);
+    return { operations, tools: modelToolDocs().filter((d) => !noLines || !docTools.chatOnly(d.name)).map((d) => d.name), more: `${noLines ? '' : 'describe("commands") lists every command; '}describe(<operation>) gives its whole summary, arguments and an example; describe(<tool>) explains a tool; describe("skeleton") the format draw takes; describe("ui") every scene, pane, tab, tool and mode of the screen; describe("surface") what the surface Stemma runs on can do.` };
   }
 
   /**
@@ -56,7 +60,7 @@ export function readTools(shared) {
 
   /** The model's tool definitions, for describe(<tool>). */
   function modelToolDocs() {
-    toolDocs ??= createModelTools(registry).definitions({ eagerInputStreaming: false, detailed: true });
+    toolDocs ??= docTools.definitions({ eagerInputStreaming: false, detailed: true });
     return toolDocs;
   }
 
@@ -421,6 +425,7 @@ function opPage(name) {
   const c = vocab.get(name);
   return {
     ...registry.describe(name),
+    ...(registry.get(name).agent === 'line' ? { note: 'The chat\'s agent runs it in a command line (edit or propose), not as a step of the edit tool.' } : {}),
     ...(formerNames.length ? { formerNames } : {}),
     ...(c ? { label: c.prefLabel, alsoCalled: c.altLabel ?? [] } : {}),
   };

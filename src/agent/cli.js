@@ -61,6 +61,7 @@
 //   derive            derive set Medium --angle 9 [--style "Medium Italic"] [--swap zero=zero.slash,a=a.ss01|none] [--overlap keep] [--off]   derive clear Medium
 //   derive preview Medium --angle 9 --glyph E      (a derived italic sibling, sheared at export; never drawn into the masters)
 //   draw K            draw K --replace          draw Q --skeleton '{"case":"upper",...}' -- Draw Q
+//   command check n   (a line as the chat's command tool runs it: one command or one pipeline)
 //   system show --case upper    system set stem=118 counter=161 --case upper [--master Bold] -- Heavier    system redraw [H O] [--plan]
 //   recipes U+dieresiscomb+acutecomb=Udieresisacute --build -- Stacked accents
 
@@ -238,7 +239,7 @@ const PERSON = /** @type {const} */ ({ by: 'person' });
 /**
  * What a command's handler gets: the session, its tools (t), the text after the command word
  * (rest) and the command word as typed, lowercased (cmd), which tells aliases apart.
- * @typedef {{ session: any, t: any, rest: string, cmd: string, plan?: boolean }} CommandInput  plan: the line had --plan (runCommand takes it out)
+ * @typedef {{ session: any, t: any, rest: string, cmd: string, plan?: boolean, record?: boolean }} CommandInput  plan: the line had --plan (runCommand takes it out); record: command alone gets it, for the line it is given
  */
 
 /**
@@ -358,7 +359,7 @@ export const COMMAND_TABLE = {
     let { body, why } = bodyAndWhy(cmd, rest);
     // The designer may leave the why out; for anyone else the undo step would carry the operation's name. A plan makes none.
     if (!plan && !why?.trim() && asksDesigner(callerOf(session).by)) throw new Error(`${cmd}: say why in a few words, as in ${cmd} setWidth width=640 -- Wider n; the undo step carries them.`);
-    const opts = /** @type {Record<string, any>} */ ({ why, propose: cmd === 'propose', ...(plan ? { plan } : {}) });
+    const opts = /** @type {Record<string, any>} */ ({ why, line: true, propose: cmd === 'propose', ...(plan ? { plan } : {}) });
     const flags = takeFlags(body, ['propose', 'all-masters', 'this-master', 'every-master']);
     body = flags.rest;
     if (flags.found.has('propose')) opts.propose = true;
@@ -738,6 +739,8 @@ export const COMMAND_TABLE = {
     }
     return t.view(req);
   },
+  // command LINE: the line as the chat's command tool runs it, with the same refusals.
+  command: ({ t, rest, record }) => t.command(rest, { record }),
   scene({ session, rest }) {
     // scene                     the scene the canvas shows
     // scene letter|line|masters|proof|grid|table [text]
@@ -845,13 +848,21 @@ export function commandEcho(line) {
   if (!/lookupreference/i.test(line)) return line;
   // Use the same splitter as dispatch first. An apostrophe inside a name
   // (Kim's) does not open a quote and must not hide the stage that follows.
-  const isLookup = (/** @type {string} */ stage) => /^(?:explain\s+)?lookupreference\b/i.test(bareLine(stage));
+  const isLookup = (/** @type {string} */ stage) => {
+    let text = bareLine(stage);
+    // explain and command hold a line of their own, which may again have what bareLine takes off.
+    for (let m; (m = /^(?:explain|command)\s+/i.exec(text));) text = bareLine(text.slice(m[0].length));
+    return /^["']?lookupreference\b/i.test(text);
+  };
   if (splitTop(line, ';').some(part => splitTop(part, '|').some(isLookup))) return LOOKUP_SUMMARY;
   // Also catch a missing space or broken bracket that the normal splitter
   // treats as argument text. Leave command names inside JSON values alone.
   const visible = line.replace(/"(?:\\.|[^"\\])*"|(?<!\S)'[^']*'/g, '…');
   return visible.split(/[|;]/).some(isLookup) ? LOOKUP_SUMMARY : line;
 }
+
+/** The line of a command call for a transcript: a lookup's words left out, and on one line also when it was given on more. @param {string} line */
+export const toolLineEcho = (line) => commandEcho(line).replace(/[\n\r\u2028\u2029]+/g, ' ⏎ ');
 
 /** A line that is one find and nothing else, as it can be run again; null for any other, such as a find piped on or followed by an edit. @param {string} line */
 export function findLine(line) {
@@ -999,6 +1010,8 @@ async function runAct(session, text, record, who) {
   const sp = text.indexOf(' ');
   const cmd = (sp < 0 ? text : text.slice(0, sp)).toLowerCase();
   let rest = sp < 0 ? '' : text.slice(sp + 1).trim();
+  // command LINE is the line it is given, which writes itself down.
+  if (cmd === 'command') return startAs(session, who, () => COMMAND_TABLE.command({ session, t: session.tools, rest, cmd, record }));
   if (Object.hasOwn(COMMAND_TABLE, cmd)) {
     // $a & $b, $a + $b, $a - $b: a set for this line only, gone when it ends.
     const sets = session.state?.sets;

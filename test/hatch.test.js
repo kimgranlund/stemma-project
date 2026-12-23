@@ -365,7 +365,7 @@ test('cuts and the Cuts pane name the masters with a baked hatch, until the mark
   const alone = structuredClone(s.font);
   alone.masters = alone.masters.filter((/** @type {any} */ m) => m.id === 'm-light');
   assert.deepEqual(shown(createSession({ font: alone, glyph: 'T' })), [], 'one master has nothing to blend with');
-  // The model is offered the operation; one kept from it (agent: false, X10) is refused to the model and not to a person.
+  // The model is offered the operation; one kept from it (agent: 'line') is refused to the model and not to a person.
   const steps = [{ op: 'deleteHatchMark', glyph: 'T', args: {}, scope: 'all' }];
   const { createModelTools } = await import('../src/tools/modelTools.js');
   const { registry } = await import('../src/kernel/index.js');

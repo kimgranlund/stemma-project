@@ -25,6 +25,7 @@
 //             inside another command (designers); or { refused: why }, which runToolLine does not run for a tool
 // designers   the part of an 'anyone' command that is the designer's step, as describe("commands") names it
 // guests      the part that is the designer's step for an MCP client and a web page, which work on the project that is open
+// forms       lines that show how its words are written, for a command whose flags do not say it (test/commandSpecs.test.js runs them)
 // tools       the session tools it runs (test/surfaceGate.test.js checks them against the command's code), so a
 //             pipeline asks the surface about every stage before any runs (src/surfaces/)
 
@@ -47,6 +48,7 @@ import { hideQuoted } from '../core/words.js';
  * @property {string} [alias]
  * @property {boolean} [freeText] its words are prose or proof text, so a line it starts is never split on | or ;
  * @property {'first' | 'last'} [takesSet] where the command reads a set it is piped (| passes $_): its first word, or its last before the why
+ * @property {string[]} [forms] lines that show how its words are written
  * @property {string[]} [tools] the model tools the command runs, so a pipeline asks the surface about every stage before any runs
  */
 
@@ -67,15 +69,15 @@ export const COMMAND_SPECS = {
   metrics: { summary: "Print the widths, sidebearings and bounds of any glyphs.", whose: 'anyone', tools: ['metrics'], effect: 'read', flags: MASTER },
   kerning: { summary: "Explain why a pair kerns as it does, or show a glyph's kerning groups.", whose: 'anyone', tools: ['kerning'], effect: 'read', flags: MASTER },
   spacing: { summary: "Show the links between sidebearings; spacing refresh brings linked ones up to date.", whose: 'anyone', tools: ['spacing'], effect: 'edit', flags: { ...MASTER, why: 'value' } },
-  interpolate: { summary: "Measure a glyph, or a line of text, at places between the masters.", whose: 'anyone', tools: ['interpolate'], effect: 'read', flags: { design: 'bool', outline: 'bool', text: 'value', 'no-kern': 'bool' } },
+  interpolate: { summary: "Measure a glyph, or a line of text, at places between the masters.", whose: 'anyone', tools: ['interpolate'], effect: 'read', flags: { design: 'bool', outline: 'bool', text: 'value', 'no-kern': 'bool' }, forms: ['interpolate n wght=500', 'interpolate --text "nn oo" wght=500'] },
   landmarks: { summary: "Show which point pairs with which across the masters, and how to mend a mismatch.", whose: 'anyone', tools: ['landmarks'], effect: 'read', flags: { reference: 'value' } },
   anatomy: { summary: "Name the parts of a glyph's outline; --tag proposes its stroke endings as tags.", whose: 'anyone', tools: ['anatomy'], effect: 'read', flags: { horizontal: 'bool', tag: 'bool', taper: 'value', 'flat-tol': 'value', why: 'value' } },
-  edit: { summary: "Run operations as one undo step; propose holds them for the designer instead.", whose: 'anyone', tools: ['edit'], effect: 'edit', flags: { ...PLAN_FLAGS, propose: 'bool', 'all-masters': 'bool', 'this-master': 'bool', 'every-master': 'bool', glyph: 'value', master: 'value', why: 'value' } },
+  edit: { summary: "Run operations as one undo step; propose holds them for the designer instead.", guests: 'setSystem, setSkeleton', whose: 'anyone', tools: ['edit'], effect: 'edit', flags: { ...PLAN_FLAGS, propose: 'bool', 'all-masters': 'bool', 'this-master': 'bool', 'every-master': 'bool', glyph: 'value', master: 'value', why: 'value' } },
   propose: { alias: 'edit' },
   glyph: { summary: "Bring a glyph into view.", whose: 'anyone', effect: 'view' },
   master: { summary: "Bring a master into view.", whose: 'anyone', effect: 'view' },
   gesture: { summary: "Replay a canvas drag, as the session script writes it.", whose: { refused: "a canvas drag is the designer's step; edit takes the same steps" }, effect: 'edit', flags: { 'all-masters': 'bool', 'this-master': 'bool' } },
-  masters: { summary: "Let canvas drags move every master, or only the current one.", whose: 'anyone', effect: 'view' },
+  masters: { summary: "Let canvas drags move every master, or only the current one.", whose: 'anyone', effect: 'view', forms: ['masters all', 'masters current'] },
   accept: {
     summary: "Accept a waiting proposal, or part of one.",
     designers: "accepting an export, a skill or anatomy tags",
@@ -112,7 +114,7 @@ export const COMMAND_SPECS = {
   tune: { summary: "Change settings of treatments that are already in place.", whose: 'anyone', tools: ['tune'], effect: 'edit', flags: { glyph: 'value', clear: 'value', preview: 'bool', why: 'value' }, params: true },
   recipes: { summary: "Build composite glyphs from recipes such as U+dieresiscomb=Udieresis; show what they would build without --build.", whose: 'anyone', tools: ['recipes'], effect: 'edit', flags: { ...PLAN_FLAGS, build: 'bool', replace: 'bool', propose: 'bool', why: 'value' } },
   draw: { summary: "Draw a letter from its skeleton, built in or given.", whose: 'anyone', tools: ['draw'], effect: 'edit', flags: { ...PLAN_FLAGS, replace: 'bool', propose: 'bool', skeleton: 'value', why: 'value' } },
-  system: { summary: "Show, set or name the stem, counter and other values letters are drawn from; redraw letters from them.", whose: 'anyone', tools: ['system'], effect: 'edit', flags: { ...PLAN_FLAGS, case: 'value', master: 'value', propose: 'bool', piece: 'value' } },
+  system: { summary: "Show, set or name the stem, counter and other values letters are drawn from; redraw letters from them.", whose: 'anyone', tools: ['system'], effect: 'edit', flags: { ...PLAN_FLAGS, case: 'value', master: 'value', propose: 'bool', piece: 'value' }, forms: ['system show --case upper', 'system set stem=90 --case upper --master Light -- Lighter capitals', 'system set stem=null -- Measure the stem again', 'system name bar=H*0.52 --case upper -- Name the bar height', 'system redraw --case upper --plan', 'edit setSystem parts={"bar":{"strokes":[{"points":[["stem/2","H*0.5"],["W - stem/2","H*0.5"]],"width":"thin"}]}} -- A part of our own', 'edit setSystem letters={"n":{"case":"lower","stems":2,"counters":1,"use":[{"part":"arch","left":"s1","right":"s2"}]}} -- A recipe for n', 'edit setSkeleton glyph=n skeleton=null -- Forget the skeleton of n'] },
   project: { summary: "Save, copy, list, open, export, checkpoint or restore, in the model tool's spelling.", designers: "open --discard", guests: "copy, open", whose: 'anyone', tools: ['project'], effect: 'file', params: true },
   save: { summary: "Save the project, or a copy of it as a new one.", guests: "--as", whose: 'anyone', tools: ['project'], effect: 'file', flags: { as: 'value' } },
   projects: { summary: "List the saved projects.", whose: 'anyone', tools: ['project'], effect: 'file' },
@@ -134,12 +136,13 @@ export const COMMAND_SPECS = {
   derive: { summary: "Set, preview or clear an italic that is slanted from an upright at export.", whose: 'anyone', tools: ['derive'], effect: 'edit', flags: { on: 'bool', off: 'bool', angle: 'value', style: 'value', styleMapStyleName: 'value', ps: 'value', swap: 'value', overlap: 'value', glyph: 'value' } },
   lookupreference: { summary: "Search a collection of approved reference letters.", whose: { refused: "its words stay out of the records; call the lookupReference tool" }, tools: ['lookupReference'], effect: 'read' },
   reference: { summary: "Calibrate, trace or compare a reference image.", whose: { refused: "a line has no place for its picture; call the reference tool" }, tools: ['reference'], effect: 'edit' },
-  gap: { summary: "Pick a gap in the proof and explain its kerning.", whose: 'anyone', tools: ['kerning'], effect: 'view' },
+  gap: { summary: "Pick a gap in the proof and explain its kerning.", whose: 'anyone', tools: ['kerning'], effect: 'view', forms: ['gap 0', 'gap off', 'gap kerning off'] },
   report: { summary: "Open the Report a problem form.", whose: { refused: "it opens in the page on the designer's click; offer them the button with view, offer report-problem" }, effect: 'browser' },
   ticket: { summary: "Draft a GitHub ticket for the designer to send.", whose: 'anyone', tools: ['ticket'], effect: 'view' },
   diagnostics: { summary: "Download the diagnostics bundle.", whose: { refused: "it is a download on the designer's click; offer them the button with view, offer export-diagnostics" }, effect: 'browser' },
   view: { summary: "Show a scene, glyph, master, pane or mode, or offer the designer a button.", whose: 'anyone', tools: ['view'], effect: 'view', freeText: true, params: true },
-  scene: { summary: "Switch the scene, split it, and choose what it shows.", whose: 'anyone', tools: ['sample'], effect: 'view', freeText: true, flags: { at: 'value' } },
+  command: { summary: "Run one command or pipeline as the chat's command tool runs it.", whose: { refused: 'it runs the line it is given; give that line itself' }, tools: ['command'], effect: 'edit', freeText: true },
+  scene: { summary: "Switch the scene, split it, and choose what it shows.", whose: 'anyone', tools: ['sample'], effect: 'view', freeText: true, flags: { at: 'value' }, forms: ['scene proof HOH', 'scene line "AVAV" --at 3', 'scene split grid', 'scene features calt off', 'scene zones on', 'scene show', 'scene show metrics off', 'scene inspect compare Bold'] },
 };
 
 /**
@@ -243,7 +246,7 @@ export function commandsPage() {
   return {
     commands,
     whose: "A command with no note is anyone's. Each caller still gets what the caller policy allows it: a large edit or an export by the agent waits as a proposal, and a web page writes no font file. A designer's step is refused to the agent, an MCP client and a web page; name the line and ask the designer to run it.",
-    more: 'describe(<command>) gives its flags. find … | apply … | check -- why joins commands into one line and one undo step.',
+    more: 'describe(<command>) gives its flags. find … | apply … | check -- why joins commands into one line and one undo step. Quote a name or a text that holds spaces or symbols, as in metrics "o wide" --master Bold; what stands in quotes is never read as an option.',
   };
 }
 
@@ -263,6 +266,7 @@ export function commandPage(name) {
     whose: whoseWords(spec),
     effect: spec.effect,
     ...(flags.length ? { flags } : {}),
+    ...(spec.forms ? { forms: spec.forms } : {}),
     ...(spec.params ? { params: 'other --name value pairs are its own parameters' } : {}),
     ...(spec.takesSet ? { takesSet: spec.takesSet === 'first' ? 'a piped set ($_) is its first word' : 'a piped set ($_) is its last word before the why' } : {}),
     ...(spec.name !== cmd ? { aliasOf: spec.name } : {}),

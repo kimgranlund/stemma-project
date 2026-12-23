@@ -32,6 +32,7 @@
 import { companionTurn } from './companion.js';
 import { registry } from '../kernel/index.js';
 import { LOOKUP_SUMMARY } from '../tools/lookupSchema.js';
+import { commandEcho } from './cli.js';
 import { createModelTools } from '../tools/modelTools.js';
 import { SSEParser, StreamError, Turn, echo } from './stream.js';
 import { isCommand } from '../tools/commands.js';
@@ -39,6 +40,9 @@ import { ALWAYS_ALLOWED, skillText } from '../skills/skill.js';
 import { IMAGE_LIMITS, countImages, imageChars, imageBlock, imageInfo, imageLabel, imageLine, trimToolImages, capToolImages, toolResultText } from './images.js';
 import { boundBlock, stripThinkingFrom } from './history.js';
 import { answerSteps } from './turnSteps.js';
+
+/** Whether a line given to the command tool holds a lookup, whose words stay out of every record. @param {unknown} line */
+const isLookupLine = (line) => typeof line === 'string' && commandEcho(line) === LOOKUP_SUMMARY;
 
 /** What the history keeps for a model turn that ended with no content. */
 export const EMPTY_TURN = '(Ended the turn without a reply.)';
@@ -170,10 +174,17 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
   async function callModel(pending, recording) {
     const turn = new Turn();
     const thinking = new Map();
+    /** The input of each command call as it arrives. @type {Map<number, any>} */
+    const lines = new Map();
     for await (const ev of transport(pending, { signal: chat.controller.signal })) {
       // The request can repeat a private phrase. Protect it even if streaming
       // stops before the lookup is complete or the call is refused.
       if (ev.type === 'content_block_start' && ev.content_block?.name === 'lookupReference') recording.hasLookup = true;
+      if (ev.type === 'content_block_start' && ev.content_block?.name === 'command') lines.set(ev.index, '');
+      if (ev.type === 'content_block_delta' && lines.has(ev.index)) {
+        lines.set(ev.index, lines.get(ev.index) + (ev.delta?.partial_json ?? ''));
+        if (isLookupLine(lines.get(ev.index).replace(/^\s*\{\s*"line"\s*:\s*"/, '').replaceAll('\\"', '"'))) recording.hasLookup = true;
+      }
       turn.feed(ev);
       if (ev.type === 'content_block_start' && ev.content_block?.type === 'fallback') {
         const fb = ev.content_block;
@@ -209,7 +220,9 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     if (!chat.active.size || ALWAYS_ALLOWED.includes(b.name)) return null;
     const list = [...chat.active.values()];
     const names = list.map((k) => k.name).join(' and ');
-    const allowed = [...new Set([...list.flatMap((k) => k.tools), ...ALWAYS_ALLOWED])];
+    // A line can hold any command, so command is refused whatever a skill lists.
+    const allowed = [...new Set([...list.flatMap((k) => k.tools), ...ALWAYS_ALLOWED])].filter((n) => n !== 'command');
+    if (b.name === 'command') return `command is not allowed while the skill ${names} is active. Allowed: ${allowed.join(', ')}. Finish with these tools, or tell the designer what else is needed; they can ask for it in their next message.`;
     if (!allowed.includes(b.name)) {
       return `${b.name} is not allowed while the skill ${names} is active. Allowed: ${allowed.join(', ')}. Finish with these tools, load another skill that lists ${b.name} (that widens the list), or tell the designer what else is needed; they can ask for it in their next message.`;
     }
@@ -237,7 +250,8 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       const r = why ? { isError: true, content: why, cli: null, refused: true } : await tools.dispatch(session, b.name, args, { turn: chat.turn });
       if (proposal && !r.isError) companion.proposed();
       // Keep the live model exchange intact. Omit lookup payloads from every recorded trace.
-      const lookup = b.name === 'lookupReference';
+      // A lookup is refused in a line, and its words stay out of the traces there too.
+      const lookup = b.name === 'lookupReference' || (b.name === 'command' && isLookupLine(b.input?.line));
       if (skill && lookup && b.input?.action === 'interpret') readings.push(r);
       const input = lookup ? {} : args;
       chat.transcript.push({ tool: b.name, input, cli: r.stopped ? null : r.cli, isError: r.isError, ...(r.refused ? { refused: true } : {}) });

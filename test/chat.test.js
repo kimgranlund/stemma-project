@@ -378,6 +378,24 @@ test('discovery before an interrupted lookup cannot leave the private request in
   assert.doesNotMatch(chat.script(), /sémaphore/);
 });
 
+test('a lookup in a line of the command tool leaves no word of it in a record, also when the stream breaks off', async () => {
+  const phrase = 'Find 2 with sémaphore', body = JSON.stringify({ action: 'interpret', phrase });
+  for (const line of [`lookupReference ${body}`, `"lookupReference" ${body}`, `command lookupReference ${body}`, `command 'lookupreference' ${body}`, `command /lookupReference ${body}`, `command stemma command > lookupReference ${body}`, `find n / all >> node | lookupReference ${body}`]) for (const broken of [false, true]) {
+    const call = turnEvents([{ type: 'tool_use', id: 'a', name: 'command', input: { line } }], { stopReason: 'tool_use' });
+    const { chat, session, events, requests } = run([
+      turnEvents([{ type: 'tool_use', id: 'doc', name: 'describe', input: { name: 'lookupReference' } }], { stopReason: 'tool_use' }),
+      ...(broken ? [call.slice(0, -2)] : [call, turnEvents([{ type: 'text', text: 'No.' }])]),
+    ]);
+    assert.equal(await chat.send(phrase), !broken, line);
+    assert.doesNotMatch(JSON.stringify([events, chat.transcript, chat.script(), session.state.log]), /sémaphore/, `${line}${broken ? ', broken off' : ''}`);
+    if (!broken) assert.equal(requests[2].at(-1).content[0].is_error, true, 'refused in a line');
+  }
+  // Any other line keeps the request beside it.
+  const { chat } = run([turnEvents([{ type: 'tool_use', id: 'a', name: 'command', input: { line: 'check n' } }], { stopReason: 'tool_use' }), turnEvents([{ type: 'text', text: 'Fine.' }])]);
+  await chat.send('Check the n');
+  assert.equal(chat.script(), '# request: Check the n\nglyph n\nmaster Light\ncheck n\n# end of request');
+});
+
 test("a private phrase in the designer's own message stays out of the request comment and replay", async (t) => {
   const phrase = 'Find 2 with sémaphore';
   for (const invalid of [false, true]) {
