@@ -151,6 +151,8 @@ test('a key of the file is never one of the marks the check leaves, and is count
   const { report, tree } = readGlyphs(glyphs3({ font: '_noMapping = 1; _own = 1;', light: `_noLocation = { a = 1; }; ${at('300')}`, bold: `_own = 1; ${at('700')}` }));
   assert.deepEqual(Object.keys(report.notImported).filter((k) => k.includes('_')).sort(), ['font _noMapping', 'font _own', 'master _noLocation', 'master _own']);
   assert.deepEqual(range(tree.get('T.designspace')), [300, 700, 300]);
+  const axis = readGlyphs(glyphs3({}).replace('axesValues = (100)', 'axesValues = (1OO)').replace('tag = wght;', 'tag = wght; missing = 7; master = own;'));
+  assert.deepEqual(axis.report.unreadable.map((p) => [p.places?.[0].at.join(' '), p.places?.[0].used]), [['master m2 axesValues 1', 100]]);
 });
 
 test('a line about a bad number has words for a list, a dictionary and an axis with no name', async () => {

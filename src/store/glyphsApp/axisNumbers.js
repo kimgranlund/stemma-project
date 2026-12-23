@@ -14,7 +14,7 @@
 //
 // Exports: withAxisNumbers, finiteDesignspace, badDesign.
 
-import { numberOrText } from './glyphs2.js';
+import { numberOrText, AXIS_FIELDS } from './glyphs2.js';
 import { designLoc, covers, instanceActive, fitsAxis, REPLACED, NO_LOCATION, NO_LOCATIONS, NO_MAPPING } from './axes.js';
 import { UnreadNumber } from '../../formats/plist.js';
 
@@ -42,8 +42,8 @@ const enabled = (obj, name) => (obj.customParameters ?? []).find((/** @type {any
 export function withAxisNumbers(src, unread, asUser) {
   /** @type {any[]} */
   const axes = (src.axes ?? []).map((/** @type {any} */ a, /** @type {number} */ index) => ({ ...a, index, called: a.name ?? a.tag ?? `axis ${index + 1}` }));
-  /** @param {any} obj @param {string} name @param {string[]} at @param {'masterKey' | 'instanceKey'} key the Glyphs 2 field @param {string} [master] */
-  const mendValues = (obj, name, at, key, master) => {
+  /** @param {any} obj @param {string} name @param {string[]} at @param {'master' | 'instance'} kind @param {string} [master] */
+  const mendValues = (obj, name, at, kind, master) => {
     const bad = (/** @type {any} */ v, /** @type {any} */ axis) => (asUser.has(axis.tag) ? badUser(v) : badDesign(v));
     // The readers take one item for each axis, so a text gives them its letters: it is bad as a whole when one of them is.
     const whole = typeof obj.axesValues === 'string' && axes.some((axis, k) => bad(obj.axesValues[k], axis) !== undefined);
@@ -55,8 +55,8 @@ export function withAxisNumbers(src, unread, asUser) {
     const axesValues = given.map((v, k) => {
       const axis = axes[k], was = axis && (whole ? v : bad(v, axis));
       if (was === undefined) return v;
-      const used = axis.missing ?? (k < 2 ? 100 : 0); // as designLoc and glyphs2.js (glyphsLib 6.17.2)
-      unread(`${name}: the ${axis.called} value`, [{ at: [...at, ...(axis[key] ? [axis[key]] : ['axesValues', String(k + 1)])], was, used, ...(master ? { master } : {}) }]);
+      const used = axis[AXIS_FIELDS]?.missing ?? (k < 2 ? 100 : 0); // as designLoc and glyphs2.js (glyphsLib 6.17.2)
+      unread(`${name}: the ${axis.called} value`, [{ at: [...at, ...(axis[AXIS_FIELDS] ? [axis[AXIS_FIELDS][kind]] : ['axesValues', String(k + 1)])], was, used, ...(master ? { master } : {}) }]);
       replaced.push(k);
       return used;
     });
@@ -78,7 +78,7 @@ export function withAxisNumbers(src, unread, asUser) {
   const reaches = (/** @type {number[]} */ design, /** @type {any} */ axis) => covers(design, masters.map((m) => designLoc(m, axis)));
 
   /** @type {any[]} */
-  const masters = src.fontMaster.map((/** @type {any} */ m, /** @type {number} */ i) => mendValues(m, m.name ?? `Master ${i + 1}`, ['master', String(m.id)], 'masterKey', String(m.id)));
+  const masters = src.fontMaster.map((/** @type {any} */ m, /** @type {number} */ i) => mendValues(m, m.name ?? `Master ${i + 1}`, ['master', String(m.id)], 'master', String(m.id)));
   /** @type {Set<string>} */
   const noLocations = new Set(), noMapping = new Set();
   const located = masters.every((m) => Array.isArray(enabled(m, 'Axis Location')?.value));
@@ -96,7 +96,7 @@ export function withAxisNumbers(src, unread, asUser) {
   const instances = src.instances?.map((/** @type {any} */ given, /** @type {number} */ i) => {
     if (!instanceActive(given)) return given;
     const name = `the instance ${given.name ?? 'Regular'}`, at = ['instance', String(i + 1)];
-    const inst = mendValues(given, name, at, 'instanceKey');
+    const inst = mendValues(given, name, at, 'instance');
     const locations = badLocations(inst);
     for (const { axis, was } of locations) unread(`${name}: the Axis Location of ${axis.called}`, [{ at: [...at, 'Axis Location', axis.called], was }]);
     const unplaced = new Set([...(inst[REPLACED] ?? []), ...locations.map((b) => b.axis.index)]);

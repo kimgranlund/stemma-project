@@ -380,6 +380,12 @@ test('the third axis of a Glyphs 2 file with no Axes parameter gets 0, so one ba
   assert.deepEqual(s.session.font.designspace.axes.map((/** @type {any} */ a) => a.tag), ['wght']);
 });
 
+test('a bad coordinate of a Glyphs 2 node does not stop the open, as in Glyphs 3', async () => {
+  const source = `{ familyName = T; fontMaster = ({ id = m1; weight = Light; }); glyphs = ({ glyphname = A; layers = ({ layerId = m1; width = 1; paths = ({ closed = 1; nodes = ("0 0 LINE", "10 0 LINE", "5O 10 LINE"); }); }); }); }`;
+  const { problems } = await setup().files.openGlyphs({ bytes: new TextEncoder().encode(source), name: 'T.glyphs', discard: true });
+  assert.deepEqual(problems.flatMap((/** @type {any} */ p) => p.places).filter((/** @type {any} */ p) => p.kind === 'unread').map((/** @type {any} */ p) => [p.at.join(' '), p.used]), [['point id n2 x', 0]]);
+});
+
 test('a bad number in a variable font setting is left out and said', async () => {
   const source = `{ .formatVersion = 3; familyName = T; axes = ({ name = Weight; tag = wght; }); fontMaster = ({ id = m1; name = Light; axesValues = (0); }, { id = m2; name = Bold; axesValues = (100); });
 instances = ({ name = V; type = variable; customParameters = ({ name = panose; value = (2,x); }); }); glyphs = (); }`;

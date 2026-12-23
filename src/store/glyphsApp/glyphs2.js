@@ -24,6 +24,8 @@ const INSTANCE_AXIS_KEYS = ['interpolationWeight', 'interpolationWidth', 'interp
 const DEFAULT_AXES = [{ name: 'Weight', tag: 'wght', def: 100, user: 400 }, { name: 'Width', tag: 'wdth', def: 100, user: 100 }, { name: 'Custom', tag: 'XXXX', def: 0, user: 0 }];
 const MASTER_USED = new Set(['id', 'name', 'weight', 'width', 'custom', 'italicAngle', 'ascender', 'capHeight', 'xHeight', 'descender', 'customParameters', 'iconName', 'visible', ...AXIS_KEYS]);
 const NODE_TYPES = { LINE: 'l', CURVE: 'c', QCURVE: 'q', OFFCURVE: 'o' };
+/** On an axis of a Glyphs 2 file: the fields of a master and of an instance that hold its value, and what a missing one is when it is not as in Glyphs 3. */
+export const AXIS_FIELDS = Symbol('axis fields');
 /** Glyphs 2 font key, Glyphs 3 property key, and whether the value is localised. @type {Array<[string, string, boolean]>} */
 const PROPERTIES = [['copyright', 'copyrights', true], ['designer', 'designers', true], ['designerURL', 'designerURL', false], ['manufacturer', 'manufacturers', true], ['manufacturerURL', 'manufacturerURL', false]];
 
@@ -42,9 +44,9 @@ function legacyTuple(s) {
   return String(s ?? '').replace(/[{}\s]/g, '').split(',').filter((x) => x !== '').map(Number);
 }
 
-/** "100 200 CURVE SMOOTH {name = x;}" -> [100, 200, 'cs', { name: 'x' }] (the Glyphs 3 node). */
+/** "100 200 CURVE SMOOTH {name = x;}" -> [100, 200, 'cs', { name: 'x' }] (the Glyphs 3 node). A coordinate that is no number is NaN, which the .glif reader replaces and says. */
 export function legacyNode(s) {
-  const m = /^\s*([-+.e\d]+) ([-+.e\d]+) (LINE|CURVE|QCURVE|OFFCURVE)( SMOOTH)?(?: (\{.*\}))?\s*$/s.exec(String(s));
+  const m = /^\s*(\S+) (\S+) (LINE|CURVE|QCURVE|OFFCURVE)( SMOOTH)?(?: (\{.*\}))?\s*$/s.exec(String(s));
   if (!m) throw new Error(`.glyphs: cannot read the node "${s}"`);
   const t = NODE_TYPES[m[3]] + (m[4] ? 's' : '');
   const out = [Number(m[1]), Number(m[2]), t];
@@ -114,8 +116,8 @@ export function upgradeGlyphs2(src) {
     ...out,
     '.formatVersion': '3',
     '.upgradedFrom': '2',
-    // implicit: not a Glyphs key; the axis came from no Axes parameter, so glyphsLib may drop it (axes.js); missing: the design value of a master without one; masterKey, instanceKey: the fields the values come from.
-    axes: axes.map((a) => ({ name: a.name, tag: a.tag, ...(a.hidden ? { hidden: '1' } : {}), ...(a.implicit != null ? { implicit: a.implicit, missing: a.def } : {}), masterKey: AXIS_KEYS[a.index], instanceKey: INSTANCE_AXIS_KEYS[a.index] })),
+    // implicit: not a Glyphs key; the axis came from no Axes parameter, so glyphsLib may drop it (axes.js); AXIS_FIELDS: what axisNumbers.js needs, under no key a file can have.
+    axes: axes.map((a) => ({ name: a.name, tag: a.tag, ...(a.hidden ? { hidden: '1' } : {}), ...(a.implicit != null ? { implicit: a.implicit } : {}), [AXIS_FIELDS]: { ...(a.implicit != null ? { missing: a.def } : {}), master: AXIS_KEYS[a.index], instance: INSTANCE_AXIS_KEYS[a.index] } })),
     customParameters: withoutParams(src.customParameters, ['Axes']),
     features: src.features?.map(({ name, ...f }) => ({ ...f, tag: name })),
     fontMaster,

@@ -349,7 +349,7 @@ Not done yet: no shaping engine runs, so the comparison is a sequence of advance
   - **An instance's Axis Location, or its `weightClass` or `widthClass`,** as a parameter or a field, is left out, and the instance makes no point on that axis's map.
   - **When it is done:** before anything reads the numbers (`src/store/glyphsApp/axisNumbers.js`), since the locations, the axes' ranges and their maps are each made from them. A number they miss is replaced or left out when the designspace is written (`finiteDesignspace`), and said, with the axis, master, instance or rule it was on.
   - **The place** of an instance is its number in the file, since it has no id and two can share a name. A Glyphs 2 value is named by its own field, such as `weightValue`.
-  - **A variable font setting** with a bad number in a list, such as its `panose`, stopped the open. The entry is now left out and said.
+  - **A variable font setting** with a bad number in a list, such as its `panose`, stopped the open. The entry is now left out and said. A bad coordinate in a Glyphs 2 node stopped it too, and is now 0 and said, as in Glyphs 3.
   - **Not covered:** a project already saved with such a number opens with nothing said, and the Masters panel lists it. A Glyphs 2 layer name such as `[1OO]` is no bracket layer to glyphsLib, so it counts among the other layers that are not imported.
 
 - **2026-12-22. A save to a folder on disk that stops leaves whole files, and the next save writes the rest (#900).** The `stemma` binary wrote each file in place, so a full disk left part of one, and its baseline said every file was written. The next save took what was missing for deleted, or the part for somebody else's change, and dropped the session's edits.
