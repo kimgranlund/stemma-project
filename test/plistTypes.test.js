@@ -105,6 +105,30 @@ test('an entry of another type is left out by itself, with its place and its tex
   }
 });
 
+test('the first save finds each entry left out at the place the open gave it, whatever the entry holds', async () => {
+  const drawing = row('public.default', 'glyphs'), back = row('back', 'glyphs.back');
+  /** @type {[string, (v: string) => string, string[]][]} file, its text around the value, the value's place */
+  const around = [
+    ['layercontents.plist', (v) => `<array>${v}${drawing}</array>`, ['place', '1']],
+    ['layercontents.plist', (v) => `<array>${drawing}${v}${back}</array>`, ['place', '2']],
+    ['kerning.plist', (v) => `<dict><key>n</key>${v}</dict>`, ['n']],
+    ['kerning.plist', (v) => `<dict><key>o</key><dict><key>n</key>${v}<key>v</key><integer>-10</integer></dict></dict>`, ['o', 'n']],
+    ['groups.plist', (v) => `<dict><key>a</key>${v}</dict>`, ['a']],
+    ['glyphs/contents.plist', (v) => `<dict><key>n</key><string>n.glif</string><key>o</key>${v}</dict>`, ['o']],
+    ['lib.plist', (v) => `<dict><key>public.glyphOrder</key>${v}</dict>`, ['public.glyphOrder']],
+    ['fontinfo.plist', (v) => `<dict><key>ascender</key>${v}</dict>`, ['ascender']],
+  ];
+  // Reading takes the line breaks out of data, and an empty dictionary has no text.
+  const values = ['<string/>', '<true/>', '<date>2026-01-01T00:00:00Z</date>', '<data>\n\tQUJD\n\tREVG\n</data>', '<dict/>', '<dict><key>k</key><string>x</string></dict>'];
+  for (const [file, text, at] of around) for (const v of [...values, ...(file === 'layercontents.plist' ? [row('other'), '<string>other</string>'] : [])]) {
+    if (file === 'kerning.plist' && at.length === 1 && v.startsWith('<dict')) continue; // a row is one
+    const what = `${file} ${at} ${v}`, s = await inStore(await projectWith({ [file]: plist(text(v)), 'glyphs.back/contents.plist': LISTS_N, 'glyphs.back/n.glif': GLIF }));
+    assert.deepEqual(lines(s.report, file).flatMap((/** @type {any} */ p) => p.places.map((/** @type {any} */ q) => q.at)), [at], what);
+    await s.store.save({ font: s.font, places: placesOf(s.report) });
+    assert.deepEqual(record(s.originals()).places.map((/** @type {any} */ p) => [p.kind, p.at]), [['unread', at]], what);
+  }
+});
+
 test('a row for the default layer that cannot be read does not make a background the drawing', async () => {
   const s = await inStore(await projectWith({ 'layercontents.plist': plist(`<array>${row('public.default')}${row('back', 'glyphs.back')}</array>`), 'glyphs.back/contents.plist': LISTS_N, 'glyphs.back/n.glif': GLIF }));
   assert.match(lines(s.report, 'layercontents.plist')[0].problem, /^has an entry .* place 1 is a list, not a name and a folder\./);

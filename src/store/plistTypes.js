@@ -8,7 +8,7 @@
 import { UnreadNumber, num, toPlistLines } from '../formats/plist.js';
 import { textOfNumber } from './unreadable.js';
 
-/** A value of the wrong type. at: where in the file, empty for all of it; wanted: what belongs there. @typedef {{ at: string[], value: any, wanted: string }} WrongType */
+/** A value of the wrong type. at: where in the file, empty for all of it; called: that place in the line, when its steps do not say it; wanted: what belongs there. @typedef {{ at: string[], called?: string, value: any, wanted: string }} WrongType */
 
 /** Whether a plist value is a dictionary, and not the object a date, data or a real is read as. @param {any} v */
 export const isDict = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof UnreadNumber) && !['$real', '$date', '$data'].some((k) => k in v);
@@ -71,11 +71,18 @@ export function layersListed(value, wrong = []) {
   if (!isList(value) || !value.length) { wrong.push({ at: [], value, wanted: 'a list of layers' }); return [DEFAULT_LAYER]; }
   const rows = value.filter((row, i) => {
     const right = isList(row) && isText(row[0]) && isFileName(row[1]);
-    if (!right) wrong.push({ at: [`place ${i + 1}`], value: row, wanted: 'a name and a folder' });
+    if (!right) wrong.push({ at: ['place', String(i + 1)], called: `place ${i + 1}`, value: row, wanted: 'a name and a folder' });
     return right;
   });
   return rows.length < value.length && !rows.some(([name, folder]) => name === DEFAULT_LAYER[0] || folder === DEFAULT_LAYER[1]) ? [DEFAULT_LAYER, ...rows] : rows;
 }
+
+/**
+ * Whether a value's place can keep its text: the first save compares that with the file's (itemsNoPlaceExplains), where an
+ * empty list or dictionary has none and data has line breaks that reading takes out. All of a file has none either: originals/ keeps it.
+ * @param {any} v
+ */
+const hasOwnText = (v) => (isList(v) || isDict(v) ? Object.keys(v).length > 0 : !v?.$data);
 
 /** How many entries a line names. */
 const NAMED = 5;
@@ -87,14 +94,13 @@ const NAMED = 5;
  */
 export function wrongTypeProblem(file, wrong, master) {
   const whole = wrong.find((w) => !w.at.length), one = wrong.length === 1;
-  const each = wrong.slice(0, NAMED).map(({ at, value, wanted }) => `${at.join(' with ')} is ${kindOf(value)}, not ${wanted}`).join('; ');
+  const each = wrong.slice(0, NAMED).map(({ at, called = at.join(' with '), value, wanted }) => `${called} is ${kindOf(value)}, not ${wanted}`).join('; ');
   return {
     file,
     problem: whole
       ? `holds ${kindOf(whole.value)}, not ${whole.wanted}, so it was taken as empty. Mend the file and open the font again`
       : `has ${one ? 'an entry' : `${wrong.length} entries`} that cannot be read, so ${one ? 'it was' : 'they were'} left out: ${each}${wrong.length > NAMED ? `; and ${wrong.length - NAMED} more` : ''}. Mend the file and open the font again`,
     fix: `The next save writes the file without ${whole ? 'what is in it' : one ? 'it' : 'them'}.`, altered: true,
-    // All of a file has no text in its place: that would be the file (originals/ keeps it).
-    places: wrong.map(({ at, value }) => ({ kind: /** @type {const} */ ('unread'), file, at, ...(at.length ? { was: textOfValue(value) } : {}), master })),
+    places: wrong.map(({ at, value }) => ({ kind: /** @type {const} */ ('unread'), file, at, ...(at.length && hasOwnText(value) ? { was: textOfValue(value) } : {}), master })),
   };
 }
