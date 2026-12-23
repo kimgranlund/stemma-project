@@ -56,10 +56,13 @@ const GLYPH_KEYS = { [LIB.glyphId]: 'id', [LIB.anatomy]: 'anatomy', [LIB.categor
 const LAYER_KEYS = { [LIB.glyphLocation]: 'location', [LIB.smartLayerId]: 'smartId', [LIB.masterMetricsKeys]: 'metricsKeys', [LIB.backgroundImage]: 'backgroundImage' };
 
 const NODE_TYPES = new Set(['move', 'line', 'curve', 'qcurve']);
-const ID_RE = { node: /^n(\d+)$/, handle: /^h(\d+)$/, path: /^p(\d+)$/, component: /^c(\d+)$/, anchor: /^a(\d+)$/ };
+/** Whether a point's type makes it a node. @param {string | undefined} type */
+export const isNodeType = (type) => type !== undefined && NODE_TYPES.has(type);
+/** The ids Stemma keeps as a file gives them; any other is replaced. */
+export const ID_RE = { node: /^n(\d+)$/, handle: /^h(\d+)$/, path: /^p(\d+)$/, component: /^c(\d+)$/, anchor: /^a(\d+)$/ };
 const ANCHOR_KNOWN = new Set(['name', 'x', 'y', 'identifier']);
-const TRANSFORM_KEYS = ['xScale', 'xyScale', 'yxScale', 'yScale', 'xOffset', 'yOffset'];
-const TRANSFORM_DEFAULTS = [1, 0, 0, 1, 0, 0];
+export const TRANSFORM_KEYS = ['xScale', 'xyScale', 'yxScale', 'yScale', 'xOffset', 'yOffset'];
+export const TRANSFORM_DEFAULTS = [1, 0, 0, 1, 0, 0];
 
 /** How many .glif files readGlif has parsed in this realm: a compiled font's import parses none (test/fontImport.test.js). */
 let glifsRead = 0;

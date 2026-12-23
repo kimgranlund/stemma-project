@@ -12,8 +12,9 @@
     "designspace.js",
     "fea.js",
     "filePaths.js",
+    "jsonElements.js",
     "plist.js",
     "xml.js"
   ],
-  "note": "File syntaxes (XML, plist, designspace, file names, feature files): no model, no I/O."
+  "note": "File syntaxes (XML, plist, JSON, designspace, file names, feature files): no model, no I/O."
 }

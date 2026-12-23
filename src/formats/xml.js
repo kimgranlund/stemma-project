@@ -6,6 +6,11 @@
 // Text children are strings with entities decoded. Comments, processing
 // instructions and the doctype are skipped. start and end are offsets into the
 // source, so a caller can keep an element it does not understand byte for byte.
+//
+// parseXML(text, { keepAll: true }) returns the whole file instead, for a caller that asks what a file holds
+// (src/store/lostItems.js): { name: '#document', ... } whose children are the root element and what is beside it. A
+// comment, an instruction, a doctype with declarations of its own and text outside the root are then elements
+// too, named #comment, #instruction, #doctype and #text, with their source text as the only child.
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
@@ -20,11 +25,16 @@ function decodeEntities(s) {
 export const escapeText = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 export const escapeAttr = (s) => String(s).replace(/[&<>"\n\r\t]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\n': '&#10;', '\r': '&#13;', '\t': '&#9;' }[c]));
 
-export function parseXML(text) {
+/** @param {string} text @param {{ keepAll?: boolean }} [opts] @returns {any} */
+export function parseXML(text, { keepAll = false } = {}) {
   let i = 0;
   const n = text.length;
+  /** @type {any[]} */
   const stack = [];
   let root = null;
+  const file = { name: '#document', attrs: {}, children: /** @type {any[]} */ ([]), start: 0, end: n };
+  /** What the readers skip, as an element. @param {string} name @param {number} start @param {number} end */
+  const aside = (name, start, end) => { if (keepAll) (stack[stack.length - 1] ?? file).children.push({ name, attrs: {}, children: [text.slice(start, end)], start, end }); };
 
   const fail = (msg) => { throw new Error(`XML: ${msg} at offset ${i}`); };
 
@@ -33,14 +43,14 @@ export function parseXML(text) {
     if (lt < 0) { pushText(text.slice(i)); break; }
     if (lt > i) pushText(text.slice(i, lt));
     i = lt;
-    if (text.startsWith('<!--', i)) { const e = text.indexOf('-->', i + 4); if (e < 0) fail('unclosed comment'); i = e + 3; continue; }
+    if (text.startsWith('<!--', i)) { const e = text.indexOf('-->', i + 4); if (e < 0) fail('unclosed comment'); aside('#comment', i, e + 3); i = e + 3; continue; }
     if (text.startsWith('<![CDATA[', i)) {
       const e = text.indexOf(']]>', i + 9); if (e < 0) fail('unclosed CDATA');
       if (stack.length) stack[stack.length - 1].children.push(text.slice(i + 9, e));
       i = e + 3; continue;
     }
-    if (text.startsWith('<?', i)) { const e = text.indexOf('?>', i + 2); if (e < 0) fail('unclosed processing instruction'); i = e + 2; continue; }
-    if (text.startsWith('<!', i)) { i = skipDecl(i); continue; }
+    if (text.startsWith('<?', i)) { const e = text.indexOf('?>', i + 2); if (e < 0) fail('unclosed processing instruction'); if (!/^<\?xml\s/.test(text.slice(i, i + 6))) aside('#instruction', i, e + 2); i = e + 2; continue; }
+    if (text.startsWith('<!', i)) { const e = skipDecl(i); if (text.slice(i, e).includes('[')) aside('#doctype', i, e); i = e; continue; }
     if (text[i + 1] === '/') {
       const e = text.indexOf('>', i);
       if (e < 0) fail('unclosed end tag');
@@ -49,7 +59,7 @@ export function parseXML(text) {
       if (!el || el.name !== name) fail(`end tag </${name}> does not match <${el?.name}>`);
       el.end = e + 1;
       i = e + 1;
-      if (!stack.length) root = el;
+      if (!stack.length) { root = el; file.children.push(el); }
       continue;
     }
     // start tag
@@ -79,14 +89,15 @@ export function parseXML(text) {
     }
     if (stack.length) stack[stack.length - 1].children.push(el);
     if (el.end < 0) stack.push(el);
-    else if (!stack.length) root = el;
+    else if (!stack.length) { root = el; file.children.push(el); }
   }
   if (stack.length) throw new Error(`XML: <${stack[stack.length - 1].name}> is never closed`);
   if (!root) throw new Error('XML: no root element');
-  return root;
+  return keepAll ? file : root;
 
   function pushText(t) {
     if (stack.length) stack[stack.length - 1].children.push(decodeEntities(t));
+    else if (keepAll && t.trim()) aside('#text', i, i + t.length);
   }
   function skipDecl(at) {
     // <!DOCTYPE ...> may hold an internal subset in [ ].

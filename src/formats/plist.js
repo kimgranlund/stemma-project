@@ -28,6 +28,8 @@ export class UnreadNumber {
 /** The DTD's real (https://www.apple.com/DTDs/PropertyList-1.0.dtd, checked 22 December 2026), and also .5 and an exponent with no sign. */
 // \d+(\.\d*)? and not \d+\.?\d*, which tries every split of a long run of digits: 150,000 of them took 10 s.
 const NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i;
+/** @param {string} text with no space around it */
+export const isNumberText = (text) => NUMBER.test(text);
 
 /** @param {any} el @param {boolean} keepText @returns {any} a number, or an UnreadNumber */
 function numberOf(el, keepText) {
