@@ -20,7 +20,9 @@ export async function syncToLinked(fs, linkedFS) {
   const stateFile = join(root, 'cache/linked.json');
   const last = JSON.parse(toText(await fs.read(stateFile)) ?? '{}');
   const next = {}, written = [], conflicts = [], skipped = [];
-  for (const [full, bytes] of tree) {
+  // A checkpoint goes after the objects it lists, so a sync that stops leaves none without them (#889).
+  const isCheckpoint = (/** @type {string} */ p) => /(^|\/)history\/checkpoints\//.test(p);
+  for (const [full, bytes] of [...tree].sort(([a], [b]) => Number(isCheckpoint(a)) - Number(isCheckpoint(b)))) {
     if (root && !full.startsWith(root + '/')) { skipped.push(full); continue; }
     const p = root ? full.slice(root.length + 1) : full;
     const h = hashBytes(bytes);

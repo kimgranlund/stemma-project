@@ -3,7 +3,7 @@
 
 import { CALLER_KINDS } from '../core/policy.js';
 import { ensureGlyphIds } from './project.js';
-import { makeCheckpoint, planRestore, checkpointPath, checkpointScope } from './checkpoints.js';
+import { makeCheckpoint, planRestore, parseCheckpoint, checkpointPath, checkpointScope } from './checkpoints.js';
 import { ulid } from '../core/ids.js';
 
 /** checkpoint, checkpoints and restore over a file service's store, session and save. */
@@ -17,11 +17,14 @@ export function checkpointTools({ session, store, now, save, projectId, forceFul
   const failed = new Map();
   const requireStore = (what) => { if (!store.readFiles) throw new Error(`${what}: this store cannot read project files.`); };
 
+  /** The checkpoints, oldest first, and the files in their folder that hold no whole one. @returns {Promise<{ all: any[], broken: string[] }>} */
   async function readCheckpoints() {
     requireStore('checkpoints');
-    if (!projectId()) return [];
+    if (!projectId()) return { all: [], broken: [] };
     const files = await store.readFiles({ projectId: projectId(), prefix: 'history/checkpoints/' });
-    return files.filter(([p]) => p.endsWith('.json')).map(([, t]) => JSON.parse(t)).sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : a.id < b.id ? -1 : 1));
+    const read = files.filter(([p]) => p.endsWith('.json')).map(([path, t]) => ({ path, c: parseCheckpoint(t) }));
+    const broken = read.filter((r) => !r.c).map((r) => r.path);
+    return { broken, all: read.flatMap((r) => r.c ?? []).sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : a.id < b.id ? -1 : 1)) };
   }
 
   /**
@@ -38,16 +41,17 @@ export function checkpointTools({ session, store, now, save, projectId, forceFul
     if (before) ({ checkpoint: c, files } = await makeCheckpoint(font, { ...asked, id: before }));
     const r = await save({ extraFiles: files, quiet: true }).catch((/** @type {any} */ err) => { failed.set(key, c.id); throw err; });
     failed.delete(key);
-    // The save leaves a checkpoint file that is there as it is (project.js), so the answer is the one on disk.
-    const there = before ? (await store.readFiles({ projectId: projectId(), paths: [checkpointPath(before)] }).catch(() => []))[0]?.[1] : null;
-    if (there) c = JSON.parse(there);
+    // The save leaves a checkpoint file that is there as it is (project.js), so the answer is the one on disk. It is saved
+    // by now: when it cannot be read back, that is no reason to say it failed, and what was sent is the answer.
+    if (before) c = parseCheckpoint((await store.readFiles({ projectId: projectId(), paths: [checkpointPath(before)] }).catch(() => []))[0]?.[1]) ?? c;
     session.record({ tool: 'checkpoint', name: c.name });
-    return { checkpoint: c.name, id: c.id, ...(before ? { t: c.t } : {}), glyphs: Object.keys(c.glyphs).length, saved: r.saved };
+    return { checkpoint: c.name, id: c.id, glyphs: Object.keys(c.glyphs).length, saved: r.saved };
   }
 
-  /** The project's checkpoints, oldest first. */
+  /** The project's checkpoints, oldest first, then each file that should be one and is not whole: { file, problem }. */
   async function checkpoints() {
-    return (await readCheckpoints()).map((c) => ({ id: c.id, name: c.name, t: c.t, why: c.why, glyphs: Object.keys(c.glyphs).length, scope: checkpointScope(c) }));
+    const { all, broken } = await readCheckpoints();
+    return [...all.map((c) => ({ id: c.id, name: c.name, t: c.t, why: c.why, glyphs: Object.keys(c.glyphs).length, scope: checkpointScope(c) })), ...broken.map((file) => ({ file, problem: 'This checkpoint is not whole, so it cannot be restored. Put the file back from a copy of the project, or delete it.' }))];
   }
 
   /**
@@ -60,10 +64,11 @@ export function checkpointTools({ session, store, now, save, projectId, forceFul
   async function restore({ checkpoint: ref, caller, turn = null } = {}) {
     // Who asks is taken by the caller before the store's reads, so the edit after them is judged right.
     if (!CALLER_KINDS.includes(/** @type {any} */ (caller))) throw new Error(`restore: say who asks (caller ${CALLER_KINDS.join(', ')}), not ${JSON.stringify(caller)}`);
-    const all = await readCheckpoints();
-    if (!ref) throw new Error(`restore: name a checkpoint. Checkpoints: ${all.map((c) => c.name).join(', ') || 'none yet'}`);
+    const { all, broken } = await readCheckpoints();
+    const names = `Checkpoints: ${all.map((x) => x.name).join(', ') || 'none yet'}${broken.length ? `. Not whole, so not restorable: ${broken.join(', ')}` : ''}`;
+    if (!ref) throw new Error(`restore: name a checkpoint. ${names}`);
     const c = all.find((x) => x.id === ref) ?? all.filter((x) => x.name.toLowerCase() === String(ref).toLowerCase()).pop();
-    if (!c) throw new Error(`restore: no checkpoint "${ref}". Checkpoints: ${all.map((x) => x.name).join(', ') || 'none yet'}`);
+    if (!c) throw new Error(`restore: no checkpoint "${ref}". ${names}`);
     const plan = await planRestore(session.font, c, async (paths) => new Map(await store.readFiles({ projectId: projectId(), paths })));
     if (!plan.project && !Object.keys(plan.args.glyphs).length && Object.keys(session.font.glyphs).join('\n') === c.order.filter((n) => session.font.glyphs[n]).join('\n')) {
       return { restored: c.name, unchanged: true, scope: plan.scope, note: `Every glyph${plan.scope === 'glyphs only' ? '' : ' and project field'} is already as it was at this checkpoint.`, notes: plan.notes };

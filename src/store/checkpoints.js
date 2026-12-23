@@ -23,7 +23,7 @@
 
 import { writeGlif, readGlif, glyphSourceMaster, dropGlyphOwned } from './glif.js';
 import { defaultMasterOf } from '../core/model.js';
-import { sha256Hex } from '../formats/filePaths.js';
+import { sha256Hex, toText } from '../formats/filePaths.js';
 import { ulid } from '../core/ids.js';
 import { shortPaths } from '../core/shortPaths.js';
 import { unreadableText } from './unreadable.js';
@@ -32,6 +32,13 @@ import { FIELD_HASH, PROJECT_FIELDS } from '../core/projectFields.js';
 
 export const objectPath = (hash) => `objects/${hash.slice(0, 2)}/${hash.slice(2)}.glif`;
 export const checkpointPath = (id) => `history/checkpoints/${id}.json`;
+/** A checkpoint's file as read, or null when it is not a whole one: cut short, or made something else by hand. @param {string | Uint8Array | null | undefined} data */
+export function parseCheckpoint(data) {
+  try {
+    const c = JSON.parse(toText(data) ?? '');
+    return typeof c?.id === 'string' && typeof c.name === 'string' && c.glyphs && Array.isArray(c.order) && Array.isArray(c.masters) ? c : null;
+  } catch { return null; }
+}
 const projectObjectPath = (hash) => `objects/${hash.slice(0, 2)}/${hash.slice(2)}.json`;
 
 /** The checkpoint format this Stemma writes; 1 (no version field) held glyphs only. */
