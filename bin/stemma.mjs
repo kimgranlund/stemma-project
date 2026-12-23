@@ -48,7 +48,9 @@ Nothing is written to the folder until a save line or --save; --save is skipped
 when a line failed, and --save-anyway saves regardless.
 --ci runs every line as CI: it reads, checks (check all --strict fails on any
 warning) and exports into --out, and is refused whatever would change the font.
-An export that builds only some of its fonts fails under --ci and writes none.
+An export that builds only some of its fonts fails under --ci and writes none;
+so does one that leaves out an instance Stemma can't place, and one built from
+files with a number that cannot be read (NaN, 7OO, empty), whatever stands in.
 eval and proof run as CI too; none of the three writes the .stemma folder.
 proof fails when BASE is missing or holds no project; with --allow-missing the
 font is taken as new and every drawing as added.

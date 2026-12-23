@@ -23,7 +23,7 @@ import { flattenKerning } from '../core/kerning.js';
 
 export { flattenKerning };
 
-/** Every font an export can build: the masters, then the instances. */
+/** Every font an export can build: the masters, then the instances. leftOut: the instances with no place; unread: those Stemma keeps only as written. */
 export function exportTargets(font) {
   const axes = designAxes(font);
   const masters = font.masters.map((m) => ({
@@ -38,7 +38,7 @@ export function exportTargets(font) {
   // An instance whose place is no number is nowhere to draw. One of Infinity was also said to be drawn at the axis's end, which it is not.
   const leftOut = read.instances.filter((t) => t.noPlace).map((t) => ({ ...t, problem: `Instance ${t.styleName} has a place on ${t.noPlace.on} that is not a number, so it is not exported.` }));
   if (leftOut.length) problems = [...problems.filter((p) => !leftOut.some((t) => t.noPlace.said === p)), ...leftOut.map((t) => t.problem)];
-  return { axes, targets: [...masters, ...read.instances.filter((t) => !t.noPlace)], problems, leftOut };
+  return { axes, targets: [...masters, ...read.instances.filter((t) => !t.noPlace)], problems, leftOut, unread: read.unread };
 }
 
 // ---------------------------------------------------------------- kerning
@@ -398,7 +398,7 @@ export function selectTargets(targets, { only = null, masters = false, leftOut =
   return byName;
 }
 
-/** Which of the left out instances an export with these options would have built. @param {any[]} leftOut @param {{ only?: string | null, masters?: boolean }} options */
+/** Which of the left out instances an export with these options would have built. @template {{ id?: string, styleName: string }} T @param {T[]} leftOut @param {{ only?: string | null, masters?: boolean }} options */
 export const leftOutOf = (leftOut, { only = null, masters = false }) => leftOut.filter((t) => (only ? t.id === String(only) || t.styleName.toLowerCase() === String(only).toLowerCase() : !masters));
 
 /**
