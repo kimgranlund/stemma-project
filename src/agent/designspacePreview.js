@@ -60,14 +60,14 @@ function measure(font, glyph, location, axes) {
   return box ? { height: round2(box.yMax), baseline: round2(box.yMin), advance: round2(r.layer.width) } : { problem: 'no ink' };
 }
 
-/** The glyph to proof: the one in view when it has ink at the default master, else a usual reference glyph. */
-function proofGlyph(font, preferred) {
+/** The glyphs to proof, best first: the one in view when it has ink at the default master, then the usual reference glyphs. @returns {string[]} */
+function proofGlyphs(font, preferred) {
   const def = defaultMasterOf(font).id;
   const inked = (name) => {
     const l = font.glyphs[name]?.layers[def];
     return !!(l && (l.paths.length || l.components?.length));
   };
-  return [preferred, ...PROOF_GLYPHS].find((n) => n && inked(n)) ?? null;
+  return [...new Set([preferred, ...PROOF_GLYPHS])].filter((n) => n && inked(n));
 }
 
 /** The tags of the height axes: tag HGHT, or a designspace axis named with the word height. */
@@ -77,68 +77,107 @@ function heightTags(font) {
   return [...new Set([...named, ...(used.has('HGHT') ? ['HGHT'] : [])])];
 }
 
-/**
- * The masters and intermediate layers a glyph draws from that sit at one place, two by two, as the variation
- * model finds them (designModel in src/core/variation.js): { key: their ids, text }. A glyph blends nowhere while there is one.
- * @param {any} font @param {string} glyph @param {any[]} axes
- */
-function meetingPairs(font, glyph, axes) {
-  /** @type {Map<string, any[]>} */
-  const places = new Map();
-  for (const s of glyphSources(font, font.glyphs[glyph])) {
-    const place = JSON.stringify(axes.map((a) => normalizeValue(s.location[a.tag] ?? a.default, [a.min, a.default, a.max])));
-    places.set(place, [...(places.get(place) ?? []), { id: s.target ?? s.masterId, what: s.target ? `the intermediate layer ${s.label}` : s.label }]);
-  }
-  return [...places.values()].flatMap((at) => at.flatMap((a, i) => at.slice(i + 1).map((b) => ({ key: `${a.id}|${b.id}`, text: `${a.what} and ${b.what} sit at the same location` }))));
-}
+/** @typedef {{ id: string, name: string }} Source a master or an intermediate layer, as a message names it */
 
 /**
- * Pairs of places whose names rank them one way by height and whose proofs measure the other,
- * among places that differ on a height axis only. Each pair once: { a: taller-named, b }.
+ * The masters and intermediate layers a glyph draws from that sit at one place, a list per place, as the variation
+ * model finds them (designModel in src/core/variation.js); of a glyph the font lacks, the masters. A glyph blends nowhere while there is one.
+ * @param {any} font @param {string} glyph @returns {Source[][]}
  */
-function sizeOrderPairs(font, proofs, axes) {
+function meetings(font, glyph) {
+  const axes = designAxes(font);
+  /** @type {Map<string, Source[]>} */
+  const places = new Map();
+  for (const s of glyphSources(font, font.glyphs[glyph] ?? { layers: {} })) {
+    const place = JSON.stringify(axes.map((a) => normalizeValue(s.location[a.tag] ?? a.default, [a.min, a.default, a.max])));
+    const name = s.target ? `the intermediate layer ${s.label} of ${font.masters.find((m) => m.id === s.masterId)?.name ?? s.masterId}` : s.label;
+    places.set(place, [...(places.get(place) ?? []), { id: s.target ?? s.masterId, name }]);
+  }
+  return [...places.values()].filter((at) => at.length > 1);
+}
+
+/** "A, B and C sat", or sit: each place where sources meet. @param {Source[][]} at @param {'sat' | 'sit'} verb */
+const whoMeet = (at, verb) => at.map((list) => `${list.slice(0, -1).map((x) => x.name).join(', ')} and ${list[list.length - 1].name} ${verb} at the same location`).join('; ');
+
+/** Two sources that meet after the edit and did not before it, or null. @param {Source[][]} was @param {Source[][]} now */
+function newMeeting(was, now) {
+  const together = (/** @type {Source} */ a, /** @type {Source} */ b) => was.some((at) => at.some((x) => x.id === a.id) && at.some((x) => x.id === b.id));
+  for (const at of now) for (const [k, a] of at.entries()) for (const b of at.slice(k + 1)) if (!together(a, b)) return [a, b];
+  return null;
+}
+
+/** Pairs of places that differ on a height axis only and whose names rank them by height: { a: the taller name, b }. */
+function rankedPairs(font, places, axes) {
   const tall = heightTags(font);
   if (!tall.length) return [];
   const others = axes.map((a) => a.tag).filter((t) => !tall.includes(t));
-  const ranked = proofs.filter((p) => p.height != null && heightRank(p.name) != null);
-  const seen = new Set(), out = [];
-  for (const a of ranked) {
-    for (const b of ranked) {
-      if (!(heightRank(a.name) > heightRank(b.name) && a.height < b.height - 1)) continue;
-      if (others.some((t) => a.location[t] !== b.location[t])) continue;
-      const key = `${a.name}@${JSON.stringify(a.user)}|${b.name}@${JSON.stringify(b.user)}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push({ a, b });
-    }
-  }
-  return out;
+  const ranked = places.filter((p) => heightRank(p.name) != null);
+  return ranked.flatMap((a) => ranked.filter((b) => heightRank(a.name) > heightRank(b.name) && others.every((t) => a.location[t] === b.location[t])).map((b) => ({ a, b })));
+}
+
+/** The ranked pairs whose proofs measure the other way, each once. */
+function sizeOrderPairs(font, proofs, axes) {
+  const seen = new Set();
+  return rankedPairs(font, proofs.filter((p) => p.height != null), axes).filter(({ a, b }) => {
+    const key = `${a.name}@${JSON.stringify(a.user)}|${b.name}@${JSON.stringify(b.user)}`;
+    if (a.height >= b.height - 1 || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 const at = (p) => Object.entries(p.user).map(([t, v]) => `${t} ${v}`).join(', ');
 
 /**
- * Proofs and size-order pairs of a font as it is.
+ * Proofs of one glyph at every place of a font, and its size-order pairs.
  * @param {any} font
- * @param {string | null} preferred the glyph in view
+ * @param {string} glyph one no two of whose sources meet
  */
-function proofsOf(font, preferred) {
+function proofsOf(font, glyph) {
   const { axes, list } = placesOf(font);
-  const glyph = proofGlyph(font, preferred);
-  if (!glyph) return { glyph: null, proofs: [], pairs: [], meeting: [] };
-  const meeting = meetingPairs(font, glyph, axes);
-  if (meeting.length) return { glyph, proofs: [], pairs: [], meeting };
   const def = defaultMasterOf(font).id;
   const proofs = list.map((p) => ({ glyph, name: p.name, kind: p.kind, default: p.kind === 'master' && p.id === def, location: p.location, user: p.user, ...measure(font, glyph, p.location, axes) }));
-  return { glyph, proofs, pairs: sizeOrderPairs(font, proofs, axes), meeting };
+  return { proofs, pairs: sizeOrderPairs(font, proofs, axes) };
+}
+
+/**
+ * Both sides of an edit measured on one glyph, the one in view where it can be. A glyph blends nowhere while two
+ * of its sources meet, so the next reference glyph that blends on both sides stands in. notes say what was not measured
+ * and why; unchecked is why nothing could be measured after the edit; pairs before the edit are null when nothing then could be.
+ * @param {any} before @param {any} after @param {string | null} preferred
+ */
+function compared(before, after, preferred) {
+  const glyphs = proofGlyphs(after, preferred);
+  const now = new Map(glyphs.map((g) => [g, meetings(after, g)])), was = new Map(glyphs.map((g) => [g, meetings(before, g)]));
+  const clear = (/** @type {Map<string, Source[][]>} */ side, /** @type {string} */ g) => !side.get(g)?.length;
+  const first = glyphs[0];
+  if (!first) return { glyph: null, proofs: [], pairs: [], prior: [], notes: [], unchecked: null };
+  const met = newMeeting(was.get(first) ?? [], now.get(first) ?? []);
+  if (met) throw new Error(`This edit would put ${met[0].name} and ${met[1].name} at the same location, so ${first} could not be drawn between the masters. Give one of them another place.`);
+  const glyph = glyphs.find((g) => clear(now, g) && clear(was, g)) ?? glyphs.find((g) => clear(now, g)) ?? null;
+  const firstNow = whoMeet(now.get(first) ?? [], 'sit'), firstWas = whoMeet(was.get(first) ?? [], 'sat');
+  const notes = [];
+  if (!glyph) {
+    if (firstWas) notes.push(`${firstWas} before this edit, so what ${first} measured then could not be compared`);
+    notes.push(`${firstNow} after this edit, so there is no proof of ${first}`);
+    return { glyph, proofs: [], pairs: [], prior: null, notes, unchecked: firstNow };
+  }
+  if (glyph !== first) notes.push(`${firstNow ? `${firstNow} after this edit` : `${firstWas} before this edit`}, so ${glyph} is measured in place of ${first}`);
+  let prior = null;
+  if (clear(was, glyph)) {
+    const then = proofGlyphs(before, glyph).find((g) => !meetings(before, g).length);
+    prior = then ? proofsOf(before, then).pairs : [];
+  } else notes.push(`${whoMeet(was.get(glyph) ?? [], 'sat')} before this edit, so what ${glyph} measured then could not be compared`);
+  return { glyph, ...proofsOf(after, glyph), prior, notes, unchecked: null };
 }
 
 /**
  * The preview, or null when the edit leaves the axes, places, their names and the default alone.
  * warnings are every size-order mismatch after the edit; held are those the edit made (the same
- * names measured in the same order before it are only warned about again, not held). notProofed says
- * what could not be drawn before or after the edit because two masters or layers sat at one place, so
- * an edit that moves them apart goes through; an edit that puts two together is refused.
+ * names measured in the same order before it are only warned about again, not held), or could have made:
+ * all of them when nothing could be measured before it, and the ranked names when nothing can be after it.
+ * notProofed says what was not measured because masters or layers sat at one place, so an edit that
+ * moves them apart goes through; one that puts two sources of the glyph in view together is refused.
  * @param {any} before the font before the edit
  * @param {any} after the font after it
  * @param {string | null} glyph the glyph in view
@@ -166,16 +205,9 @@ export function designspacePreview(before, after, glyph) {
   const changed = axes.some((a) => !a.before || !a.after || a.before.tag !== a.after.tag || a.before.name !== a.after.name)
     || places.some(moved) || defaultMasterOf(before).id !== defaultMasterOf(after).id;
   if (!changed) return null;
-  const now2 = proofsOf(after, glyph);
-  const was2 = proofsOf(before, glyph);
-  const made = now2.meeting.find((x) => !was2.meeting.some((y) => y.key === x.key));
-  if (made) throw new Error(`${made.text}, so ${now2.glyph} cannot be drawn between the masters. Give one of them another place.`);
-  const whichMeet = (/** @type {{ text: string }[]} */ meeting) => [...new Set(meeting.map((x) => x.text))].join('; ');
-  const notProofed = [
-    ...(was2.meeting.length ? [`before this edit, ${whichMeet(was2.meeting)}, so what ${was2.glyph} measured then could not be worked out or compared`] : []),
-    ...(now2.meeting.length ? [`after this edit, ${whichMeet(now2.meeting)}, so there is no proof of ${now2.glyph}`] : []),
-  ];
-  const prior = new Set(was2.pairs.map((x) => `${x.a.name}|${x.b.name}`));
+  const now2 = compared(before, after, glyph);
+  const prior = new Set((now2.prior ?? []).map((x) => `${x.a.name}|${x.b.name}`));
+  const unranked = now2.unchecked ? rankedPairs(after, now.list, now.axes)[0] : null;
   const message = ({ a, b }) => `${a.name} (${at(a)}) measures ${a.height} on ${now2.glyph}, shorter than ${b.name} (${at(b)}) at ${b.height}, though its name ranks it taller: review the names or the places; Stemma does not rename them`;
   return {
     axes,
@@ -183,8 +215,9 @@ export function designspacePreview(before, after, glyph) {
     defaultMaster: { before: defaultMasterOf(before).name, after: defaultMasterOf(after).name },
     proofs: now2.proofs,
     warnings: now2.pairs.map(message),
-    ...(notProofed.length ? { notProofed } : {}),
-    held: now2.pairs.filter((x) => !prior.has(`${x.a.name}|${x.b.name}`)).map(message),
+    ...(now2.notes.length ? { notProofed: now2.notes } : {}),
+    held: unranked ? [`the names ${unranked.a.name} and ${unranked.b.name} rank those places by height, and no glyph could be measured to check them: ${now2.unchecked}`]
+      : now2.pairs.filter((x) => !prior.has(`${x.a.name}|${x.b.name}`)).map(message),
   };
 }
 
