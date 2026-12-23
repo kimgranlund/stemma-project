@@ -126,7 +126,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `pipeline.test.js` | Pipes, sequences and set algebra on the command line (src/agent/pipeline.js, docs/design/cli-ideas.md section 2). |
 | `plan.test.js` | --plan and the diff format (docs/design/cli-ideas.md, section 3): a plan runs the line, prints what it would change by stable id and keeps nothing: no $p number, no undo step, no … |
 | `policy.test.js` | The caller policy table (src/core/policy.js): what each kind of caller gets for each kind of act. |
-| `prGuard.test.js` | The pull request guard's decision (scripts/pr-guard.mjs): which lane a pull request is in, when Kim merges it, and when Fable must approve its head first. |
+| `prGuard.test.js` | The pull request guard's decision (scripts/pr-guard.mjs): which lane a pull request is in, when Kim merges it, and who must approve its head first. |
 | `presence.test.js` | Presence marks (src/ui/presence.js; docs/design/ui-components.md, decision of 21 December 2026): the glyphs the chat's last answer changed, by id, from the session's undo state. |
 | `preview.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/preview.js`. |
 | `problemIds.test.js` | The id of a problem's place: its maker, the form a person sees, and its parser (docs/design/triage.md, step 1 of #872). |

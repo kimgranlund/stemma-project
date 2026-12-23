@@ -1,15 +1,15 @@
 // The pull request guard's decision (scripts/pr-guard.mjs): which lane a pull
-// request is in, when Kim merges it, and when Fable must approve its head first.
+// request is in, when Kim merges it, and who must approve its head first.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { decide, parseLane, fableApprovals, kimSeenAt, settledUnchanged, settledUnchangedOnGitHub, GENERATED_MARK, KIM_RECORD, QUICK_MAX_LINES, KIM_APPROVED } from '../scripts/pr-guard.mjs';
+import { decide, parseLane, reviewLines, smallFix, FIX_MAX_LINES, kimSeenAt, settledUnchanged, settledUnchangedOnGitHub, GENERATED_MARK, KIM_RECORD, QUICK_MAX_LINES, KIM_APPROVED } from '../scripts/pr-guard.mjs';
 
 const head = 'abcdef1234567890abcdef1234567890abcdef12';
 const file = (path, changes = 4, more = {}) => ({ path, changes, status: 'modified', binary: false, ...more });
 const owner = (body) => ({ body, association: 'OWNER' });
-const pr = (body, files, comments = [], labels = []) => decide({ body, files, comments, labels, headSha: head, kimSeenAt: labels.includes(KIM_APPROVED) ? head : null, quickSkipsFable: true });
+const pr = (body, files, comments = [], labels = []) => decide({ body, files, comments, labels, headSha: head, kimSeenAt: labels.includes(KIM_APPROVED) ? head : null, quickSkipsReview: true });
 
 test('the lane comes from a visible line of the body, Standard when missing or unclear', () => {
   assert.equal(parseLane('Lane: quick\n\nbody'), 'quick');
@@ -20,9 +20,9 @@ test('the lane comes from a visible line of the body, Standard when missing or u
   assert.equal(parseLane(null), 'standard');
 });
 
-test('a small Quick pull request may merge without Fable', () => {
+test('a small Quick pull request may merge without a review', () => {
   const v = pr('Lane: quick', [file('docs/design/skills.md')]);
-  assert.deepEqual([v.lane, v.fableRequired, v.ok], ['quick', false, true]);
+  assert.deepEqual([v.lane, v.reviewer, v.ok], ['quick', null, true]);
 });
 
 test('a Quick pull request that is big, shared, steering, moved or binary is Standard', () => {
@@ -56,8 +56,8 @@ test('a Standard pull request needs a trusted approval of its exact head', () =>
   assert.equal(pr('Lane: standard', files, [owner(`Fable review: approve ${'1'.repeat(40)}`)]).ok, false);
   assert.equal(pr('Lane: standard', files, [owner('Fable review: approve abcdef1')]).ok, false);
   assert.equal(pr('Lane: standard', files, [{ body: `Fable review: approve ${head}`, association: 'NONE' }]).ok, false);
-  // Without the skip, Quick needs Fable too.
-  assert.equal(decide({ body: 'Lane: quick', files: [file('docs/a.md')], comments: [], labels: [], headSha: head, quickSkipsFable: false }).ok, false);
+  // Without the skip, Quick needs a review too.
+  assert.equal(decide({ body: 'Lane: quick', files: [file('docs/a.md')], comments: [], labels: [], headSha: head, quickSkipsReview: false }).ok, false);
 });
 
 test('dependencies, CI, the guard, the settled decisions, the principles, agents and vendored code wait for Kim, even approved', () => {
@@ -68,23 +68,82 @@ test('dependencies, CI, the guard, the settled decisions, the principles, agents
   }
   // A fact in the root CONTEXT.md may be Quick where the rest is documentation too (Kim, 22 December 2026), and never needs Kim; a folder's CONTEXT.md may be Quick.
   const facts = pr('Lane: quick', [file('CONTEXT.md', 2), file('docs/design/ops.md', 2), file('test/routes.md', 2)]);
-  assert.deepEqual([facts.lane, facts.fableRequired, facts.ok], ['quick', false, true]);
+  assert.deepEqual([facts.lane, facts.reviewer, facts.ok], ['quick', null, true]);
   assert.deepEqual(pr('Lane: standard', [file('CONTEXT.md', 1)]).kim, []);
   assert.equal(pr('Lane: quick', [file('src/ops/CONTEXT.md', 1)]).lane, 'quick');
   // Moving a file out of a Kim path still counts the old path.
   assert.deepEqual(pr('Lane: quick', [file('docs/x.yml', 0, { status: 'renamed', previous: '.github/workflows/check.yml' })]).kim, ['.github/workflows/check.yml']);
 });
 
-test('approvals are read from visible lines that end with the full sha', () => {
-  assert.deepEqual(fableApprovals([owner(`Looks good.\n**Fable review:** approve \`${head.toUpperCase()}\``)]), [head]);
-  assert.deepEqual(fableApprovals([owner(`Fable review: approve ${head} only after the fix`)]), []);
-  assert.deepEqual(fableApprovals([owner(`\`\`\`\nFable review: approve ${head}\n\`\`\``)]), []);
-  assert.deepEqual(fableApprovals([owner(`Fable review: changes-requested ${head}`)]), []);
-  // Only Fable's line counts, from someone who may write to the repository.
-  const sonnet = [owner(`Sonnet review: approve ${head}`)];
-  assert.deepEqual(fableApprovals(sonnet), []);
-  assert.deepEqual(fableApprovals([{ body: `Fable review: approve ${head}`, association: 'NONE' }]), []);
-  assert.equal(decide({ body: 'Lane: standard', files: [file('src/a.js')], comments: sonnet, labels: [], headSha: head }).ok, false);
+test('review lines are read from visible, trusted lines that end with the full sha', () => {
+  const shas = (body) => reviewLines([owner(body)]).map((r) => [r.by, r.verdict, r.sha]);
+  assert.deepEqual(shas(`Looks good.\n**Fable review:** approve \`${head.toUpperCase()}\``), [['fable', 'approve', head]]);
+  assert.deepEqual(shas(`Opus review: changes-requested ${head}\nSonnet review: approve ${head}`), [['opus', 'changes-requested', head], ['sonnet', 'approve', head]]);
+  for (const body of [`Fable review: approve ${head} only after the fix`, `\`\`\`\nFable review: approve ${head}\n\`\`\``, `<!-- Fable review: approve ${head} -->`, `Opus review: raise ${head}`, `Haiku review: approve ${head}`]) assert.deepEqual(shas(body), [], body);
+  assert.deepEqual(reviewLines([{ body: `Fable review: approve ${head}`, association: 'NONE' }]), []);
+});
+
+test('who reviews depends on the lane and the files, and a higher reviewer counts for a lower one', () => {
+  const says = (by) => [owner(`${by} review: approve ${head}`)];
+  for (const [wants, lane, ...paths] of [
+    ['fable', 'deep', 'src/ui/cmdk.js'], ['fable', 'deep', 'docs/design/a.md'],
+    ['fable', 'standard', 'src/store/project.js'], ['fable', 'standard', 'src/formats/designspace.js'], ['fable', 'standard', 'src/agent/cli.js', 'docs/a.md'],
+    ['fable', 'standard', 'src/tools/modelTools.js'], ['fable', 'standard', 'src/doors/mcp.js'], ['fable', 'standard', 'src/kernel/run.js'], ['fable', 'standard', 'bin/host.mjs'],
+    ['fable', 'standard', 'gateway/system.md'], ['fable', 'standard', 'evals/spend.mjs'], ['fable', 'standard', 'evals/agent-run.mjs'], ['fable', 'standard', 'src/core/model.js'],
+    ['opus', 'standard', 'src/ui/cmdk.js'], ['opus', 'standard', 'src/export/variable.js', 'docs/a.md'], ['opus', 'standard', 'evals/geometric.json'],
+    ['opus', 'standard', 'src/skills/builtin/make-condensed.md'], ['opus', 'standard', 'AGENTS.md'], ['opus', 'quick', '.claude/rules/craft.md'],
+    ['sonnet', 'standard', 'docs/design/a.md', 'src/store/INDEX.md'],
+  ]) {
+    const why = `${lane} ${paths.join(' ')}`, files = paths.map((p) => file(p)), at = ['Sonnet', 'Opus', 'Fable'].map((by) => pr(`Lane: ${lane}`, files, says(by)).ok);
+    assert.equal(pr(`Lane: ${lane}`, files).reviewer, wants, why);
+    assert.deepEqual(at, { fable: [false, false, true], opus: [false, true, true], sonnet: [true, true, true] }[wants], why);
+  }
+  // A file moved out of such a path still counts, and Kim's paths are Fable's.
+  assert.equal(pr('Lane: standard', [file('src/ui/a.js', 0, { status: 'renamed', previous: 'src/store/a.js' })]).reviewer, 'fable');
+  assert.equal(pr('Lane: standard', [file('package.json')], says('Opus'), [KIM_APPROVED]).ok, false);
+});
+
+test('Sonnet may confirm a small fix of a commit that a high enough reviewer has read', () => {
+  const old = '1'.repeat(40), files = [file('src/store/project.js')];
+  const at = (first, last, fixOf = [old], more = files) => decide({ body: 'Lane: standard', files: more, comments: [owner(`${first} review: changes-requested ${old}`), owner(`${last} review: approve ${head}`)], labels: [], headSha: head, fixOf });
+  assert.equal(at('Fable', 'Sonnet').ok, true);
+  assert.equal(at('Opus', 'Sonnet').ok, false, 'Opus does not stand high enough for the store');
+  assert.equal(at('Fable', 'Sonnet', []).ok, false, 'not a small fix');
+  assert.equal(at('Opus', 'Sonnet', [old], [file('src/ui/a.js')]).ok, true);
+  assert.equal(at('Sonnet', 'Sonnet', [old], [file('src/ui/a.js')]).ok, false);
+  // The first verdict alone approves nothing.
+  assert.equal(decide({ body: 'Lane: standard', files, comments: [owner(`Fable review: approve ${old}`)], labels: [], headSha: head, fixOf: [old] }).ok, false);
+});
+
+test('changes-requested on the head holds it until one as high approves that head', () => {
+  const say = (...lines) => pr('Lane: standard', [file('src/ui/a.js')], lines.map((l) => owner(l.replace('@', head))));
+  assert.equal(say('Fable review: changes-requested @', 'Opus review: approve @').ok, false);
+  assert.equal(say('Opus review: approve @', 'Fable review: changes-requested @').ok, false);
+  assert.equal(say('Opus review: changes-requested @', 'Fable review: approve @').ok, true);
+  assert.equal(say('Opus review: changes-requested @', 'Opus review: approve @').ok, true);
+  assert.equal(pr('Lane: quick', [file('docs/a.md')], [owner(`Sonnet review: changes-requested ${head}`)]).ok, false, 'a Quick one too');
+});
+
+test('a small fix is a few lines in commits on top of the reviewed one, and any doubt is none', async () => {
+  const old = '1'.repeat(40), changed = (changes, more = {}) => ({ filename: 'a.js', status: 'modified', changes, patch: '@@', ...more });
+  const ask = (answer) => smallFix('o/r', old, head, async (path) => {
+    assert.equal(path, `/repos/o/r/compare/${old}...${head}`);
+    if (!answer) throw new Error('GitHub is down');
+    return { status: 'ahead', commits: [{ parents: [{}] }], files: [changed(4)], ...answer };
+  });
+  assert.equal(await ask({}), true);
+  assert.equal(await ask({ files: [changed(FIX_MAX_LINES - 1), changed(1, { status: 'added' })] }), true);
+  for (const [why, answer] of Object.entries({
+    'too many lines': { files: [changed(FIX_MAX_LINES), changed(1)] },
+    'rebased or amended': { status: 'diverged' },
+    'main merged in': { commits: [{ parents: [{}, {}] }] },
+    'a file moved': { files: [changed(0, { status: 'renamed' })] },
+    'a file removed': { files: [changed(4, { status: 'removed' })] },
+    'a binary file': { files: [changed(0, { patch: undefined })] },
+    'nothing changed': { files: [] },
+    'more files than the list holds': { files: Array.from({ length: 300 }, () => changed(0)) },
+    'the call fails': null,
+  })) assert.equal(await ask(answer), false, why);
 });
 
 test('Kim\'s label counts for the head it was first seen on', () => {
