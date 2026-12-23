@@ -10,6 +10,7 @@
 // remove_unused_bracket_glyphs, run by fontmake on Glyphs sources); see src/export/sources.js.
 
 import { overlayFeatureVariations } from '../../export/featureVars.js';
+import { numberOrText } from './glyphs2.js';
 
 /**
  * Glyph lib key on a bracket glyph: { glyph, name, axisRules }, or { glyph, implicit: true } when a master layer
@@ -25,19 +26,20 @@ const GLYPHS2_BRACKET_RE = /.*([[\]])\s*(\d+)\s*\].*/;
  * bounds the first axis.
  * @param {any} layer
  * @param {number} formatVersion
- * @returns {(number | null)[][] | null}
+ * @returns {any[][] | null} numbers and nulls, and an UnreadNumber for a bound that is none
  */
 export function axisRules(layer, formatVersion) {
   if (layer._rules !== undefined) return layer._rules;
   if (formatVersion > 2) {
     const rules = layer.attr?.axisRules;
     if (!Array.isArray(rules)) return null;
-    const num = (v) => (v === undefined || v === null || v === '' ? null : Number(v));
+    const num = (v) => (v === undefined || v === null || v === '' ? null : numberOrText(v));
     return rules.map((r) => [num(r?.min), num(r?.max)]);
   }
   const m = GLYPHS2_BRACKET_RE.exec(layer.name ?? '');
   if (!m) return null;
-  return m[1] === ']' ? [[null, Number(m[2])]] : [[Number(m[2]), null]];
+  const v = numberOrText(m[2]);
+  return m[1] === ']' ? [[null, v]] : [[v, null]];
 }
 
 const bounded = (rules) => (rules ?? []).some(([lo, hi]) => lo != null || hi != null);
@@ -58,7 +60,7 @@ function resolveReverse(glyphs, masterIds) {
         // The old master keeps its axis rules and becomes the alternate; the blank becomes the master.
         const { associatedMasterId: _, ...asMaster } = blank; // a master layer names no associated master
         replace.set(master, { ...asMaster, _rules: null, layerId: master.layerId });
-        replace.set(blank, { ...master, name: blank.name, layerId: blank.layerId, associatedMasterId: master.layerId });
+        replace.set(blank, { ...master, name: blank.name, layerId: blank.layerId, associatedMasterId: master.layerId, _from: master.layerId }); // _from: the layer it is in the file
         continue;
       }
       for (const b of blanks) replace.set(b, { ...b, _rules: null });
@@ -133,9 +135,12 @@ function alignAlternates(glyphs, masterIds, formatVersion) {
  * @param {any[]} glyphs
  * @param {Set<string>} masterIds
  * @param {number} formatVersion
+ * @param {(glyph: any, layer: any) => boolean} sound whether a bracket layer's range can be read; one that cannot is left out here, before a composite copies it
  */
-export function preflightBrackets(glyphs, masterIds, formatVersion) {
-  const resolved = formatVersion > 2 ? resolveReverse(glyphs, masterIds) : glyphs;
+export function preflightBrackets(glyphs, masterIds, formatVersion, sound) {
+  const ranged = (/** @type {any} */ g, /** @type {any} */ l) => l._rules && !(g.partsSettings?.length && l.partSelection) && !masterIds.has(String(l.layerId)) && masterIds.has(String(l.associatedMasterId ?? '')) && !String(l.name ?? '').includes('.background');
+  const resolved = (formatVersion > 2 ? resolveReverse(glyphs, masterIds) : glyphs.map((g) => ({ ...g, layers: (g.layers ?? []).map((/** @type {any} */ l) => ({ ...l, _rules: axisRules(l, formatVersion) })) })))
+    .map((g) => ({ ...g, layers: g.layers.filter((/** @type {any} */ l) => !ranged(g, l) || sound(g, l)) }));
   return alignAlternates(resolved, masterIds, formatVersion);
 }
 

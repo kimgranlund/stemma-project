@@ -72,6 +72,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `glyphThumbs.test.js` | Glyphs drawn small in the chat (src/agent/glyphThumbs.js) and the trace's summary line (src/agent/chatPanel.js): which glyphs a step changed and where, which nodes moved, and the … |
 | `glyphs-brackets.test.js` | Glyphs bracket layers -> <glyph>.BRACKET.varAltNN glyphs and designspace rules, and what a static instance keeps of them. |
 | `glyphs.test.js` | Tests `src/kernel/index.js`, `src/core/compose.js`, `src/core/model.js`. |
+| `glyphsAxisNumbers.test.js` | A number of a .glyphs file that goes into the designspace and is none (docs/design/stemma-project-folder.md, 22 December 2026, #910): each place one can be, with what an open … |
 | `glyphsfile.test.js` | .glyphs and .glyphspackage import and export (Glyphs 2 and 3), checked against glyphsLib 6.17.2's reading of the same files. |
 | `gradeRuns.test.js` | The independent grader for recorded agent runs (evals/grade-runs.mjs, rule X10): it replays a record's script and scores it, and a recorded verdict that the replay does not … |
 | `hatch.test.js` | Fill with lines, the hatch pattern (GitHub #499): straight parallel lines at one angle, a step apart, each master hatched on its own (Kim, 18 December 2026). |

@@ -46,7 +46,7 @@ function userLocFromCode(tag, value) {
   const lookup = (codes, v) => codes[v] ?? codes[String(v).split(/\s+/).join('')] ?? Object.entries(codes).find(([k]) => k.replace(/\s+/g, '') === String(v).replace(/\s+/g, ''))?.[1];
   if (tag === 'wght') {
     const n = value === undefined || value === null ? 400 : /^-?\d+(\.\d+)?$/.test(String(value)) ? Math.trunc(Number(value)) : lookup(WEIGHT_CODES, value);
-    return n == null ? null : n;
+    return Number.isFinite(n) ? n : null;
   }
   const c = value === undefined || value === null ? 5 : /^\d+$/.test(String(value)) ? Number(value) : lookup(WIDTH_CODES, value);
   return c == null ? null : WIDTH_CLASS_TO_VALUE[c] ?? null;
@@ -56,7 +56,7 @@ function userLocFromCode(tag, value) {
  * glyphsLib's AxisDefinition for each axis: { name, tag, index }. A master or instance is
  * { axesValues, customParameters, weightClass?, widthClass?, isInstance }.
  */
-function designLoc(obj, axis) {
+export function designLoc(obj, axis) {
   const v = obj.axesValues?.[axis.index];
   return v === undefined ? (axis.index < 2 ? 100 : 0) : numberOr(v, 0);
 }
@@ -76,14 +76,15 @@ function userLoc(obj, axis) {
     const v = userLocFromCode(axis.tag, code);
     if (v != null) u = v;
     const cls = param(obj.customParameters, axis.tag === 'wght' ? 'weightClass' : 'widthClass');
-    if (cls !== undefined) u = axis.tag === 'wght' ? Math.trunc(Number(cls)) : WIDTH_CLASS_TO_VALUE[Math.trunc(Number(cls))] ?? u;
+    if (cls !== undefined && Number.isFinite(Number(cls))) u = axis.tag === 'wght' ? Math.trunc(Number(cls)) : WIDTH_CLASS_TO_VALUE[Math.trunc(Number(cls))] ?? u;
   }
   const al = axisLocationCP(obj, axis);
   return al == null ? u : al;
 }
 
 const isIdentity = (m) => Object.entries(m).every(([u, d]) => Number(u) === d);
-const covers = (m, locs) => Object.keys(m).length > 0 && Math.min(...Object.values(m)) <= Math.min(...locs) && Math.max(...locs) <= Math.max(...Object.values(m));
+/** Whether design values reach from the lowest location to the highest. @param {number[]} design @param {number[]} locs */
+export const covers = (design, locs) => design.length > 0 && Math.min(...design) <= Math.min(...locs) && Math.max(...locs) <= Math.max(...design);
 const reverse = (m) => Object.fromEntries(Object.entries(m).sort((a, b) => Number(a[0]) - Number(b[0])).map(([u, d]) => [d, Number(u)]));
 const interpolatedUserLoc = (m, d) => fixed16(piecewiseLinearMap(d, reverse(m)));
 
@@ -139,29 +140,30 @@ export function designspaceAxes(src, axes, masters, def) {
     const masterLocs = masters.map((m) => designLoc(m, axis));
     const regularDesign = designLoc(def, axis);
     let mapping, regularUser, wanted = false;
-    if (custom && typeof custom === 'object') {
-      if (!custom[axis.tag]) return; // glyphsLib skips an axis the Axis Mappings leave out
+    const mapped = custom && typeof custom === 'object';
+    if (mapped && !custom[axis.tag]) return; // glyphsLib skips an axis the Axis Mappings leave out
+    if (mapped && !src._noMapping?.has(axis.tag) && Object.keys(custom[axis.tag]).length) {
       mapping = Object.fromEntries(Object.entries(custom[axis.tag]).map(([u, d]) => [Number(u), numberOr(d)]));
       regularUser = piecewiseLinearMap(regularDesign, reverse(mapping));
-    } else if (usesAxisLocation) {
+    } else if (usesAxisLocation && !src._noLocations?.has(axis.name)) {
       mapping = {};
-      for (const m of masters) mapping[userLoc(m, axis)] = designLoc(m, axis);
+      for (const m of masters) if (!m._noLocation?.includes(axis.name)) mapping[userLoc(m, axis)] = designLoc(m, axis);
       for (const i of instances) { const u = axisLocationCP(i, axis); if (u != null) mapping[u] = designLoc(i, axis); }
       const trimmed = trimToMasters(mapping, masterLocs);
       if (!sameMapping(trimmed, mapping)) unmapped.add(axis.tag);
       mapping = trimmed;
-      regularUser = userLoc(def, axis);
+      regularUser = def._noLocation?.includes(axis.name) ? piecewiseLinearMap(regularDesign, reverse(mapping)) : userLoc(def, axis);
     } else {
       const fromInstances = {};
       for (const i of instances) { const u = userLoc(i, axis); if (u != null) fromInstances[u] = designLoc(i, axis); }
       const fromMasters = Object.fromEntries(masterLocs.map((d) => [d, d]));
       let unm = false;
       if (!Object.keys(fromInstances).length) mapping = fromMasters;
-      else if (isIdentity(fromInstances)) { mapping = fromMasters; unm = !covers(fromMasters, Object.values(fromInstances)); }
+      else if (isIdentity(fromInstances)) { mapping = fromMasters; unm = !covers(Object.values(fromMasters), Object.values(fromInstances)); }
       else {
         let im = fromInstances;
         let usable = true;
-        if (!covers(im, masterLocs)) { const ext = extendToMasters(axis.tag, im, masterLocs); if (ext) im = ext; else { mapping = fromMasters; unm = true; usable = false; } }
+        if (!covers(Object.values(im), masterLocs)) { const ext = extendToMasters(axis.tag, im, masterLocs); if (ext) im = ext; else { mapping = fromMasters; unm = true; usable = false; } }
         if (usable) {
           mapping = trimToMasters(im, masterLocs);
           unm = !sameMapping(mapping, im);
