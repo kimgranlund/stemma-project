@@ -153,9 +153,12 @@ export async function checkInspectorWidths(browser, base) {
       const options = lab.locator('[data-coordinate=selection] .inspector-type');
       assert.ok(await options.evaluate(group => {
         const rect = group.getBoundingClientRect();
+        const style = getComputedStyle(group);
+        const row = style.flexDirection === 'row';
+        const height = parseFloat(style.getPropertyValue(row ? '--segment-row' : '--control-h'));
         return [...group.children].every(button => {
           const box = button.getBoundingClientRect();
-          return box.top >= rect.top && box.bottom <= rect.bottom && button.scrollWidth <= button.clientWidth;
+          return box.height === height && box.top >= rect.top && box.bottom <= rect.bottom && button.scrollWidth <= button.clientWidth;
         });
       }), 'Node type options must fit at ' + width);
       const panes = await lab.locator('[data-coordinate]').all();

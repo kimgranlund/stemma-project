@@ -40,6 +40,9 @@ export async function checkInputs(page, base) {
   assert.equal(await sample.locator('textarea:focus').count(), 1);
 
   await open('choices.single');
+  assert.ok(await sample.getByRole('combobox').evaluate(select =>
+    select.getBoundingClientRect().height === parseFloat(getComputedStyle(select).getPropertyValue('--control-h'))),
+  'A native picker keeps the control height');
   await sample.getByRole('combobox').selectOption('Bold');
   await sample.getByRole('button', { name: 'Split' }).press('Space');
   assert.deepEqual(await sample.locator('figcaption').allTextContents(), ['Bold', 'Light']);
