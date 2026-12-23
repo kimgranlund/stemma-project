@@ -13,6 +13,7 @@
 //     vocab/scripts/*.stemma-script  the session script whole, request text included; stays local
 //     skills/*.md                 the project's own chat skills; read on open; a save writes one only for an accepted skill proposal
 //     cache/                      disposable; holds the save journal; never zipped or committed
+//     originals/                  files as they were before a save that would lose something of them (originals.js)
 //     .gitignore                  cache/ and vocab/
 //
 // "If it describes the glyph, it lives in the UFO; if it describes the work,
@@ -35,9 +36,10 @@ import { ensureGlyphIds, ulid } from '../core/ids.js';
 import { storedId, codeName, mapTreatmentKeys } from './storedIds.js';
 import { writeGlifBytes } from './glif.js';
 import { eachFile, holdsFile } from './fs.js';
-import { glyphFilesOnDisk } from './glyphFiles.js';
+import { glyphFilesOnDisk, glyphOfFile } from './glyphFiles.js';
 import { parseCheckpoint } from './checkpoints.js';
 import { settlePlaces } from './places.js';
+import { isOriginals, addKept, keepOriginals } from './originals.js';
 import { drain } from '../core/slices.js';
 import { shortPaths } from '../core/shortPaths.js';
 
@@ -96,9 +98,9 @@ export function findProjectRoot(paths) {
   return hits.length ? dirname(hits[0]) : null;
 }
 
-/** For a folder with no manifest: its designspace, or its UFOs. */
+/** For a folder with no manifest: its designspace, or its UFOs. One kept in originals/ is not the font's. */
 export function findSources(paths) {
-  const ds = paths.filter((p) => p.endsWith('.designspace') && !p.includes('.ufo/')).sort((a, b) => a.split('/').length - b.split('/').length);
+  const ds = paths.filter((p) => p.endsWith('.designspace') && !p.includes('.ufo/') && !isOriginals(p)).sort((a, b) => a.split('/').length - b.split('/').length);
   if (ds.length) return { designspace: ds[0] };
   const ufos = [...new Set(paths.map((p) => /^(.*?\.ufo)\//.exec(p)?.[1]).filter(Boolean))];
   return ufos.length ? { ufos } : null;
@@ -157,7 +159,7 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
     }
   }
 
-  const tree = await readTree(fs, paths.filter((p) => (p === dsPath || p.startsWith(dirname(dsPath) ? dirname(dsPath) + '/' : '')) && !parsed?.has(p)));
+  const tree = await readTree(fs, paths.filter((p) => (p === dsPath || p.startsWith(dirname(dsPath) ? dirname(dsPath) + '/' : '')) && !parsed?.has(p) && !isOriginals(p)));
   if (seen && root != null) for (const [p, d] of tree) seen.set(p, toBytes(d));
   const { font, report: r } = await (drive ?? drain)(readSourcesSteps(tree, dsPath, { parsed }));
   report.assignedIds = r.assignedIds;
@@ -320,19 +322,24 @@ function settingsFiles(font) {
  *   folder is listed and every file is read and compared.
  * opts.batch: an object whose `landed` is set once this save's journal is ready: from then on whoever recovers it finishes it.
  *   Its `ufoDirs` is the font.project.ufoDirs that is true from then on; so is the result's.
+ * opts.originals: { opened, places, refused, slow } from a store, when a save is to keep what it would lose of the files on
+ *   disk (originals.js): opened is what the store knows of the open this save belongs to (openedState), changed here once
+ *   the save lands, whether or not it then fails; places and refused are what that open found. Kept files are in the save's own
+ *   batch and are not in written; opened.untold counts them.
  * Returns { root, written: [path], unchanged, removed: [path], manifest, unknownWords, glyphIds, compared, full, listed, ufoDirs }:
  * compared counts the files read back from disk to compare, full is true when `known` was not
  * trusted (or not given), so every file that exists was read, and listed is true when the folder was
  * listed. SAVE_TOKEN is never in written.
  */
-export async function saveProject(fs, font, { history = [], sessionId = null, unknownWords = null, unknownWordsBase = null, now = Date.now(), extraFiles = null, removeFiles = null, known = null, batch = null } = {}) {
+export async function saveProject(fs, font, { history = [], sessionId = null, unknownWords = null, unknownWordsBase = null, now = Date.now(), extraFiles = null, removeFiles = null, known = null, batch = null, originals = null } = {}) {
+  batch ??= { landed: false };
   if (font.project?.readOnly) throw new Error('This project was made by a newer Stemma and is open read-only.');
   const root = font.project?.dir ?? `${safeName(font.familyName, 'Untitled')}.stemma`;
   // What this store last saw on disk, if nothing else has written the folder since: the token and the
   // journal are read by path, and the folder is listed only when they do not say so.
   const tokenPath = join(root, SAVE_TOKEN);
   const look = async () => {
-    const tokenOnDisk = known ? toText(await fs.read(tokenPath)) : null;
+    const tokenOnDisk = known || originals ? toText(await fs.read(tokenPath)) : null;
     const trusted = !!known?.listing && known.token != null && tokenOnDisk === known.token && (await fs.read(join(root, JOURNAL))) == null;
     return { tokenOnDisk, trusted, existing: trusted ? new Set(known.listing) : new Set(await fs.list()) };
   };
@@ -353,37 +360,28 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
     const other = JSON.parse(toText(await fs.read(join(root, 'stemma.json'))));
     if (other.id) throw new Error(`${root} already holds a project (${other.id}).`);
   }
-  const prev = font.project?.manifest ?? {};
   const iso = new Date(now).toISOString().replace(/\.\d+Z$/, 'Z');
-  const sourcesDir = sourcesDirOf(font, root);
-
   const missingIds = Object.values(font.glyphs).filter((g) => !g.id);
   if (missingIds.length) font = { ...font, glyphs: Object.fromEntries(Object.entries(font.glyphs).map(([n, g]) => [n, g.id ? g : { ...g, id: ulid(now) }])) };
 
   const disk = known?.disk && tokenOnDisk === known.token && [...known.disk.keys()].every((p) => existing.has(p)) ? known.disk : null;
   if (known) { known.disk = null; known.listing = null; } // set again only once this save's batch is written
   const glifOf = new Map(); // bytes -> what known.glifs holds for them
-  const glif = known
-    ? (g, layer, opts) => {
-      const hit = known.glifs.get(layer);
-      if (hit && hit.glyph === g && hit.isDefault === opts.isDefault) return hit.bytes;
-      const made = { glyph: g, isDefault: opts.isDefault, bytes: writeGlifBytes(g, layer, opts) };
-      known.glifs.set(layer, made);
-      glifOf.set(made.bytes, made);
-      return made.bytes;
-    }
-    : writeGlifBytes;
-  // A master with no folder yet gets a free one. The disk is asked, since a save that trusts what it remembers lists nothing.
-  const settled = new Set(font.masters.map((m) => ownUfoDir(font, m)?.toLowerCase()).filter(Boolean)).size === font.masters.length;
-  /** @type {Set<string>} */
-  const inSources = new Set();
-  // A folder with no file in it is nobody's: a save undone before its journal was ready leaves its new folders empty.
-  if (!settled) for (const p of await fs.children(sourcesDir)) if (!p.endsWith('/') || await holdsFile(fs, join(sourcesDir, p.slice(0, -1)))) inSources.add(p.replace(/\/$/, '').toLowerCase());
-  const ufoDirs = ufoDirsOf(font, (dir) => inSources.has(dir.toLowerCase()));
+  // Without known, the layers written are still remembered for this one save: the font as read is written beside it.
+  const glifs = known?.glifs ?? new WeakMap();
+  const glif = (g, layer, opts) => {
+    const hit = glifs.get(layer);
+    if (hit && hit.glyph === g && hit.isDefault === opts.isDefault) return hit.bytes;
+    const made = { glyph: g, isDefault: opts.isDefault, bytes: writeGlifBytes(g, layer, opts) };
+    glifs.set(layer, made);
+    glifOf.set(made.bytes, made);
+    return made.bytes;
+  };
+  const place = { fs, root, existing, disk, now };
+  const { files, sourcesDir, ufoDirs, manifest, onDisk } = await fontFiles(font, { ...place, glif });
+  const ofFont = new Set(files.keys());
   const nextDirs = withUfoDirs(font, ufoDirs);
-  if (batch) batch.ufoDirs = nextDirs;
-  const onDisk = await glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs: ufoDirs.values(), disk });
-  const { files, designspace } = writeSources(font, sourcesDir, { ufoDirs, glif, takenIn: onDisk.takenIn, mayKeepName: onDisk.mayKeepName });
+  batch.ufoDirs = nextDirs;
   // A duplicated master (addMaster) gets the files Stemma does not model (kerning, groups, features,
   // background layers) from its donor's folder, once: a file already in its own folder is never overwritten.
   // The donor goes first, since one not saved yet gets its own from its donor in this same save.
@@ -402,13 +400,6 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
     }
   };
   for (const m of font.masters) await copyFromDonor(m);
-  const manifest = manifestOf(prev, font, relative(root, designspace), now);
-  files.set(join(root, 'stemma.json'), json(manifest));
-
-  const { fontSettings, agentSettings, treatments } = settingsFiles(font);
-  files.set(join(root, 'settings/font.json'), json(fontSettings));
-  files.set(join(root, 'settings/agent.json'), json(agentSettings));
-  files.set(join(root, 'settings/treatments.json'), json(treatments));
   // The unknown-word queue: merged with the file on disk, so another tab's words and counts survive.
   let mergedWords = null;
   if (unknownWords?.words?.length || existing.has(join(root, 'vocab/unknown.json'))) {
@@ -462,18 +453,25 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   }
   for (const p of removeFiles ?? []) if (existing.has(join(root, p)) && !files.has(join(root, p))) removals.push(join(root, p));
   // Glyph files Stemma wrote or read that no glyph uses now; a file no contents.plist listed stays (glyphFiles.js).
-  for (const p of onDisk.unused(files)) removals.push(p);
+  const unused = onDisk.unused(files);
+  for (const p of unused) removals.push(p);
 
   // Skip files whose bytes did not change: compared with what this store last saw there, or read.
   const bytes = new Map([...files].map(([p, d]) => [p, toBytes(d)]));
   const changes = new Map();
   let unchanged = 0, compared = 0;
   const same = new Set();
+  /** What is there now of each file that is written over. @type {Map<string, Uint8Array>} */
+  const replaced = new Map();
   await eachFile([...files.keys()].filter((p) => existing.has(p)), async (p) => {
     const b = bytes.get(p);
     let was = disk?.get(p);
     if (was === undefined) { compared++; was = await fs.read(p); }
-    if (was !== b && !sameBytes(was, b)) return;
+    if (was !== b && !sameBytes(was, b)) {
+      const there = !originals || was?.length ? was : await fs.read(p); // bytes posted away look empty
+      if (originals && there) replaced.set(p, there);
+      return;
+    }
     same.add(p);
     const kept = disk?.get(p);
     if (!kept || kept === b) return;
@@ -486,13 +484,39 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
     changes.set(p, b);
   }
   const written = [...changes.keys()];
+  const opened = originals?.opened;
+  // No token where there was one: the folder is another copy than the one this open has saved to (an import of the same project).
+  if (opened?.token != null && tokenOnDisk == null) opened.settled.clear();
+  const asRead = async () => {
+    // Held since the open, unless somebody else has saved since. Read again, it is read from what this save has in memory.
+    const now = { ...fs, list: async () => [...existing], read: async (/** @type {string} */ p) => (!existing.has(p) ? null : (same.has(p) ? bytes.get(p) : replaced.get(p)) ?? fs.read(p)) };
+    // A glyph with no id of its own in its files gets one at each read, whatever the reason: such an id tells nothing of the font being saved.
+    const made = new Set(), mint = () => { const id = ulid(); made.add(id); return id; };
+    const again = opened?.font && opened.token === tokenOnDisk ? null : await loadProject(now, { mint });
+    const was = again?.font ?? opened?.font;
+    const r = await fontFiles(was, { ...place, glif: (g, layer, opts) => { const hit = glifs.get(layer); return hit && hit.glyph === g && hit.isDefault === opts.isDefault ? hit.bytes : writeGlifBytes(g, layer, opts); } });
+    // A glyph keeps its id under a new name, so one whose id is gone was deleted, unless this read made that id. A list there is another object at each read.
+    const ids = new Set(Object.values(font.glyphs).map((g) => g.id)), isDeleted = (/** @type {any} */ id) => id != null && typeof id !== 'object' && !made.has(id) && !ids.has(id);
+    const glyphOf = glyphOfFile(r.files);
+    const deleted = (/** @type {string} */ p) => { const names = glyphOf(p); return names.length > 0 && names.every((n) => isDeleted(was.glyphs[n]?.id)); };
+    return { files: r.files, removed: new Set(r.onDisk.unused(r.files)), places: again && again.report.problems.flatMap((p) => (p.altered ? p.places ?? [] : [])), deleted };
+  };
+  const kept = opened ? await keepOriginals({ fs, root, existing, replaced, writes: changes, unused, ofFont, asRead, opened, places: originals.places ?? [], refused: originals.refused ?? [], now, slow: originals.slow }) : null;
+  for (const [p, b] of kept?.files ?? []) changes.set(p, b);
   // A remembering store that finds no token writes one, so its next save can trust what it remembers
   // without listing the folder (a null token never counts as one it saw).
   const renew = changes.size > 0 || removals.length > 0 || (!!known && tokenOnDisk == null);
   const token = renew ? JSON.stringify({ saved: ulid(now) }) + '\n' : tokenOnDisk;
   if (renew) changes.set(tokenPath, toBytes(token));
   // The token is renamed before any other file, so a save that dies part way has always changed it.
-  await writeBatch(fs, root, changes, removals, { first: tokenPath, batch });
+  try { await writeBatch(fs, root, changes, removals, { first: tokenPath, batch }); batch.landed = true; } finally {
+    if (opened && batch.landed) {
+      opened.font = null;
+      opened.token = token;
+      for (const p of [...files.keys(), ...removals]) opened.settled.add(p);
+      opened.untold = addKept(opened.untold, kept?.kept ?? null);
+    }
+  }
   if (known) {
     // The batch is on disk: remember what is there now.
     const next = disk ?? new Map();
@@ -507,6 +531,31 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
     known.listing = listing;
   }
   return { root, written, unchanged, removed: removals, manifest, unknownWords: mergedWords, glyphIds: Object.fromEntries(Object.values(font.glyphs).map((g) => [g.name, g.id])), compared, full: !disk, listed: !trusted, ufoDirs: nextDirs };
+}
+
+/**
+ * What a save writes from the font itself: the designspace and its UFOs, stemma.json and the settings. Nothing is written.
+ * @param {any} font
+ * @param {{ fs: any, root: string, existing: Set<string>, disk: Map<string, Uint8Array> | null, now: number, glif: (g: any, layer: any, opts: { isDefault: boolean }) => any }} place
+ */
+async function fontFiles(font, { fs, root, existing, disk, now, glif }) {
+  const sourcesDir = sourcesDirOf(font, root);
+  // A master with no folder yet gets a free one. The disk is asked, since a save that trusts what it remembers lists nothing.
+  const settled = new Set(font.masters.map((m) => ownUfoDir(font, m)?.toLowerCase()).filter(Boolean)).size === font.masters.length;
+  /** @type {Set<string>} */
+  const inSources = new Set();
+  // A folder with no file in it is nobody's: a save undone before its journal was ready leaves its new folders empty.
+  if (!settled) for (const p of await fs.children(sourcesDir)) if (!p.endsWith('/') || await holdsFile(fs, join(sourcesDir, p.slice(0, -1)))) inSources.add(p.replace(/\/$/, '').toLowerCase());
+  const ufoDirs = ufoDirsOf(font, (dir) => inSources.has(dir.toLowerCase()));
+  const onDisk = await glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs: ufoDirs.values(), disk });
+  const { files, designspace } = writeSources(font, sourcesDir, { ufoDirs, glif, takenIn: onDisk.takenIn, mayKeepName: onDisk.mayKeepName });
+  const manifest = manifestOf(font.project?.manifest ?? {}, font, relative(root, designspace), now);
+  files.set(join(root, 'stemma.json'), json(manifest));
+  const { fontSettings, agentSettings, treatments } = settingsFiles(font);
+  files.set(join(root, 'settings/font.json'), json(fontSettings));
+  files.set(join(root, 'settings/agent.json'), json(agentSettings));
+  files.set(join(root, 'settings/treatments.json'), json(treatments));
+  return { files, sourcesDir, ufoDirs, manifest, onDisk };
 }
 
 /** The folder a save writes a font's designspace and UFOs into, under the project folder root. */

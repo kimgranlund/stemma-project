@@ -14,9 +14,9 @@ import { backgroundImageHashes, attachmentCandidates } from '../core/backgroundI
 
 /**
  * The open and project-list tools over a file service's store, session, save state and samples.
- * @param {{ store: any, session: any, now: () => number, newSessionId: () => string, attachments: any, hooks: { beforeSave: Array<(extra: any) => Promise<void>>, beforeOpen: Array<(opening: object) => void>, openEnded: Array<(opening: object) => void>, afterOpen: Array<(out: any, opened: any) => Promise<void>> }, saved: ReturnType<typeof import('./fileSave.js').saveState>, proof: ReturnType<typeof import('./proofSamples.js').proofSamples>, projectId: () => string | null }} parts
+ * @param {{ store: any, session: any, now: () => number, newSessionId: () => string, attachments: any, tell: (message: string) => void, hooks: { beforeSave: Array<(extra: any) => Promise<void>>, beforeOpen: Array<(opening: object) => void>, openEnded: Array<(opening: object) => void>, afterOpen: Array<(out: any, opened: any) => Promise<void>> }, saved: ReturnType<typeof import('./fileSave.js').saveState>, proof: ReturnType<typeof import('./proofSamples.js').proofSamples>, projectId: () => string | null }} parts
  */
-export function openingTools({ store, session, now, newSessionId, attachments, hooks, saved, proof, projectId }) {
+export function openingTools({ store, session, now, newSessionId, attachments, hooks, saved, proof, projectId, tell }) {
   const { dirty, pendingHistory } = saved;
   let requested = 0;
   function requireLatest(ticket) {
@@ -67,12 +67,14 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
       // Images not yet on disk go with the copy: those sent while this project was open, and those its layers trace over.
       Object.assign(extra.extraFiles, attachments?.pending(backgroundImageHashes(font)) ?? {});
       const words = session.words;
-      const r = await store.save({ font, history: [...pending.map((x) => x.line), { why: `Save as ${name}`, glyphs: [], masters: [], fields: ['familyName'], outcome: 'applied' }], sessionId: newSessionId(), now: now(), ...extra, ...(words ? { unknownWords: words.toJSON(), unknownWordsBase: words.base() } : {}) });
+      const r = await store.save({ font, history: [...pending.map((x) => x.line), { why: `Save as ${name}`, glyphs: [], masters: [], fields: ['familyName'], outcome: 'applied' }], sessionId: newSessionId(), now: now(), ...extra, ...(words ? { unknownWords: words.toJSON(), unknownWordsBase: words.base() } : {}), ...saved.openForOriginals(/** @type {any} */ (extra).unread) });
+      const notice = saved.copyNotice(r.originals);
       copy = null; // durable now, never trash a completed copy if a later open supersedes it
       const loaded = await store.load({ projectId: r.projectId });
       requireLatest(ticket);
       const out = await opened(loaded, from ? `a copy of ${session.font.familyName}` : 'a new project');
-      return { ...out, saved: r.root, copiedFrom: from, familyName: name, note: from ? 'The copy is open now; the original is unchanged.' : 'Saved as a new project.' };
+      if (notice) tell(notice);
+      return { ...out, saved: r.root, copiedFrom: from, familyName: name, note: from ? 'The copy is open now; the original is unchanged.' : 'Saved as a new project.', ...(notice ? { notice, kept: r.originals.files } : {}) };
     } catch (err) {
       const id = copy?.projectId;
       if (id) {

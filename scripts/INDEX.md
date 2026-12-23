@@ -19,6 +19,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `build-registries.mjs` | Builds the generated registry modules (rule R1, R2): each list of things that code looks up is read from where its items are declared, so no hand-typed second list can fall out of … |
 | `build-skills.mjs` | Builds the built-in skills registry: reads src/skills/builtin/*.md, checks each strictly (tags are vocabulary concept ids, tools and ops exist, names don't clash with commands or … |
 | `build-tokens.mjs` | Writes src/tokens.css from three tables: the UI's lengths in src/ui/uiGeometry.js (docs/design/ui-geometry.md), its colour tokens, the roles named in src/ui/uiColors.js … |
+| `canvas-note-smoke.cjs` | The message over the canvas (src/ui/canvasNote.js; docs/design/originals.md, "What is told"), in the browser at 1280 px: what the first save kept in originals/ and that a zip … |
 | `capture-font-digit.mjs` | Offline single-digit capture (#792). |
 | `chat-composer-smoke.cjs` | The chat composer's buttons, in the browser (docs/design/screen-layout.md, "The composer"). |
 | `chat-images-smoke.cjs` | Images in the chat, in the browser (docs/design/chat-images.md). |

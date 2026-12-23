@@ -1,0 +1,215 @@
+// What a save would lose of the files on disk, kept in the project's originals/ folder (docs/design/originals.md).
+//
+//   originals/.gitignore        one line, *: git leaves the folder out
+//   originals/<sha-256>.glif    a file as it was, with its own ending
+//   originals/<ulid>.json       one record for each save that lost something
+//   originals/emptied.json      { version, ids }: the records that were emptied
+//
+// saveProject (project.js) asks keepOriginals before it writes, and puts what it answers in the save's own batch.
+// It reads the font again or writes it with no edit (asRead); this file only compares, names and records.
+//
+// Exports: openedState (what a store knows of one open), keepOriginals, addKept, isOriginals, originalsRank, keptDigest, countOriginals.
+
+import { join, basename, dirname, sha256Hex, toText } from '../formats/filePaths.js';
+import { problemIds } from '../core/problemIds.js';
+import { ulid } from '../core/ids.js';
+import { mergeQueues } from '../vocab/queue.js';
+import { lostItems, itemsNoPlaceExplains } from './lostItems.js';
+import { createSampleBook, SAMPLES_FILE, BUILDS_FILE } from './samples.js';
+
+/** @typedef {import('../core/problemIds.js').ProblemPlace} ProblemPlace */
+/** @typedef {import('./lostItems.js').LostItem} LostItem */
+/** How many files saves kept; checked is false when what one lost could not be told. @typedef {{ files: number, checked: boolean }} Kept */
+/** What a save would write of the font as read, with no edit. places: what changed something when the font was read again for this. deleted: whether a glyph file is of glyphs that an edit deleted. @typedef {{ files: Map<string, Uint8Array | string>, removed: Set<string>, places: ProblemPlace[] | null, deleted: (path: string) => boolean }} AsRead */
+/** When a problem was settled, or reopened. @typedef {{ id: string, t: string, settled: boolean }} Settled */
+
+const DIR = 'originals';
+/** A record holds no more places: a font can have 131,070. */
+const MOST_PLACES = 5000;
+/** Of each file, how many of the things it lost a record names. */
+const NAMED = 3;
+const SLOW_MS = 1000;
+
+const RECORD = /(^|\/)originals\/[0-9A-Z]{26}\.json$/;
+const KEPT_FILE = /(^|\/)originals\/[0-9a-f]{64}(\.[^/]*)?$/;
+const IGNORE = /(^|\/)originals\/\.gitignore$/;
+
+/** Whether a path is one this file writes. A folder a person calls originals can hold their own sources. @param {string} path */
+export const isOriginals = (path) => KEPT_FILE.test(path) || RECORD.test(path) || IGNORE.test(path) || /(^|\/)originals\/emptied\.json$/.test(path);
+
+/** The order in which a folder with no journal gets them, before every other file (0 to 2): what is not theirs is 3. @param {string} path */
+export const originalsRank = (path) => (IGNORE.test(path) ? 0 : KEPT_FILE.test(path) ? 1 : isOriginals(path) ? 2 : 3);
+
+/** The SHA-256 a kept file is named after, or null for any other file. @param {string} path */
+export const keptDigest = (path) => (KEPT_FILE.test(path) ? basename(path).slice(0, 64) : null);
+
+/** How many kept files are among these. @param {Iterable<string>} paths */
+export const countOriginals = (paths) => [...paths].filter((p) => KEPT_FILE.test(p)).length;
+
+/**
+ * What a store knows of one open of a project, for its saves; saveProject changes it when a save lands.
+ *   font: as the open read it, until a save lands; null when it is to be read again
+ *   token: the save token on disk when that font was read, or when the last save landed. Another one says that somebody else saved
+ *   settled: the paths a save of this open has written, found as it would write them, or removed: they lose nothing more
+ *   untold: what saves kept that no answer has said
+ * @param {any} font @param {string | null} token
+ * @returns {{ font: any, token: string | null, settled: Set<string>, untold: Kept | null }}
+ */
+export const openedState = (font, token) => ({ font, token, settled: new Set(), untold: null });
+
+/** Two counts as one. @param {Kept | null} a @param {Kept | null} b @returns {Kept | null} */
+export const addKept = (a, b) => (a && b ? { files: a.files + b.files, checked: a.checked && b.checked } : a ?? b);
+
+/** Files that are replaced only when the person or the session asks for it, or that are named by what they hold. */
+const ASKED = /^(proposals|skills|objects|attachments|cache|history\/(checkpoints|scripts)|vocab\/scripts)\//;
+/** Files a save only adds lines to. */
+const ADDED_TO = /^(\.gitignore|history\/.*\.jsonl)$/;
+/** Files with a reader and a writer of their own, which the font has no part in. */
+const NOT_OF_THE_FONT = /^(vocab\/unknown|proof\/(samples|builds)|settings\/collections|references\/[^/]+)\.json$/;
+
+/**
+ * Such a file as its own reader and writer give it back, or null when the open could take nothing from it: no JSON, or
+ * refused. The session holds a reference record and the collection pins whole, as JSON gives them.
+ * @param {string} path @param {Uint8Array} before @param {Set<string>} refused
+ */
+function writtenBack(path, before, refused) {
+  if (refused.has(path)) return null;
+  try {
+    const read = JSON.parse(toText(before) ?? '');
+    if (path === SAMPLES_FILE) return JSON.stringify({ samples: createSampleBook({ samples: read.samples ?? [] }).toJSON().samples });
+    if (path === BUILDS_FILE) return JSON.stringify({ builds: read.builds ?? [] });
+    if (path === 'vocab/unknown.json') return JSON.stringify(mergeQueues(read, null));
+    return JSON.stringify(read);
+  } catch { return null; } // the open reported it, and holds nothing of it
+}
+
+/**
+ * Compare each file that a save is the first of its open to replace or remove, and say what is to be kept.
+ * @param {object} save
+ * @param {{ read: (path: string) => Promise<Uint8Array | null> }} save.fs
+ * @param {string} save.root the project's folder
+ * @param {Set<string>} save.existing every path there now
+ * @param {Map<string, Uint8Array>} save.replaced path -> what is there now, of each file this save writes over
+ * @param {Map<string, Uint8Array>} save.writes what it writes
+ * @param {string[]} save.unused the glyph files it removes because no glyph uses them
+ * @param {Set<string>} save.ofFont the paths it writes from the font
+ * @param {() => Promise<AsRead>} save.asRead
+ * @param {ReturnType<typeof openedState>} save.opened
+ * @param {ProblemPlace[]} save.places of the open's problems that changed or left out something
+ * @param {string[]} save.refused files of which the open could take nothing
+ * @param {number} save.now
+ * @param {() => void} [save.slow] called once when the comparison takes longer than a second
+ * @returns {Promise<{ files: Map<string, Uint8Array>, kept: Kept } | null>} the files to write with the save, and what to say; null when nothing is lost
+ */
+export async function keepOriginals({ fs, root, existing, replaced, writes, unused, ofFont, asRead, opened, places, refused, now, slow = () => {} }) {
+  const start = Date.now(), inRoot = root ? `${root}/` : '';
+  const rel = (/** @type {string} */ p) => (p.startsWith(inRoot) ? p.slice(inRoot.length) : p);
+  const first = [...replaced.keys()].filter((p) => !opened.settled.has(p) && (ofFont.has(p) || !ASKED.test(rel(p))));
+  const gone = unused.filter((p) => !opened.settled.has(p));
+  if (!first.length && !gone.length) return null;
+  let told = false;
+  const checkTime = () => { if (!told && Date.now() - start > SLOW_MS) { told = true; slow(); } };
+  const refusedFiles = new Set(refused);
+  /** @type {AsRead | null} */
+  let read = null;
+  /** @type {{ path: string, before: Uint8Array, lost: LostItem[] | null }[]} */
+  let lost = [];
+  const bytesOf = async (/** @type {string} */ p) => replaced.get(p) ?? await fs.read(p);
+  let checked = true;
+  try {
+    for (const p of [...first, ...gone]) {
+      const file = rel(p), writtenNow = replaced.has(p);
+      /** @type {Uint8Array | string | null} */
+      let after;
+      const before = await bytesOf(p);
+      if (!before) continue;
+      if (writtenNow && !ofFont.has(p) && ADDED_TO.test(file)) after = writes.get(p) ?? null;
+      else if (writtenNow && !ofFont.has(p) && NOT_OF_THE_FONT.test(file)) after = writtenBack(file, before, refusedFiles);
+      else {
+        read ??= await asRead();
+        after = read.files.get(p) ?? null;
+        // A deleted glyph goes with all that is in its files; any other edit that removes one, such as a new name, does not mean to.
+        if (!writtenNow && !read.removed.has(p) && read.deleted(p)) continue;
+      }
+      const items = lostItems(file, before, after);
+      if (items.length) lost.push({ path: p, before, lost: items });
+      checkTime();
+    }
+  } catch { // what is lost is not known, so every file goes to the folder; the save itself goes on
+    checked = false;
+    lost = [];
+    for (const p of [...first, ...gone]) { const before = await bytesOf(p); if (before?.length) lost.push({ path: p, before, lost: null }); }
+  }
+  if (!lost.length) return null;
+
+  // After somebody else's save the open's own list is of files that are gone; what is not of the font it alone knows.
+  const altered = read?.places ? [...read.places, ...places.filter((p) => NOT_OF_THE_FONT.test(p.file))] : places;
+  /** @type {Map<string, ProblemPlace[]>} */
+  const byFile = new Map();
+  for (const p of altered) for (const file of p.kind === 'missing' ? [p.file, join(dirname(p.file), 'contents.plist')] : [p.file]) (byFile.get(file) ?? byFile.set(file, []).get(file))?.push(p);
+
+  /** @type {Map<string, Uint8Array>} */
+  const files = new Map();
+  /** @type {ProblemPlace[]} */
+  const dropped = [];
+  const entries = [];
+  for (const { path, before, lost: items } of lost) {
+    const file = rel(path), sha256 = await sha256Hex(before);
+    const kept = join(root, DIR, sha256 + (/\.[^.]+$/.exec(basename(path))?.[0] ?? ''));
+    // One that is there may be a part of it: a folder that refuses a rename has it written in place (bin/host.mjs).
+    if (!existing.has(kept) || (await sha256Hex(await readable(fs, kept) ?? '')) !== sha256) files.set(kept, before);
+    entries.push({ file, sha256, kept: true, lost: items && { items: items.slice(0, NAMED), more: Math.max(0, items.length - NAMED) } });
+    if (items && itemsNoPlaceExplains(file, items, byFile.get(file) ?? []).length) dropped.push({ kind: 'dropped', file, at: [], was: sha256 });
+    checkTime();
+  }
+  const { settled, list, more } = await placesToRecord({ fs, root, existing, altered, dropped });
+  const id = ulid(now);
+  const record = { version: 1, id, t: new Date(now).toISOString().replace(/\.\d+Z$/, 'Z'), from: null, files: entries, places: list, morePlaces: more, settled };
+  files.set(join(root, DIR, `${id}.json`), new TextEncoder().encode(`${JSON.stringify(record, null, 1)}\n`));
+  const ignore = join(root, DIR, '.gitignore');
+  if (!existing.has(ignore) || toText(await readable(fs, ignore))?.trim() !== '*') files.set(ignore, new TextEncoder().encode('*\n'));
+  return { files, kept: { files: lost.length, checked } };
+}
+
+/**
+ * The places of a new record: the settled ones first, then those with an old text, the others and the dropped ones, each in
+ * the report's order. A settle goes over from the record before, with its place, when the place has an old text and the
+ * value used instead is still the same. One with no old text keeps its id when the fault changes, so its settle stays behind.
+ * @param {{ fs: { read: (path: string) => Promise<Uint8Array | null> }, root: string, existing: Set<string>, altered: ProblemPlace[], dropped: ProblemPlace[] }} parts
+ * @returns {Promise<{ settled: Settled[], list: ProblemPlace[], more: number }>}
+ */
+async function placesToRecord({ fs, root, existing, altered, dropped }) {
+  const all = [...altered.filter((p) => p.was !== undefined), ...altered.filter((p) => p.was === undefined), ...dropped];
+  const last = await newestRecord(fs, root, existing);
+  const settled = (last?.settled ?? []).filter((s) => s.settled);
+  if (!last || !settled.length) return { settled: [], list: all.slice(0, MOST_PLACES), more: Math.max(0, all.length - MOST_PLACES) };
+  const [ids, lastIds] = [await problemIds(all), await problemIds(last.places)];
+  const now = new Map(ids.map((id, i) => [id, all[i]])), then = new Map(lastIds.map((id, i) => [id, /** @type {ProblemPlace} */ (last.places[i])]));
+  const over = settled.filter(({ id }) => then.get(id)?.was !== undefined && (!now.has(id) || now.get(id)?.used === then.get(id)?.used));
+  const carried = new Set(over.map((s) => s.id));
+  const list = [...over.map(({ id }) => /** @type {ProblemPlace} */ (now.get(id) ?? then.get(id))), ...all.filter((_, i) => !carried.has(ids[i]))];
+  return { settled: over, list: list.slice(0, MOST_PLACES), more: Math.max(0, list.length - MOST_PLACES) };
+}
+
+/** A file in originals/, or null when it cannot be read: a save goes on whatever is there. @param {{ read: (path: string) => Promise<Uint8Array | null> }} fs @param {string} path */
+const readable = (fs, path) => fs.read(path).catch(() => null);
+
+const isText = (/** @type {any} */ v) => typeof v === 'string';
+const isPlace = (/** @type {any} */ p) => isText(p?.kind) && isText(p.file) && Array.isArray(p.at) && p.at.every((/** @type {any} */ x) => isText(x) || Number.isFinite(x)) && (p.was === undefined || isText(p.was));
+const isSettled = (/** @type {any} */ s) => isText(s?.id) && isText(s.t) && typeof s.settled === 'boolean';
+/** Whether a file is a record as this one writes it, as far as a save reads one. @param {any} r */
+const isRecord = (r) => Array.isArray(r?.places) && r.places.every(isPlace) && Array.isArray(r.settled) && r.settled.every(isSettled);
+
+/** The newest record that was not emptied, or null; one that is not what it should be is as if it were not there. @param {{ read: (path: string) => Promise<Uint8Array | null> }} fs @param {string} root @param {Set<string>} existing @returns {Promise<{ places: ProblemPlace[], settled: Settled[] } | null>} */
+async function newestRecord(fs, root, existing) {
+  const read = async (/** @type {string} */ name) => { try { return JSON.parse(toText(await readable(fs, join(root, DIR, name))) ?? 'null'); } catch { return null; } };
+  const start = `${join(root, DIR)}/`;
+  const names = [...existing].filter((p) => p.startsWith(start) && RECORD.test(p)).map((p) => p.slice(start.length)).sort().reverse();
+  const ids = names.length && existing.has(`${start}emptied.json`) ? (await read('emptied.json'))?.ids : null, emptied = new Set(Array.isArray(ids) ? ids : []);
+  for (const name of names) {
+    if (emptied.has(name.slice(0, -'.json'.length))) continue;
+    const record = await read(name);
+    if (isRecord(record)) return record;
+  }
+  return null;
+}

@@ -618,6 +618,9 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .problem-notice [data-text] { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .problem-notice button { border: 0; background: none; color: inherit; font-weight: 600; padding: 0 var(--text-edge); }
 .problem-notice .icon-btn { padding: 0; }
+/* A message that is no problem (src/ui/canvasNote.js) is read whole, so it wraps; it stands over a problem's notice, never under it. */
+.canvas-note { width: max-content; white-space: normal; }
+.problem-notice:not([hidden]) ~ * > .canvas-note { bottom: calc(3 * var(--text-edge) + 2 * var(--control-h) + 4 * var(--frame-pad)); }
 .problem-notice button:hover { text-decoration: underline; }
 .tab-panel.problems { display: flex; flex-direction: column; padding: 0; }
 .tab-panel.problems[hidden] { display: none; }

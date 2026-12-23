@@ -166,6 +166,8 @@ const RULES = [
   ...[['creator', 'string', 'x', '<key>creator</key><string>y</string>'], ['formatVersionMinor', 'integer', '0', '']].flatMap(([key, type, value, now]) => /** @type {[string, string, string, string, string[]][]} */ ([
     ['an attribute on the key', ' z="1"', '', '', `${key} key z=1`], ['an attribute on the value', '', ' z="2"', '', `${key} z=2`], ['a comment in the value', '', '', '<!--b-->', `${key} comment=<!--b-->`],
   ].map(([what, onKey, onValue, inside, item]) => [`${what} of ${key}`, 'a.ufo/metainfo.plist', PLIST(`<key${onKey}>${key}</key><${type}${onValue}>${value}${inside}</${type}>`), PLIST(now), [item]]))),
+  ['a comment that both creators have', 'a.ufo/metainfo.plist', PLIST('<key>creator</key><string>x<!--b--></string>'), PLIST('<key>creator</key><string>y<!--b--></string>'), []],
+  ...['0.0', '00'].map((zero) => /** @type {[string, string, string, string, string[]]} */ ([`a minor format of ${zero}`, 'a.ufo/metainfo.plist', PLIST(`<key>formatVersionMinor</key><integer>${zero}</integer>`), PLIST(''), []])),
   ['the creator in a file that starts with a comment', 'a.ufo/metainfo.plist', `<!--a-->${PLIST('<key>creator</key><string>x</string>')}`, `<!--a-->${PLIST('<key>creator</key><string>y</string>')}`, []],
   ['a coordinate that rounding moves by a hair more than half', 'a.glif', swap(GLIF, '100.25', '9.0000635'), swap(GLIF, '100.25', '9.000064'), []],
   ['a note with nothing in it', 'a.glif', swap(GLIF, '<note>One  two</note>', '<note></note>'), swap(GLIF, '<note>One  two</note>', ''), []],

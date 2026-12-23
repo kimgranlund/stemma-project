@@ -18,6 +18,14 @@ const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
  * @param {{ session: any, store: any, hooks: SaveHooks }} parts
  */
 export function keepReferences({ session, store, hooks }) {
+  // Which pins (by the registry's project) and which records (by the session's map of them) are as the files say. A change
+  // made while a project opens comes before its files are read, and then they are not: the save that writes over one is told (extra.unread).
+  /** @type {number | null} */
+  let pinsRead = null;
+  /** @type {object | null} */
+  let recordsRead = null;
+  /** The records a save has written, which are then as their files say. @type {WeakMap<object, Set<string>>} */
+  const written = new WeakMap();
   const unsaved = () => (session.state.referencesRev ?? 0) !== (session.state.referencesSavedRev ?? 0);
   const registry = session.numerals;
   hooks.dirty.push(unsaved);
@@ -25,11 +33,14 @@ export function keepReferences({ session, store, hooks }) {
     hooks.dirty.push(() => registry.dirty);
     hooks.beforeSave.push(async extra => {
       if (!registry.dirty) return;
+      if (pinsRead !== registry.project) (extra.unread ??= []).push(PINS);
       extra.extraFiles[PINS] = JSON.stringify(registry.pins, null, 1) + '\n';
       extra.collectionsRev = registry.revision;
     });
     hooks.afterSave.push(extra => {
-      if (extra.collectionsRev != null) registry.saved(extra.collectionsRev);
+      if (extra.collectionsRev == null) return;
+      registry.saved(extra.collectionsRev);
+      pinsRead = registry.project;
     });
     hooks.afterOpen.push(async (out, { projectId, generation }) => {
       if (!projectId || !store.readFiles || generation !== registry.project) return;
@@ -37,7 +48,9 @@ export function keepReferences({ session, store, hooks }) {
       let parsed = false;
       try {
         const [entry] = await store.readFiles({ projectId, paths: [PINS] });
-        if (!entry || before !== registry.revision || registry.dirty) return;
+        if (entry && (before !== registry.revision || registry.dirty)) return;
+        pinsRead = generation; // one that is refused below is named by its problem
+        if (!entry) return;
         let pins;
         try { pins = JSON.parse(entry[1]); }
         catch { throw new Error('Invalid collection pins. Supply a JSON array of exact releases.'); }
@@ -55,6 +68,7 @@ export function keepReferences({ session, store, hooks }) {
     for (const [id, rec] of records) {
       // An id becomes a file name: only a kebab-case one is written, so no record reaches outside references/.
       if (!ID.test(id) || rec?.id !== id) continue;
+      if (recordsRead !== records && !written.get(records)?.has(id)) (extra.unread ??= []).push(`${DIR}${id}.json`);
       extra.extraFiles[`${DIR}${id}.json`] = `${JSON.stringify(rec, null, 1)}\n`;
     }
     // The revision rides on this save's own extra, so overlapping saves each mark only what they wrote.
@@ -63,7 +77,10 @@ export function keepReferences({ session, store, hooks }) {
   });
   hooks.afterSave.push((extra) => {
     // A save that lands after another project opened marks nothing in the new one.
-    if (extra.referencesRev != null && extra.referencesProject === (session.font.project?.manifest?.id ?? null)) session.referencesSaved(extra.referencesRev);
+    if (extra.referencesRev != null && extra.referencesProject === (session.font.project?.manifest?.id ?? null)) {
+      session.referencesSaved(extra.referencesRev);
+      written.set(session.state.references, new Set([...session.state.references.keys()].filter((id) => `${DIR}${id}.json` in extra.extraFiles)));
+    }
   });
 
   hooks.afterOpen.push(async (out, { projectId: id, generation, references }) => {
@@ -82,7 +99,7 @@ export function keepReferences({ session, store, hooks }) {
     }
     // The session checks each record and keeps the sound ones (P1).
     for (const r of session.loadReferences(entries)) problem(r.name, r.problem);
-    const records = session.state.references;
+    const records = recordsRead = session.state.references;
     if (records.size) out.notes.push(`${records.size} reference record${records.size === 1 ? '' : 's'}: ${[...records.keys()].join(', ')}`);
   });
 }

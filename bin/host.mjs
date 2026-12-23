@@ -24,6 +24,7 @@ import { createMemoryFS } from '../src/store/fs.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { useSurface } from '../src/surfaces/index.js';
 import { hashBytes } from '../src/formats/filePaths.js';
+import { keptDigest } from '../src/store/originals.js';
 import { findProjectRoot } from '../src/store/project.js';
 
 /** A file replaceFile was writing, by its path: a dot, eight digits and the ending a save's own unfinished files have (src/store/project.js, TMP). */
@@ -242,7 +243,9 @@ function linkingStore(store, mem, link) {
       // The sync read each file it compares after the folder was read above. Where one changed in that
       // moment, the later reading is the one that counts, so such a file is compared like any other.
       for (const [p, h] of buffer.seen) { if (h == null) onDisk.delete(p); else onDisk.set(p, h); }
-      const changed = [...new Set([...Object.keys(baseline), ...onDisk.keys()])].filter((p) => (onDisk.get(p) ?? null) !== (baseline[p] ?? null)).sort();
+      // A part of a kept file, left by a write that stopped, is nobody's change: the sync writes it again, whole.
+      const mended = new Set(r.written.filter((/** @type {string} */ p) => keptDigest(p) && onDisk.has(p)));
+      const changed = [...new Set([...Object.keys(baseline), ...onDisk.keys()])].filter((p) => !mended.has(p) && (onDisk.get(p) ?? null) !== (baseline[p] ?? null)).sort();
       if (!link.reload) { await flush(); link.synced(); link.stopped = link.partly = false; return r; } // the folder as openHost just made it
       // A folder without its manifest is not a project: reading it again would open it as a font to copy,
       // unlinked, so it is refused before anything is written, and the baseline stays as it was.
@@ -347,16 +350,17 @@ async function readFolder(fs, prefix = '', { sweep = false } = {}) {
  *   only the caller differs, whose row of the caller policy refuses what would change the font.
  *   out: where an export writes its files (default the current folder).
  *   onReread: given the problems found each time a save reads the folder again; the first open's are in opened.problems.
- * @param {{ folder: string, from?: string | null, family?: string | null, surface?: string, caller?: import('../src/core/policy.js').CallerKind, out?: string, onReread?: (problems: import('../src/store/openingReport.js').OpeningProblem[]) => void }} options
+ *   onSlowKeep: called when a save has looked for a second for what it would lose of the files on disk.
+ * @param {{ folder: string, from?: string | null, family?: string | null, surface?: string, caller?: import('../src/core/policy.js').CallerKind, out?: string, onReread?: (problems: import('../src/store/openingReport.js').OpeningProblem[]) => void, onSlowKeep?: () => void }} options
  */
-export async function openHost({ folder, from = null, family = null, surface = 'claude-code', caller = 'shell', out = process.cwd(), onReread = () => {} }) {
+export async function openHost({ folder, from = null, family = null, surface = 'claude-code', caller = 'shell', out = process.cwd(), onReread = () => {}, onSlowKeep = () => {} }) {
   useSurface(surface);
   const target = resolve(folder);
   if (!target.endsWith('.stemma')) throw new Error(`${folder}: give a .stemma folder, such as Brisa.stemma; to bring in a UFO or a .glyphs file, give it with --from`);
   /** @type {Parameters<typeof linkingStore>[1]} */
   const link = { reload: null, synced: () => {}, stopped: false, partly: false, wrote: false };
   const mem = createMemoryFS();
-  const store = linkingStore(createProjectStore(mem, { locks: null }), mem, link);
+  const store = linkingStore(createProjectStore(mem, { locks: null, onSlowKeep }), mem, link);
   const { collectionContext, readCollection } = nodeCollections(target);
   store.readCollection = readCollection;
   const session = createSession({ font: createSampleFont(), glyph: 'n' });

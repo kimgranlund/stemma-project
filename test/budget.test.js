@@ -12,6 +12,8 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createProjectStore } from '../src/store/store.js';
 import { createMemoryFS } from '../src/store/fs.js';
+import { saveProject } from '../src/store/project.js';
+import { modelFont } from './fixtures/modelFont.js';
 import { componentPaths, findPoint, makeLayer } from '../src/core/model.js';
 import { inline } from '../src/treatments/inline.js';
 import { checkCompatibility } from '../src/core/checks.js';
@@ -396,5 +398,32 @@ test('checking that masters of 3,000 corners pair up (#525) fits the budget: fou
   for (const [name, layers, found] of /** @type {const} */ ([['four in step', inStep, 0], ['one from another start', moved, 1]])) {
     const ms = medianFrame(() => layers, (l) => assert.equal(checkCompatibility(l).length, found));
     inside(t, `checking masters of 3,000 corners, ${name},`, ms);
+  }
+});
+
+// docs/design/originals.md, "What the first save costs": 3,000 glyphs in two masters with 48 points each. The limits are
+// several times what this Mac takes, for a busy CI machine; they stop only a comparison that grows with the square of the font.
+test('the first save of 3,000 glyphs finds what it would lose inside its budget, for files by Stemma and by another tool', async (t) => {
+  const font = modelFont(3000);
+  for (const g of Object.values(font.glyphs)) for (const l of Object.values(g.layers)) {
+    let k = 9000;
+    l.paths = Array.from({ length: 2 }, (_, c) => ({ id: `p${++k}`, closed: true, points: Array.from({ length: 24 }, (_, i) => ({ id: `${i % 3 ? 'h' : 'n'}${++k}`, x: 10 * i + c, y: (i * 37) % 700, kind: i % 3 ? 'handle' : 'node', ...(i % 3 ? {} : { nodeType: 'corner' }) })) }));
+    l.seq = k;
+  }
+  const fs = createMemoryFS();
+  await saveProject(fs, font);
+  const own = [...fs.files].filter(([p]) => !p.includes('/cache/'));
+  const others = (/** @type {string} */ mine) => own.map(([p, d]) => [p, p.endsWith('.glif') ? new TextDecoder().decode(d).replace(/ identifier="[^"]*"/g, '').replace(/<key>com\.stemma\.glyphId<\/key>\s*<string>[^<]*<\/string>/, '').replace(/\t/g, '  ').replace('<outline>', `${mine}<outline>`) : d]);
+  for (const [who, files, keeps, budget] of /** @type {[string, any[], number, number][]} */ ([['Stemma', own, 0, 1500], ['another tool', others(''), 0, 4000], ['another tool, a comment in every glyph', others('<!-- mine -->'), 6000, 5000]])) {
+    const store = createProjectStore(createMemoryFS([], { copies: false }), { remember: true, locks: null });
+    const { font: read, projectId } = await store.importFiles({ files });
+    const { font: opened } = await store.load({ projectId });
+    const name = Object.keys(read.glyphs)[5], g = opened.glyphs[name], id = opened.masters[0].id;
+    const start = performance.now();
+    const r = await store.save({ font: { ...opened, glyphs: { ...opened.glyphs, [name]: { ...g, layers: { ...g.layers, [id]: { ...g.layers[id], width: 777 } } } } } });
+    const ms = performance.now() - start;
+    assert.equal(r.originals?.files ?? 0, keeps, who);
+    t.diagnostic(`the first save over files by ${who} took ${Math.round(ms)} ms, held to ${budget} ms`);
+    assert.ok(ms < budget, `the first save over files by ${who} took ${Math.round(ms)} ms, over the ${budget} ms budget`);
   }
 });

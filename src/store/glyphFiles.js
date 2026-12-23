@@ -2,7 +2,7 @@
 // docs/design/stemma-project-folder.md, decision of 22 December 2026). A file its folder's contents.plist
 // does not list is somebody else's: a save leaves it as it is, and an open says it is there.
 //
-// Exports: glyphFilesOnDisk (what a save asks), unlistedGlyphFiles (what an open says).
+// Exports: glyphFilesOnDisk (what a save asks), glyphOfFile (whose a written file is), unlistedGlyphFiles (what an open says).
 
 import { join, dirname, basename, toText } from '../formats/filePaths.js';
 import { parsePlist } from '../formats/plist.js';
@@ -22,6 +22,21 @@ function listingOf(data) {
   const listing = new Map(Object.entries(dict).map(([name, file]) => [name, String(file)]));
   if (typeof data !== 'string') listings.set(data, listing);
   return listing;
+}
+
+/** For the files a save writes: the glyphs whose layer a .glif file is, by the contents.plist beside it. @param {Map<string, any>} files @returns {(path: string) => string[]} */
+export function glyphOfFile(files) {
+  /** @type {Map<string, Map<string, string[]>>} */
+  const folders = new Map();
+  return (path) => {
+    const dir = dirname(path);
+    let names = folders.get(dir);
+    if (!names) {
+      folders.set(dir, names = new Map());
+      for (const [name, file] of listingOf(files.get(join(dir, 'contents.plist')))) (names.get(file) ?? names.set(file, []).get(file))?.push(name);
+    }
+    return names.get(basename(path)) ?? [];
+  };
 }
 
 /** The .glif files of a tree by folder. @param {Iterable<string>} paths @returns {Map<string, string[]>} */

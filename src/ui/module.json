@@ -17,6 +17,7 @@
   ],
   "dom": true,
   "public": [
+    "canvasNote.js",
     "chatImages.js",
     "cmdk.js",
     "decisionCards.js",
