@@ -377,3 +377,20 @@ test('the new-family form says which family the line is about, also when the new
   await clean.run(WIDEN);
   assert.doesNotMatch(await newFamilyForm(clean.session, 'Fresh').saveThenCreate() ?? '', /Stemma Test/);
 });
+
+test('a number the designspace never had is said on opening, and is no loss to a save', async () => {
+  const s = setup();
+  await s.run('save');
+  const id = /** @type {string} */ (s.files.projectId), path = (await s.rootFS.list()).find((/** @type {string} */ p) => p.includes(id) && p.endsWith('.designspace'));
+  const text = new TextDecoder().decode(await s.rootFS.read(path)), bare = text.replace(' xvalue="700"', '');
+  assert.notEqual(bare, text);
+  await s.rootFS.write(path, new TextEncoder().encode(bare));
+  await s.run('new Other --discard');
+  const { problems } = await s.run(`open ${id} --discard`);
+  assert.deepEqual(problems.map((/** @type {any} */ p) => p.problem), ['Bold: its place on Weight has no value in the file, so it is now 300, and the next save writes that. Set it again in the Masters pane']);
+  await s.run(WIDEN);
+  const { notice } = await s.run('save');
+  assert.equal(notice, undefined);
+  assert.match(new TextDecoder().decode(await s.rootFS.read(path)), /stylename="Bold">\s*<location>\s*<dimension name="Weight" xvalue="300"/);
+  assert.ok(!(await s.rootFS.list()).some((/** @type {string} */ p) => p.includes('originals/')));
+});

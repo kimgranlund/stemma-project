@@ -66,12 +66,13 @@ const limitsOf = (rec) => /** @type {[string, any][]} */ (rec ? [['minimum', rec
 
 /**
  * Why an axis reaches no number, and what would mend it: a master's place on it, or its minimum, default or maximum, is
- * missing or is none; null when every axis reaches one. A map gives such a limit its own end, and the default master's
+ * missing or is none, or its map has a value that is none; null when every axis reaches one. A map gives such a limit its own end, and the default master's
  * place stands in for a default.
  * @param {any} font @param {{ tag: string, name?: string, min: number, default: number, max: number }[]} axes @returns {string | null}
  */
 export function endlessAxis(font, axes) {
   for (const a of axes) {
+    if (!axisMap(a).flat().every(Number.isFinite)) return `${axisWords(a)} has a map with a value that is not a number. Set the map again in the Masters pane`;
     if ([a.min, a.default, a.max].every(Number.isFinite)) continue;
     // An edit is refused while anything it leaves is no number, so with more than one such fault only the file can be mended.
     const faults = designspaceProblems(font).filter((p) => p.endsWith('not a number'));

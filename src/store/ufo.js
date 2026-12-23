@@ -36,12 +36,12 @@ export { designAxes, readInstances, resolveLocation, mapToUser } from '../format
 import { guessCategory } from '../core/unicode.js';
 import { zonesToBlues, BLUE_METRICS } from '../core/checks.js';
 import { defaultMasterOf } from '../core/model.js';
-import { userToDesign, axesOf, sourceNames, designspaceFaults, DESIGNSPACE_LIB_KEY } from '../core/designspace.js';
+import { userToDesign, axesOf, sourceNames, DESIGNSPACE_LIB_KEY } from '../core/designspace.js';
 import { fromElement, toPlistLines } from '../formats/plist.js';
 import { readInstance } from '../formats/designspace.js';
 import { drain } from '../core/slices.js';
 import { soundEntries, textOfNumber, unreadableProblem } from './unreadable.js';
-import { sourcesAtDefault, soundAxis, soundPlace, instanceProblems, ruleProblems, sayMends } from './designspaceNumbers.js';
+import { sourcesAtDefault, soundAxis, soundPlace, instanceProblems, ruleProblems, namedDefault, sayMapFirst } from './designspaceNumbers.js';
 import { unlistedGlyphFiles } from './glyphFiles.js';
 
 /** @import { Master } from '../core/types.js' */
@@ -409,11 +409,14 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
   if (!masterEls.length) throw new Error(`${designspacePath} names no sources.`);
   const axisEls = axesEl ? elements(axesEl, 'axis') : [];
   const atDefault = sourcesAtDefault(text, axisEls, masterEls);
+  // The default master as it will be: the one a save named, by the id in its UFO, or the first at the default.
+  const idIn = (/** @type {any} */ el) => { const p = join(dsDir, el.attrs.filename, 'lib.plist'), t = toText(tree.get(p)); return (parsed?.get(p) ?? (t == null ? {} : parsePlist(t)))[MASTER_ID_KEY] ?? el.attrs.name; };
+  const home = (ids.defaultMaster === undefined ? undefined : masterEls.find((el) => idIn(el) === ids.defaultMaster)) ?? atDefault[0] ?? masterEls[0];
   const axes = axisEls.map((el, i) => {
     const id = ids.axisIds?.[i] ?? `axis${i + 1}`;
     return {
       id, tag: el.attrs.tag, name: el.attrs.name,
-      ...soundAxis(designspacePath, text, root, el, id, masterEls, atDefault[0] ?? masterEls[0], report.problems),
+      ...soundAxis(designspacePath, text, root, el, id, masterEls, home, report.problems),
       ...(el.attrs.hidden === '1' || el.attrs.hidden === 'true' ? { hidden: true } : {}),
     };
   });
@@ -451,7 +454,6 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
     while (usedIds.has(id)) id += '*';
     usedIds.add(id);
     for (let i = before; i < report.problems.length; i++) for (const place of report.problems[i].places) place.master = id;
-    for (const u of s.unread) u.about = id;
     const { [MASTER_ID_KEY]: _ignored, 'public.glyphOrder': order, ...libRest } = r.lib;
     const { familyName, styleName, ...infoRest } = r.info;
     const metrics = { baseline: 0 };
@@ -473,6 +475,9 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
   }
   // A save names it where its place does not tell (writeDesignspace).
   font.defaultMaster = font.masters.find((m) => m.id === ids.defaultMaster)?.id ?? defaultId ?? font.masters[0].id;
+  const named = namedDefault(designspacePath, root, axisEls, axes, ids.defaultMaster, font, defaultId);
+  if (named) report.problems.push(named);
+  sayMapFirst(report.problems, axes, font.defaultMaster);
   // The family is the default source's, as fontmake names a font after it (issue #252); a source in another
   // family keeps its own name in its font info (Mutator Slab's masters in Mutator Sans and Slab).
   font.familyName = sourceFamilies.get(font.defaultMaster) ?? [...sourceFamilies.values()][0] ?? basename(designspacePath).replace(/\.designspace$/, '');
@@ -498,8 +503,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
   }
   font.designspace = { file: basename(designspacePath), axes: axes.map(({ designDefault, ...a }) => a), instances, extra, extraSources, ...(intermediates.length ? { intermediates } : {}) };
   for (const inst of instances) if (inst.linkedMaster && !font.masters.some((m) => m.id === inst.linkedMaster)) delete inst.linkedMaster;
-  report.problems.push(...instanceProblems(designspacePath, root, instanceEls, instances));
-  sayMends(report.problems, () => designspaceFaults(font));
+  report.problems.push(...instanceProblems(designspacePath, root, instanceEls, instances, axes, font.masters));
 
   // Glyph order: the default master's public.glyphOrder, then any other glyphs.
   const def = perMaster.find((p) => p.master.id === font.defaultMaster);

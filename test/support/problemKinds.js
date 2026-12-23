@@ -14,6 +14,8 @@ export const withLayer = (text, name) => text.replace(/<\/array>\s*<\/plist>/, `
 export const SMART = 'com.stemma.smart.1', DESIGNSPACE = 'sources/StemmaTest.designspace';
 /** <instances> with one whose place is a word. */
 const WIDE = '<instances><instance name="Wide" stylename="Wide"><location><dimension name="Weight" xvalue="wide"/></location></instance></instances></designspace>';
+/** The designspace's lib with these entries of Stemma's. @param {string} xml */
+const stemmaLib = (xml) => `<lib><dict><key>com.stemma.designspace</key><dict>${xml}</dict></dict></lib></designspace>`;
 /**
  * One problem of each kind the project readers make: whether it is counted, and how the files are changed to make it.
  * @type {[string, boolean, Edits][]}
@@ -29,6 +31,9 @@ export const KINDS = [
   ['an axis with no number for its maximum', true, { [DESIGNSPACE]: (t) => t.replace(/maximum="[^"]*"/, 'maximum="7OO"') }],
   ['a master\'s place that is no number', true, { [DESIGNSPACE]: (t) => t.replace('xvalue="700"', 'xvalue="7OO"') }],
   ['an instance\'s place that is no number', false, { [DESIGNSPACE]: (t) => t.replace('</designspace>', WIDE) }],
+  ['a default another program moved off the master a save named', true, { [DESIGNSPACE]: (t) => t.replace('default="300"', 'default="700"').replace('</designspace>', stemmaLib('<key>defaultMaster</key><string>m-light</string>')) }],
+  ['a default master that is not there', true, { [DESIGNSPACE]: (t) => t.replace('</designspace>', stemmaLib('<key>defaultMaster</key><string>m-gone</string>')) }],
+  ['the place of an instance that follows a master', true, { [DESIGNSPACE]: (t) => t.replace('</designspace>', WIDE).replace('</designspace>', stemmaLib('<key>links</key><dict><key>inst1</key><string>m-bold</string></dict>')) }],
   ['a UFO of format 2', true, { [`${LIGHT}metainfo.plist`]: (t) => t.replace('<integer>3', '<integer>2') }],
   ['an id two glyphs hold', true, { [`${LIGHT}glyphs/o.glif`]: (t, all) => t.replace(ID, `$1${ID.exec(all(`${LIGHT}glyphs/n.glif`))?.[2]}$3`) }],
   ['a treatment listed twice', true, { 'settings/treatments.json': () => '{"treatment:ink-trap":{"depth":4},"inkTrap":{"depth":2}}' }],

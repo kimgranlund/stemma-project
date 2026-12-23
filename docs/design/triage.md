@@ -60,7 +60,7 @@ A line of the opening report stays as it is, and the save's notice still counts 
 |---|---|---|
 | A bad number, code point or lib entry in a glyph | the `.glif` | the element and its attribute or key |
 | A bad number in font info, kerning, the groups or the UFO's lib | that plist | the key; for kerning, both sides |
-| A bad number in the designspace: an axis's limit, map or values, the place of a master, a layer or an instance, a rule's limit | the designspace | the way to the element, by names and by its number where there are more of that name, then the attribute |
+| A bad number in the designspace: an axis's limit, map or values, the place of a master, a layer or an instance, a rule's limit; the default master a save named, where the places do not have it at the default | the designspace | the way to the element, by names and by its number where there are more of that name, then the attribute |
 | A listed file is missing | the `.glif` | the glyph that lists it |
 | A file is not listed | the `.glif` | none |
 | Two glyphs share an id | the `.glif` of the glyph that got a new one | the glyph id key |

@@ -44,6 +44,12 @@ const EXPECTED = {
     'unread | sources/StemmaTest.designspace | axes axis map place 2 output | "1e999" > undefined |',
     'unread | sources/StemmaTest.designspace | rules rule conditionset condition minimum | "NaN" > undefined |',
   ],
+  'a default another program moved off the master a save named': [
+    'unread | sources/StemmaTest.designspace | axes axis default | "700" > 300 |',
+    'unread | sources/StemmaTest.designspace | lib com.stemma.designspace defaultMaster | "m-light" > m-light |',
+  ],
+  'a default master that is not there': ['unread | sources/StemmaTest.designspace | lib com.stemma.designspace defaultMaster | "m-gone" > m-light |'],
+  'the place of an instance that follows a master': ['unread | sources/StemmaTest.designspace | instances instance location dimension xvalue | "wide" > undefined |'],
   'a UFO of format 2': ['format | Light metainfo.plist | formatVersion | "2" > undefined | m-light'],
   'an id two glyphs hold': ['repeated-glyph-id | Light glyphs/o.glif | lib com.stemma.glyphId | "ULID" > ULID | o m-light'],
   'a treatment listed twice': ['listed-twice | settings/treatments.json | inkTrap |  |'],
