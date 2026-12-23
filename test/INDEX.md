@@ -58,6 +58,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `fileMenu.test.js` | The File menu's own opening message (src/ui/fileMenu.js): a file chosen in the menu is opened by the store, and what the open found reaches the page's status line. |
 | `files.test.js` | The files service and its commands: save, projects, open, export, accept. |
 | `findMatches.test.js` | The Find pane's match rows (src/ui/findMatches.js): what a find's rows say after the font has changed since (#576). |
+| `folderWrites.test.js` | A save to a .stemma folder on disk that stops part way (#900, docs/design/stemma-project-folder.md, decision of 22 December 2026): every file is the old one or the new one, the … |
 | `fontDigit.test.js` | Offline font capture (#792). |
 | `fontImport.test.js` | Opening a compiled font without the glif round trip (docs/design/opening-compiled-fonts.md, decision of 16 December 2026): the import builds the model straight from the reader, … |
 | `fsDirectory.test.js` | createDirectoryFS over a stand-in for a FileSystemDirectoryHandle (OPFS). |
