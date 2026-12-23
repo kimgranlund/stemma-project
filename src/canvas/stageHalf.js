@@ -71,6 +71,10 @@ export function createStageHalf({ name, svg, session, scene, focused, tool, requ
     view.zoomAt(factor, r.width / 2, r.height / 2);
     requestRender();
   }
+  // Text selected across the page takes the canvas in with it, and a press on a selection is the browser's drag and drop,
+  // which cancels the pointer in the middle of a gesture unless its dragstart is (HTML, 6.11.5,
+  // https://html.spec.whatwg.org/multipage/dnd.html, read 22 December 2026).
+  svg.addEventListener('dragstart', (e) => e.preventDefault(), { signal: ac.signal });
   const presses = holdPresses(input, window, () => onRelease(half), ac.signal);
   /** @type {StageHalf} */
   const half = { name, svg, view, stage, select, pen, measure, nav, scene, kept: new Map(), fitted: null, get held() { return presses.held; }, lastScene: null, frameMs: 0, dispose: () => { ac.abort(); for (const t of [select, measure, nav]) t.dispose(); } };
