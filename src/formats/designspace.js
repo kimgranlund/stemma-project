@@ -9,7 +9,7 @@
 // minimum, default and maximum are user coordinates. Master locations in the
 // model are design coordinates (src/store/ufo.js).
 
-import { parseXML, elements, firstElement, sourceOf } from './xml.js';
+import { parseXML, elements, firstElement, sourceOf, numberOfText, writableNumber } from './xml.js';
 
 /** A user-space axis value in design coordinates, through the axis's <map> elements (piecewise linear). */
 export function mapToDesign(axis, value) {
@@ -166,6 +166,7 @@ function instancesOf(font, axes) {
  * One <instance> as a record. Each coordinate stays in the space it was written in
  * (xvalue design, uservalue user). An instance placed by a location label, or with a
  * yvalue, is kept as written and marked unsupported: it is never edited, but for the name of an axis that is renamed.
+ * One that is no number (wide, 1e999, no text) is NaN with its text, so that a save after an edit still has it.
  */
 export function readInstance(text, el, axes, id, links) {
   const src = sourceOf(text, el);
@@ -179,8 +180,10 @@ export function readInstance(text, el, axes, id, links) {
   for (const d of dims) {
     const axis = axes.find((a) => a.name === d.attrs.name || a.tag === d.attrs.name);
     if (!axis) return { ...base, unsupported: `a dimension ${d.attrs.name} that names no axis` };
-    if (d.attrs.xvalue != null) location[axis.tag] = { design: Number(d.attrs.xvalue) };
-    else if (d.attrs.uservalue != null) location[axis.tag] = { user: Number(d.attrs.uservalue) };
+    const key = d.attrs.xvalue != null ? 'xvalue' : 'uservalue', text = d.attrs[key];
+    if (text == null) continue;
+    const v = writableNumber(text);
+    location[axis.tag] = { [key === 'xvalue' ? 'design' : 'user']: v, ...(Number.isNaN(v) ? { text } : {}) };
   }
   const extra = elements(el).filter((c) => c.name !== 'location').map((c) => sourceOf(text, c));
   return { ...base, location, extra, ...(links[id] ? { linkedMaster: links[id] } : {}) };
@@ -219,8 +222,8 @@ export function readRules(font, axes = designAxes(font)) {
         for (const c of elements(/** @type {any} */ (cs), 'condition')) {
           const axis = axes.find((a) => a.name === c.attrs.name) ?? axes.find((a) => a.tag === c.attrs.name);
           if (!axis) { bad = `a condition on ${c.attrs.name}, which is not an axis here`; continue; }
-          const min = c.attrs.minimum == null ? null : Number(c.attrs.minimum);
-          const max = c.attrs.maximum == null ? null : Number(c.attrs.maximum);
+          const min = c.attrs.minimum == null ? null : numberOfText(c.attrs.minimum);
+          const max = c.attrs.maximum == null ? null : numberOfText(c.attrs.maximum);
           if (min == null && max == null) { bad = `a condition on ${c.attrs.name} with neither minimum nor maximum`; continue; }
           set.push({ tag: axis.tag, min, max });
         }

@@ -23,11 +23,11 @@
 // (glyphSourceMaster). The UFO reader takes them off that layer (dropGlyphOwned); every other
 // layer (another master, a smart or intermediate layer) keeps its own and writes it back.
 
-import { parseXML, elements, firstElement, sourceOf, textOf, attrString, formatNumber, escapeText, escapeAttr } from '../formats/xml.js';
+import { parseXML, elements, firstElement, sourceOf, textOf, attrString, formatNumber, numberOfText, escapeText, escapeAttr } from '../formats/xml.js';
 import { LABEL_COLORS, labelOfColor } from '../core/glyphProperties.js';
 import { checkedPlacement } from '../core/backgroundImage.js';
 import { fromElement, toPlistLines } from '../formats/plist.js';
-import { soundEntries, hexCodePoint, numberOfText } from './unreadable.js';
+import { soundEntries, hexCodePoint } from './unreadable.js';
 import { storedId, codeName, mapAnatomy, mapTreatments, upgradeTreatments } from './storedIds.js';
 
 /** Glyph lib keys Stemma owns. Glyph-level keys are written to the default master's .glif only. */

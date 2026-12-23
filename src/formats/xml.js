@@ -129,3 +129,9 @@ export function formatNumber(v) {
   const r = Math.round(v * 1e6) / 1e6;
   return Object.is(r, -0) ? '0' : String(r);
 }
+
+/** The number an attribute's text is, or NaN: also when there is none, where Number('') is 0. @param {string | undefined} text */
+export const numberOfText = (text) => (text?.trim() === '' ? NaN : Number(text));
+
+/** The number of a text that formatNumber, which multiplies by a million, can write back; NaN for any other. @param {string | undefined} text */
+export const writableNumber = (text) => { const v = numberOfText(text); return Number.isFinite(v * 1e6) ? v : NaN; };

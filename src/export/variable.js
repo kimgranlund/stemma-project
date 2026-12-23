@@ -621,6 +621,8 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const calt = caltForExport(font, gidOf, source?.text ?? null);
   // Designspace rules: glyph swaps by location, as GSUB feature variations (rvrn), the way varLib builds them.
   const { rules, featureTags, problems: ruleProblems } = readRules(font, axes);
+  const lost = rules.find((r) => r.conditionSets.flat().some((/** @type {any} */ c) => Number.isNaN(c.min) || Number.isNaN(c.max)));
+  if (lost) throw new Error(`export variable: the rule ${lost.name} has a limit that is not a number. Set it in the designspace and open the font again.`);
   ruleProblems.forEach((p) => notes.add(p));
   const fvars = rules.length ? featureVariations(rules, fvarAxes, gidOf) : null;
   if (fvars?.skipped.length) notes.add(`Rule substitutions left out, naming glyphs the font does not have: ${fvars.skipped.slice(0, 5).join('; ')}${fvars.skipped.length > 5 ? ' ...' : ''}`);

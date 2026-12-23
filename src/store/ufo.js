@@ -36,12 +36,12 @@ export { designAxes, readInstances, resolveLocation, mapToUser } from '../format
 import { guessCategory } from '../core/unicode.js';
 import { zonesToBlues, BLUE_METRICS } from '../core/checks.js';
 import { defaultMasterOf } from '../core/model.js';
-import { userToDesign, axesOf, sourceNames, DESIGNSPACE_LIB_KEY } from '../core/designspace.js';
+import { userToDesign, axesOf, sourceNames, designspaceFaults, DESIGNSPACE_LIB_KEY } from '../core/designspace.js';
 import { fromElement, toPlistLines } from '../formats/plist.js';
 import { readInstance } from '../formats/designspace.js';
 import { drain } from '../core/slices.js';
 import { soundEntries, textOfNumber, unreadableProblem } from './unreadable.js';
-import { soundAxis, placeOn, soundPlace, instanceProblems, ruleProblems } from './designspaceNumbers.js';
+import { sourcesAtDefault, soundAxis, soundPlace, instanceProblems, ruleProblems, sayMends } from './designspaceNumbers.js';
 import { unlistedGlyphFiles } from './glyphFiles.js';
 
 /** @import { Master } from '../core/types.js' */
@@ -293,10 +293,14 @@ function writeDesignspace(font, ufoDirs) {
     extra.splice(lib < 0 ? extra.length : lib, 0, INSTANCES_SLOT);
   }
   const intermediateIds = (font.designspace?.intermediates ?? []).map((im) => im.id);
-  const ids = { axisIds: axes.map((a) => a.id), instanceIds: instances.map((i) => i.id), links: Object.fromEntries(instances.filter((i) => i.linkedMaster).map((i) => [i.id, i.linkedMaster])), intermediateIds };
+  // The default master is named where a reader would take another by the places: one listed before it can stand at the default too (#917).
+  const written = (/** @type {number} */ v) => Number(formatNumber(v));
+  const atDefault = font.masters.find((m) => axes.every((a) => written(m.location?.[a.tag] ?? userToDesign(a, a.default)) === mapToDesign({ inner: a.inner ?? '' }, written(a.default))));
+  const defaultMaster = (atDefault ?? font.masters[0]).id === def.id ? undefined : def.id;
+  const ids = { axisIds: axes.map((a) => a.id), instanceIds: instances.map((i) => i.id), links: Object.fromEntries(instances.filter((i) => i.linkedMaster).map((i) => [i.id, i.linkedMaster])), intermediateIds, defaultMaster };
   // Ids are written only when they differ from what a reader would assign (axis1.., inst1.., i1..), so an untouched file stays as it was.
   const plainIntermediates = intermediateIds.every((id, i) => id === `i${i + 1}`);
-  const plain = ids.axisIds.every((id, i) => id === `axis${i + 1}`) && ids.instanceIds.every((id, i) => id === `inst${i + 1}`) && !Object.keys(ids.links).length && plainIntermediates;
+  const plain = ids.axisIds.every((id, i) => id === `axis${i + 1}`) && ids.instanceIds.every((id, i) => id === `inst${i + 1}`) && !Object.keys(ids.links).length && plainIntermediates && !defaultMaster;
   const hasLib = extra.some((x) => /^\s*<lib[\s>]/.test(x));
   const hadIds = extra.some((x) => /^\s*<lib[\s>]/.test(x) && x.includes(DESIGNSPACE_LIB_KEY));
   if (!hasLib && !plain) extra.push('<lib><dict/></lib>');
@@ -313,7 +317,7 @@ function withStemmaLib(raw, ids) {
   const dictEl = firstElement(parseXML(raw), 'dict');
   const dict = dictEl ? fromElement(dictEl, { keepText: true }) : {};
   const plainIntermediates = ids.intermediateIds.every((id, i) => id === `i${i + 1}`);
-  const value = { axisIds: ids.axisIds, instanceIds: ids.instanceIds, ...(Object.keys(ids.links).length ? { links: ids.links } : {}), ...(plainIntermediates ? {} : { intermediateIds: ids.intermediateIds }) };
+  const value = { axisIds: ids.axisIds, instanceIds: ids.instanceIds, ...(Object.keys(ids.links).length ? { links: ids.links } : {}), ...(plainIntermediates ? {} : { intermediateIds: ids.intermediateIds }), ...(ids.defaultMaster ? { defaultMaster: ids.defaultMaster } : {}) };
   const lines = toPlistLines({ ...dict, [DESIGNSPACE_LIB_KEY]: value }, 0).map((l) => '    ' + l.replace(/\t/g, '  '));
   return ['<lib>', ...lines, '  </lib>'].join('\n');
 }
@@ -399,12 +403,17 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
   const ids = libDict[DESIGNSPACE_LIB_KEY] ?? {};
   const sourceEls = elements(firstElement(root, 'sources') ?? { children: [] }, 'source');
   const masterEls = sourceEls.filter((el) => !el.attrs.layer);
-  const axes = (axesEl ? elements(axesEl, 'axis') : []).map((el, i) => ({
-    id: ids.axisIds?.[i] ?? `axis${i + 1}`, tag: el.attrs.tag, name: el.attrs.name,
-    ...soundAxis(designspacePath, text, root, el, masterEls.flatMap((s) => placeOn(s, el)), report.problems),
-    ...(el.attrs.hidden === '1' || el.attrs.hidden === 'true' ? { hidden: true } : {}),
-  }));
-  for (const a of axes) a.designDefault = mapToDesign(a, a.default);
+  if (!masterEls.length) throw new Error(`${designspacePath} names no sources.`);
+  const axisEls = axesEl ? elements(axesEl, 'axis') : [];
+  const atDefault = sourcesAtDefault(text, axisEls, masterEls);
+  const axes = axisEls.map((el, i) => {
+    const id = ids.axisIds?.[i] ?? `axis${i + 1}`;
+    return {
+      id, tag: el.attrs.tag, name: el.attrs.name,
+      ...soundAxis(designspacePath, text, root, el, id, masterEls, atDefault[0] ?? masterEls[0], report.problems),
+      ...(el.attrs.hidden === '1' || el.attrs.hidden === 'true' ? { hidden: true } : {}),
+    };
+  });
   report.problems.push(...ruleProblems(designspacePath, root));
   let instances = [], instanceEls = [];
   const extra = elements(root).filter((el) => el.name !== 'axes' && el.name !== 'sources').map((el) => {
@@ -421,16 +430,15 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
     // Other children (familyname, and the deprecated lib, info, features, kerning, glyph) are kept as written.
     const extra = elements(el).filter((c) => c.name !== 'location').map((c) => sourceOf(text, c));
     // A sparse layer source (a Glyphs brace layer as glyphsLib writes it) becomes an intermediate below.
-    (el.attrs.layer ? layerSources : sources).push({ filename: el.attrs.filename, name: el.attrs.name, styleName: el.attrs.stylename, layer: el.attrs.layer, location, unread, extra, raw: sourceOf(text, el) });
+    (el.attrs.layer ? layerSources : sources).push({ filename: el.attrs.filename, name: el.attrs.name, styleName: el.attrs.stylename, layer: el.attrs.layer, location, unread, atDefault: atDefault.includes(el), extra, raw: sourceOf(text, el) });
   }
-  if (!sources.length) throw new Error(`${designspacePath} names no sources.`);
   for (const a of axes) for (const s of [...sources, ...layerSources]) if (s.location[a.tag] == null) s.location[a.tag] = a.designDefault;
 
   const font = { familyName: null, unitsPerEm: 1000, masters: [], glyphs: {}, rev: 0 };
   const sourceFamilies = new Map(); // master id -> its UFO's familyName
   const sourceUnits = new Map(); // master id -> { file: its UFO, value: its unitsPerEm as read }
   const perMaster = [];
-  let defaultId = null, standsIn = null; // standsIn: a master only there because its own place was no number
+  let defaultId = null;
   const usedIds = new Set(['__proto__']); // no key of an object, as an id is of a glyph's layers
   for (const s of sources) {
     const ufo = join(dsDir, s.filename), before = report.problems.length;
@@ -440,6 +448,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
     while (usedIds.has(id)) id += '*';
     usedIds.add(id);
     for (let i = before; i < report.problems.length; i++) for (const place of report.problems[i].places) place.master = id;
+    for (const u of s.unread) u.about = id;
     const { [MASTER_ID_KEY]: _ignored, 'public.glyphOrder': order, ...libRest } = r.lib;
     const { familyName, styleName, ...infoRest } = r.info;
     const metrics = { baseline: 0 };
@@ -457,9 +466,10 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
     };
     font.masters.push(master);
     perMaster.push({ master, order: order ?? [], glyphs: r.glyphs, smart: r.smart, filename: s.filename, ufo });
-    if (axes.every((a) => s.location[a.tag] === a.designDefault)) { if (s.unread.length) standsIn ??= id; else defaultId ??= id; }
+    if (s.atDefault) defaultId ??= id;
   }
-  font.defaultMaster = defaultId ?? standsIn ?? font.masters[0].id;
+  // A save names it where its place does not tell (writeDesignspace).
+  font.defaultMaster = font.masters.find((m) => m.id === ids.defaultMaster)?.id ?? defaultId ?? font.masters[0].id;
   // The family is the default source's, as fontmake names a font after it (issue #252); a source in another
   // family keeps its own name in its font info (Mutator Slab's masters in Mutator Sans and Slab).
   font.familyName = sourceFamilies.get(font.defaultMaster) ?? [...sourceFamilies.values()][0] ?? basename(designspacePath).replace(/\.designspace$/, '');
@@ -486,6 +496,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
   font.designspace = { file: basename(designspacePath), axes: axes.map(({ designDefault, ...a }) => a), instances, extra, extraSources, ...(intermediates.length ? { intermediates } : {}) };
   for (const inst of instances) if (inst.linkedMaster && !font.masters.some((m) => m.id === inst.linkedMaster)) delete inst.linkedMaster;
   report.problems.push(...instanceProblems(designspacePath, root, instanceEls, instances));
+  sayMends(report.problems, () => designspaceFaults(font));
 
   // Glyph order: the default master's public.glyphOrder, then any other glyphs.
   const def = perMaster.find((p) => p.master.id === font.defaultMaster);
