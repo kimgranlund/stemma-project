@@ -9,6 +9,8 @@ import { render } from '../vendor/solid/web/web.js';
 import { Switch, Match, createMemo, untrack } from '../vendor/solid/solid-js/solid.js';
 import { tpl } from './panels/solid.js';
 import { infoModel } from './infoModel.js';
+import { findPoint, layerInView, sourceTargets } from '../core/model.js';
+import { glyphIdOf, glyphNameOf } from '../core/ids.js';
 
 /** The node types the type control offers, in the order Glyphs' context menu lists them, with the op's spelling.
  * @type {{ type: string, label: string, title: string }[]} */
@@ -34,6 +36,41 @@ export function inspectorTitle(m) {
 }
 
 /**
+ * Run a typed coordinate on the node, handle or component it was typed for, in the glyph and master it was typed for
+ * (#926). By the time a field commits, the selection, the glyph or the master in view may be another, so at is taken
+ * when the field is built, and the move is worked out from where the thing is now. Gone by then, or with another font
+ * opened, nothing is written: history is the undo list of the open font, which only an open replaces.
+ * @param {any} session
+ * @param {{ history: any[], glyphId: string | null, master: string, id: string }} at
+ * @param {'x' | 'y'} axis
+ * @param {number} value
+ * @returns {boolean} whether anything was written
+ */
+export function setTypedPosition(session, at, axis, value) {
+  const s = session.state;
+  const glyph = at.history === s.undoStack ? glyphNameOf(session.font, at.glyphId) : null;
+  const layer = glyph ? layerInView(session.font.glyphs[glyph], at.master) : undefined;
+  if (!glyph || !layer) return false;
+  const point = findPoint(layer, at.id)?.point;
+  const [x, y] = point ? [point.x, point.y] : layer.components?.find((c) => c.id === at.id)?.transform.slice(4, 6) ?? [NaN, NaN];
+  const d = { dx: axis === 'x' ? value - x : 0, dy: axis === 'y' ? value - y : 0 };
+  if (!Number.isFinite(d.dx + d.dy) || (!d.dx && !d.dy)) return false;
+  // The numeric twin of a drag: typing a coordinate runs the same operation.
+  const step = !point ? { op: 'moveComponent', args: { id: at.id, ...d } }
+    : point.kind === 'handle' ? { op: 'moveHandle', args: { id: at.id, ...d } } : { op: 'moveNodes', args: { ids: [at.id], ...d } };
+  // A gesture runs on the glyph and master in view; once the view has left, the step names its own through edit.
+  if (glyph === s.glyph && at.master === s.master) session.canvas.commitSteps([step], 'Set position');
+  else {
+    // All masters as the gesture has it: every source that holds the thing. The scope "all" would refuse one without it.
+    const drawing = session.font.glyphs[glyph];
+    const holds = (/** @type {string} */ t) => { const l = layerInView(drawing, t); return !!l && (point ? !!findPoint(l, at.id) : !!l.components?.some((c) => c.id === at.id)); };
+    const masters = s.allMasters ? sourceTargets(drawing).filter(holds) : [at.master];
+    session.act('edit', { steps: masters.map((master) => ({ ...step, glyph, master })), why: `Set position${s.allMasters ? ' (all masters)' : ''}` });
+  }
+  return true;
+}
+
+/**
  * Mount the inspector into root. Returns dispose.
  * @param {{ ui: any, session: any, root: Element, measure: (layer: any) => any }} opts
  * @returns {() => void}
@@ -49,21 +86,23 @@ export function mountInspector({ ui, session, root, measure }) {
       return infoModel({ font: session.font, glyph: s.glyph, master: s.master, layer: session.layer, selection: ui.selection(), agentSelection: s.agentSelection, measure });
     });
     // Each section is built once per thing selected and its values follow the model in place, so a commit from a
-    // field or the type control keeps that control (its focus, so Tab from X reaches Y); a new selection builds anew.
+    // field or the type control keeps that control (its focus, so Tab from X reaches Y); a new selection builds anew,
+    // and so does the same id in another glyph (by its id: a rename keeps the field), master or font, written elsewhere.
     const key = createMemo(() => {
-      const m = model();
-      if (m.kind === 'one') return `one ${m.point.id}`;
-      if (m.kind === 'component') return `component ${m.id}`;
+      const m = model(), at = `${glyphIdOf(session.font, session.state.glyph)} ${session.state.master}`;
+      if (m.kind === 'one') return `one ${at} ${m.point.id}`;
+      if (m.kind === 'component') return `component ${at} ${m.id}`;
       if (m.kind === 'many') return `many ${ui.selection().join(' ')}`;
       return m.kind;
     });
+    const history = createMemo(() => { ui.font(); return session.state.undoStack; });
     /** The model while it is still of this kind (a section being taken down may read it once more). @param {string} kind */
     const as = (kind) => () => { const m = model(); return /** @type {any} */ (m.kind === kind ? m : null); };
     return tpl`<${Switch}>
       <${Match} when=${() => model().kind === 'layer' || model().kind === 'none'}>${() => Empty(model())}</${Match}>
-      <${Match} when=${() => model().kind === 'one'}>${() => { key(); return untrack(() => One(as('one'))); }}</${Match}>
+      <${Match} when=${() => model().kind === 'one'}>${() => { key(); history(); return untrack(() => One(as('one'))); }}</${Match}>
       <${Match} when=${() => model().kind === 'many'}>${() => { key(); return untrack(() => Many(as('many'))); }}</${Match}>
-      <${Match} when=${() => model().kind === 'component'}>${() => { key(); return untrack(() => Component(as('component'))); }}</${Match}>
+      <${Match} when=${() => model().kind === 'component'}>${() => { key(); history(); return untrack(() => Component(as('component'))); }}</${Match}>
     </${Switch}>`;
   }
 
@@ -86,6 +125,12 @@ export function mountInspector({ ui, session, root, measure }) {
     input.value = String(value());
   }} /></label>`;
 
+  /** What a section's fields write to: the thing it was built for, in the glyph and master in view then. @param {string} id */
+  const typedInto = (id) => {
+    const at = { history: session.state.undoStack, glyphId: glyphIdOf(session.font, session.state.glyph), master: session.state.master, id };
+    return (/** @type {'x' | 'y'} */ axis) => (/** @type {number} */ v) => { setTypedPosition(session, at, axis, v); };
+  };
+
   /** Read-only rows: a name and a muted value. @param {[string, string][]} rows */
   const Rows = (rows) => rows.map(([k, v]) => tpl`<div class="pane-row"><span class="row-name">${k[0].toUpperCase() + k.slice(1)}</span><span class="row-value">${v}</span></div>`);
 
@@ -93,13 +138,7 @@ export function mountInspector({ ui, session, root, measure }) {
   function One(m) {
     const first = m();
     const p = () => m()?.point ?? first.point;
-    // The numeric twin of a drag: typing a coordinate runs the same operation.
-    const set = (/** @type {'x' | 'y'} */ axis) => (/** @type {number} */ v) => {
-      const pt = p();
-      const d = axis === 'x' ? { dx: v - pt.rawX, dy: 0 } : { dx: 0, dy: v - pt.rawY };
-      if (!d.dx && !d.dy) return;
-      commit([pt.kind === 'handle' ? { op: 'moveHandle', args: { id: pt.id, ...d } } : { op: 'moveNodes', args: { ids: [pt.id], ...d } }], 'Set position');
-    };
+    const set = typedInto(first.point.id);
     // A smooth node between a line and a curve is stored as tangent (Glyphs' own name for it); it shows as Smooth.
     const type = () => { const t = (m() ?? first).rows.find((/** @type {[string, string]} */ [k]) => k === 'type')?.[1]; return t === 'tangent' ? 'smooth' : t; };
     const shape = () => (m() ?? first).rows.filter((/** @type {[string, string]} */ [k]) => k !== 'type');
@@ -144,10 +183,7 @@ export function mountInspector({ ui, session, root, measure }) {
   function Component(m) {
     const first = m();
     const c = () => m() ?? first;
-    const set = (/** @type {'x' | 'y'} */ axis) => (/** @type {number} */ v) => {
-      const dx = axis === 'x' ? v - c().rawX : 0, dy = axis === 'y' ? v - c().rawY : 0;
-      if (dx || dy) commit([{ op: 'moveComponent', args: { id: c().id, dx, dy } }], 'Set position');
-    };
+    const set = typedInto(first.id);
     return tpl`<div data-inspector="component">
       ${Head(() => inspectorTitle(c()), () => c().base)}
       ${Head(() => 'Position')}

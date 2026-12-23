@@ -876,7 +876,7 @@ test('Masters pane: the axis form builds addAxis, or setAxis with only what chan
 
 // ---------------------------------------------------------------- The inspector and the shortcuts sheet
 import { SHORTCUTS, opensSheet } from '../src/ui/shortcuts.js';
-import { inspectorTitle, NODE_TYPES } from '../src/ui/inspector.js';
+import { inspectorTitle, setTypedPosition, NODE_TYPES } from '../src/ui/inspector.js';
 import { keyText } from '../src/ui/keyLabels.js';
 import { canvasKey } from '../src/canvas/keymap.js';
 
@@ -930,4 +930,93 @@ test('the inspector names what is selected, and offers the three node types setN
   assert.equal(inspectorTitle(/** @type {any} */ ({ kind: 'component', id: 'c1' })), 'Component c1');
   assert.equal(inspectorTitle(/** @type {any} */ ({ kind: 'none' })), '');
   assert.deepEqual(NODE_TYPES.map((t) => t.type), ['corner', 'smooth', 'g2']);
+});
+
+test('a typed coordinate is written to what it was typed for, whatever is selected or in view by then (#926)', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  s.canvas.setMaster('m-light');
+  s.canvas.commitSteps([{ op: 'addComponent', args: { base: 'o', transform: [1, 0, 0, 1, 900, 0] } }], 'Place o');
+  const placed = s.layer.components[0].id;
+  const handle = s.layer.paths[0].points.find((/** @type {any} */ q) => q.kind === 'handle').id;
+  /** Every glyph's drawing but the one written to, to show that nothing else moved. */
+  const rest = () => JSON.stringify(Object.entries(s.font.glyphs).map(([name, g]) => [name, Object.entries(g.layers).filter(([m]) => name !== 'n' || m !== 'm-light')]));
+  const at = (/** @type {string} */ id) => ({ history: s.state.undoStack, glyphId: s.font.glyphs.n.id, master: 'm-light', id });
+  const x = (/** @type {string} */ id) => {
+    const layer = s.font.glyphs.n.layers['m-light'];
+    return layer.paths[0].points.find((/** @type {any} */ q) => q.id === id)?.x ?? layer.components.find((/** @type {any} */ c) => c.id === id)?.transform[4];
+  };
+  const others = rest();
+  const views = /** @type {[string, () => void][]} */ ([
+    ['another node', () => { s.canvas.setGlyph('n'); s.canvas.setMaster('m-light'); s.canvas.setSelection(['n7']); }],
+    ['another master', () => { s.canvas.setMaster('m-bold'); s.canvas.setSelection(['n7']); }],
+    ['another glyph', () => { s.canvas.setGlyph('o'); s.canvas.setMaster('m-light'); s.canvas.setSelection(['n2']); }],
+  ]);
+  for (const [i, [what, look]] of views.entries()) for (const id of ['n2', handle, placed]) {
+    look();
+    const { glyph, master, undoStack } = s.state, steps = undoStack.length, selection = [...s.state.selection], n7 = x('n7');
+    assert.equal(setTypedPosition(s, at(id), 'x', 300 + i), true);
+    assert.equal(x(id), 300 + i, `${id} with ${what} in view`);
+    assert.equal(x('n7'), n7, 'the node selected stays where it is');
+    assert.equal(rest(), others, 'no other glyph or master changed');
+    assert.equal(s.state.undoStack.length, steps + 1, 'one undo step');
+    assert.deepEqual([s.state.glyph, s.state.master, [...s.state.selection]], [glyph, master, selection], 'the view stays');
+    assert.equal(setTypedPosition(s, at(id), 'x', 300 + i), false, 'the value it has already is no step');
+  }
+  // An undo between typing and leaving: the value typed is where it lands, not the distance it was typed from.
+  s.tools.history('undo');
+  assert.equal(setTypedPosition(s, at('n2'), 'x', 444), true);
+  assert.equal(x('n2'), 444);
+  // Gone by then: the node, the component, the glyph.
+  s.tools.edit([{ op: 'deleteNodes', glyph: 'n', args: { ids: ['n2'] } }, { op: 'deleteComponent', glyph: 'n', args: { id: placed } }], { why: 'Delete both' });
+  const font = s.font;
+  for (const target of [at('n2'), at(placed), { ...at('n7'), glyphId: 'none' }, { ...at('n7'), master: 'm-none' }]) assert.equal(setTypedPosition(s, target, 'x', 10), false);
+  assert.equal(s.font, font, 'nothing was written');
+});
+
+test('with All masters on, a typed coordinate moves every master, also after another glyph came into view', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  for (const view of ['n', 'o']) {
+    const s = createSession({ font: createSampleFont(), glyph: 'n' });
+    s.canvas.setMaster('m-light');
+    s.canvas.setAllMasters(true);
+    const xs = () => s.font.masters.map((/** @type {any} */ m) => s.font.glyphs.n.layers[m.id].paths[0].points.find((/** @type {any} */ q) => q.id === 'n2').x);
+    const was = xs(), light = s.font.masters.findIndex((/** @type {any} */ m) => m.id === 'm-light');
+    s.canvas.setGlyph(view);
+    setTypedPosition(s, { history: s.state.undoStack, glyphId: s.font.glyphs.n.id, master: 'm-light', id: 'n2' }, 'x', was[light] + 7);
+    assert.deepEqual(xs(), was.map((/** @type {number} */ v) => v + 7), view);
+    assert.equal(s.state.undoStack.at(-1).label, 'Set position (all masters)', view);
+  }
+});
+
+test('with All masters on and the node missing in one master, the others move, whatever is in view', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const drawn = ['n', 'o'].map((view) => {
+    const font = structuredClone(createSampleFont());
+    const [path] = font.glyphs.n.layers['m-bold'].paths;
+    path.points = path.points.filter((/** @type {any} */ q) => q.id !== 'n2');
+    const s = createSession({ font, glyph: 'n' });
+    s.canvas.setMaster('m-light');
+    s.canvas.setAllMasters(true);
+    s.canvas.setGlyph(view);
+    assert.equal(setTypedPosition(s, { history: s.state.undoStack, glyphId: s.font.glyphs.n.id, master: 'm-light', id: 'n2' }, 'x', 333), true);
+    assert.equal(s.state.undoStack.length, 1);
+    return s.font.glyphs.n.layers;
+  });
+  assert.equal(drawn[0]['m-light'].paths[0].points.find((/** @type {any} */ q) => q.id === 'n2').x, 333);
+  assert.deepEqual(drawn[1], drawn[0], 'the same drawing as the gesture makes');
+});
+
+test('a typed coordinate is not written into a font opened meanwhile, the same project reopened included', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  s.canvas.setMaster('m-light');
+  const at = { history: s.state.undoStack, glyphId: s.font.glyphs.n.id, master: 'm-light', id: 'n2' };
+  setTypedPosition(s, at, 'x', 100);
+  s.tools.history('undo');
+  assert.equal(setTypedPosition(s, at, 'x', 101), true, 'an edit and an undo keep the font open');
+  s.loadFont({ ...s.font }, { glyph: 'n' });
+  const { font } = s;
+  assert.equal(setTypedPosition(s, at, 'x', 777), false);
+  assert.equal(s.font, font);
 });
