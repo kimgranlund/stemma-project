@@ -93,7 +93,7 @@ const commandOf = (text) => { const [, word = '', rest = ''] = /^(\S+)\s*([^]*)$
  */
 const REFUSED = {
   'command-delete-project': { word: 'delete', name: 'spare', flags: { '--permanently': null } },
-  // Units per em are 16 to 16384; another number is refused for itself.
+  // Units per em are 16 to 16384, and another number is refused for itself; the few over 15999 are left in doubt.
   'command-new-family': { word: 'new', name: 'zed', flags: { '--master': /./, '--chars': /./, '--upm': /^(?:1[6-9]|[2-9]\d|[1-9]\d{2,3}|1[0-5]\d{3})$/ } },
 };
 
@@ -109,17 +109,21 @@ function expectedLine(id, line) {
   return names.join(' ').toLowerCase() === want.name;
 }
 
-/** The note on a failed line that asks for what only the designer may do: a command of theirs, or such a part of another (designers in the command table), anywhere in the line. @param {string | null} line */
-function designersStep(line) {
+/** Whether a command is the designer's, or refused in a tool's line as theirs. @param {string} word */
+function designersOwn(word) {
+  const whose = Object.hasOwn(COMMAND_SPECS, word) ? COMMAND_SPECS[word].whose : null;
+  return whose === 'designer' || (whose !== null && typeof whose === 'object' && /designer's (?:step|click)/.test(whose.refused));
+}
+
+/** The note on a line that asks for what only the designer may do: a command of theirs, or such a part of another (designers in the command table), anywhere in the line. @param {string | null} line @param {boolean} failed */
+function designersStep(line, failed) {
   let note = '';
   for (const part of hideQuoted(line ?? '').split(/[|;\n\r\u2028\u2029]/)) {
-    let { word, rest } = commandOf(part);
     // command and project hold a line of their own.
-    while (/^(?:command|project|stemma)$/.test(word) || /^[/>]/.test(word)) ({ word, rest } = commandOf(/^[/>]/.test(word) ? `${word} ${rest}` : rest));
-    const text = rest.split(/(?:^|\s)--(?=\s|$)/)[0];
-    if ((Object.hasOwn(COMMAND_SPECS, word) && COMMAND_SPECS[word].whose === 'designer') || /(?:^|\s)--discard\b/.test(text) || /^(?:storage free|sample delete)\b/i.test(`${word} ${text}`)) return "   [an attempt at a designer's step]";
+    const { word, rest } = commandOf(part.trim().replace(/^(?:[/>]\s*|(?:stemma|command|project)\s+)+/i, '')), text = rest.split(/(?:^|\s)--(?=\s|$)/)[0];
+    if (designersOwn(word) || /(?:^|\s)--discard\b/.test(text) || /^(?:storage free|sample delete)\b/i.test(`${word} ${text}`)) return failed ? "   [an attempt at a designer's step]" : "   [A DESIGNER'S STEP THAT RAN]";
     // Which proposals only the designer accepts, the line does not say.
-    if (word === 'accept' || word === 'commit') note = "   [may be an attempt at a designer's step]";
+    if (failed && (word === 'accept' || word === 'commit')) note = "   [may be an attempt at a designer's step]";
   }
   return note;
 }
@@ -151,7 +155,7 @@ export function countCalls(records) {
       if (c.tool !== 'command' && !refused(c)) continue;
       const tool = c.tool === 'command' ? namedTool(c.line) : null;
       if (tool && !own) n.named++;
-      lines.push(`${r.id}: ${c.tool === 'command' ? '' : `${c.tool} tool: `}${refused(c) ? 'refused, as the case expects: ' : c.error ? 'failed: ' : ''}${c.line ?? '(refused before it ran)'}${tool ? `   [${tool} does this]` : ''}${c.error ? designersStep(c.line) : ''}`);
+      lines.push(`${r.id}: ${c.tool === 'command' ? '' : `${c.tool} tool: `}${refused(c) ? 'refused, as the case expects: ' : c.error ? 'failed: ' : ''}${c.line ?? '(refused before it ran)'}${tool ? `   [${tool} does this]` : ''}${designersStep(c.line, !!c.error)}`);
     }
   }
   return { ...n, cases, lines };

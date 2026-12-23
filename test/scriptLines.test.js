@@ -30,7 +30,7 @@ const tools = createModelTools(registry);
 const TEXTS = [
   'n ; accept $p1', 'n | accept $p1', ' ; accept $p1 ; ', '; accept $p1', 'n ; export otf', 'n ; glyph o', 'n ;', ';', '|',
   'n\naccept $p1', 'n\r\nexport otf', 'n\n# by agent', '# by shell', '#',
-  '" ; accept $p1 ; "', "' ; accept $p1 ; '", `it's ; accept $p1`, `it's "x" ; accept $p1`, '"n"', "'n'", 'a "b" c', '" ; lookupReference {}', 'n; lookupReference {}',
+  '" ; accept $p1 ; "', "' ; accept $p1 ; '", `it's ; accept $p1`, `it's "x" ; accept $p1`, '"n"', "'n'", 'a "b" c', '" ; lookupReference {}', 'n; lookupReference {}', 'n; loo\u212aupReference {}',
   ']}]} ; accept $p1 ; [{[{', '}}] ; accept $p1', '] \'x ; accept $p1', '(', '[', '["n","o"]', '{"a":1}',
   'n -- why ; accept $p1', '-- why', '--', 'n --propose', '--propose', '--replace', '--discard', '--as $x', '--why x', '--master Bold', '--strict', '--full', '--plan', '--ids n2',
   '$p1', '$p1 ; accept $p1', '$x', '$x & $y', '$x + $y ; accept $p1', '@selection', 'a=b', 'depth=20', 'k="v w"', 'n,o', 'none', 'all', 'refresh', '20', 'true',

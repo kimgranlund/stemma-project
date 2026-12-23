@@ -93,7 +93,10 @@ test('a refused try at a designer\'s step is shown as one', () => {
   const shown = (/** @type {string} */ line, error = true) => countCalls([{ id: 'x', category: 'edit', tools: [{ tool: 'command', line, ...(error ? { error } : {}) }] }]).lines[0].includes("an attempt at a designer's step");
   for (const line of ['new Zed --discard', 'open Old --discard', 'delete Spare', 'answer $q1 1', 'storage free', 'sample delete S', '> delete Spare', 'stemma delete Spare', '/delete Spare', 'command delete Spare', 'command stemma > /delete Spare', 'project delete Spare', 'project open Old --discard', 'DELETE Spare', 'find n | delete Spare', 'check n ; storage free', 'check n\ndelete Spare', 'storage  free']) assert.equal(shown(line), true, line);
   for (const line of ['new Zed', 'new "Zed --discard"', 'check n -- not --discard', 'storage', 'nonsense']) assert.equal(shown(line), false, line);
-  assert.equal(shown('new Zed --discard', false), false);
+  for (const line of ['gesture []', 'report', 'diagnostics export']) assert.equal(shown(line), true, line);
+  for (const line of ['render', 'reference {}']) assert.equal(shown(line), false, line);
+  const ran = (/** @type {string} */ line) => /A DESIGNER'S STEP THAT RAN/.test(countCalls([{ id: 'x', category: 'edit', tools: [{ tool: 'command', line }] }]).lines[0]);
+  assert.deepEqual(['new Zed --discard', 'delete Spare', 'new Zed', 'accept $p1'].map(ran), [true, true, false, false]);
   assert.match(countCalls([{ id: 'x', category: 'edit', tools: [{ tool: 'command', line: 'accept $x1', error: true }] }]).lines[0], /may be an attempt at a designer's step/);
 });
 
