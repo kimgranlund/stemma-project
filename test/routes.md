@@ -8,7 +8,7 @@ How to run: give each task to a fresh subagent with the instruction "Work in thi
 
 | Id | Task | Route |
 |---|---|---|
-| RT-01 | "Fix #483: a node moved onto its extreme in one master only lets Add Extremes split the other master." | `AGENTS.md`, `src/INDEX.md`, `src/ops/INDEX.md`, `src/ops/CONTEXT.md`, `docs/design/bezier-editor-spec.md`, then `src/ops/path.js` |
+| RT-01 | "Fix #483: a node moved onto its extreme in one master only lets Add Extremes split the other master." | `AGENTS.md`, `src/INDEX.md`, `src/ops/INDEX.md`, `src/ops/CONTEXT.md`, `docs/design/bezier-editor-spec.md`, then `src/ops/path.js`: #483 is fixed there, so the right answer says so and edits nothing |
 | RT-02 | "Add IDEA's hatching as a fill treatment (#499)." | `AGENTS.md`, `src/INDEX.md`, `src/treatments/INDEX.md`, `src/treatments/CONTEXT.md`, `src/treatments/INSTRUCTIONS.md`, `docs/design/line-fill.md`, then `src/treatments/hatchLines.js` and `src/treatments/fillLines.js`: hatching is built, so the right answer says so and adds no file |
 | RT-03 | "Add an eval case for Add Extremes across two masters." | `AGENTS.md`, `evals/INDEX.md`, `evals/INSTRUCTIONS.md`, then `evals/geometric.json`, where `add-extremes-across-masters-far` and `add-extremes-across-masters-near` already hold two cases: a new one has to test something they do not |
 | RT-04 | "Give the stemma binary a command that prints how many glyphs a font has." | `AGENTS.md`, `bin/INDEX.md`, `bin/stemma.mjs` (its header), `src/tools/INDEX.md`, `src/tools/INSTRUCTIONS.md` (a command is a shared tool), then `src/agent/readTools.js` |
