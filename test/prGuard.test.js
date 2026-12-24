@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { decide, parseLane, reviewLines, smallFix, guard, FIX_MAX_LINES, kimSeenAt, settledUnchanged, settledUnchangedOnGitHub, GENERATED_MARK, KIM_RECORD, QUICK_MAX_LINES, KIM_APPROVED } from '../scripts/pr-guard.mjs';
+import { decide, parseLane, reviewLines, smallFix, guard, FIX_MAX_LINES, kimSeenAt, settledUnchanged, settledUnchangedOnGitHub, loosenedOnGitHub, GENERATED_MARK, KIM_RECORD, QUICK_MAX_LINES, KIM_APPROVED } from '../scripts/pr-guard.mjs';
 
 const head = 'abcdef1234567890abcdef1234567890abcdef12';
 const file = (path, changes = 4, more = {}) => ({ path, changes, status: 'modified', binary: false, ...more });
@@ -315,4 +315,34 @@ test('GitHub\'s docs index is compared between the merge base and the head, and 
   assert.equal(await ask({ type: 'symlink' }), false, 'a symlink');
   assert.equal(await ask({ encoding: 'none' }), false, 'GitHub sends no text');
   assert.equal(await ask({ fails: `/repos/o/r/contents/docs?ref=${head}` }), false, 'a call fails');
+});
+
+test('a pull request that loosens a limit it is judged by waits for Kim, with Fable reviewing it', () => {
+  const files = [file('src/ui/a.js'), file('test/budget.test.js', 2, { loosened: 'changes a time limit' })], fable = [owner(`Fable review: approve ${head}`)];
+  const v = pr('Lane: standard', files, fable);
+  assert.deepEqual([v.ok, v.waitingOnKim, v.reviewer, v.kim], [false, true, 'fable', ['test/budget.test.js changes a time limit']]);
+  assert.equal(pr('Lane: standard', files, fable, [KIM_APPROVED]).ok, true);
+  assert.equal(pr('Lane: quick', files).ok, false);
+  assert.deepEqual(pr('Lane: standard', [file('test/budget.test.js', 2, { loosened: null })]).kim, []);
+});
+
+test('the guard compares a judging file at the merge base and the head, and one it cannot read counts', async () => {
+  const text = { base: 'const BUDGET_MS = 4;', head: 'const BUDGET_MS = 40;' }, base = 'b'.repeat(40);
+  const ask = async (files, { fails = '', texts = text } = {}) => {
+    const asked = [];
+    const found = await loosenedOnGitHub('o/r', 'main', head, files, async (path) => {
+      asked.push(path);
+      if (fails && path.includes(fails)) throw new Error('GitHub is down');
+      if (path === `/repos/o/r/compare/main...${head}`) return { merge_base_commit: { sha: base } };
+      return { encoding: 'base64', content: Buffer.from(path.endsWith(`?ref=${base}`) ? texts.base : texts.head).toString('base64') };
+    });
+    return [[...found], asked.length];
+  };
+  const budget = 'test/budget.test.js';
+  assert.deepEqual(await ask([file(budget)]), [[[budget, 'changes a time limit']], 3]);
+  assert.deepEqual(await ask([file(budget)], { texts: { base: text.base, head: `${text.base}\nconst x = 1;` } }), [[], 3]);
+  assert.deepEqual(await ask([file('src/core/model.js'), file('evals/agent.json', 9, { status: 'added' })]), [[], 0], 'nothing is asked for other files');
+  for (const [files, fails] of [[[file(budget)], 'compare'], [[file(budget)], 'contents'], [[file(budget, 9, { status: 'removed' })], ''], [[file('test/b.test.js', 0, { status: 'renamed', previous: budget })], '']]) {
+    assert.deepEqual((await ask(files, { fails }))[0], [[budget, 'is gone or could not be read']]);
+  }
 });

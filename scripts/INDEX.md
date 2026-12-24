@@ -26,6 +26,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `chat-run.mjs` | Run chat requests headlessly through the real gateway and the real chat loop, against the sample font, and print what happened: the model's progress notes, every tool call with … |
 | `check-fonts.py` | Check exported fonts with the tools browsers and font builders use: - OTS (opentype-sanitizer), the sanitiser Chrome and Firefox run on every web font; - fontTools: every table … |
 | `check-marks.mjs` | Shapes a base and combining marks with HarfBuzz (harfbuzzjs, test/support/harfbuzz.js) and prints where each mark lands relative to the base, to check the mark and mkmk features … |
+| `ci-scope.mjs` | Whether a change can alter what a browser shows, so that the Check workflow's two browser jobs, timing and guide, run only then (docs/design/code-rubric.md, 24 December 2026). |
 | `closed-stroke-fuzz.mjs` | Fuzz two-master closed strokes and compare them with another commit, in one process (#488). |
 | `collection-hosts-smoke.mjs` | #830 offline host parity. |
 | `controls-smoke.cjs` | The chrome's controls in the browser (docs/design/ui-components.md). |
@@ -42,6 +43,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `layout-smoke.cjs` | Screen layout smoke test (docs/design/screen-layout.md). |
 | `lettering-fit.mjs` | Run `system fit` on Kim's lettering pieces (#386, docs/design/lettering-seeds.md): the Create capitals and the Happy lowercase, drawn from the recipe set in … |
 | `lettering-strokes.mjs` | Run `reference strokes` on Kim's five lettering pieces (#339, docs/design/glyph-creation.md) and count what `check` finds in the outline addStroke draws: zero handles, handles … |
+| `loosened.mjs` | Which limits a pull request loosens: a time limit of a test or a browser smoke, an eval case, the list of recorded runs that may drift, or the lint baseline. |
 | `make-alternates-fixture.mjs` | Regenerates test/fixtures/alternates/expected.json: what HarfBuzz makes of the contextual-alternates fixture fonts (test/support/alternates.js), as Stemma exports them. |
 | `make-autohint-fixture.py` | Writes test/fixtures/export/autohint-expected.json: what fontTools reads in the hinted OTFs Stemma builds of the sample font (overshoot zones of 12 units at each line), so the … |
 | `make-export-fixture.py` | Regenerates test/fixtures/export: a five-master, two-axis designspace written by fontTools for the OTF and TTF export tests, then builds it with fontmake and writes what fontmake … |
