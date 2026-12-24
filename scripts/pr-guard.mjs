@@ -161,7 +161,7 @@ export function settledUnchanged(base, head) {
 export function versionOnly(base, head) {
   if (base == null || head == null) return false;
   const [was, now] = [base, head].map((t) => t.split('\n'));
-  if (was.some((l, i) => l !== now[i] && ![l, now[i]].every((x) => /^ +"version": "\d+\.\d+\.\d+",$/.test(x)))) return false;
+  if (was.length !== now.length || was.some((l, i) => l !== now[i] && ![l, now[i]].every((x) => /^ +"version": "\d+\.\d+\.\d+",$/.test(x)))) return false;
   const rest = (/** @type {string} */ text) => {
     const { version, packages, ...more } = JSON.parse(text);
     if (!packages) return JSON.stringify(more);
