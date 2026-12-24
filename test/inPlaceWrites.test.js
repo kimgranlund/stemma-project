@@ -187,27 +187,6 @@ test('a copy is put back over nothing but a part of what it holds, and one that 
   assert.deepEqual([await marks(folder), await readFile(outside, 'utf8')], [['00000007'], 'out'], 'a later version\'s is left for that version');
 });
 
-test('a file rolled back to a shorter one well after the kill stays, and one whose mend was killed later is still mended', { skip: asRoot }, async () => {
-  const ago = async (/** @type {string} */ p, /** @type {number} */ seconds) => { const t = new Date(Date.now() - seconds * 1000); await utimes(p, t, t); };
-  for (const whole of [false, true]) {
-    const { folder, old } = await halfWritten(), [copy] = await marks(folder);
-    if (whole) await writeFile(join(folder, N), (await at(folder, `${ASIDE}/${copy}`)).slice(-old.length)); // written, and killed before the copy went
-    await ago(join(folder, ASIDE, copy), 300);
-    await writeFile(join(folder, N), old.slice(0, 40)); // as a log is cut to its first lines
-    const { host, said } = await opened(folder).catch((err) => ({ host: null, said: [err.message] }));
-    assert.equal(host, null, 'a glyph cut short cannot be read, and is not taken for the save\'s');
-    assert.match(said[0], /n\.glif/);
-    assert.equal(await at(folder, N), old.slice(0, 40));
-  }
-  // Killed five minutes ago; the save that mends it now is killed too, and the next one still knows the file.
-  const { folder } = await halfWritten(), [copy] = await marks(folder);
-  await ago(join(folder, ASIDE, copy), 300); await ago(join(folder, N), 300);
-  assert.equal((await refusing([join(folder, GLYPHS)], () => killed(folder, 0, 0.7, join(folder, N)))).signal, 'SIGKILL');
-  const { host } = await opened(folder);
-  await host.run('save');
-  assert.match(await at(folder, N), /<advance width="641"[\s\S]*<\/glyph>\s*$/);
-});
-
 test('a save killed while it mends the file leaves no less than it found, and one killed while the old bytes were put back gives the old file', { skip: asRoot }, async () => {
   for (const part of [0, 0.7]) {
     const { folder } = await halfWritten(), had = (await at(folder, N)).length;

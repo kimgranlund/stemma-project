@@ -14,7 +14,7 @@
 //
 // Node only (node:fs), so it lives outside src/, whose code also runs in the page.
 
-import { readFile, writeFile, mkdir, rm, rename, readdir, stat, lstat, realpath, access, chmod, utimes, constants } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rm, rename, readdir, stat, lstat, realpath, access, chmod, constants } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join, resolve, basename, dirname, extname, sep } from 'node:path';
 import { nodeCollections } from './collections.mjs';
@@ -174,9 +174,8 @@ export function createNodeFS(root, { aside = false } = {}) {
     /**
      * What a write in place that stopped left of its file, by the copy it kept (#943): null when the file is whole or not begun, or
      * the copy is not whole; its bytes, the new ones or those that were being put back, when the file is a part of them; and
-     * bytes null when it is anything else, which is somebody's change and stays; so does one changed over a minute after the copy was
-     * made, such as a log that was rolled back to a shorter one. A copy of a later version's stays, for that version. mend: the file gets its bytes, and the copy
-     * goes. A copy that mends nothing goes when it is older than a minute, since its write may only be starting.
+     * bytes null when it is anything else, which is somebody's change and stays. mend: the file gets its bytes, and the copy
+     * goes. A copy that mends nothing goes when it is older than a minute, since its write may only be starting; a later version's stays, for that version.
      * @param {string} p @param {boolean} mend @returns {Promise<{ file: string, bytes: Uint8Array | null } | null>}
      */
     async stopped(p, mend) {
@@ -189,13 +188,9 @@ export function createNodeFS(root, { aside = false } = {}) {
       } catch { /* not whole, no copy at all, or of a file outside the project: passed over */ }
       const is = found && await readFile(found.abs).catch(() => null);
       const begun = !!found && !(is ? is.equals(found.next) || (found.old && is.equals(found.old)) : !found.old);
-      const [made, changed] = begun ? await Promise.all([copy, found?.abs ?? ''].map((f) => stat(f).then((s) => s.mtimeMs, () => 0))) : [0, 0];
-      const bytes = begun && is && changed - made <= 60_000 ? [found?.next, found?.old].find((b) => b && is.equals(b.subarray(0, is.length))) : null;
+      const bytes = begun && is ? [found?.next, found?.old].find((b) => b && is.equals(b.subarray(0, is.length))) : null;
       // Not cut to nothing first: beside a process that still writes the same bytes, or when this one is killed, the file only grows.
-      if (mend && found && bytes) {
-        await utimes(copy, new Date(), new Date()).catch(() => {}); // stopped in its turn, this write is no older than its copy either
-        await writeFile(found.abs, bytes, { flag: 'r+' });
-      }
+      if (mend && found && bytes) await writeFile(found.abs, bytes, { flag: 'r+' });
       if (mend && !later && (bytes || await isOld(copy))) await dropCopy(copy);
       return found && begun ? { file: found.file, bytes: bytes ? new Uint8Array(bytes) : null } : null;
     },
