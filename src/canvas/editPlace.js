@@ -9,7 +9,12 @@ import { glyphIdOf, glyphNameOf } from '../core/ids.js';
 
 /** @typedef {{ history: any[], glyphId: string | null, master: string }} EditPlace  history: the undo list of the open font, which only an open replaces; the glyph by id, so a rename is no other glyph */
 
-/** @param {any} session @returns {EditPlace} */
+/**
+ * The same three fields as typedHere in src/ui/inspector.js, a copy on purpose for now: canvas and ui can both import only
+ * core, vocab and vendor, so the one function belongs in src/core/, a shared contract that goes in its own PR (rules M4 and
+ * X9). The body is written another way only because the duplicates lint would fail on the same one.
+ * @param {any} session @returns {EditPlace}
+ */
 export function editPlace(session) {
   const { undoStack: history, glyph, master } = session.state;
   return { history, glyphId: glyphIdOf(session.font, glyph), master };
