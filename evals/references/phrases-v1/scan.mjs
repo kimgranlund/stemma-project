@@ -1,7 +1,7 @@
 // Independent direct scan for auditing manually keyed confirmed sets. No parser, worker,
 // search implementation, index, ranking, diversification or page size enters this oracle.
 import { canonicalJSON } from '../../../src/core/digest.js';
-import { vocab } from '../../../src/vocab/index.js';
+import { vocab } from './fixture.mjs';
 
 const current = entry => entry.review.status === 'accepted' && !entry.review.disputed && entry.basis !== 'stated';
 

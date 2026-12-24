@@ -1,9 +1,10 @@
 // The same isolated synthetic digit and approved measurement for both #796 runners.
+import { canonicalJSON } from '../src/core/digest.js';
 import { lineNearest } from '../src/core/geometry.js';
 import { polygonsOf } from '../src/reference/raster.js';
 import { buildCollection, OBSERVATION_SCHEMA } from '../src/reference/index.js';
-import { vocab } from '../src/vocab/index.js';
-import { digest, vocabularyVersion } from './references/phrases-v1/fixture.mjs';
+import { files, vocab } from '../src/vocab/index.js';
+import { digest } from './references/phrases-v1/fixture.mjs';
 import { runCommand } from '../src/agent/cli.js';
 
 export async function setupLookup(session, store) {
@@ -15,7 +16,8 @@ export async function setupLookup(session, store) {
     spacing: 'tabular', alternate: 'default', axes: {}, features: {} };
   const source = { sourceId, release, locator, instance };
   const rights = { store: true, process: true, display: false, redistribute: false };
-  const context = { vocab, vocabularyVersion, methods: new Map([['inspection', new Set(['1'])]]),
+  // Today's vocabulary, not the copy the sealed phrases keep (#906).
+  const context = { vocab, vocabularyVersion: digest(canonicalJSON(files)), methods: new Map([['inspection', new Set(['1'])]]),
     pins: new Map([[id, { ...source, glyphCount: 2 }]]),
     sources: new Map([[sourceId, { release, assets: new Map([[fileDigest, rights]]) }]]) };
   const reading = partId => ({ revision: 1, producer: 'fixture', method: 'inspection', methodVersion: '1',

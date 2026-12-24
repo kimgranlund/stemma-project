@@ -4,8 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { canonicalJSON } from '../../src/core/digest.js';
 import { buildCollection, checkObservations, checkReferencePhrase, checkReferenceRequest } from '../../src/reference/index.js';
-import { normalizeLabel, vocab } from '../../src/vocab/index.js';
-import { digest, fixtureContext, vocabularyVersion } from './phrases-v1/fixture.mjs';
+import { normalizeLabel } from '../../src/vocab/index.js';
+import { digest, fixtureContext, vocab, vocabularyVersion } from './phrases-v1/fixture.mjs';
 import { observations } from './phrases-v1/readings.mjs';
 import { scan } from './phrases-v1/scan.mjs';
 

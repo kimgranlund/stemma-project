@@ -1,10 +1,15 @@
 // #819. Invented source metadata only. Independent of the readings, phrases, splits and answers.
 import { createHash } from 'node:crypto';
-import { files, vocab } from '../../../src/vocab/index.js';
-import { canonicalJSON } from '../../../src/core/digest.js';
+import { readFileSync } from 'node:fs';
+import { buildVocabulary } from '../../../src/vocab/index.js';
 
 export const digest = text => 'sha256:' + createHash('sha256').update(text).digest('hex');
-export const vocabularyVersion = digest(canonicalJSON(files));
+
+// The vocabulary files as edition 1 was sealed, in canonical JSON (#906). Never edit or rebuild
+// vocabulary.json: its bytes must hash to the vocabulary digest in pins.json. Today's words are in src/vocab/.
+const text = readFileSync(new URL('vocabulary.json', import.meta.url), 'utf8');
+export const vocabularyVersion = digest(text);
+export const vocab = buildVocabulary(JSON.parse(text));
 
 // The imaginary foundry supplies 64 slots. Only the named families share source bytes.
 // D, P, R and T are y-down counterparts of C, O, Q and S. All ids are opaque.
