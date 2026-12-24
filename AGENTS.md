@@ -14,7 +14,7 @@ An agentic type design editor, modelled on Glyphs, that runs in the browser. Eve
 
 | Folder | What lives there | Read first |
 |---|---|---|
-| `design-system/` | The design guide, component library and live editor examples | [Guide and verification](design-system/README.md) |
+| `design-system/` | The design guide, component library and live editor examples | [design-system/INDEX.md](design-system/INDEX.md) |
 | `src/` | The app: the model, the ops, measures, treatments, the agent, the canvas, the store and export | [src/INDEX.md](src/INDEX.md) |
 | `bin/` | The `stemma` binary and its Node host: the shell and MCP doors on a .stemma folder | [bin/INDEX.md](bin/INDEX.md) |
 | `docs/` | Design docs, one per area, each with dated decisions | [docs/INDEX.md](docs/INDEX.md) |

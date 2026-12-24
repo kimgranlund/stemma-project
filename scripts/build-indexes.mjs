@@ -34,10 +34,10 @@ const CONTEXT_HAND_WORDS = 80;
 export const FACTS_MAX = 30;
 const SKIP = new Set(['INDEX.md', 'CONTEXT.md', 'INSTRUCTIONS.md', '.DS_Store', 'node_modules', 'runs', 'replay', 'fixtures']);
 
-/** The key folders: every folder in src/, and the top-level ones (bin/ since issue #366). */
+/** The key folders: every folder in src/, and the top-level ones (bin/ since issue #366, design-system/ since #1019). */
 export function keyFolders(root = ROOT) {
   const src = readdirSync(join(root, 'src')).filter((d) => statSync(join(root, 'src', d)).isDirectory()).map((d) => `src/${d}`);
-  return ['src', ...src.sort(), 'bin', 'docs', 'evals', 'gateway', 'scripts', 'test'];
+  return ['src', ...src.sort(), 'bin', 'design-system', 'docs', 'evals', 'gateway', 'scripts', 'test'];
 }
 
 function firstSentence(text) {
