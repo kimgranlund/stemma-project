@@ -19,7 +19,7 @@ import { mountTensionControl } from './canvas/tensionControl.js';
 import { mountBoundsControl } from './canvas/boundsControl.js';
 import { IS_MAC } from './canvas/keymap.js';
 import { masterById, layerInView, masterOfTarget, targetLabel, targetSpelling } from './core/model.js';
-import { componentsAt } from './core/interpolate.js';
+import { componentsAt, standIns } from './core/interpolate.js';
 import { imageHash } from './core/backgroundImage.js';
 import { measureLayer } from './measure/index.js';
 import { treatmentTargets } from './treatments/targets.js';
@@ -624,8 +624,8 @@ ui.effect(() => [ui.font(), ui.master()], () => { if (layout.state.rail === 'fin
 ui.effect(() => [ui.font(), ui.glyph(), ui.master()], () => {
   const s = session.state;
   const layer = layerInView(s.font.glyphs[s.glyph], s.master);
-  const blend = componentsAt(s.font, s.master, layer).problems;
-  const notes = [s.viewNote, blend.length ? `${blend.join('; ')}.` : null].filter(Boolean);
+  const blend = standIns(componentsAt(s.font, s.master, layer).problems);
+  const notes = [s.viewNote, blend ? `${blend}.` : null].filter(Boolean);
   if (notes.length) { statusMsg = notes.join(' '); s.viewNote = null; updateStatus(); }
 });
 // Turning the inspector on, or picking another comparison source, adds or moves the midpoint: fit it in view.

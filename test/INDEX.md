@@ -120,6 +120,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `numeralRegistry.test.js` | Offline collection lifecycle (#794) through real session, save, open, label and extraction paths. |
 | `numerals.test.js` | Labelled numeral extraction (#791), from measured pages to revision-bound observations. |
 | `observation.test.js` | Observation contract (#789): real page and font pins, synthetic readings and corruptions. |
+| `onePlace.test.js` | Layers of a glyph that sit at one place (#934; docs/design/masters-and-axes.md): the glyph blends nowhere, and so does no composite that places it. |
 | `openFont.test.js` | Opening a compiled font (docs/design/opening-compiled-fonts.md, slice 1: a static CFF .otf). |
 | `ops.test.js` | Tests `src/kernel/index.js`, `src/core/model.js`, `src/core/geometry.js`. |
 | `originals.test.js` | What a save would lose of the files on disk is kept in originals/ (src/store/originals.js, docs/design/originals.md): which files, byte for byte, by which record, in which order, … |

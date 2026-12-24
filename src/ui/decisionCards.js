@@ -113,7 +113,7 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
     const drawn = changedView(only(sides.before), only(sides.after), session.state.master);
     if (!drawn) return '';
     const masterLabel = sides.after.masters.length > 1 ? sides.after.masters.find((/** @type {any} */ m) => m.id === masterOfTarget(drawn.target))?.name : undefined;
-    return beforeAfterHtml({ ...sides, target: drawn.target, names: drawn.names, escape: escapeHtml, masterLabel, live: (layer, target, font) => session.live(layer, target, font).layer });
+    return beforeAfterHtml({ ...sides, target: drawn.target, names: drawn.names, escape: escapeHtml, masterLabel, live: (layer, target, font) => session.live(layer, target, font) });
   }
 
   function drawChips() {

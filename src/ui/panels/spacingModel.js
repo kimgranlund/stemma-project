@@ -7,7 +7,7 @@
 import { layerMetrics, masterById, settingsOf, layerInView, masterOfTarget } from '../../core/model.js';
 import { explainPair, groupName } from '../../core/kerning.js';
 import { round2 } from '../../core/geometry.js';
-import { componentsAt } from '../../core/interpolate.js';
+import { componentsAt, standIns, unplaced } from '../../core/interpolate.js';
 
 
 /** One pair's kerning in a master, in words, with the record that sets it ("exact", "group-glyph" ...). */
@@ -23,7 +23,8 @@ function pairOf(master, first, second) {
  * @param {any} font
  * @param {{ index: number, glyph: string, nth: number, of: number, left: string | null, right: string | null, appended?: boolean } | null} occ
  * @param {string} masterId
- * @returns {{ glyph: string, where: string, left: string | null, right: string | null, metrics: { lsb: number | null, rsb: number | null, width: number }, empty: boolean, pairs: { left: any, right: any }, others: number[] } | null}
+ *   drawnAs: the bases measured as in their master since they could not be blended at this layer, '' for none
+ * @returns {{ glyph: string, where: string, left: string | null, right: string | null, metrics: { lsb: number | null, rsb: number | null, width: number }, empty: boolean, drawnAs: string, pairs: { left: any, right: any }, others: number[] } | null}
  */
 export function spacingModel(font, occ, masterId, names = []) {
   if (!occ) return null;
@@ -32,13 +33,14 @@ export function spacingModel(font, occ, masterId, names = []) {
   const master = masterById(font, masterOfTarget(masterId));
   if (!layer || !master) return null;
   // Components on an intermediate layer count as the font draws them there (#251 follow-up).
-  const m = layerMetrics(layer, componentsAt(font, masterId, layer).font);
+  const at = componentsAt(font, masterId, layer);
+  const m = layerMetrics(layer, at.font);
   const empty = !m.bounds;
   const where = occ.appended ? `${occ.glyph}, shown after the line` : occ.of > 1 ? `${occ.glyph}, ${occ.nth} of ${occ.of} in the line` : occ.glyph;
   return {
     glyph: occ.glyph, where, left: occ.left, right: occ.right,
     metrics: { lsb: empty ? null : round2(m.left), rsb: empty ? null : round2(m.right), width: m.width },
-    empty,
+    empty, drawnAs: standIns(at.problems),
     pairs: { left: pairOf(master, occ.left, occ.glyph), right: pairOf(master, occ.glyph, occ.right) },
     // The other occurrences of the same glyph, for stepping between them.
     others: names.map((n, i) => (n === occ.glyph ? i : -1)).filter((i) => i >= 0),
@@ -51,7 +53,7 @@ export function spacingModel(font, occ, masterId, names = []) {
  * setSidebearings for left or right, setWidth for the advance. A value is the new number;
  * delta adds to the current one. With rounding on, the target is rounded to the grid, as the
  * commit would round it. A master where nothing would change, or a bearing of a glyph that
- * draws nothing there, gets no step; an empty list means nothing to do.
+ * draws nothing there or places a base that cannot be placed (heldBearing), gets no step; an empty list means nothing to do.
  * @param {any} font
  * @param {string} glyph
  * @param {string[]} masterIds
@@ -66,8 +68,9 @@ export function spacingSteps(font, glyph, masterIds, side, { value, delta = 0 })
   for (const mid of masterIds) {
     const layer = layerInView(font.glyphs[glyph], mid);
     if (!layer) continue;
-    const m = layerMetrics(layer, componentsAt(font, mid, layer).font);
-    if (side !== 'width' && !m.bounds) continue;
+    const at = componentsAt(font, mid, layer);
+    const m = layerMetrics(layer, at.font);
+    if (side !== 'width' && (!m.bounds || unplaced(at.problems))) continue;
     const now = side === 'left' ? m.left : side === 'right' ? m.right : m.width;
     let next = value ?? now + delta;
     if (grid) next = Math.round(next / grid) * grid;
@@ -76,6 +79,16 @@ export function spacingSteps(font, glyph, masterIds, side, { value, delta = 0 })
     out.push({ op: side === 'width' ? 'setWidth' : 'setSidebearings', args: side === 'width' ? { width: next } : { [side]: next }, master: mid, allMasters: false });
   }
   return out;
+}
+
+/**
+ * Why a nudge of one side leaves some of these layers as they are: a base they place could not be placed there, so there
+ * is no bearing to step from. '' when none is held, and always for the width, which is the layer's own.
+ * @param {any} font @param {string} glyph @param {string[]} masterIds @param {'left' | 'right' | 'width'} side
+ */
+export function heldBearing(font, glyph, masterIds, side) {
+  if (side === 'width') return '';
+  return [...new Set(masterIds.map((mid) => unplaced(componentsAt(font, mid, layerInView(font.glyphs[glyph], mid)).problems)))].filter(Boolean).join('; ');
 }
 
 /** The nudge a key makes in a field: ArrowUp/ArrowDown by 1, by 10 with Shift; else 0. */

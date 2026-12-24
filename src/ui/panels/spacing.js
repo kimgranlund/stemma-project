@@ -8,7 +8,7 @@
 
 import { createEffect, createMemo, createSignal } from '../../vendor/solid/solid-js/solid.js';
 import { solidPanel, tpl } from './solid.js';
-import { spacingModel, spacingSteps, keyNudge } from './spacingModel.js';
+import { spacingModel, spacingSteps, heldBearing, keyNudge } from './spacingModel.js';
 import { sourceTargets, masterOfTarget } from '../../core/model.js';
 
 /** @type {import('./index.js').Panel} */
@@ -48,12 +48,13 @@ function Pane({ session, ui, head }) {
     // All masters means every source of the glyph, its intermediate layers too (#251).
     const masters = s.allMasters ? sourceTargets(s.font.glyphs[s.glyph]) : [s.master];
     const steps = spacingSteps(s.font, s.glyph, masters, side, how);
-    if (!steps.length) { setStatus(''); return; }
+    const why = heldBearing(s.font, s.glyph, masters, side), held = why && `${steps.length ? 'Some layers keep their sidebearing' : 'The sidebearing did not change'}: ${why}.`;
+    if (!steps.length) { setStatus(held); return; }
     const words = side === 'width' ? 'Width' : `${side === 'left' ? 'Left' : 'Right'} sidebearing`;
     const to = how.value !== undefined ? `to ${Object.values(steps[0].args)[0]}` : `${how.delta > 0 ? '+' : ''}${how.delta}`;
     try {
       const r = session.canvas.commitSteps(steps, `${words} of ${s.glyph} ${to}${steps.length > 1 ? ' (all masters)' : ''}`, { allMasters: false });
-      setStatus((r.warnings ?? []).map((w) => w.message ?? String(w)).join(' '));
+      setStatus([...(r.warnings ?? []).map((w) => w.message ?? String(w)), ...(held ? [held] : [])].join(' '));
     } catch (err) { setStatus(err.message); }
   };
   const go = (i) => { if (Number.isInteger(i)) session.canvas.setOccurrence(i); };
@@ -103,6 +104,9 @@ function Pane({ session, ui, head }) {
         <div class="field-grid three">${SIDES.map(Field)}</div>
         <Show when=${() => model()?.empty}>
           <p class="muted small">${() => `${model()?.glyph} draws nothing in this master, so it has no sidebearings; its width can still change.`}</p>
+        </Show>
+        <Show when=${() => model()?.drawnAs}>
+          <p class="warn small" data-spacing-drawn-as>${() => `${model()?.drawnAs}.`}</p>
         </Show>
         <p class="warn small" data-spacing-status>${status}</p>
         ${Head('Neighbours')}

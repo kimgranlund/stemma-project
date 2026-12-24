@@ -9,7 +9,7 @@
 // intermediate's master sits, as glyphsLib fills a brace layer's missing coordinates.
 
 import { clone } from '../core/model.js';
-import { mastersAt, blendLayers, weightedSources } from '../core/interpolate.js';
+import { blendLayers, sourcesAt } from '../core/interpolate.js';
 import { mustGlyph } from './util.js';
 import { mustMaster, designAxesOf, sameTreatments } from './master.js';
 /** @import { Registry } from '../core/registry.js' */
@@ -63,7 +63,8 @@ function startingLayer(font, g, master, loc, copy, ctx) {
   if (!own) return ctx.fail(`${g.name} has no layer in ${master.name}, so it has nothing to start the intermediate from`);
   if (copy === 'master') return clone(own);
   const axes = designAxesOf(font);
-  const src = weightedSources(font, g, loc, axes, mastersAt(font, loc, axes));
+  const { src, problem } = sourcesAt(font, g, loc, axes);
+  if (!src) return ctx.fail(problem ?? '');
   if (src.some((s) => !s.layer)) return ctx.fail(`${g.name} is missing in a master this location needs; use copy "master" to start from ${master.name}'s drawing`);
   const r = blendLayers(src.map((s) => s.layer), src.map((s) => s.w), g.name);
   if (r.reason || !r.layer) return ctx.fail(`${g.name} can't be blended at ${braceName(axes, loc)} (${r.reason}); use copy "master" to start from ${master.name}'s drawing`);

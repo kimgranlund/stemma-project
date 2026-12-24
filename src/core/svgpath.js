@@ -3,6 +3,7 @@
 // Smooth and G2 are editor constraints and leave no trace in SVG.
 
 import { segmentsOf, segmentCubic } from './model.js';
+import { escapeHtml } from './html.js';
 /** @import { Path } from './types.js' */
 
 /** @param {number} v */
@@ -46,11 +47,12 @@ export function layerToD(layer) {
 /**
  * A standalone SVG of one layer, y flipped, for export or for the agent to look at.
  * @param {any} layer
- * @param {{ metrics?: Record<string, number>, pad?: number, fill?: string }} [opts] metrics: ascender, descender and width are read
+ * @param {{ metrics?: Record<string, number>, pad?: number, fill?: string, desc?: string }} [opts] metrics: ascender, descender and width are read;
+ *   desc: what the picture says of itself, as when a base is drawn as in its master
  */
-export function layerToSVG(layer, { metrics, pad = 50, fill = '#111' } = {}) {
+export function layerToSVG(layer, { metrics, pad = 50, fill = '#111', desc = '' } = {}) {
   const top = (metrics?.ascender ?? 800) + pad, bottom = (metrics?.descender ?? -200) - pad;
   const w = layer.width + 2 * pad, h = top - bottom;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-pad} ${-top} ${w} ${h}" width="${w / 2}" height="${h / 2}">` +
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-pad} ${-top} ${w} ${h}" width="${w / 2}" height="${h / 2}">${desc ? `<desc>${escapeHtml(desc)}</desc>` : ''}` +
     `<path transform="scale(1,-1)" fill="${fill}" fill-rule="nonzero" d="${layerToD(layer)}"/></svg>`;
 }

@@ -4,6 +4,7 @@
 
 import { layerToD } from '../core/svgpath.js';
 import { layerOrMaster, masterOfTarget } from '../core/model.js';
+import { standIns } from '../core/interpolate.js';
 
 /** @import { Font, Glyph, Layer } from '../core/types.js' */
 
@@ -96,25 +97,30 @@ function thumbSvg(layer, metrics = {}, marks = []) {
  * Before and after of the changed glyphs at one layer target, at most THUMBS_MAX, each captioned with
  * its name, its master when masterLabel is given, and its largest node move.
  * escape: the page's HTML escaper. live: the layer as drawn from a font, with its live treatments applied
- * (the session's live), so an ink trap shows; the stored layer when left out.
+ * (the session's live), so an ink trap shows; the stored layer when left out. A base drawn as in its master is named under the drawings.
  * @param {{ before: Font, after: Font, target: string, names: string[], escape: (s: string) => string,
- *   live?: (layer: Layer, target: string, font: Font) => Layer, masterLabel?: string }} o
+ *   live?: (layer: Layer, target: string, font: Font) => { layer: Layer, problems?: import('../core/interpolate.js').BaseProblem[] }, masterLabel?: string }} o
  * @returns {string}
  */
-export function beforeAfterHtml({ before, after, target, names, escape, live = (layer) => layer, masterLabel }) {
+export function beforeAfterHtml({ before, after, target, names, escape, live = (layer) => ({ layer }), masterLabel }) {
   if (!names.length) return '';
   const metrics = (after?.masters ?? before?.masters ?? []).find((m) => m.id === masterOfTarget(target))?.metrics ?? {};
+  /** @type {string[]} */
+  const notes = [];
   const shown = names.slice(0, THUMBS_MAX).map((name) => {
     // A glyph with no layer at an intermediate place shows its master's, drawn as that master (#700).
     const fa = before?.glyphs?.[name] ? layerOrMaster(before.glyphs[name], target) : null, fb = after?.glyphs?.[name] ? layerOrMaster(after.glyphs[name], target) : null;
-    const a = fa && live(fa.layer, fa.target, before), b = fb && live(fb.layer, fb.target, after);
+    const da = fa && live(fa.layer, fa.target, before), db = fb && live(fb.layer, fb.target, after);
+    const a = da && da.layer, b = db && db.layer;
+    const said = [...new Set([standIns(da?.problems), standIns(db?.problems)])].filter(Boolean).map((x) => `${name}: ${x}`);
+    notes.push(...said);
     const { marks, largest } = nodeMoves(a, b);
     const what = !a ? ' · new' : largest !== null ? ` · ${largest}\u2009u` : marks.length ? ` · ${marks.length} new node${marks.length === 1 ? '' : 's'}` : '';
     const caption = `${name}${masterLabel ? ` (${masterLabel})` : ''}${what}`;
-    return `<span class="glyph-pair" role="img" aria-label="${escape(`${caption}, before and after`)}">` +
+    return `<span class="glyph-pair" role="img" aria-label="${escape([`${caption}, before and after`, ...said].join('. '))}">` +
       (a ? thumbSvg(a, metrics) : '') +
       thumbSvg(b, metrics, marks) + `<span class="glyph-pair-caption">${escape(caption)}</span></span>`;
   }).join('');
   const more = names.length > THUMBS_MAX ? `<span class="glyph-more">+${names.length - THUMBS_MAX} more</span>` : '';
-  return `<div class="glyph-strip">${shown}${more}</div>`;
+  return `<div class="glyph-strip">${shown}${more}${notes.map((x) => `<span class="glyph-strip-note">${escape(x)}</span>`).join('')}</div>`;
 }

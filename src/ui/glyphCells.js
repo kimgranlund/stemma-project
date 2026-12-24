@@ -3,6 +3,7 @@
 //
 //   cellWindow(o)          pure: the rows to draw for a scroll position, with an overscan above and below
 //   cellSvg(session, …)    a cell's SVG string, built once per drawn layer and kept while what it draws is unchanged
+//   cellNote(session, …)   what a cell's drawing is not: a base drawn as in its master at the intermediate layer in view
 //   cellHtml(o)            a cell's markup: a thumbnail over the name, or a list's row (thumbnail, name, code point)
 //   mountGlyphCells(o)     an APG grid on a host element: a spacer as tall as every row, the rows in view drawn
 //                          from a pool keyed by glyph name, one Tab stop, and the grid keyboard
@@ -18,6 +19,7 @@
 
 import { layerToSVG } from '../core/svgpath.js';
 import { masterById, layerShown, masterOfTarget } from '../core/model.js';
+import { standIns } from '../core/interpolate.js';
 import { escapeHtml } from '../core/html.js';
 import { LABEL_NAMES, labelCss } from '../core/glyphProperties.js';
 import { childController } from './redraw.js';
@@ -99,21 +101,36 @@ export function cellSvg(session, g, target, inView) {
   return svg;
 }
 
+/**
+ * What the drawing of a cell is not: at an intermediate layer, the bases that could not be blended there and are drawn
+ * as in their master, with the reason. '' for a cell drawn as the font draws it.
+ * @param {any} session @param {any} g @param {string} target the session's master target @param {boolean} inView
+ */
+export function cellNote(session, g, target, inView) {
+  const shown = layerShown(g, target, inView);
+  if (!shown?.target.includes('~')) return '';
+  try { return standIns(session.live(shown.layer, shown.target).problems); } catch { return ''; }
+}
+
 /** The mark for a glyph's colour label, which a screen reader reads by its name; '' for a glyph with none. @param {number | undefined} label */
 export function labelMark(label) {
   const css = labelCss(label);
   return css ? `<i class="cell-label" role="img" aria-label="${LABEL_NAMES[label ?? 0]} label" style="--label: ${css}"></i>` : '';
 }
 
+/** A cell's name for a screen reader: the glyph, its colour label, what its drawing is not (cellNote), and in the Grid how to open it. @param {string} name @param {number | undefined} label @param {string} note @param {boolean} opens */
+export const cellSays = (name, label, note, opens) => (labelCss(label) ? `${name} (${LABEL_NAMES[/** @type {number} */ (label)]} label)` : name) + (note ? ` (${note})` : '') + (opens ? ': click to select, double-click or Enter to open' : '');
+
 /**
  * A cell's markup. In the pane a cell is the drawing over the name; in the pane's list, and in the Grid, the code point
- * is shown too; a list's row holds the two in one line, which drops the code point in a narrow pane (src/app.css). Pure: svg is the cell's own drawing (cellSvg).
- * @param {{ name: string, glyph: { unicodes?: number[], label?: number }, svg: string, as: 'cell' | 'row' | 'grid' }} o @returns {string}
+ * is shown too; a list's row holds the two in one line, which drops the code point in a narrow pane (src/app.css). Pure: svg is the cell's own drawing (cellSvg),
+ * and note what that is not (cellNote), said by a warning mark on the cell.
+ * @param {{ name: string, glyph: { unicodes?: number[], label?: number }, svg: string, as: 'cell' | 'row' | 'grid', note?: string }} o @returns {string}
  */
-export function cellHtml({ name, glyph, svg, as }) {
+export function cellHtml({ name, glyph, svg, as, note = '' }) {
   const code = as !== 'cell' ? `<span class="grid-code">${glyph.unicodes?.[0] != null ? u4(glyph.unicodes[0]) : ''}</span>` : '';
   const text = `<span class="grid-name">${escapeHtml(name)}</span>${code}`;
-  return `${svg}${as === 'row' ? `<span class="glyph-row-text">${text}</span>` : text}${labelMark(glyph.label)}`;
+  return `${svg}${as === 'row' ? `<span class="glyph-row-text">${text}</span>` : text}${labelMark(glyph.label)}${note ? `<i class="cell-note icon icon-warning" role="img" aria-label="${escapeHtml(note)}" title="${escapeHtml(note)}"></i>` : ''}`;
 }
 
 const u4 = (/** @type {number} */ u) => `U+${u.toString(16).toUpperCase().padStart(4, '0')}`;
@@ -390,9 +407,9 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
       cells.set(name, cell);
       cellCounts.cells++;
     }
-    const svg = cellSvg(session, g, s.master, name === s.glyph);
-    const html = cellHtml({ name, glyph: g, svg, as: kind === 'grid' ? 'grid' : listSeen ? 'row' : 'cell' });
-    const says = (labelCss(g.label) ? `${name} (${LABEL_NAMES[g.label]} label)` : name) + (kind === 'grid' ? ': click to select, double-click or Enter to open' : '');
+    const svg = cellSvg(session, g, s.master, name === s.glyph), note = cellNote(session, g, s.master, name === s.glyph);
+    const html = cellHtml({ name, glyph: g, svg, note, as: kind === 'grid' ? 'grid' : listSeen ? 'row' : 'cell' });
+    const says = cellSays(name, g.label, note, kind === 'grid');
     // The cell carries the glyph's stable id beside its name, the address a presence mark and a script read.
     if (g.id && cell.dataset.id !== g.id) cell.dataset.id = g.id;
     showMark(cell, marks.of(g.id), says); // by id, so a glyph the answer renamed keeps its mark

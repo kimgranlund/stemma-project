@@ -5,7 +5,7 @@
 
 import { registry } from '../kernel/index.js';
 import { parseAddress, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, layerShown, masterOfTarget, resolveTarget, resolveLayerTarget, splitTarget, targetLabel, sourceTargets, brokenComponents, glyphNamed } from '../core/model.js';
-import { componentsAt } from '../core/interpolate.js';
+import { componentsAt, standIns, unplaced } from '../core/interpolate.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
 import { fieldLines } from '../core/projectFields.js';
 import { measureLayer, measures } from '../measure/index.js';
@@ -254,7 +254,7 @@ export function readTools(shared) {
       /** @param {any} layer @param {string} mid */
       const boundsOf = (layer, mid) => {
         const v = componentsAt(s.font, mid, layer);
-        for (const p of v.problems) problems.add(`${masterName(mid)}: ${p}`);
+        for (const p of v.problems) problems.add(`${masterName(mid)}: ${standIns([p])}`);
         return layerBounds(layer, v.font);
       };
       const note = 'width is the advance width (what "how wide" means in Glyphs); left and right are the sidebearings; bounds is the outline box.';
@@ -300,7 +300,9 @@ export function readTools(shared) {
       // A glyph with no drawing at the intermediate in view is drawn in its master, components included (#251).
       const shown = layerShown(g, s.master, true);
       if (!shown) throw new Error(`${g.name} has no drawing in ${m.name}`);
-      return layerToSVG(inkOf(shown.layer, shown.target).layer, { metrics: m.metrics });
+      const ink = inkOf(shown.layer, shown.target), why = unplaced(ink.problems);
+      if (why) throw new Error(`${g.name} is not drawn: ${why}`);
+      return layerToSVG(ink.layer, { metrics: m.metrics, desc: standIns(ink.problems) });
     },
     /** Checks on the current glyph or a proposal. Read-only. */
     /**

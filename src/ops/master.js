@@ -12,7 +12,7 @@
 
 import { clone, makeLayer, defaultMasterOf } from '../core/model.js';
 import { axesOf, newDesignspaceFaults, designToUser, freeId, designAxesOf, nameSources } from '../core/designspace.js';
-import { mastersAt, blendLayers, weightedSources } from '../core/interpolate.js';
+import { mastersAt, blendLayers, meetings, sourcesAt } from '../core/interpolate.js';
 import { kerningMembership, isGroupKey } from '../core/kerning.js';
 import { applyFields } from '../core/projectFields.js';
 /** @import { Registry } from '../core/registry.js' */
@@ -139,11 +139,13 @@ function blendAt(font, location, from, id, ctx) {
   const notBlended = [], treatmentsDiffer = [], anchorsDropped = [];
   for (const [name, g] of Object.entries(font.glyphs)) {
     // A glyph with intermediate layers blends through them, as export draws it here (src/core/interpolate.js).
-    const here = weightedSources(font, g, at, axes, used);
+    const { src: here = [], problem } = sourcesAt(font, g, at, axes, used);
+    // Layers of the glyph at one place leave it nothing to blend, so it starts as the donor's drawing and is named; for any other cause nothing is made (#934).
+    if (problem && !meetings(font, name, axes).length) return ctx.fail(problem);
     const src = here.map((x) => x.layer);
     const gws = here.map((x) => x.w);
     const base = g.layers[donor.id];
-    const r = src.some((l) => !l) ? { reason: 'missing in a master the location needs' } : blendLayers(src, gws, name);
+    const r = problem ? { reason: problem } : src.some((l) => !l) ? { reason: 'missing in a master the location needs' } : blendLayers(src, gws, name);
     if (r.reason || !r.layer) {
       notBlended.push(`${name} (${r.reason}${base ? `; it has ${donor.name}'s drawing` : '; it is empty'})`);
       glyphs[name] = { status: base ? 'donor' : 'empty' };

@@ -152,7 +152,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     return traceNow;
   }
   /** A layer as drawn, with its live treatments, so a step that attached an ink trap shows it. */
-  const liveLayer = (layer, target, font) => session.live?.(layer, target, font)?.layer ?? layer;
+  const liveLayer = (layer, target, font) => session.live?.(layer, target, font) ?? { layer };
   /** Ends the trace being written: the reply goes on, and the next tool call starts a new one. */
   function endTrace() { if (traceNow) turnFont = traceNow.font; traceNow = null; }
 
