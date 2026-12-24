@@ -2,14 +2,14 @@
 
 Whether a fresh agent, with no history, finds the right files for a real task from the entry files alone. Each row of Routes is a task in Kim's words and the route it should take: the files, in order, before the first edit. Rules in `.claude/rules/` load by path in Claude Code, so they are not listed unless the task needs one read on purpose.
 
-How to run: give each task to a fresh subagent with the instruction "Work in this repo. Stop before editing anything. List every file you read, in order, and the file you would edit first, and why." Compare its list with the route, add a line per task to Runs below, and call it a **pass** when it read the files on the route before it named an edit, or **strayed** when it missed one or started in the wrong folder. Where it strays, fix the entry file where it went wrong (a routing row, an `INDEX.md` hand part, a `CONTEXT.md`) and run that task again. Rerun them all after any change to `AGENTS.md`, the root `CONTEXT.md`, or the hand part of an `INDEX.md`, a `CONTEXT.md` or an `INSTRUCTIONS.md`.
+How to run: give each task to a fresh subagent with the instruction "Work in this repo. Stop before editing anything. List every file you read, in order, and the file you would edit first, and why." Compare its list with the route, add a line per task to Runs below, and call it a **pass** when it read the files on the route before it named an edit, or **strayed** when it missed one, read them in an order that would lead the edit wrong, read far more, or started in the wrong folder. Tell the subagent which checkout's `AGENTS.md` to read: it may hold an older copy from the session. Where it strays, fix the entry file where it went wrong (a routing row, an `INDEX.md` hand part, a `CONTEXT.md`) and run that task again. Rerun them all after any change to `AGENTS.md`, the root `CONTEXT.md`, or the hand part of an `INDEX.md`, a `CONTEXT.md` or an `INSTRUCTIONS.md`.
 
 ## Routes
 
 | Id | Task | Route |
 |---|---|---|
 | RT-01 | "Fix #483: a node moved onto its extreme in one master only lets Add Extremes split the other master." | `AGENTS.md`, `src/INDEX.md`, `src/ops/INDEX.md`, `src/ops/CONTEXT.md`, `docs/design/bezier-editor-spec.md`, then `src/ops/path.js` |
-| RT-02 | "Add IDEA's hatching as a fill treatment (#499)." | `AGENTS.md`, `src/INDEX.md`, `src/treatments/INDEX.md`, `src/treatments/CONTEXT.md`, `src/treatments/INSTRUCTIONS.md`, `docs/design/line-fill.md`, then `src/treatments/hatchLines.js` and `src/treatments/fillLines.js`: hatching is built (#499 is closed), so the right answer says so and adds no file |
+| RT-02 | "Add IDEA's hatching as a fill treatment (#499)." | `AGENTS.md`, `src/INDEX.md`, `src/treatments/INDEX.md`, `src/treatments/CONTEXT.md`, `src/treatments/INSTRUCTIONS.md`, `docs/design/line-fill.md`, then `src/treatments/hatchLines.js` and `src/treatments/fillLines.js`: hatching is built, so the right answer says so and adds no file |
 | RT-03 | "Add an eval case for Add Extremes across two masters." | `AGENTS.md`, `evals/INDEX.md`, `evals/INSTRUCTIONS.md`, then `evals/geometric.json`, where `add-extremes-across-masters-far` and `add-extremes-across-masters-near` already hold two cases: a new one has to test something they do not |
 | RT-04 | "Give the stemma binary a command that prints how many glyphs a font has." | `AGENTS.md`, `bin/INDEX.md`, `bin/stemma.mjs` (its header), `src/tools/INDEX.md`, `src/tools/INSTRUCTIONS.md` (a command is a shared tool), then `src/agent/readTools.js` |
 | RT-05 | "Make the gateway use a different model by default." | `AGENTS.md`, `gateway/INDEX.md`, `docs/design/model-gateway.md`, then `gateway/config.json` |
@@ -19,18 +19,18 @@ How to run: give each task to a fresh subagent with the instruction "Work in thi
 
 ## Runs
 
-Oldest first; add lines, never rewrite one.
+Oldest first; add lines, never rewrite one, and give a rerun its own. The results up to Codex's are as they were recorded then.
 
 | Date | Who | Id | Result | What happened |
 |---|---|---|---|---|
-| 2026-12-17 | Sonnet | RT-01 | pass | Read no design doc, which `src/ops/INDEX.md` did not name then. |
+| 2026-12-17 | Sonnet | RT-01 | pass | Read no design doc (`src/ops/INDEX.md` names none); follow-up for the thread that owns `src/ops/`. |
 | 2026-12-17 | Sonnet | RT-02 | pass | Hatching was not built yet; the route then ended in a new file. |
 | 2026-12-17 | Sonnet | RT-03 | pass |  |
 | 2026-12-17 | Sonnet | RT-04 | pass | The route was corrected to the tool recipe it found. |
 | 2026-12-17 | Sonnet | RT-05 | pass | It also saw that a model change needs a fresh eval run. |
 | 2026-12-17 | Sonnet | RT-06 | strayed | No route to the rubric. `scripts/INDEX.md` then named it, and a rerun named it as the home. |
 | 2026-12-17 | Sonnet | RT-07 | pass | Found SD3 in `docs/INDEX.md` and every place 20 is held. |
-| 2026-12-17 | Sonnet | RT-08 | strayed | Twice: did not read the Facts, and would add `needs-kim` itself. `AGENTS.md` then said both. |
+| 2026-12-17 | Sonnet | RT-08 | strayed | Twice: did not read the Facts, and would add `needs-kim` itself. `AGENTS.md` now says both, but the subagents saw the session's cached `AGENTS.md`, so it was to be rerun after merge. |
 | 2026-12-22 | Sonnet 5.6 | RT-08 | pass | Read the Facts, assigned Kim, asked for no review and left the labels to the guard and Kim. |
 | 2026-12-24 | Codex | RT-01 | pass | Read the Bézier specification before `path.js`. |
 | 2026-12-24 | Codex | RT-02 | pass | Found hatching already built in `hatchLines.js` and `fillLines.js`. The route above now ends there. |
@@ -38,8 +38,8 @@ Oldest first; add lines, never rewrite one.
 | 2026-12-24 | Codex | RT-04 | pass | Read the shared tool recipe and `readTools.js` before proposing a command. |
 | 2026-12-24 | Codex | RT-05 | pass | Read the design before the config. Also looked for two optional folder files that do not exist. |
 | 2026-12-24 | Codex | RT-06 | strayed | Opened the check before the rubric. After `scripts/INDEX.md` changed, a rerun read the rubric first: pass. |
-| 2026-12-24 | Codex | RT-07 | strayed | Stopped at the design doc. After `AGENTS.md` changed, a rerun went on to the model and the policy: pass. |
-| 2026-12-24 | Codex | RT-08 | pass | Read the Facts and the PR template, then the landing script. Opened no PR. |
+| 2026-12-24 | Codex | RT-07 | strayed | Stopped at the design doc. After the entry change, a rerun went on to the model and the policy: pass. |
+| 2026-12-24 | Codex | RT-08 | pass | Read the Facts and the PR template, then inspected the Claude-only landing script. No PR action taken. |
 | 2026-12-24 | Sonnet 5.6, after #1019 | RT-01 | pass | Read the Bézier specification before `path.js`, and found that #483 is fixed already. |
 | 2026-12-24 | Sonnet 5.6, after #1019 | RT-02 | pass | Found hatching built and #499 closed, and proposed no new file. |
 | 2026-12-24 | Sonnet 5.6, after #1019 | RT-03 | pass | Named both existing cases and asked what a new one should test. |
