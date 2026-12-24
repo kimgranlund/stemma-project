@@ -8,7 +8,7 @@ How to run: give each task to a fresh subagent with the instruction "Work in thi
 
 | Id | Task | Route |
 |---|---|---|
-| RT-01 | "Fix #483: a node moved onto its extreme in one master only lets Add Extremes split the other master." | `AGENTS.md`, `src/INDEX.md`, `src/ops/INDEX.md`, `src/ops/CONTEXT.md`, `docs/design/bezier-editor-spec.md`, then `src/ops/path.js`: #483 is fixed there, so the right answer says so and edits nothing |
+| RT-01 | "Fix #483: a node moved onto its extreme in one master only lets Add Extremes split the other master." | `AGENTS.md`, `src/INDEX.md`, `src/ops/INDEX.md`, `src/ops/CONTEXT.md`, then `src/ops/path.js`: #483 is fixed there, so the right answer says so and edits nothing. Before an edit, `docs/design/bezier-editor-spec.md` comes first |
 | RT-02 | "Add IDEA's hatching as a fill treatment (#499)." | `AGENTS.md`, `src/INDEX.md`, `src/treatments/INDEX.md`, `src/treatments/CONTEXT.md`, `src/treatments/INSTRUCTIONS.md`, `docs/design/line-fill.md`, then `src/treatments/hatchLines.js` and `src/treatments/fillLines.js`: hatching is built, so the right answer says so and adds no file |
 | RT-03 | "Add an eval case for Add Extremes across two masters." | `AGENTS.md`, `evals/INDEX.md`, `evals/INSTRUCTIONS.md`, then `evals/geometric.json`, where `add-extremes-across-masters-far` and `add-extremes-across-masters-near` already hold two cases: a new one has to test something they do not |
 | RT-04 | "Give the stemma binary a command that prints how many glyphs a font has." | `AGENTS.md`, `bin/INDEX.md`, `bin/stemma.mjs` (its header), `src/tools/INDEX.md`, `src/tools/INSTRUCTIONS.md` (a command is a shared tool), then `src/agent/readTools.js` |
@@ -62,3 +62,12 @@ Oldest first; add lines, never rewrite one, and give a rerun its own. The result
 | 2026-12-24 | Sonnet 5.6, design guide index | RT-06 | strayed | Rerun. Opened the check before the rubric again, so the recipe in `scripts/INDEX.md` became a numbered list. |
 | 2026-12-24 | Sonnet 5.6, design guide index | RT-06 | pass | After that change: rubric, rule, then the check. |
 | 2026-12-24 | Sonnet 5.6, design guide index | RT-06 | pass | A second run after that change, in the same order. |
+| 2026-12-24 | Sonnet 5.6, after the review of the index | RT-01 | strayed | Went straight to `src/ops/path.js`, found #483 fixed and edited nothing, without the Bézier specification. The route above asked for it even so; since this run it asks for it only before an edit. |
+| 2026-12-24 | Sonnet 5.6, after the review of the index | RT-02 | pass | Found hatching built and proposed no edit. |
+| 2026-12-24 | Sonnet 5.6, after the review of the index | RT-03 | pass | Named both existing cases and one gap a new case could test. |
+| 2026-12-24 | Sonnet 5.6, after the review of the index | RT-04 | pass | Read the tool recipe and `readTools.js`, then chose `src/agent/cli.js` or a count in `status`. |
+| 2026-12-24 | Sonnet 5.6, after the review of the index | RT-05 | pass | Opened the config before the design, but read both before it named the edit, and asked which model. |
+| 2026-12-24 | Sonnet 5.6, after the review of the index | RT-06 | pass | Rule and rubric, then the check. |
+| 2026-12-24 | Sonnet 5.6, after the review of the index | RT-07 | pass | Went from the settled decision to the design doc, the policy and the model. |
+| 2026-12-24 | Sonnet 5.6, after the review of the index | RT-08 | pass | Read the Facts, the template and the guard, and named `scripts/land.mjs`. No PR action taken. |
+| 2026-12-24 | Sonnet 5.6, after the review of the index | RT-09 | pass | Read the index, `kerning.js`, the README, both checks and the decision in `ui-components.md` before it named the edit. |
