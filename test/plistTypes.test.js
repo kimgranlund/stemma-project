@@ -353,14 +353,17 @@ test('an intermediate layer with the name of the layer taken for the drawing lea
   }
 });
 
+/** Its intermediate layers under a smart layer's name, which only a font from before #988 can have. @param {any} font */
+const likeSmart = (font) => ({ ...font, designspace: { ...font.designspace, intermediates: font.designspace.intermediates.map((/** @type {any} */ im) => ({ ...im, name: 'com.stemma.smart.1' })) } });
+
 test('a layer named like a smart layer leaves the folder of a row with that name as it is, and two layers of one name keep their folders in every store', async () => {
   const smart = await inStore(await projectWith({ 'layercontents.plist': plist(`<array>${row('public.default', 'glyphs')}${row('com.stemma.smart.1', 'glyphs.mine')}</array>`), 'glyphs.mine/contents.plist': LISTS_N, 'glyphs.mine/n.glif': GLIF }));
-  await smart.store.save({ font: called(intermediate(smart.font), 'com.stemma.smart.1') });
+  await smart.store.save({ font: likeSmart(intermediate(smart.font)) });
   assert.deepEqual([smart.light().get('glyphs.mine/n.glif'), smart.light().get('glyphs.mine/contents.plist')], [GLIF, LISTS_N]);
   // The same in a UFO whose folder does not end in .ufo, which an open takes as well.
   const named = (/** @type {string} */ p) => p.replace('StemmaTest-Light.ufo', 'StemmaTest-Light');
   const other = await inStore([...await projectWith({ 'layercontents.plist': plist(`<array>${row('public.default', 'glyphs')}${row('com.stemma.smart.1', 'glyphs.mine')}</array>`), 'glyphs.mine/contents.plist': LISTS_N, 'glyphs.mine/n.glif': GLIF })].map(([p, d]) => [named(p), p.endsWith('.designspace') ? enc((dec(d) ?? '').replaceAll('StemmaTest-Light.ufo', 'StemmaTest-Light')) : d]));
-  await other.store.save({ font: called(intermediate(other.font), 'com.stemma.smart.1') });
+  await other.store.save({ font: likeSmart(intermediate(other.font)) });
   const there = [...other.root.files].filter(([p]) => p.endsWith('StemmaTest-Light/glyphs.mine/n.glif')).map(([, d]) => dec(d));
   assert.deepEqual(there, [GLIF]);
 

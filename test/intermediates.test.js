@@ -269,6 +269,13 @@ test('intermediates: a structural edit runs in the intermediate layers too, so t
   assert.equal(counts(s.font.glyphs.s.intermediates.i1), 5);
 });
 
+test('an intermediate layer takes no name that the sources cannot hold or would read as something else (#988)', () => {
+  const at = registry.apply(createSampleFont(), { op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght: 500 } } }).font;
+  const call = (/** @type {string} */ name) => registry.apply(at, { op: 'setIntermediate', args: { id: 'i1', name } });
+  for (const [name, why] of /** @type {[string, RegExp][]} */ ([['', /needs a name.*\{500\}/], [' \u00a0', /needs a name/], ['a\nb', /control characters/], ['a\u0000', /control characters/], ['\ud800', /control characters/], ['a\u007f', /control characters/], ['a\ufffe', /control characters/], ['a\uffff', /control characters/], ['com.stemma.smart.1', /smart layers.*\{500\}/], ['com.stemma.smart.01', /smart layers/]])) assert.throws(() => call(name), why, JSON.stringify(name));
+  for (const name of ['Between', '{500}', 'com.stemma.smart.', 'com.stemma.smart.1b', '\ud83d\ude00', 'é "&" <b>', 'public.background']) assert.equal(call(name).font.designspace.intermediates[0].name, name);
+});
+
 test('intermediates: setIntermediate moves one in every glyph and renames a brace name with it; deleteIntermediate takes it out and undo brings it back', () => {
   const s = createSession({ font: braceFont() });
   assert.equal(s.tools.edit([{ op: 'setIntermediate', args: { id: 'i1', location: { wght: 450 } } }], { why: 'Move' }).applied, true);

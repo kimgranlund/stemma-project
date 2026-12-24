@@ -14,6 +14,10 @@ export const SMART_LAYER = 'com.stemma.smart.';
 
 /** @param {string[]} row */
 export const isSmartLayer = ([name]) => name.startsWith(SMART_LAYER) && /^\d+$/.test(name.slice(SMART_LAYER.length));
+/** A name that an intermediate layer cannot have: with none its source reads as a master, and with a smart layer's it is one. @param {string} name */
+const isReserved = (name) => name === '' || isSmartLayer([name]);
+/** Whether a row's name, or its folder where it is called public.default, is a smart layer's, so that only its files tell which layer it is. @param {string[]} row */
+export const looksSmart = ([name, folder]) => isSmartLayer([name]) || (name === DEFAULT_NAME && isSmartLayer([folder.replace(/^glyphs\./, '')]));
 /** @param {string[]} row */
 const isDefault = ([, folder]) => folder === DEFAULT_FOLDER;
 
@@ -21,13 +25,14 @@ const isDefault = ([, folder]) => folder === DEFAULT_FOLDER;
  * The drawing's layer and the others. fontTools' ufoLib finds it by its folder too (UFOReader.getDefaultLayerName, 4.69.1,
  * read 23 December 2026), and refuses each list that is mended here. Of two rows for glyphs it takes the first when it
  * does not validate, as here. With no row for glyphs it always stops; here the folder is read when it is there.
- * @param {string[][]} rows @param {{ file: string, hasDrawing: boolean, placeOf?: (row: string[]) => number }} at file: the list;
- *   hasDrawing: whether glyphs/ has a contents.plist; placeOf: a row's place in the file, from 1
- * @returns {{ names: string[], drawing: string[], others: string[][], misnamed: string[], problems: import('./openingReport.js').OpeningProblem[] }}
- *   names: every name the list gives the drawing's layer; misnamed: the names now of the layers beside it that were public.default, in the list's order.
+ * @param {string[][]} rows @param {{ file: string, hasDrawing: boolean, placeOf?: (row: string[]) => number, isIntermediate?: (row: string[]) => boolean }} at file: the list;
+ *   hasDrawing: whether glyphs/ has a contents.plist; placeOf: a row's place in the file, from 1; isIntermediate: whether a row with
+ *   no name, or with a smart layer's name or folder, holds an intermediate layer (#988)
+ * @returns {{ names: string[], drawing: string[], others: string[][], misnamed: string[][], problems: import('./openingReport.js').OpeningProblem[] }}
+ *   names: every name the list gives the drawing's layer; misnamed: [name in the list, name now] of the layers beside it that may not have their name, in the list's order.
  *   Every drawing is read, so each mend is a 'changed' place, which does not fail an export with --ci
  */
-export function settleLayers(rows, { file, hasDrawing, placeOf = () => 0 }) {
+export function settleLayers(rows, { file, hasDrawing, placeOf = () => 0, isIntermediate = () => false }) {
   /** @type {import('./openingReport.js').OpeningProblem[]} */
   const problems = [];
   const [first, ...more] = rows.filter(isDefault);
@@ -40,18 +45,19 @@ export function settleLayers(rows, { file, hasDrawing, placeOf = () => 0 }) {
     file, problem: `lists the folder ${DEFAULT_FOLDER} twice, as ${first[0]} and ${row[0]}. It is one layer, so it is called ${first[0]}`,
     fix: 'The next save lists it once.', altered: true, places: [{ kind: 'changed', file, at: ['place', String(placeOf(row))], was: textOfValue(row) }],
   });
-  /** @type {string[]} */
+  /** @type {string[][]} */
   const misnamed = [];
   const names = new Set(rows.map(([name]) => name));
   const others = rows.filter((row) => !isDefault(row)).map((row) => {
     const [name, folder] = row;
-    if (name !== DEFAULT_NAME) return row;
+    if (name !== DEFAULT_NAME && !(isReserved(name) && isIntermediate(row))) return row;
     let own = folder.replace(/^glyphs\./, '');
-    while (names.has(own)) own += '_';
+    // An intermediate layer never gets a smart one's name. Another that is called public.default can be a smart layer: its folder says so (#965).
+    while (names.has(own) || own === '' || (isIntermediate(row) && (own === DEFAULT_NAME || isReserved(own)))) own += '_';
     names.add(own);
-    misnamed.push(own);
+    misnamed.push([name, own]);
     problems.push({
-      file, problem: `names the layer in ${folder} ${DEFAULT_NAME}, which only the layer in ${DEFAULT_FOLDER} may be called, so it is called ${own} now. Its drawings are kept`,
+      file, problem: `${name ? `names the layer in ${folder} ${name}, which only ${name === DEFAULT_NAME ? `the layer in ${DEFAULT_FOLDER}` : 'a smart layer'} may be called` : `gives the layer in ${folder} no name`}, so it is called ${own} now. Its drawings are kept`,
       fix: 'The next save lists it under that name.', altered: true, places: [{ kind: 'changed', file, at: ['place', String(placeOf(row))], was: textOfValue(row), used: own }],
     });
     return [own, folder];
