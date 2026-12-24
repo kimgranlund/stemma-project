@@ -10,10 +10,14 @@ import { expandStroke, strokePlan } from '../core/stroke.js';
 import { perMasterNumber } from './util.js';
 /** @import { Registry } from '../core/registry.js' */
 
-/** The value of a number-or-per-master argument for one layer. */
+/**
+ * The value of a number-or-per-master argument for one layer. An intermediate layer has the value under its own target
+ * ('m1~i1') where there is one, and its master's otherwise: a paste gives each its own outline (#992).
+ */
 export function valueFor(v, layer, env, name, ctx) {
   if (typeof v === 'number') return v;
   if (v && typeof v === 'object' && !Array.isArray(v)) {
+    if (typeof v[env?.target] === 'number') return v[env.target];
     if (typeof v[layer.masterId] === 'number') return v[layer.masterId];
     const m = env?.font ? masterById(env.font, layer.masterId) : null;
     if (m && typeof v[m.name] === 'number') return v[m.name];

@@ -36,6 +36,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `components.test.js` | Tests `src/core/model.js`, `src/core/checks.js`, `src/store/glif.js`. |
 | `contracts.test.js` | The prototype's operation contracts as property tests. |
 | `controls.test.js` | The keyboard of the chrome's controls (src/ui/controls.js, docs/design/ui-components.md): where an arrow key, Home or End moves focus among a group's items. |
+| `copyPaste.test.js` | Copy and paste of an outline on the canvas (#992): each intermediate layer gives and gets its own shape, a selected anchor goes with the paths, and what is selected and does not … |
 | `cornerComponent.test.js` | Corner components (#84): one designer-drawn open profile fitted live to corners of several glyphs. |
 | `correlate.test.js` | Comparing rings from every start at once (src/core/correlate.js) against trying each start in turn (#525). |
 | `correspondence.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/kernel/index.js`. |

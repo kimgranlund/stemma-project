@@ -35,7 +35,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `problemIds.js` | The places of a problem an open found or of what a save drops, and the id of each (docs/design/triage.md, "How a problem is named"). |
 | `projectFields.js` | Typed project fields: the font-level data an edit can change besides glyphs (issue #60). |
 | `registry.js` | The operation registry. |
-| `runs.js` | Runs of a selection: the pieces of outline that copy and paste carry. |
+| `runs.js` | Runs of a selection: the pieces of outline that copy and paste carry, and the selected anchors with them. |
 | `scenes.js` | Scenes: what the canvas shows (docs/design/screen-layout.md). |
 | `schema.js` | A small JSON Schema subset validator, enough for operation arguments. |
 | `shortPaths.js` | Paths on the person's computer, cut to the file's name in what git keeps: the committed session script (agent/scriptCommitted.js), and the reasons in history/ (store/project.js, … |
