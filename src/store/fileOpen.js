@@ -162,6 +162,10 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
       const notes = [];
       if (report.recovered) notes.push(`an interrupted save was ${report.recovered}`);
       if (report.cameBack) notes.push(`${report.cameBack === 1 ? '1 file' : `${report.cameBack} files`} in originals/ came back from the trash, with a copy of this project that had been deleted`);
+      if (report.cameOver) {
+        const { files, from, goesThere } = report.cameOver;
+        notes.push(`${files === 1 ? '1 file' : `${files} files`} in originals/ came from the copy of this project that this browser had${from ? `, opened from ${JSON.stringify(from)}` : ''}${goesThere ? `; the next save puts ${files === 1 ? 'it' : 'them'} in this folder too` : ''}`);
+      }
       if (report.assignedIds) notes.push(`${report.assignedIds} point ids assigned`);
       if (report.readOnly) notes.push('read-only');
       if (report.migratedFrom) notes.push(`saved in format ${report.migratedFrom}; the next save upgrades it, and an older Stemma then opens it read-only`);
@@ -255,11 +259,11 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     return broughtIn(ticket, imported, name);
   }
 
-  async function openZip({ bytes, name = 'a zip', discard = false }) {
+  async function openZip({ bytes, name = null, discard = false }) {
     refuseUnsaved(discard, 'open');
     const ticket = ++requested;
-    const imported = await store.importZip({ bytes });
-    return broughtIn(ticket, imported, name);
+    const imported = await store.importZip({ bytes, name });
+    return broughtIn(ticket, imported, name ?? 'a zip');
   }
 
   /**
