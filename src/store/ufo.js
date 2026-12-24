@@ -671,13 +671,14 @@ function layersIn(tree, ufo, rows = [[DEFAULT_NAME, DEFAULT_FOLDER]], parsed, va
   return settleLayers(rows, { file: join(ufo, 'layercontents.plist'), hasDrawing: tree.has(contents) || !!parsed?.has(contents), placeOf: (row) => value.indexOf(row) + 1 });
 }
 
-/** Whether a designspace source's layer is its UFO's default one, and no other there has that name. @param {Map<string, any>} tree @param {string} ufo @param {string} name @param {Map<string, any> | null} parsed */
+/** Whether a designspace source's layer is its UFO's default one, and no other there has that name. A list that is no plist stops the open, since without it nobody can tell. @param {Map<string, any>} tree @param {string} ufo @param {string} name @param {Map<string, any> | null} parsed */
 function namesDefaultLayer(tree, ufo, name, parsed) {
   if (!tree.has(join(ufo, 'metainfo.plist'))) return false;
+  const value = plistAt(tree, join(ufo, 'layercontents.plist'), parsed);
   try {
-    const value = plistAt(tree, join(ufo, 'layercontents.plist'), parsed), { names, others, misnamed } = layersIn(tree, ufo, value === undefined ? undefined : layersListed(value), parsed, value);
+    const { names, others, misnamed } = layersIn(tree, ufo, value === undefined ? undefined : layersListed(value), parsed, value);
     return names.includes(name) && !(name === DEFAULT_NAME && misnamed) && !others.some(([other]) => other === name);
-  } catch { return false; } // a list that stops the open does so where its UFO is read; the source of any other UFO is kept as written
+  } catch { return false; } // a list with no drawing that stops the open does so where its UFO is read; the source of any other UFO is kept as written
 }
 
 /** styleName: the master's name in the designspace, when it gives one. */

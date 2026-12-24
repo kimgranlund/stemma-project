@@ -188,6 +188,10 @@ test('a designspace source that names the default layer by its own name is that 
   assert.deepEqual([twice.font.masters.length, twice.font.designspace.intermediates], [2, undefined]);
 });
 
+test('a source that names a layer of a UFO whose list cannot be parsed stops the open: the font would lack a master without a word', async () => {
+  await assert.rejects(async () => inStore(await projectWith({ 'layercontents.plist': '<plist><array>' }, undefined, lightNames('fore'))), /<array> is never closed/);
+});
+
 test('a second source that names the default layer is a master there too, as one with no layer is', async () => {
   const more = (/** @type {string} */ s) => (/** @type {string} */ t) => t.replace('</sources>', `${s}</sources>`);
   const [named, plain] = await Promise.all([source('fore', 500), source('fore', 500).replace(' layer="fore"', '')].map(async (x) => inStore(await projectWith(listing(FORE), undefined, more(x)))));
@@ -231,6 +235,27 @@ test('an intermediate layer given the name of the default layer never goes into 
       assert.deepEqual(again.designspace.intermediates.map((/** @type {any} */ im) => im.name), [name === 'public.default' ? 'public.default_' : name]);
       assert.equal(rowsIn(s.light()).length, rows.length + 1);
       assert.deepEqual(new Set([...s.light().keys()].flatMap((p) => (p.includes('/') ? [p.split('/')[0]] : []))), new Set(['glyphs', 'glyphs.back', `glyphs.${name}`]), 'one folder, from save to save');
+    }
+  }
+});
+
+test('an intermediate layer that gets the default layer\'s own name after a save, or loses it again, keeps its drawing in one folder that the list names', async () => {
+  for (const names of [['fore'], ['{500}', 'fore'], ['{500}', 'fore', '{500}'], ['fore', '{500}', 'fore']]) for (const other of [false, true]) {
+    const s = await inStore(await projectWith(listing(FORE))), what = `${names} ${other}`;
+    const added = registry.apply(s.font, { op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght: 500 }, copy: 'master' } }).font, n = added.glyphs.n;
+    const drawing = { ...added, glyphs: { ...added.glyphs, n: { ...n, intermediates: { i1: { ...n.intermediates.i1, width: 333 } } } } };
+    const called = (/** @type {any} */ f, /** @type {string} */ name) => registry.apply(f, { op: 'setIntermediate', args: { id: 'i1', name } }).font;
+    for (const name of names) await (other ? createProjectStore(s.root, { remember: true, locks: null }) : s.store).save({ font: called(drawing, name) });
+    const name = names[names.length - 1], rows = [FORE[0], FORE[1], [name, `glyphs.${name}`]];
+    // One store after another cannot tell the folder that a rename left from somebody else's.
+    if (other && names.length > 2) rows[2][1] += '_';
+    assert.deepEqual([rowsIn(s.light()), drawn(s.light().get(`${rows[2][1]}/n.glif`)), drawn(s.light().get('glyphs/n.glif')), only(s.light(), BACK)], [rows, 333, WAS, BACK], what);
+    const again = (await s.again()).font;
+    assert.deepEqual([again.designspace.intermediates.map((/** @type {any} */ im) => [im.name, im.layer]), again.glyphs.n.intermediates.i1.width, widthOf(again)], [[[name, rows[2][1]]], 333, WAS], what);
+    for (const next of ['fore', 'back', '{500}']) {
+      await s.store.save({ font: called(again, next) });
+      assert.deepEqual([drawn(s.light().get(`${rows[2][1]}/n.glif`)), drawn(s.light().get('glyphs/n.glif')), only(s.light(), BACK)], [333, WAS, BACK], `${what} ${next}`);
+      assert.equal((await s.again()).font.glyphs.n.intermediates.i1.width, 333, `${what} ${next}`);
     }
   }
 });
