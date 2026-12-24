@@ -9,8 +9,8 @@ The merge gate, the lanes and who reviews what are in `AGENTS.md` and [code-rubr
 
 - **Finish before starting.** One builder at a time. A second starts only when fewer than three branches wait for a review or a merge, and its work shares no file, format or contract with the first. Reviews and merges happen one at a time, so more builders only make that queue longer.
 - **A branch counts as waiting** from the builder's report until it has merged or is closed.
-- **A stack is at most two branches deep.** A third part waits until the first has merged.
-- **What needs a decision from Kim** waits as a `blocked` issue, not as a branch.
+- **Work that depends on an open branch waits for it to merge.** Dependent pull requests are never stacked (`INSTRUCTIONS.md`).
+- **A question to Kim does not stop the work:** it goes on with the recommended option. Only a choice that changes the goal or can't be undone waits, as a `blocked` issue.
 
 ## What comes first
 
@@ -25,6 +25,8 @@ Each open issue has one priority label, and `agent-ready` or `blocked` where one
 | `agent-ready` | It says how to see the fault and when it is done, and waits on nothing |
 | `blocked` | It waits on Kim, a merge or another issue, and its last comment says which |
 
+The `area:` labels say which part of the app an issue is about. An issue somebody else opened keeps the labels they gave it.
+
 Work goes from the top: `P0` before `P1`, and in each the `agent-ready` ones first. What a review leaves open goes in one issue per change, with its label, and not in one issue per note.
 
 ## The brief
@@ -32,7 +34,7 @@ Work goes from the top: `P0` before `P1`, and in each the `agent-ready` ones fir
 A builder and a reviewer see the repo and their brief, and nothing of the conversation. So a brief stands on its own:
 
 1. **Goal:** the issue, and what is different for the designer when it is done.
-2. **Where:** the worktree, the branch, the base commit, and the files it may change. Name what other branches hold.
+2. **Where:** the worktree, the branch, the base commit, and the exact files or folders it may change. Name what other branches hold.
 3. **Known already:** what was found or ruled out, with paths, and decisions by id or link.
 4. **Done when:** the checks that must pass, each fault that must be shown first, and what a reviewer will look hardest at.
 5. **Not in it:** the neighbouring work to leave alone.
@@ -42,36 +44,43 @@ A builder and a reviewer see the repo and their brief, and nothing of the conver
 
 - Work only in the worktree given. Read `AGENTS.md` and what it routes to for the paths you change.
 - See each fault happen before changing anything. If it does not, or the fix is worse than the fault, leave it and say so.
+- Change only the paths the brief names. When the work needs another path or an open decision, stop and report `blocked`: why, what is needed and from whom.
+- What judges the work is not the builder's to loosen: a time limit, a budget, an eval case, `scripts/lint/baseline.json`. When one is wrong, say so with the measurement, and the pull request names it under "Calls made".
 - One goal, and no behaviour beyond the brief. Every new test is shown to fail without its fix.
 - Dated decisions go in the design doc, and say only what was tested.
-- Run `npm run validate` and the related tests before the report. Run `test/budget.test.js` and `test/fontImport.test.js` alone, with two test workers at most on a shared machine.
-- No paid calls. Never read `.env` or print a key. No push, no comment or label on GitHub, no change to settings.
+- Run `npm run validate` and the related tests before the report. The two tests that measure time, `test/budget.test.js` and `test/fontImport.test.js`, run on their own, as `npm test` runs them; beside others they time the others' work. On a machine others use, two test workers at most (`npm test -- --test-concurrency=2`).
+- No paid calls. Never read `.env` or print a key. No push, no comment or label on GitHub, no change to settings, unless the brief asks for it: the lead opens the pull request.
 - Temporary files go in one folder of your own with a fixed name. Delete only what you made, by its whole literal path. Never stop a process you did not start.
-- **Report:** the head commit; each item with what failed before and what holds now; what ran, with its result; the calls you made; what you did not check.
+- **Report:** the head commit; each item with what failed before and what holds now; what ran, with its exit status and the lines that decide it; the calls you made; what you did not check, as `untested`. "All tests pass" alone is no evidence, and a report that is missing or `blocked` never merges.
 
 A reviewer gets the same kind of brief, with the head and the base, the claims to test, and no opinion on whether the change is good.
 
 ## Before a merge
 
-- **The full check runs on the branch together with the latest main,** not on the branch as it was cut. GitHub does not ask for this: two changes that pass apart can fail together. When main has moved since that run, merge it in a scratch checkout and run validate and the tests of what both sides touched.
+The lead does this once the review has approved, and before the approval is commented, since GitHub merges by itself from then on.
+
+- **`npm run check` has passed on the exact commit.**
+- **The branch still holds together with the latest main.** Two changes that pass apart can fail together. When main has moved since the branch was cut, merge both in a new worktree that is removed afterwards, and run `npm run validate` and the tests of what both sides touched. GitHub's own `check` runs on the branch merged with main as main was at the push, and again on main after each merge. That is why the ruleset does not ask for branches to be up to date ([code-rubric.md](code-rubric.md), 16 December 2026); this step is for what lands in between.
 - **A fault found twice in reviews becomes a check.** The second time, the pull request adds a lint check or a test for it, or a line to a rule file where nothing can check it.
 
 ## Releases
 
 One each week, when main has something a designer would notice.
 
-1. A pull request raises the version in `package.json` and adds the notes. It touches one of Kim's paths, so Kim's `kim-approved` is what releases it.
+1. The lead opens a pull request that raises the version and adds the notes to a file for releases in `docs/`, which the first one makes. It touches `package.json`, one of Kim's paths, so Kim's `kim-approved` is what releases it. The version is also written in `package-lock.json`, `src/store/project.js`, `src/app.js` and `src/doors/mcp.js`; the first release makes the last three follow one source, with a test.
 2. The notes are plain sentences on what a designer can do now, what was mended, and what is known to be wrong. They come from the merged pull requests, not from commit titles.
-3. The full check and every browser smoke pass on that commit.
-4. After the merge, the commit is tagged `v<version>` and a GitHub release holds the notes.
+3. `npm run check` and `npm run smoke:timing` pass on the pull request's head.
+4. After the merge, the lead waits for the checks of that commit on main, tags it `v<version>` and makes a GitHub release with the notes.
 
 While the version is below 1, a week with a new ability raises the middle number, and a week of fixes the last.
 
 ## Not solved yet
 
-- **An agent's approval cannot be told from Kim's.** Every session works under Kim's GitHub login, so the guard checks that a review line or a label is there, not who wrote it. An account for the agents is to be made; until then this stays a convention (`scripts/pr-guard.mjs`).
-- **Whether more than one builder saves time** has not been measured.
+- **An agent's approval cannot be told from Kim's.** Every session works under Kim's GitHub login, so the guard can check that the owner's account wrote a review line, but not whether that was Kim, and it does not check who added a label. An account for the agents is to be made; until then this stays a convention (`scripts/pr-guard.mjs`).
+- **Nothing compares a change with the paths its brief named,** and nothing marks a pull request that loosens a limit or the lint baseline. Review has to see both.
+- **Whether more than one builder saves time** has not been measured. A trial would compare the time to a merge, the review rounds and the faults found afterwards.
 
 ## Decisions
 
-- **2026-12-24. One builder by default, sorted issues, a brief in the repo and a weekly release (Kim took all the recommendations).** Up to three builders had run at once. On that morning ten branches waited, and two unmerged ones had changed the same save code and were joined by hand. Of the last 200 merged pull requests half merged within about 5 minutes of opening, so the wait is before that, in review. 39 of 44 open issues had no label, and the repo had no tag and no release. The builder's rules were in a temporary folder of one session.
+- **2026-12-24. How work is delivered (Kim took all seven recommendations).** One builder by default; the builder's rules and a brief in the repo; issues sorted by risk and readiness, with a fault found twice in reviews made a check; each branch tested with the latest main; an account of their own for the agents; the browser timing job made a required check ([code-rubric.md](code-rubric.md), the same day); and a weekly release. Up to three builders had run at once. On that morning ten branches waited on the Mac where they were built, three of them with a pull request, and two unmerged ones had changed the same save code and were joined by hand. Of the last 200 merged pull requests half merged within about 6 minutes of opening, so the wait is before that, in review. 39 of 44 open issues had no label, and the repo had no tag and no release. The builder's rules were in a temporary folder of one session.
+- **2026-12-24. The brief and the report follow Kim's own spec for work with several agents (22 December 2026).** Taken from it: exact paths in a brief, a `blocked` report that never merges, evidence in place of "all tests pass", `untested` for what was not tried, and that a builder does not loosen what judges it. Not taken: briefs and results as JSON files read by a merge script. The guard here reads GitHub, where the review and the checks already are, so the files would be a second record of the same thing.

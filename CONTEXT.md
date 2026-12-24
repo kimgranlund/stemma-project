@@ -12,6 +12,7 @@ Where each kind of knowledge is defined, so it is written once and linked from e
 | A word the code uses about itself | [docs/glossary.md](docs/glossary.md), checked by the `terms` lint check |
 | A recipe for a folder's usual change | that folder's `INSTRUCTIONS.md` |
 | What is open | GitHub issues and pull requests |
+| What is worked on first, a builder's brief, and a release | [docs/design/delivery.md](docs/design/delivery.md) |
 | A short operating fact | the Facts list below |
 | How threads in the Claude project work together (lanes, models, keys, asking Kim) | [INSTRUCTIONS.md](INSTRUCTIONS.md), a copy of the project's instructions |
 

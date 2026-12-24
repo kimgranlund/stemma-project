@@ -15,7 +15,7 @@ These rules add to the project description's architecture rules, settled decisio
 - One goal per thread, tied to one layer or deliverable, and titled by that goal. When work drifts into another layer, ask for a new thread instead of widening this one.
 - A thread ends in a merged PR, a published artifact or a recorded decision. It says what it produced and what is still open, and is resolved once nothing waits on it.
 - Before resolving, a thread records what it learned in one home each (code-projects:memory): decisions where the repo's rule F5 puts them, folder rules in that folder's CONTEXT.md, short operating facts in the Facts list at the end of the root CONTEXT.md (not copied into project memory), and says where in its last message.
-- At most 3 build threads run at once. One thread owns a folder, and two threads never edit the same files. A shared contract (core/, a registry, the vocabulary, a file move) merges first, in its own small PR.
+- One build thread runs at a time; when a second may start is in docs/design/delivery.md (Kim, 2026-12-24). One thread owns a folder, and two threads never edit the same files. A shared contract (core/, a registry, the vocabulary, a file move) merges first, in its own small PR.
 - Scheduled tasks only report. They never change code or settings.
 
 ## Lanes and merging (stemma-project; decided 2026-12-16)
