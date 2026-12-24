@@ -699,7 +699,7 @@ function* readUFO(tree, ufo, report, parsed, styleName, faults) {
     return right;
   };
   const metainfo = join(ufo, 'metainfo.plist'), isUFO = tree.has(metainfo);
-  if (!isUFO) passFault([...tree.keys()].some((p) => p.startsWith(`${ufo}/`)) ? metainfo : ufo, new Error(`The UFO ${ufo} is missing or has no metainfo.plist.`), faults);
+  if (!isUFO) passFault([...tree.keys()].some((p) => p.startsWith(`${ufo}/`)) ? metainfo : ufo, Object.assign(new Error(`The UFO ${ufo} is missing or has no metainfo.plist.`), { missingUFO: ufo }), faults);
   const meta = plist('metainfo.plist') ?? {}; // an empty one gives no format, which is said
   if (isUFO && !faults?.has(metainfo) && num(meta.formatVersion) !== 3) report.problems.push({ file: ufo, problem: `UFO format ${num(meta.formatVersion)}; Stemma reads UFO 3`, fix: 'Convert it with ufoLib or fontmake first.', altered: true, places: [{ kind: 'format', file: join(ufo, 'metainfo.plist'), at: ['formatVersion'], ...(meta.formatVersion == null ? {} : { was: textOfValue(meta.formatVersion) }) }] });
   // The units per em are the font's, so they are settled, and said, once every master is read (settleUnits).

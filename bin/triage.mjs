@@ -51,6 +51,7 @@ const FIX = {
   outside: 'Move the UFO into the folder that holds the designspace, and give its new place in the designspace (filename).',
   cache: 'Move the UFO into a folder with another name, and give its new place in the designspace (filename).',
   spelled: 'Write its name in the designspace as it is on the disk, letter for letter.',
+  accents: 'Copy its name from the disk into the designspace: typed by hand it can look right and still differ.',
   unread: `It cannot be mended as text: ${GOOD_COPY}, or move it out of the folder if the font does not need it.`,
   font: `Make it again where it came from (a new export or a new zip), or ${GOOD_COPY}.`,
 };
@@ -82,7 +83,7 @@ const entryText = (kind) => ({ folder: 'is a folder where a file belongs', 'brok
 /** @param {string} file @param {any} error @param {any} data its bytes, undefined when it could not be read @param {string | undefined} entry what is there in its place @returns {Stop} */
 function stopOf(file, error, data, entry) {
   const said = String(error.message);
-  if (entry) return { file, problem: entryText(entry), fix: file.endsWith('.ufo') ? FIX.folderEntry : FIX.entry };
+  if (entry) return { file, problem: entryText(entry), fix: error.missingUFO === file ? FIX.folderEntry : FIX.entry };
   if (['EACCES', 'EPERM'].includes(error.code)) return { file, problem: 'may not be read: permission denied', fix: FIX.allowed };
   if (error.code || error instanceof RangeError) return { file, problem: said, fix: FIX.unread };
   if (data == null) return { file, problem: said, fix: error.fix ?? (file === 'stemma.json' ? FIX.manifest : FIX.missing) };
@@ -101,33 +102,38 @@ function sourcesFolder(tree) {
   return dirname(typeof named === 'string' && named ? join(root ?? '', named) : findSources(paths)?.designspace ?? ''); // the designspace that is there stands in, as in readAll
 }
 
-/** A path as the disk spells it, where it takes that for the same name and Stemma does not: upper and lower case, or an accent. Null when it is spelled so, or not there. @param {string} dir @param {string} path */
-async function spelledOnDisk(dir, path) {
+/**
+ * A UFO on disk by its metainfo.plist, under the name given or one the disk takes for the same and Stemma does not: upper and
+ * lower case, or an accent. Its path as the disk spells it, or link: the first link on the way, past which nothing is looked at. Null when there is none.
+ * @param {string} dir @param {string} ufo @returns {Promise<{ path: string, link?: boolean } | null>}
+ */
+async function onDisk(dir, ufo) {
   const fold = (/** @type {string} */ s) => s.normalize('NFC').toLowerCase(), own = [];
-  for (const step of path.split('/')) {
-    const names = await readdir(resolve(dir, ...own)).catch(() => []), name = names.includes(step) ? step : names.find((n) => fold(n) === fold(step));
-    if (name === undefined) return null;
-    own.push(name);
+  for (const step of ufo.split('/')) {
+    const entries = await readdir(resolve(dir, ...own), { withFileTypes: true }).catch(() => []), entry = entries.find((e) => e.name === step) ?? entries.find((e) => fold(e.name) === fold(step));
+    if (!entry) return null;
+    own.push(entry.name);
+    if (entry.isSymbolicLink()) return { path: own.join('/'), link: true };
   }
-  return own.join('/') === path ? null : own.join('/');
+  return await lstat(resolve(dir, ...own, 'metainfo.plist')).catch(() => null) ? { path: own.join('/') } : null;
 }
 
 /**
  * Why a UFO that the open calls missing was not read, when it is not missing: it is outside the folder it is read in, a link is
  * on the way to it, it is in a folder called cache, or the disk spells its name another way. Null when it is missing.
- * @param {string} file @param {Found} found @returns {Promise<Stop | null>}
+ * @param {string} file the UFO @param {Found} found @returns {Promise<Stop | null>}
  */
 async function thereAfterAll(file, { tree, notRead, disk }) {
-  if (!file.endsWith('.ufo')) return null;
   const inTree = tree.has(join(file, 'metainfo.plist')), beyond = disk?.name ? !isFolderOf(file, disk.name) : file.startsWith('../');
   if (beyond) return { file, problem: 'is outside the folder of the designspace that lists it, and Stemma reads the UFOs in that folder only. It was not looked for', fix: FIX.outside };
   if (inTree) return isFolderOf(file, sourcesFolder(tree) || '.') ? null : { file, problem: 'is there, but outside the folder of the designspace that lists it, and Stemma reads the UFOs in that folder only. What is in it was not read', fix: FIX.outside };
-  const steps = [...file.split('/'), 'metainfo.plist'], onTheWay = steps.map((_, i) => steps.slice(0, i + 1).join('/')).find((p) => notRead.has(p));
-  if (onTheWay) return { file: onTheWay, problem: entryText(/** @type {string} */ (notRead.get(onTheWay))), fix: onTheWay.endsWith('/metainfo.plist') ? FIX.entry : FIX.folderEntry };
-  if (!disk) return null;
-  const own = disk.name ? file.slice(disk.name.length + 1) : file, spelled = await spelledOnDisk(disk.at, own);
-  if (spelled) return { file, problem: `is there under a name that is written another way (upper and lower case, or an accent): ${spelled}`, fix: FIX.spelled };
-  return /(^|\/)cache\//.test(own) && await lstat(resolve(disk.at, own, 'metainfo.plist')).catch(() => null) ? { file, problem: 'is there, but in a folder called cache, which Stemma does not read', fix: FIX.cache } : null;
+  const own = disk?.name ? file.slice(disk.name.length + 1) : file, there = disk ? await onDisk(disk.at, own) : null, path = there && join(disk?.name ?? '', there.path);
+  const entry = [join(file, 'metainfo.plist'), ...(path && there.link ? [path] : [])].find((p) => notRead.has(p));
+  if (entry) return { file: entry, problem: entryText(/** @type {string} */ (notRead.get(entry))), fix: entry === path ? FIX.folderEntry : FIX.entry };
+  if (!path || there.link) return null;
+  const alike = path.normalize('NFC') === file.normalize('NFC');
+  if (path !== file) return { file, problem: `is there under a name that is written another way: ${path}${alike ? ', which looks the same and has its accents stored in another way' : ''}`, fix: alike ? FIX.accents : FIX.spelled };
+  return /(^|\/)cache\//.test(own) ? { file, problem: 'is there, but in a folder called cache, which Stemma does not read', fix: FIX.cache } : null;
 }
 
 /** The file service of a session of its own, on projects in memory. @param {string} path */
@@ -268,7 +274,7 @@ async function answer(path, found, project, open) {
   const stops = [];
   for (const [p, err] of faults) if (!folders.some((f) => f !== p && isFolderOf(p, f))) {
     const entry = found.notRead.get(p);
-    const stop = (entry ? null : await thereAfterAll(p, found)) ?? stopOf(p, err, found.tree.get(p), entry);
+    const stop = (entry || /** @type {any} */ (err).missingUFO !== p ? null : await thereAfterAll(p, found)) ?? stopOf(p, err, found.tree.get(p), entry);
     if (!stops.some((x) => x.file === stop.file)) stops.push(stop); // one link can keep several UFOs from being read
   }
   if (!stops.length || other) {
