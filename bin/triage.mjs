@@ -10,7 +10,7 @@
 //
 // Exports: triage (the answer, as --json prints it), triageText (the same for a person).
 
-import { readFile, stat } from 'node:fs/promises';
+import { lstat, readFile, readdir, stat } from 'node:fs/promises';
 import { basename, extname, resolve } from 'node:path';
 import { openSource, readPastFaults, createNodeFS } from './host.mjs';
 import { nodeCollections } from './collections.mjs';
@@ -35,7 +35,7 @@ import { dirname, join, relative, toBytes, toText } from '../src/formats/filePat
 /** A file that stops the open: file is null when the open does not say which. line and column where the file has such a place. @typedef {{ file: string | null, problem: string, fix: string, line?: number, column?: number }} Stop */
 /** Something the open leaves out or misreads and does not say. @typedef {{ file: string, problem: string }} Unsaid */
 /** @typedef {{ path: string, opens: boolean, stops: Stop[], problems: OpeningProblem[], unsaid: Unsaid[], notes: string[] }} Triage */
-/** What there is to read. @typedef {{ tree: Map<string, any>, faults: FileFaults, notRead: Map<string, string>, disk?: string }} Found disk: the folder the paths are from, where there is one */
+/** What there is to read. @typedef {{ tree: Map<string, any>, faults: FileFaults, notRead: Map<string, string>, disk?: { at: string, name: string } }} Found disk: the folder given, where there is one, and what its paths begin with */
 
 const GOOD_COPY = 'put back a good copy, from a backup or from git';
 const FIX = {
@@ -49,6 +49,7 @@ const FIX = {
   entry: 'Put a file of that name there, with what belongs in it.',
   folderEntry: 'Put the folder itself there, with its files.',
   outside: 'Move the UFO into the folder that holds the designspace, and give its new place in the designspace (filename).',
+  cache: 'Move the UFO into a folder with another name, and give its new place in the designspace (filename).',
   spelled: 'Write its name in the designspace as it is on the disk, letter for letter.',
   unread: `It cannot be mended as text: ${GOOD_COPY}, or move it out of the folder if the font does not need it.`,
   font: `Make it again where it came from (a new export or a new zip), or ${GOOD_COPY}.`,
@@ -92,24 +93,41 @@ function stopOf(file, error, data, entry) {
   return { file, problem: (said.startsWith(file) ? said.slice(file.length).replace(/^:? /, '') : said).replace(/ at offset \d+$/, ''), fix: FIX.text, ...placeOf(error, toText(bytes)) };
 }
 
-/** Where the designspace of a font is looked for, which is the folder its UFOs are read in. @param {Map<string, any>} tree @returns {string} */
+/** The folder a font's UFOs are read in, which is the one of its designspace. @param {Map<string, any>} tree @returns {string} */
 function sourcesFolder(tree) {
   const paths = [...tree.keys()], root = findProjectRoot(paths);
-  if (root !== null) try { return dirname(join(root, JSON.parse(toText(tree.get(join(root, 'stemma.json'))) ?? '').sources.designspace)); } catch { /* a manifest at fault: the designspace that is there stands in */ }
-  return dirname(findSources(paths)?.designspace ?? '');
+  let named;
+  if (root !== null) try { named = JSON.parse(toText(tree.get(join(root, 'stemma.json'))) ?? '').sources.designspace; } catch { /* a manifest at fault */ }
+  return dirname(typeof named === 'string' && named ? join(root ?? '', named) : findSources(paths)?.designspace ?? ''); // the designspace that is there stands in, as in readAll
+}
+
+/** A path as the disk spells it, where it takes that for the same name and Stemma does not: upper and lower case, or an accent. Null when it is spelled so, or not there. @param {string} dir @param {string} path */
+async function spelledOnDisk(dir, path) {
+  const fold = (/** @type {string} */ s) => s.normalize('NFC').toLowerCase(), own = [];
+  for (const step of path.split('/')) {
+    const names = await readdir(resolve(dir, ...own)).catch(() => []), name = names.includes(step) ? step : names.find((n) => fold(n) === fold(step));
+    if (name === undefined) return null;
+    own.push(name);
+  }
+  return own.join('/') === path ? null : own.join('/');
 }
 
 /**
- * A UFO that the open calls missing and that is there: outside the folder it is read in, or under a name the disk takes for the
- * same and Stemma does not (upper and lower case, or an accent written another way). Null when it is missing.
+ * Why a UFO that the open calls missing was not read, when it is not missing: it is outside the folder it is read in, a link is
+ * on the way to it, it is in a folder called cache, or the disk spells its name another way. Null when it is missing.
  * @param {string} file @param {Found} found @returns {Promise<Stop | null>}
  */
-async function thereAfterAll(file, { tree, disk }) {
+async function thereAfterAll(file, { tree, notRead, disk }) {
   if (!file.endsWith('.ufo')) return null;
-  const inTree = tree.has(join(file, 'metainfo.plist'));
-  if (!inTree && !(disk != null && await stat(resolve(disk, file, 'metainfo.plist')).catch(() => null))) return null;
-  if (!isFolderOf(file, sourcesFolder(tree) || '.') || file.startsWith('../')) return { file, problem: 'is there, but outside the folder of the designspace that lists it, and Stemma reads the UFOs in that folder only. What is in it was not read', fix: FIX.outside };
-  return inTree ? null : { file, problem: 'is there under a name that is written another way: upper and lower case, or an accent', fix: FIX.spelled };
+  const inTree = tree.has(join(file, 'metainfo.plist')), beyond = disk?.name ? !isFolderOf(file, disk.name) : file.startsWith('../');
+  if (beyond) return { file, problem: 'is outside the folder of the designspace that lists it, and Stemma reads the UFOs in that folder only. It was not looked for', fix: FIX.outside };
+  if (inTree) return isFolderOf(file, sourcesFolder(tree) || '.') ? null : { file, problem: 'is there, but outside the folder of the designspace that lists it, and Stemma reads the UFOs in that folder only. What is in it was not read', fix: FIX.outside };
+  const steps = [...file.split('/'), 'metainfo.plist'], onTheWay = steps.map((_, i) => steps.slice(0, i + 1).join('/')).find((p) => notRead.has(p));
+  if (onTheWay) return { file: onTheWay, problem: entryText(/** @type {string} */ (notRead.get(onTheWay))), fix: onTheWay.endsWith('/metainfo.plist') ? FIX.entry : FIX.folderEntry };
+  if (!disk) return null;
+  const own = disk.name ? file.slice(disk.name.length + 1) : file, spelled = await spelledOnDisk(disk.at, own);
+  if (spelled) return { file, problem: `is there under a name that is written another way (upper and lower case, or an accent): ${spelled}`, fix: FIX.spelled };
+  return /(^|\/)cache\//.test(own) && await lstat(resolve(disk.at, own, 'metainfo.plist')).catch(() => null) ? { file, problem: 'is there, but in a folder called cache, which Stemma does not read', fix: FIX.cache } : null;
 }
 
 /** The file service of a session of its own, on projects in memory. @param {string} path */
@@ -172,6 +190,7 @@ async function readAll({ tree: given, faults: refused }, { project }) {
       if (text == null) return { faults, problems: [], notes: [...notes, `Nothing that ${file} leads to could be read without it, so there may be more.`], other: null };
       stood.add(file);
       tree = new Map(tree).set(file, text);
+      if (isManifest && paths.filter((p) => p.endsWith('.designspace')).length > 1) notes.push(`${file} could not be used, and there is more than one designspace: ${JSON.parse(text).sources.designspace} was read. If that is not the font's, look again once ${file} is mended.`);
       if (!isManifest) notes.push(`${file} could not be used, so every UFO beside it was read, also one it does not list. What is in the designspace itself was not looked at.`);
     }
   }
@@ -224,7 +243,7 @@ export async function triage(path) {
   const project = name.endsWith('.stemma');
   const read = await readPastFaults(at, project ? '' : name);
   /** @type {Found} */
-  const found = { tree: new Map(/** @type {[string, any][]} */ (read.files)), faults: read.faults, notRead: read.notRead, disk: project ? at : dirname(at) };
+  const found = { tree: new Map(/** @type {[string, any][]} */ (read.files)), faults: read.faults, notRead: read.notRead, disk: { at, name: project ? '' : name } };
   for (const p of found.tree.keys()) { const folder = AS_FOLDER.exec(p)?.[1]; if (folder) found.notRead.set(folder, 'folder'); }
   if (!found.faults.size && !isFont(name, [...found.tree.keys()])) throw new Error(`triage: ${path} holds no font: no stemma.json, designspace, UFO or .glyphspackage`);
   const open = async () => {
@@ -249,7 +268,8 @@ async function answer(path, found, project, open) {
   const stops = [];
   for (const [p, err] of faults) if (!folders.some((f) => f !== p && isFolderOf(p, f))) {
     const entry = found.notRead.get(p);
-    stops.push((entry ? null : await thereAfterAll(p, found)) ?? stopOf(p, err, found.tree.get(p), entry));
+    const stop = (entry ? null : await thereAfterAll(p, found)) ?? stopOf(p, err, found.tree.get(p), entry);
+    if (!stops.some((x) => x.file === stop.file)) stops.push(stop); // one link can keep several UFOs from being read
   }
   if (!stops.length || other) {
     const why = other ?? error;
