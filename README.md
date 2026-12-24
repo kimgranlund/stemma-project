@@ -32,6 +32,10 @@ node bin/stemma.mjs Font.stemma -e 'check all'   # the stemma binary on a .stemm
 
 `scripts/questions-smoke.cjs` checks questions and canvas threads in both themes: a question card, the thread pinned beside its numbered mark, a variant shown as the ghost, tagging with the words typed in the card, "Use B" accepting one variant and sending the answer into the chat, one click on a plain question's choice answering it, and words alone answering in your own words.
 
+## How it is built
+
+With `npm start` running, open [about.html](http://localhost:5173/about.html), or open the file from disk: the architecture in drawings made by Stemma’s own code. After a change to the sample font, the policy table, the folder manifests or the drawing code, `node scripts/build-about.mjs` draws the plates again; a test says when they are stale.
+
 ## Design system
 
 With `npm start` running, open the [live design system](http://localhost:5173/design-system/). Try a proposal on a sample glyph, inspect colour roles and follow the editor’s decisions back to their sources. [Guide ownership and browser checks](design-system/README.md).
