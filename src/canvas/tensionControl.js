@@ -8,6 +8,7 @@
 import { runOnGlyph } from '../core/compose.js';
 import { tensionTarget } from './selectionActions.js';
 import { editingInView } from '../core/scenes.js';
+import { editPlace, samePlace, commitAt } from './editPlace.js';
 
 const fmt = (n) => (Math.round(n * 100) / 100).toFixed(2);
 
@@ -19,70 +20,129 @@ export function mountTensionControl({ session, root, onStatus, signal }) {
   const input = /** @type {HTMLInputElement} */ (root.querySelector('input'));
   const label = /** @type {HTMLElement} */ (root.querySelector('[data-label]'));
   const out = /** @type {HTMLOutputElement} */ (root.querySelector('output'));
-  let target = null; // { segment, tensions, glyph, master }
-  let previewing = false;
+  /** @type {{ segment: string, tensions: number[] } | null} */
+  let target = null;
+  /**
+   * The slider pressed, or moved without a press (a key, or an assistive tool): where that began, the slider's right edge and
+   * value then, and the last value it gave with the glyph that showed. Once left, a press has ended for good, as a drag on the
+   * canvas does (issues #958, #963, #968): it keeps that value, and letting go writes it where it began. pointer: none without
+   * a press; away: another glyph or master is in view.
+   * @type {{ at: import('./editPlace.js').EditPlace, segment: string, pointer: number | undefined, right: number, start: number, value: number, shown: any, left: boolean, away: boolean } | null}
+   */
+  let drag = null;
+  /** The value the slider was last filled with. */
+  let filled = 0;
 
-  function step(v) { return { op: 'setTension', args: { segments: [target.segment], tension: v } }; }
+  const step = (/** @type {string} */ segment, /** @type {number} */ v) => ({ op: 'setTension', args: { segments: [segment], tension: v } });
+  // The root is held to the right edge, so its own text growing or shrinking leaves this where it is.
+  const right = () => root.getBoundingClientRect().right;
+  const targetNow = () => (editingInView(session.state) && session.layer ? tensionTarget(session.layer, session.state.selection) : null);
+
+  /** @param {number} [pointer] none for a key or an assistive tool */
+  function begin(pointer) {
+    if (target && !drag) drag = { at: editPlace(session), segment: target.segment, pointer, right: right(), start: filled, value: filled, shown: null, left: false, away: false };
+  }
+
+  /** Heard as it happens: the slider's curve, glyph, master or canvas left it. */
+  function follow() {
+    if (!drag) return;
+    const away = !samePlace(drag.at, editPlace(session));
+    const t = away ? null : targetNow();
+    if (!t || t.segment !== drag.segment) {
+      if (drag.pointer === undefined) { cancel(); return; } // no release will come
+      drag.left = true;
+      // The browser lets go of the thumb. Else WebKit goes on moving it with the pointer after the button is let go (seen 23 December 2026).
+      input.disabled = true;
+      input.disabled = false;
+    }
+    if (away === drag.away) return;
+    drag.away = away;
+    if (drag.shown) session.canvas.preview(away ? null : drag.shown);
+  }
 
   function preview() {
-    if (!target) return;
+    if (!drag) begin();
+    if (!drag) return;
+    // Split or a narrower window moved the slider from under the pointer: its thumb says where the pointer is on the new track.
+    if (Math.abs(right() - drag.right) >= 1) drag.left = true;
+    if (drag.left) { update(); return; }
     const v = Number(input.value);
     out.value = fmt(v);
     try {
-      const r = runOnGlyph(session.registry, session.glyph, session.state.master, step(v), { allMasters: session.state.allMasters || undefined });
-      previewing = true;
+      const r = runOnGlyph(session.registry, session.glyph, session.state.master, step(drag.segment, v), { allMasters: session.state.allMasters || undefined });
+      drag.value = v;
+      drag.shown = r.glyph;
       session.canvas.preview(r.glyph);
     } catch (err) { onStatus?.({ error: err.message }); }
   }
 
   /** End the gesture: commit when the value moved, else drop the preview. Focus goes back to the canvas. */
   function commit() {
-    if (!target || !previewing) return;
-    previewing = false;
-    const v = Number(input.value);
-    if (Math.abs(v - start) < 1e-9) session.canvas.preview(null);
-    else onStatus?.({ warnings: session.canvas.commitSteps([step(v)], 'Set tension').warnings });
+    const d = drag;
+    drag = null;
+    if (!d?.shown) return;
+    try {
+      if (Math.abs(d.value - d.start) < 1e-9) { if (!d.away) session.canvas.preview(null); }
+      else {
+        const r = commitAt(session, d.at, [step(d.segment, d.value)], 'Set tension');
+        if (r) onStatus?.({ warnings: r.warnings });
+        if (!d.left) filled = d.value; // the next change may come before update does
+      }
+    } catch (err) { if (!d.away) session.canvas.preview(null); onStatus?.({ error: err.message }); }
     input.blur();
   }
-  let start = 0; // the slider's value when the gesture began
 
-  function cancel() {
-    if (!previewing) return;
-    previewing = false;
-    session.canvas.preview(null);
-    if (target) { input.value = String(start); out.value = `${fmt(target.tensions[0])} / ${fmt(target.tensions[1])}`; }
+  /** Drop what the drag had. A press still held has ended: a finger goes on moving the slider (Chromium, 23 December 2026). */
+  function cancel(held = false) {
+    if (!drag) return;
+    const { shown, away } = drag;
+    if (held && drag.pointer !== undefined) Object.assign(drag, { shown: null, left: true });
+    else drag = null;
+    if (shown && !away) session.canvas.preview(null);
+    update();
   }
 
-  input.addEventListener('pointerdown', () => { if (!previewing) start = Number(input.value); }, { signal });
-  input.addEventListener('focus', () => { if (!previewing) start = Number(input.value); }, { signal });
+  const deaf = session.subscribe(follow);
+  signal?.addEventListener('abort', deaf, { once: true });
+  input.addEventListener('pointerdown', (e) => begin(e.pointerId), { signal });
   input.addEventListener('input', preview, { signal });
-  // A release on the starting value fires no change event: pointerup and blur end the gesture too.
-  input.addEventListener('change', commit, { signal });
-  input.addEventListener('pointerup', commit, { signal });
-  input.addEventListener('blur', commit, { signal });
-  input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); cancel(); input.blur(); } }, { signal });
+  // A key or an assistive tool is done with its change, or as the key comes up: WebKit sends no change for the value of the
+  // last one. A press is done when its own pointer lets go, which the page hears, since a slider that has gone does not (both
+  // seen 23 December 2026).
+  for (const done of ['change', 'keyup']) input.addEventListener(done, () => { if (drag && drag.pointer === undefined) commit(); }, { signal });
+  const released = (/** @type {PointerEvent} */ e) => { if (drag && e.pointerId === drag.pointer) commit(); };
+  window.addEventListener('pointerup', released, { signal });
+  window.addEventListener('pointercancel', released, { signal });
+  // A new press drops what was never let go: a press whose release went unheard, or a value with no change after it.
+  window.addEventListener('pointerdown', (e) => { if (drag && (drag.pointer ?? e.pointerId) === e.pointerId) cancel(); }, { capture: true, signal });
+  // The page hears Escape too, before the canvas does: WebKit gives a slider pressed with the mouse no focus (seen the same day).
+  // Once the slider has been left, the canvas hears it as well: another finger may be dragging there.
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !(drag || e.target === input)) return;
+    if (!drag?.left) e.stopPropagation();
+    cancel(true); input.blur();
+  }, { capture: true, signal });
 
-  return {
-    /** Follow the selection: show, refill or hide the slider. Never during its own preview. */
-    update() {
-      const s = session.state;
-      const t = editingInView(s) ? tensionTarget(session.layer, s.selection) : null;
-      // Still tuning the same curve: leave the slider alone. Anything else ends the preview first.
-      if (previewing && t && target && 'segment' in t && t.segment === target.segment) return;
-      cancel();
-      if (!t) { target = null; root.hidden = true; return; }
-      root.hidden = false;
-      if ('error' in t) {
-        target = null;
-        label.textContent = t.error;
-        input.hidden = true; out.value = '';
-        return;
-      }
-      target = t;
-      input.hidden = false;
-      label.textContent = `Tension ${t.segment}`;
-      input.value = String((t.tensions[0] + t.tensions[1]) / 2);
-      out.value = `${fmt(t.tensions[0])} / ${fmt(t.tensions[1])}`;
-    },
-  };
+  /** Follow the selection: show, refill or hide the slider. Never during its own preview. */
+  function update() {
+    if (drag?.shown && !drag.left) return;
+    const t = targetNow();
+    if (!t) { target = null; root.hidden = true; return; }
+    root.hidden = false;
+    if ('error' in t) {
+      target = null;
+      label.textContent = t.error;
+      input.hidden = true; out.value = '';
+      return;
+    }
+    target = t;
+    input.hidden = false;
+    label.textContent = `Tension ${t.segment}`;
+    const [a, b] = t.tensions; // as previewed, so the slider of an ended drag stays at what it had
+    input.value = String((a + b) / 2);
+    out.value = `${fmt(a)} / ${fmt(b)}`;
+    filled = Number(input.value);
+  }
+
+  return { update };
 }

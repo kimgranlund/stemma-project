@@ -172,6 +172,30 @@ const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
   await page.keyboard.press('v');
   void d2;
 
+  // A drag of the slider that something takes away keeps its value, for its own curve in its own master (issue #968).
+  for (const [name, away] of Object.entries({
+    'Bold with the same handle selected': (h) => { const { canvas, font } = window.stemma.session; canvas.setMaster(font.masters[1].id); canvas.setSelection([h]); },
+    Proof: () => window.stemma.session.canvas.setScene('proof'),
+    Split: () => window.stemma.session.canvas.setSplit('letter'),
+  })) {
+    const was = await page.evaluate((h) => { const s = window.stemma.session; s.canvas.setSelection([h]); return { glyph: s.state.glyph, master: s.state.master, undo: s.state.undoStack.length, others: JSON.stringify(s.font.glyphs[s.state.glyph].layers[s.font.masters[1].id]) }; }, h);
+    await page.waitForTimeout(150);
+    const slider = await page.locator('#tension-control input').boundingBox(), y = slider.y + slider.height / 2;
+    await page.mouse.move(slider.x + slider.width * 0.5, y); await page.mouse.down(); await page.mouse.move(slider.x + slider.width * 0.6, y, { steps: 3 });
+    const shown = await page.evaluate(() => { const { state } = window.stemma.session; return JSON.stringify(state.preview.data.layers[state.master].paths.map((p) => p.points.map((q) => [Math.round(q.x), Math.round(q.y)]))); });
+    await page.evaluate(([f, h]) => (0, eval)(f)(h), [`(${away})`, h]);
+    await page.waitForTimeout(150);
+    await page.mouse.move(slider.x + slider.width * 0.9, y, { steps: 3 }); await page.mouse.up();
+    await page.waitForTimeout(100);
+    const got = await page.evaluate((was) => {
+      const s = window.stemma.session, { layers } = s.font.glyphs[was.glyph];
+      return { mine: JSON.stringify(layers[was.master].paths.map((p) => p.points.map((q) => [q.x, q.y]))), others: JSON.stringify(layers[s.font.masters[1].id]), undo: s.state.undoStack.length - was.undo };
+    }, was);
+    check(got.mine === shown && got.others === was.others && got.undo === 1, `a slider's drag with ${name} brought up ends with the value it had, where it began`);
+    await page.evaluate((was) => { const s = window.stemma.session; while (s.state.undoStack.length > was.undo) s.tools.history('undo'); s.canvas.setSplit(null); s.canvas.setScene('letter'); s.canvas.setMaster(was.master); }, was);
+    await page.waitForTimeout(150);
+  }
+
   // ---- Drag an anchor with the pointer: one moveAnchor step in this master
   await page.evaluate(() => { const s = window.stemma.session; s.canvas.setGlyph('n'); s.tools.edit([{ op: 'addAnchor', args: { name: 'top', x: 250, y: 760 } }], { why: 'anchor' }); s.canvas.setSelection([]); });
   await page.waitForTimeout(100);
