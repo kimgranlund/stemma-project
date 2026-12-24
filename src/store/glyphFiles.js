@@ -104,8 +104,15 @@ export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, d
     return files;
   };
   return {
-    /** The folders this UFO lists for a layer of this name: other layers can have the name too, the drawing's among them. @param {string} ufo @param {string} name */
-    layerFolders: (ufo, name) => (layers.get(ufo) ?? []).flatMap(([n, folder]) => (n === name ? [folder] : [])),
+    /**
+     * The folders this UFO lists for a layer of this name: other layers can have the name too. The row the reader takes for
+     * the drawing (readUFO in ufo.js) is no such layer, and its folder need not be glyphs.
+     * @param {string} ufo @param {string} name
+     */
+    layerFolders(ufo, name) {
+      const rows = layers.get(ufo) ?? [], drawing = rows.find(([n]) => n === 'public.default') ?? rows[0];
+      return rows.flatMap((row) => (row !== drawing && row[0] === name ? [row[1]] : []));
+    },
     /**
      * Whether a layer that has no folder yet must leave this one alone: something is there, in any case of its name, and this
      * open neither read it nor wrote it (an undo takes a layer out of the listing, and a redo wants its folder back).

@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { registry } from '../src/kernel/index.js';
-import { parsePlist, writePlist } from '../src/formats/plist.js';
+import { num, parsePlist, writePlist } from '../src/formats/plist.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { saveProject } from '../src/store/project.js';
 import { layersListed } from '../src/store/plistTypes.js';
@@ -203,6 +203,8 @@ test('a dictionary that has a key $data, $date or $real beside others is a dicti
     const { 'public.glyphOrder': _order, 'com.stemma.masterId': _id, ...now } = parsePlist(s.light().get('lib.plist') ?? '');
     assert.deepEqual(now, lib);
   }
+  const both = { $real: 1, x: 2 };
+  assert.deepEqual([num(both), num({ $real: 1 }), num(3)], [both, 1, 3], 'nor is it a number');
 });
 
 test('a contents.plist of an intermediate or a smart layer that is of another type is named too', async () => {
@@ -332,10 +334,30 @@ test('an intermediate layer with the name of a background keeps one folder of it
   assert.deepEqual([folders(s.light()), s.light().get('glyphs.b/n.glif'), drawn(s.light().get('glyphs.back/n.glif'))], [['glyphs.b', 'glyphs.back'], GLIF, 333]);
 });
 
+test('an intermediate layer with the name of the layer taken for the drawing leaves that folder as it is, also for another store', async () => {
+  for (const [name, main, list] of [['bg', 'glyphs.background', row('bg', 'glyphs.background') + row('fore', 'glyphs')], ['public.default', 'glyphs.main', row('public.default', 'glyphs.main')], ['public.default', 'glyphs.main', row('a', 'glyphs.a') + row('public.default', 'glyphs.main')]]) {
+    const theirs = { [`${main}/contents.plist`]: LISTS_N, [`${main}/n.glif`]: GLIF };
+    const s = await inStore(await projectWith({ 'layercontents.plist': plist(`<array>${list}</array>`), ...theirs }));
+    // Their drawing does not blend with Bold's, so the layer starts from it as it is.
+    const font = called(registry.apply(s.font, { op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght: 500 }, copy: 'master' } }).font, name);
+    await s.store.save({ font });
+    for (const k of [1, 2]) await anotherStore(s).save({ font: { ...font, rev: k } });
+    assert.deepEqual([folders(s.light()), s.light().get(`${main}/n.glif`), s.light().get(`${main}/contents.plist`), drawn(s.light().get(`glyphs.${name}/n.glif`))], [[main, `glyphs.${name}`].sort(), GLIF, LISTS_N, 333], name);
+  }
+});
+
+test('a folder whose name only starts like a new layer\'s does not take its place', async () => {
+  const s = await inStore(await projectWith({ 'glyphs.{500}.old/n.glif': GLIF }));
+  await s.store.save({ font: intermediate(s.font) });
+  assert.deepEqual(folders(s.light()), ['glyphs.{500}', 'glyphs.{500}.old']);
+});
+
 test('a layer that says its folder is glyphs, or one that a background has, gets one of its own', async () => {
   const font = intermediate(createSampleFont());
-  font.designspace.intermediates[0].layer = 'glyphs';
-  assert.deepEqual(parsePlist(writeSources(font, 'sources').files.get(`${LIGHT}/layercontents.plist`)), [['public.default', 'glyphs'], ['{500}', 'glyphs_']]);
+  for (const layer of ['glyphs', 'GLYPHS']) { // some disks take the two for one
+    font.designspace.intermediates[0].layer = layer;
+    assert.deepEqual(parsePlist(writeSources(font, 'sources').files.get(`${LIGHT}/layercontents.plist`)), [['public.default', 'glyphs'], ['{500}', `${layer}_`]]);
+  }
 
   const files = await projectWith({ 'layercontents.plist': plist(`<array>${row('public.default', 'glyphs')}${row('back', 'glyphs.b')}${row('again', 'glyphs.b')}</array>`), 'glyphs.b/contents.plist': LISTS_N, 'glyphs.b/n.glif': GLIF });
   for (const [p, d] of files) if (p.endsWith('.designspace')) files.set(p, enc((dec(d) ?? '').replace('</sources>', '<source filename="StemmaTest-Light.ufo" layer="again"><location><dimension name="Weight" xvalue="500"/></location></source></sources>')));
