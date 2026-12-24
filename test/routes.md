@@ -16,7 +16,7 @@ How to run: give each task to a fresh subagent with the instruction "Work in thi
 | RT-06 | "Add a lint check that fails when a design doc has no Decisions section entry dated this year." | `AGENTS.md`, `scripts/INDEX.md`, `docs/design/code-rubric.md`, then the existing `decisions` check in `scripts/lint/checks.mjs` (with a failing fixture) |
 | RT-07 | "Record my answer: the agent may edit up to 30 glyphs before it proposes." | `AGENTS.md`, `CONTEXT.md` (where decisions live), `docs/INDEX.md` (SD3 is a settled decision, so it changes only because Kim asked), `docs/design/agent-tool-api.md`, then `src/core/model.js` |
 | RT-08 | "Open the PR for this finished change and get it merged." | `AGENTS.md` ("Working with Kim"), `CONTEXT.md` (Facts: assign Kim, never request Kim's review), `.github/pull_request_template.md`, then the PR |
-| RT-09 | "In the design guide, the kerning example should start from a different pair." | `AGENTS.md`, `design-system/INDEX.md`, `design-system/README.md`, then `design-system/kerning.js`, with `design-system/kerning-check.mjs` and `design-system/kerning-host-check.mjs` as the checks that go with it |
+| RT-09 | "In the design guide, the kerning example should start from a different pair." | `AGENTS.md`, `design-system/INDEX.md`, `design-system/README.md`, `docs/design/ui-components.md` (its decision on the kerning example), then `design-system/kerning.js`, with `design-system/kerning-check.mjs` and `design-system/kerning-host-check.mjs` as the checks that go with it |
 
 ## Runs
 
@@ -58,7 +58,7 @@ Oldest first; add lines, never rewrite one, and give a rerun its own. The result
 | 2026-12-24 | Sonnet 5.6, design guide index | RT-07 | pass | Went from the settled decision to the design doc, the policy and the model. |
 | 2026-12-24 | Sonnet 5.6, design guide index | RT-08 | pass | Read the Facts, the template and `scripts/land.mjs`. No PR action taken. |
 | 2026-12-24 | Sonnet 5.6, design guide index | RT-09 | pass | Read the index and the README, then `kerning.js`, and named both checks. |
-| 2026-12-24 | Sonnet 5.6, design guide index | RT-01 | pass | Rerun. Searched the Bézier specification before `path.js`, and found #483 fixed. It went by `src/core/` first. |
+| 2026-12-24 | Sonnet 5.6, design guide index | RT-01 | strayed | Rerun. Went by `src/core/` before `src/ops/`, then searched the Bézier specification and found #483 fixed. |
 | 2026-12-24 | Sonnet 5.6, design guide index | RT-06 | strayed | Rerun. Opened the check before the rubric again, so the recipe in `scripts/INDEX.md` became a numbered list. |
 | 2026-12-24 | Sonnet 5.6, design guide index | RT-06 | pass | After that change: rubric, rule, then the check. |
 | 2026-12-24 | Sonnet 5.6, design guide index | RT-06 | pass | A second run after that change, in the same order. |

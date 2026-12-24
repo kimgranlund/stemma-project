@@ -4,7 +4,7 @@ An agentic type design editor, modelled on Glyphs, that runs in the browser. Eve
 
 ## Before you change anything
 
-1. Follow the folder route below. For the design system, read its `README.md` for how to run and verify the guide. For other folders, read their `INDEX.md`. Each index says what each file is, what to read first, and, where a folder has them, links its `CONTEXT.md` (which files define the folder's domain, then generated links to where its words, rules and decisions live) and its `INSTRUCTIONS.md` (the recipe for its usual change). Read those too.
+1. Follow the folder route below and read that folder's `INDEX.md`. Each index says what each file is, what to read first, and, where a folder has them, links its `CONTEXT.md` (which files define the folder's domain, then generated links to where its words, rules and decisions live) and its `INSTRUCTIONS.md` (the recipe for its usual change). Read those too.
 2. When you record Kim's answer about a settled decision, start with [the context map](CONTEXT.md) and find its row in [the table](docs/INDEX.md#settled-decisions). Before proposing any edit, open the relevant design doc under **Recorded in**, then open the implementation files under **Held by** and verify the current behavior.
 3. Read the design doc the index names in `docs/design/`. Decisions there are dated; add yours to its Decisions section in the same PR.
 4. Read the Facts list at the end of [CONTEXT.md](CONTEXT.md) before you open a PR or touch the environment; add a fact you learn there, dated and sourced.
