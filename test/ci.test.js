@@ -947,7 +947,8 @@ test('a number the opening could not read fails a CI export of what is built fro
   const glyph = await handChanged((t) => t, { glyph: (t) => t.replace(/ x="\d+"/, ' x="1e999"') });
   glyph.fails('export otf', NOT_READ, 'was 1e999 and is now 0');
   const rule = await handChanged(intoDesignspace('<rules><rule name="R"><condition name="Weight" maximum="6OO"/><sub name="n" with="o"/></rule></rules>'));
-  rule.fails('export otf', NOT_READ, 'the maximum of its condition on Weight was 6OO');
+  // Only an instance's place is excepted where the fonts are asked for by name.
+  for (const line of ['export otf', 'export otf --only Bold']) rule.fails(line, NOT_READ, 'the maximum of its condition on Weight was 6OO');
   // Two are both named.
   const two = await handChanged((t) => minimumOf('3OO')(t).replace(/ maximum="700"/, ' maximum="7OO"'));
   two.fails('export otf', 'its minimum was 3OO', 'its maximum was 7OO', 'Mend them');
@@ -973,6 +974,10 @@ test('an instance with no readable place is judged as an instance; one that foll
   alone.fails('export otf', 'Instance Wide has a place on Weight (wght) that is not a number');
   alone.fails('export glyphs', NOT_READ, 'the instance Wide: its place on Weight was 5OO');
   for (const line of ['export otf --only Mid', 'export otf --masters']) await alone.passes(line);
+  // The second of two dimensions for one axis gives the place, so nothing stands in for the first.
+  const twice = await handChanged(midAndWide('', bad.replace('</location>', '<dimension name="Weight" xvalue="600"/></location>')));
+  twice.fails('export otf', NOT_READ);
+  await twice.passes('export otf --only Wide');
   const links = '<lib><dict><key>com.stemma.designspace</key><dict><key>links</key><dict><key>inst2</key><string>m-bold</string></dict></dict></dict></lib>';
   const follows = await handChanged((t) => intoDesignspace(links)(midAndWide('', bad)(t)));
   for (const line of ['export otf', 'export otf --only Mid']) follows.fails(line, NOT_READ, 'it has the place of Bold, the master it follows');
