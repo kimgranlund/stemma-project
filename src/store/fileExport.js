@@ -75,7 +75,7 @@ export function brokenPlacementNotes(font) {
  * @param {{ store: any, session: any, tell: (message: string) => void, download: (bytes: Uint8Array, fileName: string) => unknown, now: () => number, saved: ReturnType<typeof import('./fileSave.js').saveState>, proof: ReturnType<typeof import('./proofSamples.js').proofSamples>, projectId: () => string | null }} parts
  */
 export function exportTools({ store, session, download, now, saved, proof, projectId, tell }) {
-  const { dirty, save } = saved;
+  const { unstored: dirty, save } = saved; // an export builds from the browser's copy, so a linked folder that is behind does not stop it
 
   const formats = { ...EXPORT_FORMATS };
 

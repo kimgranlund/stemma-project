@@ -27,7 +27,7 @@ class FakeWindow extends EventTarget {
 function setup() {
   const session = createSession({ font: createSampleFont(), glyph: 'n' });
   const store = createProjectStore(createMemoryFS());
-  const files = createFileService({ store, session });
+  const files = createFileService({ store, session, download: () => {} });
   const win = new FakeWindow();
   const asked = mountAskBeforeLeaving({ session, dirty: files.dirty, win });
   let width = 600;
@@ -81,6 +81,49 @@ test('a save that is still running or has failed still asks, and so does an edit
   store.save = real;
   await files.save();
   assert.deepEqual([win.leave(), win.count], [false, 0]);
+});
+
+test('a linked folder that a save did not reach still asks, until one reaches it, and does not stop an export', async () => {
+  const { session, store, files, win, edit } = setup();
+  let reachable = true;
+  store.syncLinked = async () => { if (!reachable) throw new Error('The folder was moved'); return { written: [], conflicts: [] }; };
+  edit();
+  await files.link({ name: 'Fonts' });
+  assert.deepEqual([win.leave(), win.count], [false, 0], 'linked and synced');
+
+  for (const save of [() => files.save(), () => runCommand(session, 'save'), () => session.tools.project({ action: 'save' })]) {
+    edit();
+    reachable = false;
+    await assert.rejects(save(), /The folder was moved/);
+    assert.deepEqual([files.dirty(), win.leave(), win.count], [true, true, 1], 'the folder has the older font, and opening it would replace the browser\'s copy');
+    await assert.rejects(files.open({ project: 'Stemma Test' }), /unsaved changes/);
+    assert.ok((await files.export({ format: 'zip', direct: true, caller: 'person' })).exported, 'an export reads the browser\'s copy');
+    await assert.rejects(save(), /The folder was moved/);
+    assert.equal(win.leave(), true, 'a second save that fails, with nothing new to write to the browser');
+    reachable = true;
+    await save();
+    assert.deepEqual([files.dirty(), win.leave(), win.count], [false, false, 0], 'the folder has it');
+  }
+  reachable = false;
+  await assert.rejects(files.save(), /The folder was moved/);
+  assert.deepEqual([files.dirty(), win.leave()], [false, false], 'nothing had changed, so the folder is not behind');
+
+  // A link to another folder that fails: the browser's copy is saved, and the folder linked before does not have it.
+  edit();
+  await assert.rejects(files.link({ name: 'Other' }), /The folder was moved/);
+  assert.deepEqual([files.linked?.name, win.leave(), win.count], ['Fonts', true, 1]);
+  reachable = true;
+  await files.save();
+  assert.deepEqual([win.leave(), win.count], [false, 0]);
+});
+
+test('a first link that fails leaves a saved font with no question', async () => {
+  const { store, files, win, edit } = setup();
+  store.syncLinked = async () => { throw new Error('The folder was moved'); };
+  edit();
+  assert.equal(win.leave(), true);
+  await assert.rejects(files.link({ name: 'Fonts' }), /The folder was moved/);
+  assert.deepEqual([files.linked, win.leave(), win.count], [null, false, 0]);
 });
 
 test('a listener left on asks nothing once the work is saved, and dispose ends it', () => {
