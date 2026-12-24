@@ -80,15 +80,16 @@ jobs:
           persist-credentials: false
           fetch-depth: 2 # the commit it is merged onto, for the scope
 
+      - name: Can this change what a browser shows?
+        id: scope # with the runner's own Node
+        run: node scripts/ci-scope.mjs HEAD^1 | tee -a "$GITHUB_OUTPUT"
+
       - name: Set up Node
+        if: steps.scope.outputs.app != 'false'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
-
-      - name: Can this change what a browser shows?
-        id: scope
-        run: node scripts/ci-scope.mjs HEAD^1 | tee -a "$GITHUB_OUTPUT"
 
       - name: Install dev dependencies
         if: steps.scope.outputs.app != 'false'
@@ -120,14 +121,15 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
+      - name: Can this change what a browser shows?
+        id: scope # with the runner's own Node
+        run: node scripts/ci-scope.mjs HEAD^1 | tee -a "$GITHUB_OUTPUT"
+
       - name: Set up Node
+        if: steps.scope.outputs.app != 'false'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-
-      - name: Can this change what a browser shows?
-        id: scope
-        run: node scripts/ci-scope.mjs HEAD^1 | tee -a "$GITHUB_OUTPUT"
 
       - name: Check out the revision under review
         if: steps.scope.outputs.app != 'false'

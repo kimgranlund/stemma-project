@@ -3,7 +3,7 @@
 # pull request's head commit: success once its review is done (the reviewer's
 # approval of that exact commit, or none for a small Quick change) and, for a
 # change only Kim merges, once Kim has added the kim-approved label. The main
-# ruleset requires `pr-guard` beside `check`, so auto-merge waits for both.
+# ruleset requires `pr-guard` beside `check` and `timing`, so auto-merge waits for all.
 #
 # Every trigger runs this file and the guard from the default branch, never from
 # the pull request, and it never checks out or runs the pull request's code, so

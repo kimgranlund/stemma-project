@@ -9,7 +9,7 @@ import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 /** What no browser job loads. The chat's prompt and skills are Markdown too, and are the app. */
-const NOT_APP = [/^docs\//, /^evals\//, /^\.claude\//, /^test\/[^/]+\.test\.js$/, /^[^/]+\.md$/, /^(?!gateway\/|design-system\/).*\/?(INDEX|CONTEXT|INSTRUCTIONS)\.md$/];
+const NOT_APP = [/^docs\//, /^evals\//, /^\.claude\//, /^test\/[^/]+\.test\.js$/, /^[^/]+\.md$/, /^(?!gateway\/|design-system\/)(.*\/)?(INDEX|CONTEXT|INSTRUCTIONS)\.md$/];
 
 /** @param {string} nameStatus the output of git diff --name-status -z --no-renames @returns {boolean} */
 export function changesApp(nameStatus) {

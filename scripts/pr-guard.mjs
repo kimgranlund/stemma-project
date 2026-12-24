@@ -4,9 +4,9 @@
 // commit status `pr-guard` on the head commit (.github/workflows/pr-guard.yml;
 // the lanes are in docs/design/code-rubric.md, Decisions of 16 December 2026, and who
 // reviews what in those of 23 December 2026).
-// `pr-guard` is a required status in the main ruleset, beside `check`, so a
-// thread switches auto-merge on when it opens a pull request and GitHub merges
-// it once both are green. While it waits for a reviewer or Kim the status is pending.
+// `pr-guard` is a required status in the main ruleset, beside `check` and
+// `timing`, so a thread switches auto-merge on when it opens a pull request and
+// GitHub merges it once all three are green. While it waits for a reviewer or Kim the status is pending.
 // A new push has no `pr-guard` status until the guard runs on it, and both
 // approvals are tied to a head commit, so neither carries over to a commit it
 // did not see. Threads act as Kim's GitHub account, so the approvals are
@@ -191,6 +191,7 @@ export function decide({ body, files, comments, labels, headSha, kimSeenAt: seen
       steers.length > 0 && `it changes ${steers.join(', ')}`,
       files.some((f) => f.previous || f.status === 'renamed') && 'it moves a file',
       files.some((f) => f.binary) && 'it changes a binary file',
+      files.some((f) => f.loosened) && 'it loosens a limit',
     ].filter(Boolean);
     if (why.length) { lane = 'standard'; notes.push(`Not Quick: ${why.join('; ')}. It is Standard.`); }
   }
