@@ -97,6 +97,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `kerningTidy.test.js` | tidyKerning (Glyphs' Clean Up and Compress) and transformKerning from (Glyphs' copy and paste between masters). |
 | `keyed.test.js` | Tests `src/canvas/keyed.js`. |
 | `keymap.test.js` | The canvas keyboard map (src/canvas/keymap.js) against Glyphs' shortcuts, as compared in the Keyboard shortcuts section of docs/design/bezier-editor-spec.md: no DOM, a key event's … |
+| `land.test.js` | scripts/land.mjs: what stops a push that GitHub's guard would hold, or that nobody checked or reviewed. |
 | `layout.test.js` | The pane fit and the saved widths (src/ui/layout.js; docs/design/screen-layout.md, 21 December 2026): a window holds the panes full, slim or floating, a width the person dragged … |
 | `letterRecipeSet.test.js` | A lettering system written wholly as recipes (src/core/letterRecipes.js): the Create capitals (E F H I L T A D R O) and the Happy lowercase (m n h u o a p), in the spec the fit … |
 | `letterRecipes.test.js` | Letter recipes (src/core/letterRecipes.js, docs/design/lettering-seeds.md "Letters as a system"): a letter as parts at named positions and as a relation to another letter, so one … |

@@ -39,6 +39,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `inspector-smoke.cjs` | Masters scene inspector smoke test (GitHub issue #65, docs/design/masters-and-axes.md). |
 | `intermediates-smoke.cjs` | Intermediate layers on the canvas smoke test (GitHub issue #251, docs/design/masters-and-axes.md). |
 | `kb-coverage.mjs` | Which of our operations link to an operation concept in the prototype's sourced ontology (kimgranlund/stemma-prototype), and which prototype operations nothing here implements yet. |
+| `land.mjs` | From a finished branch to a merged pull request, one push each (docs/design/delivery.md). |
 | `layout-smoke.cjs` | Screen layout smoke test (docs/design/screen-layout.md). |
 | `lettering-fit.mjs` | Run `system fit` on Kim's lettering pieces (#386, docs/design/lettering-seeds.md): the Create capitals and the Happy lowercase, drawn from the recipe set in … |
 | `lettering-strokes.mjs` | Run `reference strokes` on Kim's five lettering pieces (#339, docs/design/glyph-creation.md) and count what `check` finds in the outline addStroke draws: zero handles, handles … |
