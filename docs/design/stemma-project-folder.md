@@ -88,7 +88,7 @@ Existing UFO repositories can be opened in linked mode. There, `stemma.json` poi
   "id": "01JF6ZQ8V3K9T2M4N7P5R1S0AB",
   "name": "Atlas",
   "created": "2026-12-11T16:34:00Z",
-  "createdWith": "Stemma 0.1.0",
+  "createdWith": "Stemma 0.2.0",
   "sources": { "designspace": "sources/Atlas.designspace" },
   "locale": "en",
   "history": { "commit": true, "keepSessionsDays": 90 }

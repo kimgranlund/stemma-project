@@ -11,7 +11,10 @@ const read = (/** @type {string} */ p) => readFile(new URL(`../${p}`, import.met
 test('the app, package.json and its lock have one version, and the newest release notes are for it', async () => {
   const lock = JSON.parse(await read('package-lock.json'));
   assert.deepEqual([JSON.parse(await read('package.json')).version, lock.version, lock.packages[''].version, APP_VERSION], [VERSION, VERSION, VERSION, `Stemma ${VERSION}`]);
-  assert.equal((await read('docs/releases.md')).match(/^## (\S+), \d{1,2} \w+ \d{4}$/m)?.[1], VERSION);
+  // The first heading, whatever its form: one that is written otherwise fails here and is not passed over.
+  const newest = (await read('docs/releases.md')).match(/^## .*$/m)?.[0] ?? '';
+  assert.match(newest, /^## \d+\.\d+\.\d+, \d{1,2} [A-Z][a-z]+ \d{4}$/);
+  assert.equal(newest.slice(3).split(',')[0], VERSION);
 });
 
 test('what the app says of itself comes from there: a problem report, and the MCP server', async () => {
