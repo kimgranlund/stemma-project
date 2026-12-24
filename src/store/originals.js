@@ -17,6 +17,7 @@ import { problemIds } from '../core/problemIds.js';
 import { ulid } from '../core/ids.js';
 import { mergeQueues } from '../vocab/queue.js';
 import { lostItems, itemsNoPlaceExplains } from './lostItems.js';
+import { isText } from './plistTypes.js';
 import { createSampleBook, SAMPLES_FILE, BUILDS_FILE } from './samples.js';
 
 /** @typedef {import('../core/problemIds.js').ProblemPlace} ProblemPlace */
@@ -65,12 +66,17 @@ export const countOriginals = (paths) => [...paths].filter((p) => KEPT_FILE.test
  *   font: as the open read it, until a save lands; null when it is to be read again
  *   token: the save token on disk when that font was read, or when the last save landed. Another one says that somebody else saved
  *   settled: the paths a save of this open has written, found as it would write them, or removed: they lose nothing more
+ *   layersRead: the folders of the intermediate layers it read, from the sources folder: the font may have them again (#935)
  *   untold: what saves kept that no answer has said
  *   renamed: files that a save has given another name to make room for the folder, until a save lands
  * @param {any} font @param {string | null} token
- * @returns {{ font: any, token: string | null, settled: Set<string>, untold: Kept | null, renamed: [string, string][] }}
+ * @returns {{ font: any, token: string | null, settled: Set<string>, layersRead: Set<string>, untold: Kept | null, renamed: [string, string][] }}
  */
-export const openedState = (font, token) => ({ font, token, settled: new Set(), untold: null, renamed: [] });
+export function openedState(font, token) {
+  const dirs = new Map(font?.masters?.map((/** @type {any} */ m) => [m.id, m.ufo?.dir])), read = new Set();
+  for (const { master, layer } of font?.designspace?.intermediates ?? []) if (layer != null && dirs.get(master) != null) read.add(join(dirs.get(master), layer));
+  return { font, token, settled: new Set(), layersRead: read, untold: null, renamed: [] };
+}
 
 /** Two counts as one. @param {Kept | null} a @param {Kept | null} b @returns {Kept | null} */
 export const addKept = (a, b) => (a && b ? { files: a.files + b.files, checked: a.checked && b.checked, ...(a.renamed || b.renamed ? { renamed: [...a.renamed ?? [], ...b.renamed ?? []] } : {}) } : a ?? b);
@@ -209,7 +215,6 @@ async function placesToRecord({ fs, root, existing, altered, dropped }) {
 /** A file in originals/, or null when it cannot be read: a save goes on whatever is there. @param {{ read: (path: string) => Promise<Uint8Array | null> }} fs @param {string} path */
 const readable = (fs, path) => fs.read(path).catch(() => null);
 
-const isText = (/** @type {any} */ v) => typeof v === 'string';
 const isPlace = (/** @type {any} */ p) => isText(p?.kind) && isText(p.file) && Array.isArray(p.at) && p.at.every((/** @type {any} */ x) => isText(x) || Number.isFinite(x)) && (p.was === undefined || isText(p.was));
 const isSettled = (/** @type {any} */ s) => isText(s?.id) && isText(s.t) && typeof s.settled === 'boolean';
 /** Whether a file is a record as this one writes it, as far as a save reads one. @param {any} r */

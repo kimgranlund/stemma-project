@@ -27,6 +27,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `originals.js` | What a save would lose of the files on disk, kept in the project's originals/ folder (docs/design/originals.md). |
 | `originalsJoin.js` | Two or more copies of a project's originals/ folder made one (docs/design/originals.md, "The folder"): the store's and the linked folder's at each sync (storeLinked.js), and an … |
 | `places.js` | The places of the problems an open found (src/core/problemIds.js), from the reader that made each to the open font. |
+| `plistTypes.js` | What a UFO's plists hold where the format has another type: a list for a dictionary, a text for a number. |
 | `project.js` | The .stemma project folder: save and load a font with its settings and history, on any adapter from fs.js. |
 | `proofSamples.js` | Saved proof samples and the receipts of built fonts, in the files service: the sample book (samples.js) of the open project, the bytes of the last build kept in memory, the sample … |
 | `reopenCache.js` | The reopen cache of a large project: the files under its sources folder, end to end in a few part files, so an open reads those instead of every .glif … |

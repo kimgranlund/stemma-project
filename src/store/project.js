@@ -377,7 +377,9 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
     glifOf.set(made.bytes, made);
     return made.bytes;
   };
-  const place = { fs, root, existing, disk, now };
+  // No token where there was one: the folder is another copy, and what this open wrote is not in it.
+  const ours = originals?.opened.token != null && tokenOnDisk == null ? null : originals?.opened, sources = sourcesDirOf(font, root);
+  const place = { fs, root, existing, disk, now, isOurs: (/** @type {string} */ folder) => !!ours && (ours.settled.has(join(folder, 'contents.plist')) || ours.layersRead.has(relative(sources, folder))) };
   const { files, sourcesDir, ufoDirs, manifest, onDisk } = await fontFiles(font, { ...place, glif });
   const ofFont = new Set(files.keys());
   const nextDirs = withUfoDirs(font, ufoDirs);
@@ -486,7 +488,7 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   const written = [...changes.keys()];
   const opened = originals?.opened;
   // No token where there was one: the folder is another copy than the one this open has saved to (an import of the same project).
-  if (opened?.token != null && tokenOnDisk == null) opened.settled.clear();
+  if (opened?.token != null && tokenOnDisk == null) { opened.settled.clear(); opened.layersRead.clear(); }
   const asRead = async () => {
     // Held since the open, unless somebody else has saved since. Read again, it is read from what this save has in memory.
     const now = { ...fs, list: async () => [...existing], read: async (/** @type {string} */ p) => (!existing.has(p) ? null : (same.has(p) ? bytes.get(p) : replaced.get(p)) ?? fs.read(p)) };
@@ -547,9 +549,9 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
 /**
  * What a save writes from the font itself: the designspace and its UFOs, stemma.json and the settings. Nothing is written.
  * @param {any} font
- * @param {{ fs: any, root: string, existing: Set<string>, disk: Map<string, Uint8Array> | null, now: number, glif: (g: any, layer: any, opts: { isDefault: boolean }) => any }} place
+ * @param {{ fs: any, root: string, existing: Set<string>, disk: Map<string, Uint8Array> | null, now: number, isOurs: (folder: string) => boolean, glif: (g: any, layer: any, opts: { isDefault: boolean }) => any }} place
  */
-async function fontFiles(font, { fs, root, existing, disk, now, glif }) {
+async function fontFiles(font, { fs, root, existing, disk, now, isOurs, glif }) {
   const sourcesDir = sourcesDirOf(font, root);
   // A master with no folder yet gets a free one. The disk is asked, since a save that trusts what it remembers lists nothing.
   const settled = new Set(font.masters.map((m) => ownUfoDir(font, m)?.toLowerCase()).filter(Boolean)).size === font.masters.length;
@@ -558,8 +560,8 @@ async function fontFiles(font, { fs, root, existing, disk, now, glif }) {
   // A folder with no file in it is nobody's: a save undone before its journal was ready leaves its new folders empty.
   if (!settled) for (const p of await fs.children(sourcesDir)) if (!p.endsWith('/') || await holdsFile(fs, join(sourcesDir, p.slice(0, -1)))) inSources.add(p.replace(/\/$/, '').toLowerCase());
   const ufoDirs = ufoDirsOf(font, (dir) => inSources.has(dir.toLowerCase()));
-  const onDisk = await glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs: ufoDirs.values(), disk });
-  const { files, designspace } = writeSources(font, sourcesDir, { ufoDirs, glif, takenIn: onDisk.takenIn, mayKeepName: onDisk.mayKeepName });
+  const onDisk = await glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs: ufoDirs.values(), disk, isOurs });
+  const { files, designspace } = writeSources(font, sourcesDir, { ufoDirs, glif, takenIn: onDisk.takenIn, mayKeepName: onDisk.mayKeepName, layerFolders: onDisk.layerFolders, isFolderTaken: onDisk.isFolderTaken });
   const manifest = manifestOf(font.project?.manifest ?? {}, font, relative(root, designspace), now);
   files.set(join(root, 'stemma.json'), json(manifest));
   const { fontSettings, agentSettings, treatments } = settingsFiles(font);

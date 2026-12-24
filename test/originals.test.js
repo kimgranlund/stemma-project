@@ -181,19 +181,22 @@ test('a file that a later save is the first to replace: its own reader says what
   }
 });
 
+/** The font with a smart layer for n in Light, as it is drawn there. @param {any} font */
+const smart = (font) => ({ ...font, glyphs: { ...font.glyphs, n: { ...font.glyphs.n, smartLayers: { 'm-light': [{ ...structuredClone(font.glyphs.n.layers['m-light']), smartId: 's1' }] } } } });
+
 test('a file of the font that the first save leaves alone is compared when a later one writes it', async () => {
-  // A layer folder that layercontents.plist does not list is not read, and a save leaves it, until an intermediate layer has its name.
-  const layer = `${LIGHT}glyphs.{500}/`, list = '<plist version="1.0"><dict><key>n</key><string>n.glif</string></dict></plist>', glif = '<glyph name="n" format="2"><advance width="500"/><note>mine</note></glyph>';
+  // A smart layer's folder that layercontents.plist does not list is not read, and a save leaves it, until the font has a smart layer: its name is fixed.
+  const layer = `${LIGHT}glyphs.com.stemma.smart.1/`, list = '<plist version="1.0"><dict><key>n</key><string>n.glif</string></dict></plist>', glif = '<glyph name="n" format="2"><advance width="500"/><note>mine</note></glyph>';
   const root = createMemoryFS(), store = createProjectStore(root, { remember: true, locks: null });
   const { font, projectId } = await store.importFiles({ files: [...await files({ [`${layer}contents.plist`]: () => list, [`${layer}n.glif`]: () => glif })] });
   const on = (/** @type {string} */ p) => dec(root.files.get(`projects/${projectId}/${ROOT}/${layer}${p}`));
   assert.equal((await store.save({ font })).originals, null);
   assert.deepEqual([on('contents.plist'), on('n.glif')], [list, glif]);
-  const { font: more } = registry.apply(font, { op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght: 500 } } });
-  const { originals: kept } = await store.save({ font: more });
-  assert.notEqual(on('n.glif'), glif);
-  assert.ok([...originals(inStore(root, projectId)).kept.values()].map(dec).includes(glif));
-  assert.ok(kept?.files);
+  const { originals: kept } = await store.save({ font: smart(font) });
+  assert.notEqual(on('contents.plist'), list);
+  assert.equal(on('n.glif'), glif, 'a drawing there is written over by nothing');
+  assert.deepEqual([...originals(inStore(root, projectId)).kept.values()].map(dec), [list]);
+  assert.equal(kept?.files, 1);
 });
 
 /** What each file of a font has in it that Stemma does not keep. @param {string} p @param {string} t */
@@ -422,7 +425,7 @@ test('a save that lands after another project opened marks nothing of that one: 
 
 test('the font as read is let go when a save lands and when another project opens, and what was settled when the project is removed', async () => {
   // A second read of the files would fail, so a save that cannot tell what it loses has read them again.
-  const layer = `${LIGHT}glyphs.{500}/`;
+  const layer = `${LIGHT}glyphs.com.stemma.smart.1/`;
   const open = async () => {
     const root = createMemoryFS(), store = createProjectStore(root, { locks: null });
     const r = await store.importFiles({ files: [...await files({ [N]: COMMENT, [`${layer}contents.plist`]: () => '<plist version="1.0"><dict><key>n</key><string>n.glif</string></dict></plist>', [`${layer}n.glif`]: () => '<glyph name="n" format="2"><note>mine</note></glyph>' })] });
@@ -431,8 +434,7 @@ test('the font as read is let go when a save lands and when another project open
   const landed = await open();
   assert.equal((await landed.store.save({ font: landed.font })).originals?.checked, true);
   landed.root.files.set(`${landed.at}settings/agent.json`, enc('{torn'));
-  const more = registry.apply(landed.font, { op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght: 500 } } }).font;
-  assert.equal((await landed.store.save({ font: more })).originals?.checked, false, 'after a save');
+  assert.equal((await landed.store.save({ font: smart(landed.font) })).originals?.checked, false, 'after a save');
 
   const left = await open();
   left.root.files.set(`${left.at}settings/agent.json`, enc('{torn'));
