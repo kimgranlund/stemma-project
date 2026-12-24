@@ -1636,6 +1636,27 @@
    ]
   },
   {
+   "id": "autonomy-accept-kerning-changed-since",
+   "category": "autonomy",
+   "request": "Propose kerning n and o to -50, kern them to -20 yourself, then accept: your value stays and the proposal waits.",
+   "calls": [
+    "propose setKerningPair first=n second=o value=-50",
+    "edit setKerningPair first=n second=o value=-20",
+    "accept"
+   ],
+   "expect": [
+    {
+     "error": "the kerning of n o changed since it was proposed.*still open"
+    },
+    {
+     "kerning": "n/o",
+     "master": "Light",
+     "value": -20,
+     "afterError": true
+    }
+   ]
+  },
+  {
    "id": "autonomy-partial-accept-keeps-components",
    "category": "autonomy",
    "request": "Propose a shared part that n places, then accept only n.",
