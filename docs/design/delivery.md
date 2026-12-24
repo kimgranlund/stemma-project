@@ -72,7 +72,7 @@ To open the pull request, `node scripts/land.mjs open` takes the title, the body
 
 One each week, when main has something a designer would notice.
 
-1. The lead opens a pull request that raises the version and adds the notes to a file for releases in `docs/`, which the first one makes. It touches `package.json`, one of Kim's paths, so Kim's `kim-approved` is what releases it. The version is also written in `package-lock.json`, `src/store/project.js`, `src/app.js` and `src/doors/mcp.js`; the first release makes the last three follow one source, with a test.
+1. The lead opens a pull request that raises the version and adds the notes to [releases.md](../releases.md). It touches `package.json`, one of Kim's paths, so Kim's `kim-approved` is what releases it. The version is also in `package-lock.json` and `src/core/version.js`, which the app reads; `test/version.test.js` holds them and the newest notes to one number.
 2. The notes are plain sentences on what a designer can do now, what was mended, and what is known to be wrong. They come from the merged pull requests, not from commit titles.
 3. `npm run check` and `npm run smoke:timing` pass on the pull request's head.
 4. After the merge, the lead waits for the checks of that commit on main, tags it `v<version>` and makes a GitHub release that links to the notes.
@@ -87,6 +87,7 @@ While the version is below 1, a week with a new ability raises the middle number
 
 ## Decisions
 
+- **2026-12-24. The first release is 0.2.0.** 0.1.0 was the number since the start and was never released, and this week brought new abilities. The app reads its version from `src/core/version.js`, since a browser cannot import `package.json` without a build step.
 - **2026-12-24. The lead's scripts are `scripts/land.mjs` (Kim's choice below).** They were four files in one session's temporary folder. What a person had to remember is refused now: a review line that the last block of the reviewer's answer does not give for this commit in the exact form, a push of a commit nobody checked, and one that does not merge. Who has to review is asked of the guard's own function. It cannot tell a reviewer's answer from one typed by hand, and the guard on GitHub still decides.
 - **2026-12-24. The guard asks for Kim's label when a change loosens what judges it (Kim).** `scripts/loosened.mjs` compares whole files at the merge base and the head: the tests and smokes that hold a time to a limit, the eval cases and the tolerance of one that names none, the runs that may drift, and the lint baseline. Its text does not tell for certain whether a line is looser, so one that is gone or reads otherwise counts, a tighter one too.
   - **In a file that only judges** (`test/budget.test.js`, the timing smokes and what runs them) every line of code counts. **In a test file that does more** only a line that holds something to a limit does. A test that is skipped counts in both. A new test, limit, smoke or case never does.

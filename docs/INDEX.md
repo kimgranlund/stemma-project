@@ -27,6 +27,7 @@ Kim's settled decisions, from the project instructions; reopen one only if Kim a
 | `editor.png` | An image shown in `README.md`. |
 | `glossary.md` | The words the code and its docs use about themselves, one meaning each. |
 | `ink-traps.png` | An image shown in `README.md`. |
+| `releases.md` | What each version of Stemma brought, in a designer's words, the newest first. |
 | `screen.png` | An image shown in `README.md`. |
 
 ### `design/`

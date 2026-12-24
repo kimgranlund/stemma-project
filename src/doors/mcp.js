@@ -26,6 +26,8 @@
 // SEP-2575). This server relies on no client capability, so it never answers -32021
 // (MissingRequiredClientCapability); it checks only that the field is there and is an object.
 
+import { VERSION } from '../core/version.js';
+
 /** The modern revisions served, newest first. */
 export const MODERN_VERSIONS = Object.freeze(['2026-07-28']);
 /** The legacy (initialize) revisions served, newest first. */
@@ -103,7 +105,7 @@ export function mcpContent(content) {
  * every caller, a legacy client MAY leave it out of the prompt, and a font's own text does not belong there.
  * @param {{ session: any, tools: { names: () => string[], definitions: (o?: { eagerInputStreaming?: boolean }) => { name: string, description: string, input_schema: object }[], effect: (n: string) => string | undefined, writes: (n: string) => boolean, chatOnly: (n: string) => boolean, dispatch: (session: any, name: string, input: any, o?: { by?: string }) => Promise<{ isError: boolean, content: unknown, cli: string | null }> }, name?: string, version?: string, log?: (line: string) => void, extraTools?: ExtraTool[], notices?: () => string[] }} options
  */
-export function createMcpServer({ session, tools, name = 'stemma', version = '0.1.0', log = () => {}, extraTools = [], notices = () => [] }) {
+export function createMcpServer({ session, tools, name = 'stemma', version = VERSION, log = () => {}, extraTools = [], notices = () => [] }) {
   /** The legacy revision an initialize agreed, for this process; null until one does. */
   let legacy = null;
   let queue = Promise.resolve();

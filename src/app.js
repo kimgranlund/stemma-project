@@ -55,6 +55,7 @@ import { mountFindMatches } from './ui/findMatches.js';
 import { mountRecentFinds } from './ui/recentFinds.js';
 import { SCENES, sceneById, VIEW_PARTS } from './core/scenes.js';
 import { escapeHtml } from './core/html.js';
+import { VERSION } from './core/version.js';
 
 const $ = (id) => document.getElementById(id);
 /** A form field by id. @param {string} id */
@@ -806,7 +807,7 @@ function reportInputs(chatMode) {
     chatImages: () => chatImages.shelf.all(),
     script: chat.script(),
     log: s.log,
-    app: { name: 'Stemma prototype', version: '0.1.0', page: location.origin + location.pathname },
+    app: { name: 'Stemma prototype', version: VERSION, page: location.origin + location.pathname },
     env: { browser: `${browser || 'unknown browser'}, ${os}`, theme: theme.shown(), window: `${innerWidth}×${innerHeight}`, workers: pool?.size ?? 0, gateway: chatMode ?? $('chat').querySelector('[data-chat-mode]')?.textContent ?? 'unknown' },
     context: { project: session.font.familyName ?? '', scene: `${sceneById(s.scene)?.label ?? s.scene}${s.split ? ` + ${sceneById(s.split)?.label} (split, ${s.focus} half focused)` : ''}`, glyph: s.glyph, master: targetLabel(session.font, s.master) },
   };

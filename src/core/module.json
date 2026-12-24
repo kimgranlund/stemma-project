@@ -49,6 +49,7 @@
     "text.js",
     "unicode.js",
     "variation.js",
+    "version.js",
     "words.js"
   ]
 }
