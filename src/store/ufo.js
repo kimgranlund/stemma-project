@@ -434,7 +434,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
   const sourceEls = elements(firstElement(root, 'sources') ?? { children: [] }, 'source');
   // One that names the default layer means what one with no layer does ("If no layer attribute is given assume the foreground
   // layer should be used", https://fonttools.readthedocs.io/en/latest/designspaceLib/xml.html, read 23 December 2026).
-  const masterEls = sourceEls.filter((el) => !el.attrs.layer || namesDefaultLayer(tree, join(dsDir, el.attrs.filename), el.attrs.layer, parsed, faults));
+  const masterEls = sourceEls.filter((el) => (!el.attrs.layer && !namesNamelessLayer(tree, dsDir, el, sourceEls, parsed, faults)) || namesDefaultLayer(tree, join(dsDir, el.attrs.filename), el.attrs.layer, parsed, faults));
   if (!masterEls.length) throw stop(`${designspacePath} names no sources.`);
   const axisEls = axesEl ? elements(axesEl, 'axis') : [];
   const atDefault = sourcesAtDefault(text, axisEls, masterEls);
@@ -478,7 +478,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
   for (const s of sources) {
     const ufo = join(dsDir, s.filename), before = report.problems.length;
     report.problems.push(...s.unread);
-    const r = yield* readUFO(tree, ufo, report, parsed, s.styleName, faults);
+    const r = yield* readUFO(tree, ufo, report, parsed, s.styleName, faults, new Set(layerSources.flatMap((l) => (l.filename === s.filename ? [l.layer] : []))));
     let id = r.lib[MASTER_ID_KEY] ?? (s.name || (r.info.styleName ?? basename(ufo)));
     while (usedIds.has(id)) id += '*';
     usedIds.add(id);
@@ -522,11 +522,11 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
   const intermediateGlyphs = new Map();
   for (const s of layerSources) {
     const p = perMaster.find((x) => x.filename === s.filename);
-    // Where the list calls other layers public.default, the sources that say so mean those, each the next one.
-    const meant = s.layer === DEFAULT_NAME && p?.misnamed.length ? p.misnamed : [s.layer];
+    // Where the list has layers under a name they may not have, the sources that say it mean those, each the next one.
+    const renamed = (p?.misnamed ?? []).flatMap(([was, own]) => (was === s.layer ? [own] : [])), meant = renamed.length ? renamed : [s.layer];
     const entry = p && p.master.ufo.layers.find(([n]) => meant.includes(n));
     // One too many names the layer as it is called now: kept as it was, it would name the drawing after the save.
-    if (!entry) { extraSources.push(meant[0] === s.layer ? s.raw : s.raw.replace(/(\slayer\s*=\s*)(["'])public\.default\2/, (_, at) => `${at}"${escapeAttr(meant[0])}"`)); continue; }
+    if (!entry) { extraSources.push(meant[0] === s.layer ? s.raw : withLayer(s.raw, meant[0])); continue; }
     const layer = entry[0];
     const id = ids.intermediateIds?.[intermediates.length] ?? `i${intermediates.length + 1}`;
     for (const u of s.unread) report.problems.push({ ...u, places: u.places.map((place) => ({ ...place, master: p.master.id })) });
@@ -669,10 +669,10 @@ function readLayerGlyphs(tree, ufo, dir, report, parsed, where, master, faults) 
   return glyphs;
 }
 
-/** A UFO's layers: the drawing's, the others, their order and what is to be said of the list (settleLayers). @param {Map<string, any>} tree @param {string} ufo @param {string[][] | undefined} rows none without a list @param {Map<string, any> | null} parsed @param {any} [value] the list as it is in the file */
-function layersIn(tree, ufo, rows = [[DEFAULT_NAME, DEFAULT_FOLDER]], parsed, value) {
+/** A UFO's layers: the drawing's, the others, their order and what is to be said of the list (settleLayers). @param {Map<string, any>} tree @param {string} ufo @param {string[][] | undefined} rows none without a list @param {Map<string, any> | null} parsed @param {any} [value] the list as it is in the file @param {(row: string[]) => boolean} [isIntermediate] */
+function layersIn(tree, ufo, rows = [[DEFAULT_NAME, DEFAULT_FOLDER]], parsed, value, isIntermediate) {
   const contents = join(ufo, DEFAULT_FOLDER, 'contents.plist');
-  return settleLayers(rows, { file: join(ufo, 'layercontents.plist'), hasDrawing: tree.has(contents) || !!parsed?.has(contents), placeOf: (row) => value.indexOf(row) + 1 });
+  return settleLayers(rows, { file: join(ufo, 'layercontents.plist'), hasDrawing: tree.has(contents) || !!parsed?.has(contents), placeOf: (row) => value.indexOf(row) + 1, isIntermediate });
 }
 
 /** Whether a designspace source's layer is its UFO's default one, and no other there has that name. A list that is no plist stops the open, since without it nobody can tell; past that fault the source counts as a master, so that the rest of its UFO is read. @param {Map<string, any>} tree @param {string} ufo @param {string} name @param {Map<string, any> | null} parsed @param {import('./fileFaults.js').FileFaults} [faults] */
@@ -682,12 +682,26 @@ function namesDefaultLayer(tree, ufo, name, parsed, faults) {
   if (faults?.has(list)) return true;
   try {
     const { names, others, misnamed } = layersIn(tree, ufo, value === undefined ? undefined : layersListed(value), parsed, value);
-    return names.includes(name) && !(name === DEFAULT_NAME && misnamed.length) && !others.some(([other]) => other === name);
+    return names.includes(name) && !(name === DEFAULT_NAME && misnamed.some(([was]) => was === DEFAULT_NAME)) && !others.some(([other]) => other === name);
   } catch { return false; } // a list with no drawing that stops the open does so where its UFO is read; the source of any other UFO is kept as written
 }
 
-/** styleName: the master's name in the designspace, when it gives one. */
-function* readUFO(tree, ufo, report, parsed, styleName, faults) {
+/** A <source> as written, with another layer: its attributes are read one by one, since the value of one can look like another. @param {string} raw @param {string} layer */
+const withLayer = (raw, layer) => raw.replace(/^(<source(?:\s+[^\s=]+\s*=\s*(?:"[^"]*"|'[^']*'))*?\s+layer\s*=\s*)(?:"[^"]*"|'[^']*')/, (_, before) => `${before}"${escapeAttr(layer)}"`);
+
+/**
+ * Whether a source with an empty `layer` means a layer that its UFO lists with no name, as a Stemma before #988 could write an
+ * intermediate layer. Another source has to give that UFO's drawing; a source by itself is a master, as one with no `layer` is.
+ * @param {Map<string, any>} tree @param {string} dsDir @param {any} el @param {any[]} all @param {Map<string, any> | null} parsed @param {import('./fileFaults.js').FileFaults} [faults]
+ */
+function namesNamelessLayer(tree, dsDir, el, all, parsed, faults) {
+  if (el.attrs.layer !== '' || !all.some((o) => o.attrs.filename === el.attrs.filename && o.attrs.layer !== '' && (!o.attrs.layer || namesDefaultLayer(tree, join(dsDir, o.attrs.filename), o.attrs.layer, parsed, faults)))) return false;
+  const rows = plistAt(tree, join(dsDir, el.attrs.filename, 'layercontents.plist'), parsed, faults);
+  return Array.isArray(rows) && rows.length > 0 && layersListed(rows).some(([name]) => name === '');
+}
+
+/** styleName: the master's name in the designspace, when it gives one; sourced: the layers of this UFO that a source names. */
+function* readUFO(tree, ufo, report, parsed, styleName, faults, sourced = new Set()) {
   const plist = (/** @type {string} */ p) => plistAt(tree, join(ufo, p), parsed, faults);
   /** A plist through a reader that takes out what is of another type than it needs, which is said; undefined with no file. @template T @param {string} p @param {(value: any, wrong: import('./plistTypes.js').WrongType[]) => T} read @returns {T | undefined} */
   const typed = (p, read) => {
@@ -713,8 +727,10 @@ function* readUFO(tree, ufo, report, parsed, styleName, faults) {
   /** @type {any} */
   let list;
   const rows = typed('layercontents.plist', (v, wrong) => layersListed(list = v, wrong));
+  // Stemma's smart layers have their id in each .glif, and no source names one: that is an intermediate layer.
+  const named = (rows ?? []).filter(([name, dir]) => sourced.has(name) && (name === '' || !Object.values(contentsAt(tree, join(ufo, dir), { problems: [] }, parsed, undefined, faults)).some((file) => glifAt(tree, join(ufo, dir, file), parsed, faults)?.layer.smartId !== undefined)));
   const layerList = join(ufo, 'layercontents.plist');
-  const { drawing, others, misnamed, problems } = readOf(layerList, () => layersIn(tree, ufo, rows, parsed, list), faults) ?? layersIn(tree, ufo, undefined, parsed);
+  const { drawing, others, misnamed, problems } = readOf(layerList, () => layersIn(tree, ufo, rows, parsed, list, (row) => named.includes(row)), faults) ?? layersIn(tree, ufo, undefined, parsed);
   for (const p of problems) report.problems.push(p);
   const layers = others.filter((l) => !isSmartLayer(l));
   const asListed = { ...(drawing[0] && drawing[0] !== DEFAULT_NAME ? { defaultLayer: drawing[0] } : {}), ...(rows && others.length && rows.some(([, folder]) => folder === DEFAULT_FOLDER) ? { layerOrder: [...new Set(rows.map(([, folder]) => folder))] } : {}) };

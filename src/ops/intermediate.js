@@ -24,6 +24,15 @@ const near = (/** @type {number} */ a, /** @type {number} */ b) => Math.abs(a - 
 /** A number as a brace layer name prints it: 155, 87.5. */
 const num = (/** @type {number} */ v) => String(round3(v));
 
+/** Why an intermediate layer cannot have this name: other programs could not read it in the sources, or Stemma would give it back as something else (#988, isSmartLayer in src/store/ufoLayers.js). @param {string} name @returns {string | null} */
+function layerNameProblem(name) {
+  if (!name.trim()) return 'an intermediate layer needs a name';
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f\ufffe\uffff]/.test(name) || /\p{Cs}/u.test(name)) return 'the name of a layer cannot contain control characters';
+  if (/^com\.stemma\.smart\.\d+$/.test(name)) return `${name} is the name Stemma gives a UFO layer that holds smart layers`;
+  return null;
+}
+
 /** The Glyphs 3 name of a brace layer at a location: its coordinates in axis order, {155} or {155, 100}. */
 function braceName(/** @type {any[]} */ axes, /** @type {Record<string, number>} */ loc) {
   return `{${axes.map((a) => num(loc[a.tag])).join(', ')}}`;
@@ -142,7 +151,8 @@ export function register(registry) {
     example: { id: 'i1', location: { wght: 160 } },
     run(font, { id: ref, location: given, name }, ctx) {
       const im = mustIntermediate(font, ref, ctx);
-      const axes = designAxesOf(font);
+      const axes = designAxesOf(font), wrong = name === undefined ? null : layerNameProblem(name);
+      if (wrong) return ctx.fail(`${wrong}; the usual name is its place, ${braceName(axes, im.location)}`);
       const m = mustMaster(font, im.master, ctx);
       const loc = given ? placeOf(font, m, { ...im.location, ...given }, ctx) : im.location;
       if (given) {
