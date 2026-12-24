@@ -4,26 +4,27 @@
 // commit status `pr-guard` on the head commit (.github/workflows/pr-guard.yml;
 // the lanes are in docs/design/code-rubric.md, Decisions of 16 December 2026, and who
 // reviews what in those of 23 December 2026).
-// `pr-guard` is a required status in the main ruleset, beside `check`, so a
-// thread switches auto-merge on when it opens a pull request and GitHub merges
-// it once both are green. While it waits for a reviewer or Kim the status is pending.
+// `pr-guard` is a required status in the main ruleset, beside `check` and
+// `timing`, so a thread switches auto-merge on when it opens a pull request and
+// GitHub merges it once all three are green. While it waits for a reviewer or Kim the status is pending.
 // A new push has no `pr-guard` status until the guard runs on it, and both
 // approvals are tied to a head commit, so neither carries over to a commit it
 // did not see. Threads act as Kim's GitHub account, so the approvals are
 // conventions the guard checks, not a defence against an author with write
 // access (docs/design/code-rubric.md).
 // Exports `decide` (pure), `parseLane`, `reviewLines`, `reviewerFor`, `smallFix`, `kimSeenAt`,
-// `settledUnchanged`, `settledUnchangedOnGitHub`, and the paths, labels and marks they read.
+// `settledUnchanged`, `settledUnchangedOnGitHub`, `loosenedOnGitHub`, and the paths, labels and marks they read.
 // Usage in CI: node scripts/pr-guard.mjs <number> | --all (reads GITHUB_REPOSITORY
 // and GITHUB_TOKEN); --all also labels pull requests open for more than 48 hours.
 
 import { appendFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { SHARED } from './shared-paths.mjs';
+import { JUDGES, loosened } from './loosened.mjs';
 
-/** Paths only Kim merges: new dependencies, CI and the guard, the settled decisions, the principles (docs/INTENT.md), the session's agents and hooks, vendored code.
+/** Paths only Kim merges: new dependencies, CI, the guard and what it imports, the settled decisions, the principles (docs/INTENT.md), the session's agents and hooks, vendored code.
  * `docs/INDEX.md` counts only when its settled-decisions section changes (`SETTLED_PATH`; Kim's choice, 18 December 2026). */
-export const KIM_PATHS = [/^package(-lock)?\.json$/, /^\.npmrc$/, /^\.github\//, /^scripts\/pr-guard\.mjs$/, /^scripts\/shared-paths\.mjs$/, /^test\/prGuard\.test\.js$/, /^docs\/(INDEX|INTENT)\.md$/, /^\.claude\/(settings[^/]*\.json|agents\/)/, /^src\/vendor\//];
+export const KIM_PATHS = [/^package(-lock)?\.json$/, /^\.npmrc$/, /^\.github\//, /^scripts\/pr-guard\.mjs$/, /^scripts\/(shared-paths|loosened|ci-scope)\.mjs$/, /^test\/prGuard\.test\.js$/, /^docs\/(INDEX|INTENT)\.md$/, /^\.claude\/(settings[^/]*\.json|agents\/)/, /^src\/vendor\//];
 /** Paths a Quick pull request may not touch: the rules, the stop hook, lint, the root entry files (AGENTS.md, the CLAUDE.md that imports it, and CONTEXT.md
  * with the Facts every session reads), the principles and the docs index steer every later change. CONTEXT.md may change in one whose files are all DOCS. */
 export const NOT_QUICK = [/^\.claude\//, /^scripts\/stop-hook\.mjs$/, /^scripts\/lint\//, /^(CLAUDE|AGENTS|CONTEXT)\.md$/, /^docs\/(INDEX|INTENT)\.md$/];
@@ -65,7 +66,7 @@ export const KIM_RECORD = 'pr-guard: kim-approved seen at';
 const MAX_FILES = 3000;
 
 /** @typedef {'quick' | 'standard' | 'deep'} Lane */
-/** @typedef {{ path: string, previous?: string, status: string, changes: number, binary: boolean, settledUnchanged?: boolean }} ChangedFile */
+/** @typedef {{ path: string, previous?: string, status: string, changes: number, binary: boolean, settledUnchanged?: boolean, loosened?: string | null }} ChangedFile loosened: what it loosens of the limits a change is judged by, in words */
 /** @typedef {{ body: string, association: string }} Comment */
 /** @typedef {typeof REVIEWERS[number]} Reviewer */
 /** @typedef {{ by: Reviewer, verdict: 'approve' | 'changes-requested' | 'raise', sha: string }} Review */
@@ -178,6 +179,8 @@ export function decide({ body, files, comments, labels, headSha, kimSeenAt: seen
   // comparison (added, removed, moved, or not read) counts, so the rule fails closed.
   const settledUntouched = files.some((f) => f.path === SETTLED_PATH && !f.previous && f.settledUnchanged === true);
   const kim = match(KIM_PATHS).filter((p) => !(p === SETTLED_PATH && settledUntouched));
+  // One who builds a change does not lower what judges it (Kim, 24 December 2026).
+  for (const f of files) if (f.loosened) kim.push(`${f.previous ?? f.path} ${f.loosened}`);
   if (files.length >= MAX_FILES) { kim.push(`${files.length} files`); notes.push(`GitHub lists only ${MAX_FILES} changed files, so Kim merges this one.`); }
   if (lane === 'quick') {
     const lines = files.reduce((n, f) => n + f.changes, 0);
@@ -188,6 +191,7 @@ export function decide({ body, files, comments, labels, headSha, kimSeenAt: seen
       steers.length > 0 && `it changes ${steers.join(', ')}`,
       files.some((f) => f.previous || f.status === 'renamed') && 'it moves a file',
       files.some((f) => f.binary) && 'it changes a binary file',
+      files.some((f) => f.loosened) && 'it loosens a limit',
     ].filter(Boolean);
     if (why.length) { lane = 'standard'; notes.push(`Not Quick: ${why.join('; ')}. It is Standard.`); }
   }
@@ -278,6 +282,23 @@ export async function smallFix(repo, reviewed, head, call = api) {
   } catch { return false; }
 }
 
+/**
+ * What each changed file loosens of the limits a change is judged by (scripts/loosened.mjs), by its path at the base. A file that cannot be read counts.
+ * @param {string} repo @param {string} baseRef @param {string} head @param {ChangedFile[]} files @param {typeof api} [call] the GitHub call, for tests
+ * @returns {Promise<Map<string, string>>}
+ */
+export async function loosenedOnGitHub(repo, baseRef, head, files, call = api) {
+  const out = new Map(), judges = files.filter((f) => f.status !== 'added' && Object.hasOwn(JUDGES, f.previous ?? f.path));
+  if (!judges.length) return out;
+  const base = await call(`/repos/${repo}/compare/${encodeURIComponent(baseRef)}...${head}`).then((c) => c.merge_base_commit.sha, () => null);
+  for (const f of judges) {
+    const path = f.previous ?? f.path, at = (/** @type {string} */ ref) => fileAt(repo, path, ref, call).catch(() => null);
+    const what = loosened(path, base && await at(base), f.status === 'removed' || f.previous ? null : await at(head));
+    if (what) out.set(path, what);
+  }
+  return out;
+}
+
 /** Decide one pull request, label it and post its status. @param {string} repo @param {number} number @param {typeof api} [call] the GitHub call, for tests */
 export async function guard(repo, number, call = api) {
   const pr = await call(`/repos/${repo}/pulls/${number}`);
@@ -291,6 +312,8 @@ export async function guard(repo, number, call = api) {
   const index = files.find((f) => f.path === SETTLED_PATH && f.status === 'modified');
   // GitHub lists the files against the merge base, so the settled decisions are compared there too.
   if (index) index.settledUnchanged = await settledUnchangedOnGitHub(repo, pr.base.ref, pr.head.sha, call);
+  const looser = await loosenedOnGitHub(repo, pr.base.ref, pr.head.sha, files, call);
+  for (const f of files) f.loosened = looser.get(f.previous ?? f.path) ?? null;
   const raw = await pages(`/repos/${repo}/issues/${number}/comments`, call);
   const comments = raw.map((c) => ({ body: c.body ?? '', association: c.author_association }));
   const seen = kimSeenAt(raw.map((c) => ({ body: c.body ?? '', login: c.user?.login ?? '' })));

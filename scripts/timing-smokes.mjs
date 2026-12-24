@@ -28,7 +28,18 @@ const url = `http://127.0.0.1:${port}/`;
 // follows it (docs/design/ui-colors.md, decision of 21 December 2026): the File menu's theme rows by keyboard, the
 // theme before the first paint and in forced colours, none of which a unit test can see. layout-smoke.cjs and
 // glyphs-find-smoke.cjs come last (Kim, 22 December 2026; docs/design/code-rubric.md).
-const SMOKES = [['scripts/browser-smoke.cjs', url], ['scripts/perf-smoke.cjs', url], ['scripts/controls-smoke.cjs', url], ['scripts/glyph-cells-smoke.cjs', url], ['scripts/webmcp-smoke.cjs', url], ['scripts/panels-smoke.cjs', url], ['scripts/theme-smoke.cjs', url], ['scripts/presence-smoke.cjs', url], ['scripts/layout-smoke.cjs', url], ['scripts/glyphs-find-smoke.cjs', url]];
+const SMOKES = [
+  ['scripts/browser-smoke.cjs', url],
+  ['scripts/perf-smoke.cjs', url],
+  ['scripts/controls-smoke.cjs', url],
+  ['scripts/glyph-cells-smoke.cjs', url],
+  ['scripts/webmcp-smoke.cjs', url],
+  ['scripts/panels-smoke.cjs', url],
+  ['scripts/theme-smoke.cjs', url],
+  ['scripts/presence-smoke.cjs', url],
+  ['scripts/layout-smoke.cjs', url],
+  ['scripts/glyphs-find-smoke.cjs', url],
+];
 
 /** The exit code of a smoke that missed a time limit and found nothing else wrong (browser-smoke.cjs, perf-smoke.cjs). */
 const SLOW = 3;

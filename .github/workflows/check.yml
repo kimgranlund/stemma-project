@@ -3,10 +3,13 @@
 # same command a thread runs before it pushes. No key: the agent evals run
 # against their recorded reference answers. A second job, timing, runs the
 # browser timing smokes; it needs npm and Playwright's Chromium download, and it
-# is not a required check until it has proven stable (code-rubric.md).
+# is a required check since 24 December 2026 (code-rubric.md).
 #
 # The advisory guide job compares the source examples with the editor and replays
 # the packaged guide on Chromium and WebKit at the exact revision under review.
+#
+# Both browser jobs pass at once when a change cannot alter what a browser shows,
+# such as one of documentation or unit tests alone (scripts/ci-scope.mjs).
 #
 # It runs the pull request's own code with read-only permissions and no
 # secrets (pull_request, not pull_request_target), so a fork can't reach
@@ -66,8 +69,8 @@ jobs:
 
   timing:
     # The browser timing smokes: the 4 ms frame budget and the open and export limits
-    # (docs/design/code-rubric.md, decisions of 13 December 2026). A job of its own, so a slow
-    # shared runner cannot turn the required check red; Kim decides when it becomes required.
+    # (docs/design/code-rubric.md, decisions of 13 and 24 December 2026). Required, so it must always
+    # report: its steps are skipped where there is nothing to time, never the job.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -75,50 +78,76 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2 # the commit it is merged onto, for the scope
+
+      - name: Can this change what a browser shows?
+        id: scope # with the runner's own Node
+        run: node scripts/ci-scope.mjs HEAD^1 | tee -a "$GITHUB_OUTPUT"
 
       - name: Set up Node
+        if: steps.scope.outputs.app != 'false'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
 
       - name: Install dev dependencies
+        if: steps.scope.outputs.app != 'false'
         run: npm ci
 
       - name: Install Chromium
+        if: steps.scope.outputs.app != 'false'
         # Playwright is a pinned dev dependency (Kim, 13 December 2026); this fetches its own
         # Chromium build and the system libraries it needs.
         run: npx playwright install --with-deps chromium
 
       - name: Browser timing smokes (4 ms frame budget, open and export limits)
+        if: steps.scope.outputs.app != 'false'
         # Starts the dev server (replaying, no key), runs scripts/browser-smoke.cjs and
         # scripts/perf-smoke.cjs, and fails if any frame, open or export is over budget; then
         # scripts/webmcp-smoke.cjs, the WebMCP door on Chromium's own model context.
         run: npm run smoke:timing
 
   guide:
-    # Advisory. Check the exact PR head in this read-only workflow. Pages only copies files.
+    # Advisory. Check the exact PR head in this read-only workflow. Pages only copies files. On main it would
+    # read again what the pull request showed.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Check out the change as it would merge
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Can this change what a browser shows?
+        id: scope # with the runner's own Node
+        run: node scripts/ci-scope.mjs HEAD^1 | tee -a "$GITHUB_OUTPUT"
+
+      - name: Set up Node
+        if: steps.scope.outputs.app != 'false'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
       - name: Check out the revision under review
+        if: steps.scope.outputs.app != 'false'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-
       - name: Install guide dependencies and browsers
+        if: steps.scope.outputs.app != 'false'
         run: |
           npm ci --ignore-scripts
           npx --no-install playwright install --with-deps chromium webkit
 
       - name: Compare the guide with the editor
+        if: steps.scope.outputs.app != 'false'
         run: node design-system/check.mjs
 
       - name: Replay the packaged guide in Chromium and WebKit
+        if: steps.scope.outputs.app != 'false'
         run: node design-system/verify.mjs

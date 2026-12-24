@@ -109,6 +109,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `liveCi.test.js` | The live re-run of a change's recorded runs (evals/live-ci.mjs, rule X10): which cases they claim, and the bar they are run against. |
 | `lookupCli.test.js` | CLI privacy and replay for reference reads, including failures before dispatch (#796). |
 | `lookupTools.test.js` | The read-only session tool over approved, synthetic observations (#796). |
+| `loosened.test.js` | What counts as loosening a limit (scripts/loosened.mjs), and which changes the browser jobs of the Check workflow skip (scripts/ci-scope.mjs). |
 | `lostItems.test.js` | What a save loses of a file (src/store/lostItems.js, docs/design/originals.md "What counts as content"): each rule for what is no loss beside the nearest case that is one, nothing … |
 | `manyGlyphs.test.js` | A font with 65,535 glyphs opens, saves and reloads on a small stack (issue #481). |
 | `markdown.test.js` | Tests `src/agent/markdown.js`. |
