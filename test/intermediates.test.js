@@ -924,14 +924,14 @@ test('intermediates: flow strands are refused where a layer\'s path starts at an
   assert.deepEqual([why(s, 'Light~i1'), size(s, 'Light~i1')], [null, [6, 600]]);
 });
 
-/** A session on b, drawn as the loops given for Light, Bold and, when there are more, Black, with live flow strands, or another pattern's lines, on a shape of it. */
+/** A session on b, drawn as the loops given for Light, Bold and, when there are more, Black, with live flow strands, or another pattern's lines, or an inline, on a shape of it. */
 function flowSession(/** @type {any[]} */ [light, bold, black], shapes = ['*'], /** @type {any} */ mid = undefined, pattern = 'flow') {
   const font = Object.assign(braceFont(), { settings: { font: {} } }); // kept from edit to edit, so a drawing is kept too
   const drawn = (/** @type {string} */ m, /** @type {number[][][]} */ loops) => makeLayer('b', m, 600, loops.map((points) => ({ closed: true, points })));
   if (black) font.masters.push({ id: 'Black', name: 'Black', location: { wght: 900 }, metrics: { ...metrics } });
   font.glyphs = { b: { name: 'b', unicodes: [0x62], layers: { Light: drawn('Light', light), Bold: drawn('Bold', bold), ...(black ? { Black: drawn('Black', black) } : {}) }, ...(mid ? { intermediates: { i1: drawn('Light', mid) } } : {}) } };
   const s = createSession({ font, glyph: 'b' });
-  s.tools.edit(shapes.map((shape, i) => ({ op: 'attachTreatment', glyph: 'b', args: { id: `t${i + 1}`, type: 'fillLines', target: { shape }, params: { pattern, count: 1, weight: 6 } }, allMasters: true })), { why: 'Test' });
+  s.tools.edit(shapes.map((shape, i) => ({ op: 'attachTreatment', glyph: 'b', args: { id: `t${i + 1}`, target: { shape }, ...(pattern === 'inline' ? { type: 'inline', params: { width: 8 } } : { type: 'fillLines', params: { pattern, count: 1, weight: 6 } }) }, allMasters: true })), { why: 'Test' });
   const at = (/** @type {string} */ m) => (m.includes('~') ? s.font.glyphs.b.intermediates.i1 : s.font.glyphs.b.layers[m]);
   return {
     s,
@@ -1289,4 +1289,47 @@ test('fill lines: concentric lines go by place where the first master lacks a pa
     assert.match(row.why('Bold'), new RegExp(`^the paths of the glyph come in another order in Bold .*; landmarks with Light as its reference ${word} the order$`));
     assert.equal(correspondence(row.s.font, 'b', { reference: 'Light' }).masters[0].findings.length, found);
   }
+});
+
+test('inline: refused by name where a layer\'s path starts at another node than the first master\'s, or its paths come in another order, and that changes the channel (#727)', async () => {
+  const inlined = (/** @type {any[]} */ loops, /** @type {any} */ mid = undefined, shapes = ['*']) => flowSession(loops, shapes, mid, 'inline');
+  const from = (/** @type {number[][]} */ l, /** @type {number} */ k) => [...l.slice(k), ...l.slice(0, k)];
+  const drawn = (/** @type {any} */ b, m = 'Bold') => b.live(m).layer.paths.map((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => [q.x, q.y]));
+  const bar = boxAt(0, 0, 80, 600), wide = boxAt(0, 0, 120, 600);
+  const right = drawn(inlined([[bar], [wide]]));
+  // Moved three nodes it drew, up the bar in Light and down it in Bold, so the channel shrank to nothing half way; moved one
+  // or two, or turned round, the words were of a wall. The steps it names mend it.
+  for (const moved of [from(wide, 3), from(wide, 1), from(wide, 2)]) {
+    const b = inlined([[bar], [moved]]);
+    assert.match(b.why('Bold'), /^the points of b pair with the first master's from another start node in Bold, so its channel may run between other ends; give its path the first master's start node and point ids, with setStartNode and renamePoints on that layer alone \(scope "this"\); landmarks with Light as its reference shows where it should start$/);
+    b.land(/** @type {any} */ (await runCommand(b.s, 'landmarks b --reference Light')).masters[0].findings[0].repair);
+    assert.deepEqual([b.why('Bold'), drawn(b)], [null, right]);
+  }
+  assert.match(inlined([[bar], [[...wide].reverse()]]).why('Bold'), /the other way round in Bold, so its channel .* with reversePath/);
+  assert.match(inlined([[bar], [wide]], [from(boxAt(0, 0, 100, 600), 3)]).why('Light~i1'), /from another start node in Light~i1 \(\{500\}\)/);
+  assert.match(inlined([[from(bar, 3)], [wide], [boxAt(0, 0, 140, 600)]]).why('Bold'), /those of Bold and most other masters from another start node in Light, the first master, so the channel of the others/);
+  // Where the start changes nothing the channel follows, as a counter's here, it draws as it did; and where the right start
+  // would not draw either, the reason stands.
+  const ring = (/** @type {number} */ w, k = 0) => [boxAt(0, 0, w, 600), from([...boxAt(80, 80, w - 160, 440)].reverse(), k)];
+  const [still, turned] = [0, 2].map((k) => inlined([ring(400), ring(440, k)]));
+  assert.deepEqual([still.why('Bold'), turned.why('Bold')], [null, null]);
+  assert.deepEqual(drawn(turned).slice(2), drawn(still).slice(2));
+  const [thin, thinMoved] = [0, 3].map((k) => inlined([[bar], [from(boxAt(0, 0, 10, 600), k)]]).why('Bold'));
+  assert.ok(thin);
+  assert.equal(thinMoved, thin);
+  // Two bars in the other order: with the ids a file gives, by place, and with their own. Both drew, each channel blending into the other bar's.
+  const bars = (/** @type {number} */ h) => [boxAt(50, 100, 400, h), boxAt(50, 300, 400, h)], swapped = inlined([bars(60), bars(100).reverse()]);
+  assert.match(swapped.why('Bold'), /^the paths of the glyph come in another order in Bold than in the first master, so its channel would pair with another part's; give them the first master's order and ids, with setPathOrder and renamePoints on that layer alone \(scope "this"\); landmarks with Light as its reference shows the order$/);
+  swapped.land(/** @type {any} */ (await runCommand(swapped.s, 'landmarks b --reference Light')).masters[0].findings[0].repair);
+  assert.deepEqual([swapped.why('Bold'), drawn(swapped)], [null, drawn(inlined([bars(60), bars(100)]))]);
+  const turn = (/** @type {any} */ b) => b.land([{ op: 'setPathOrder', glyph: 'b', master: 'Bold', scope: 'this', args: { order: b.layer('Bold').paths.map((/** @type {any} */ p) => p.id).reverse() } }]);
+  const kept = inlined([bars(60), bars(100)]);
+  turn(kept);
+  assert.match(kept.why('Bold'), /^the paths of the glyph come in another order in Bold .*; give them the first master's order, with setPathOrder on that layer alone/);
+  turn(kept);
+  assert.equal(kept.why('Bold'), null);
+  // An inline on one bar alone takes no place from the other, so with its own ids it draws in that bar.
+  const one = inlined([bars(60), bars(100)], undefined, [kept.layer('Light').paths[1].id]), before = drawn(one).at(-1);
+  turn(one);
+  assert.deepEqual([one.why('Bold'), drawn(one).at(-1)], [null, before]);
 });
