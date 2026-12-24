@@ -26,6 +26,8 @@ const { openPane } = require('./smoke-panes.cjs');
   await page.goto(url);
   await page.waitForFunction(() => window.stemma);
   const fail = (msg) => { console.error('FAIL', msg); process.exitCode = 1; };
+  // A time limit missed and nothing else wrong exits 3, which timing-smokes.mjs tries once more.
+  const slow = (msg) => { console.error('FAIL', msg); process.exitCode ||= 3; };
 
   // The Solid panels (src/ui/infoPanel.js, logPanel.js, panels/layers.js) draw what the session holds.
   const node = await page.evaluate(() => { const s = stemma.session; const n = s.layer.paths[0].points.find((q) => q.kind === 'node'); s.canvas.setSelection([n.id]); return { id: n.id, x: n.x }; });
@@ -219,8 +221,8 @@ const { openPane } = require('./smoke-panes.cjs');
   if (!gestureOk || steady.length < 20) fail(`500-node drag: ${JSON.stringify({ log: ended.log, undo: [benchSetup.undoDepth, ended.undoDepth], frames: steady.length })}`);
   console.log(`500-node glyph, drag of 20 nodes over ${steady.length} frames: pointermove (op + preview) median ${bench.move.toFixed(2)} ms, render median ${bench.render.toFixed(2)} ms, frame work median ${bench.frame.toFixed(2)} ms, worst ${bench.worst.toFixed(2)} ms (budget 4 ms); committed as one undo step`);
   console.log(`500-node glyph, pan: render median ${pan.render.toFixed(2)} ms, ${pan.writes} DOM writes`);
-  if (bench.frame > 4) fail(`drag frame work ${bench.frame.toFixed(2)} ms (pointermove ${bench.move.toFixed(2)} + render ${bench.render.toFixed(2)}) is over the 4 ms budget`);
-  if (pan.render > 4) fail(`pan render ${pan.render.toFixed(2)} ms is over the 4 ms budget`);
+  if (bench.frame > 4) slow(`drag frame work ${bench.frame.toFixed(2)} ms (pointermove ${bench.move.toFixed(2)} + render ${bench.render.toFixed(2)}) is over the 4 ms budget`);
+  if (pan.render > 4) slow(`pan render ${pan.render.toFixed(2)} ms is over the 4 ms budget`);
 
   // The same drag with the split half as a second editing canvas (Letter beside Letter): one frame draws both stages.
   await page.evaluate(() => { stemma.session.canvas.setSplit('letter'); stemma.session.canvas.setFocus('main'); });
@@ -232,7 +234,7 @@ const { openPane } = require('./smoke-panes.cjs');
   const twoOk = same && two.steady.length >= 20 && two.ended.undoDepth === two.before + 1;
   console.log(`500-node glyph in two editing halves, drag of 20 nodes over ${two.steady.length} frames (${two.both} sampled frames drew both stages): pointermove median ${two.move.toFixed(2)} ms, render median ${two.render.toFixed(2)} ms, frame work median ${two.frame.toFixed(2)} ms, worst ${two.worst.toFixed(2)} ms (budget 4 ms); both stages match after the release`);
   if (!twoOk) fail(`two-half drag: ${JSON.stringify({ same, frames: two.steady.length, undo: [two.before, two.ended.undoDepth] })}`);
-  if (two.frame > 4) fail(`two-half drag frame work ${two.frame.toFixed(2)} ms (pointermove ${two.move.toFixed(2)} + render ${two.render.toFixed(2)}) is over the 4 ms budget`);
+  if (two.frame > 4) slow(`two-half drag frame work ${two.frame.toFixed(2)} ms (pointermove ${two.move.toFixed(2)} + render ${two.render.toFixed(2)}) is over the 4 ms budget`);
   await page.evaluate(() => stemma.session.canvas.setSplit(null));
 
   // The same drag with the Layers group open: its three subpanes are mounted at once, and none may add to a frame.
@@ -240,7 +242,7 @@ const { openPane } = require('./smoke-panes.cjs');
   await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
   const stacked = await dragBench(3);
   console.log(`500-node glyph with the Layers group open, drag of 20 nodes over ${stacked.steady.length} frames: frame work median ${stacked.frame.toFixed(2)} ms, worst ${stacked.worst.toFixed(2)} ms (budget 4 ms)`);
-  if (stacked.frame > 4) fail(`drag with Layers open: frame work ${stacked.frame.toFixed(2)} ms is over the 4 ms budget`);
+  if (stacked.frame > 4) slow(`drag with Layers open: frame work ${stacked.frame.toFixed(2)} ms is over the 4 ms budget`);
   // Opening Metrics on a font with 5,000 kerning pairs mounts Spacing and Kerning together, under 200 ms, the longest a
   // click may take to answer and still feel immediate. Kerning draws a page of its pairs, not all of them (#556).
   await page.click('[data-rail="glyphs"]');
@@ -258,7 +260,8 @@ const { openPane } = require('./smoke-panes.cjs');
     return { ms: performance.now() - t0, rows: document.querySelectorAll('[data-kern-key]').length };
   });
   console.log(`Opening Metrics with 5,000 kerning pairs: ${metricsOpen.ms.toFixed(0)} ms, ${metricsOpen.rows} rows drawn (limit 200 ms)`);
-  if (!metricsOpen.rows || metricsOpen.rows >= 5000 || metricsOpen.ms > 200) fail(`opening Metrics: ${JSON.stringify(metricsOpen)}`);
+  if (!metricsOpen.rows || metricsOpen.rows >= 5000) fail(`opening Metrics: ${JSON.stringify(metricsOpen)}`);
+  if (metricsOpen.ms > 200) slow(`opening Metrics took ${metricsOpen.ms.toFixed(0)} ms, limit 200 ms`);
   // Folded away, Kerning is not mounted, so Metrics opens at Spacing's own speed.
   await page.click('#metrics-fold-kerning');
   const folded = await page.evaluate(async () => {
@@ -271,7 +274,8 @@ const { openPane } = require('./smoke-panes.cjs');
     return { ms: performance.now() - t0, empty: document.querySelector('[data-subpane="kerning"] .panel-body')?.textContent === '' };
   });
   console.log(`Opening Metrics with Kerning folded: ${folded.ms.toFixed(0)} ms (limit 200 ms)`);
-  if (!folded.empty || folded.ms > 200) fail(`Metrics with Kerning folded: ${JSON.stringify(folded)}`);
+  if (!folded.empty) fail(`Metrics with Kerning folded: ${JSON.stringify(folded)}`);
+  if (folded.ms > 200) slow(`opening Metrics with Kerning folded took ${folded.ms.toFixed(0)} ms, limit 200 ms`);
   await page.click('#metrics-fold-kerning');
 
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);

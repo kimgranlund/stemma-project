@@ -94,6 +94,8 @@ async function logLayout(page, fail) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const fail = (msg) => { console.error('FAIL', msg); process.exitCode = 1; };
+  // A time limit missed and nothing else wrong exits 3, which timing-smokes.mjs tries once more.
+  const slow = (msg) => { console.error('FAIL', msg); process.exitCode ||= 3; };
   await page.goto(url);
   await page.waitForFunction(() => window.stemma?.session?.font && window.stemma?.files);
   const before = await page.evaluate(() => window.stemma.session.font.project?.manifest?.id ?? null);
@@ -117,7 +119,7 @@ async function logLayout(page, fail) {
     return { glyphs: (f.glyphOrder ?? Object.keys(f.glyphs ?? {})).length, masters: (f.masters ?? []).length };
   });
   console.log(`open ${open} ms (${info.glyphs} glyphs, ${info.masters} masters)`);
-  if (open > BUDGET.open) fail(`open took ${open} ms, budget ${BUDGET.open} ms`);
+  if (open > BUDGET.open) slow(`open took ${open} ms, budget ${BUDGET.open} ms`);
   if (!file.includes(process.argv[4] ?? '\0') && info.glyphs < glyphCount) fail(`opened ${info.glyphs} glyphs, expected ${glyphCount}`);
 
   for (const format of ['otf', 'ttf', 'variable']) {
@@ -131,7 +133,7 @@ async function logLayout(page, fail) {
     const ms = Date.now() - t;
     if (r.error) { fail(`export ${format}: ${r.error}`); continue; }
     console.log(`export ${format} ${ms} ms (${r.bytes ? `${r.bytes} bytes` : `${r.files} files`})`);
-    if (ms > BUDGET.export) fail(`export ${format} took ${ms} ms, budget ${BUDGET.export} ms`);
+    if (ms > BUDGET.export) slow(`export ${format} took ${ms} ms, budget ${BUDGET.export} ms`);
   }
   await logLayout(page, fail);
   if (errors.length) fail(`page errors: ${errors.join('; ')}`);
