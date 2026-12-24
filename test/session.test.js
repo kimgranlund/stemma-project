@@ -1338,6 +1338,8 @@ test('an accept never takes back what the designer did to a glyph since: it says
   const steps = (/** @type {any} */ g) => ({ op: 'restoreGlyphs', args: { glyphs: g } }), codes = (/** @type {string} */ u) => ({ op: 'setUnicodes', args: { glyph: 'n', unicodes: [u] } });
   const copy = (/** @type {any} */ g, /** @type {(l: any) => void} */ fn) => { const c = structuredClone(g); fn(c.layers['m-light']); return c; };
   const bearing = (/** @type {any} */ args) => ({ op: 'setSidebearings', glyph: 'n', args }), handle = (/** @type {number} */ x) => ({ op: 'moveHandle', glyph: 'n', args: { id: 'h5', x, y: 440 } });
+  const shift = (/** @type {number} */ dx, ids = ['n2', 'n3', 'n4']) => ({ op: 'moveNodes', glyph: 'n', args: { ids, dx, dy: 0 } });
+  const ALL = fresh().font.glyphs.n.layers['m-light'].paths.flatMap((/** @type {any} */ q) => q.points.filter((/** @type {any} */ o) => o.id.startsWith('n')).map((/** @type {any} */ o) => o.id));
   const link = (/** @type {any} */ key) => ({ op: 'setMetricsKey', args: { glyph: 'n', side: 'left', key } }), rule = (/** @type {string} */ to) => ({ op: 'setAlternates', args: { defaults: ['n'], alternates: [to] } });
   // The edit, what the designer did, and what would be undone; null where both stand.
   for (const [edit, since, said] of /** @type {[any, any[], string | null][]} */ ([
@@ -1371,6 +1373,11 @@ test('an accept never takes back what the designer did to a glyph since: it says
     // A shift of the whole drawing keeps what they moved within it; one they made themselves is undone.
     [bearing({ left: 100 }), [{ op: 'moveNodes', glyph: 'n', args: { ids: ['n2', 'n3', 'n4'], dx: -30, dy: 0 } }], null],
     [bearing({ left: 100 }), [bearing({ left: 50 })], 'the width and drawing of n changed'],
+    // Also where they moved a point more, or an anchor stayed behind.
+    [bearing({ left: 100 }), [shift(-30, ALL), shift(5, ['n7'])], 'the drawing of n changed'],
+    [bearing({ left: 100 }), [{ op: 'addAnchor', glyph: 'n', args: { name: 'top', x: 280, y: 500 } }, shift(-30, ALL)], 'the drawing of n changed'],
+    // A point or an anchor that the edit puts somewhere itself is no part of the shift.
+    [[bearing({ left: 100 }), handle(160)], [shift(-30), handle(120)], 'the drawing of n changed'],
     [[bearing({ left: 100 }), handle(151)], [handle(160)], 'the drawing of n changed'],
     // Each point by itself, and the order of the paths.
     [handle(151), [handle(160), node(5)], 'the drawing of n changed'],
@@ -1399,6 +1406,42 @@ test('an accept never takes back what the designer did to a glyph since: it says
   assert.deepEqual(orUndoes(back.s, back.p, () => back.s.tools.commit(back.p)), { undoes: 'the width of n, the kerning of n o changed' });
   const again = await heldRestore([make('x')], [width('x', 640)], [drop('x')]);
   assert.deepEqual(orUndoes(again.s, again.p, () => again.s.tools.commit(again.p)), { undoes: 'x was deleted' });
+});
+
+test('a later change to a point off the grid, or to an anchor beside a moved stem, is judged as it lands (#987)', () => {
+  const { width } = heldSteps;
+  const handle = (/** @type {number} */ x, y = 440) => ({ op: 'moveHandle', glyph: 'n', args: { id: 'h5', x, y } }), anchor = (/** @type {number} */ x) => ({ op: 'setAnchor', glyph: 'n', args: { id: 'a9', x, y: 500 } });
+  const stem = (/** @type {any[]} */ ...more) => [{ op: 'moveNodes', glyph: 'n', args: { ids: ['n2', 'n3', 'n4'], dx: -30, dy: 0 } }, ...more], bearing = { op: 'setSidebearings', glyph: 'n', args: { left: 100 } };
+  /** The sample font with this grid, h5 of n at x and an anchor. @param {number} grid @param {number} x */
+  const off = (grid, x) => {
+    const s = fresh(), f = structuredClone(s.font), l = f.glyphs.n.layers['m-light'];
+    f.settings.font.rounding = { enabled: true, grid };
+    for (const q of l.paths) for (const o of q.points) if (o.id === 'h5') o.x = x;
+    for (const q of f.glyphs.o.layers['m-light'].paths) for (const [i, o] of q.points.entries()) if (i % 3 === 0) o.x += 0.4;
+    l.anchors = [{ id: 'a9', name: 'top', x: 280, y: 500 }];
+    s.state.font = f;
+    return s;
+  };
+  for (const [grid, x, edit, since, said] of /** @type {[number, number, any[], any[], string | null][]} */ ([
+    [4, 150, [handle(150, 444)], [handle(161)], 'the drawing of n changed'],
+    [4, 150, [handle(154)], [handle(161)], 'the drawing of n changed'],
+    [1, 150.4, [handle(152.4)], [handle(160)], 'the drawing of n changed'],
+    [1, 150.4, [width('n', 640)], [handle(160)], null],
+    // A small move of theirs that rounds away.
+    [1, 150, [{ op: 'moveNodes', glyph: 'o', args: { ids: ['n2'], dx: 14.5, dy: 0 } }], [{ op: 'moveNodes', glyph: 'o', args: { ids: ['n2'], dx: -0.6, dy: 0 } }], 'the drawing of o changed'],
+    // It adds to theirs: 280.4 was shown at 294.4, and their 280 goes to 294.
+    [1, 150, [{ op: 'moveNodes', glyph: 'o', args: { ids: ['n2'], dx: 14, dy: 0 } }], [{ op: 'moveNodes', glyph: 'o', args: { ids: ['n2'], dx: -0.6, dy: 0 } }], null],
+    // A handle that rounds beside a node off the grid, which they shifted.
+    [4, 150, [{ op: 'moveHandle', glyph: 'o', args: { id: 'h6', x: 510.4, y: 400 } }], [{ op: 'setSidebearings', glyph: 'o', args: { left: 37 } }], 'the drawing of o changed'],
+    // The anchor the edit puts somewhere itself, and one that only goes with the shift.
+    [1, 150, [bearing, anchor(320)], stem(anchor(250)), 'the anchors of n changed'],
+    [1, 150, [bearing], stem(anchor(250)), null],
+  ])) {
+    const at = JSON.stringify([grid, x, edit, since]), s = off(grid, x), p = /** @type {string} */ (s.tools.edit(edit, { propose: true }).proposal);
+    for (const e of since) s.tools.edit([e], { why: 'Mine' });
+    const r = orUndoes(s, p, () => s.tools.commit(p));
+    if (said === null) assert.ok(!('undoes' in r), `${at} ${JSON.stringify(r)}`); else assert.deepEqual(r, { undoes: said }, at);
+  }
 });
 
 test('what an accept would undo is asked of each glyph by itself: two with one id, and the part and brace layers of one (#987)', () => {

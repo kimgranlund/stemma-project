@@ -4,7 +4,9 @@
 //
 // A later change is taken back where the accept leaves exactly what the proposal showed, as if the change had not been
 // made. An edit that builds on it, such as a move by 10 of a node the designer has moved, leaves something else and lands.
-// Both are compared as they land, rounded where the font rounds.
+// The two are compared as they land, rounded where the font rounds, since a small change of the designer's can round away,
+// and before that, since what a value rounds to depends on what is beside it: a handle the edit put level with a node off
+// the grid rounds with it, and by itself once the node has moved. An edit that lands as the designer has it takes nothing back.
 //
 // Exports: takenBack, takenBackText.
 
@@ -29,15 +31,16 @@ function byKey(v) {
 
 /**
  * Whether anything the designer set since is as the proposal showed it, and not as they left it.
- * @param {any} was when it was proposed @param {any} edit as the proposal shows it @param {any} now @param {any} next as the accept leaves it @returns {boolean}
+ * @param {any} was when it was proposed @param {any} edit as the proposal shows it @param {any} now @param {any} next as the accept makes it
+ * @param {any} editLands the edit as it would have landed, which can be rounded @param {any} nextLands what the accept makes as it lands @returns {boolean}
  */
-function lost(was, edit, now, next) {
-  if (same(now, was) || same(next, now)) return false;
-  const all = [was, edit, now, next].map(byKey);
-  if (all.includes(null) || all.every((v) => !Object.keys(v ?? {}).length)) return same(next, edit);
-  const [w, e, n, x] = /** @type {Record<string, any>[]} */ (all);
-  if ([...new Set([w, n].flatMap(Object.keys))].some((k) => !OWN.has(k) && lost(w[k], e[k], n[k], x[k]))) return true;
-  // The order of what all four have, as a designer's own order of the paths is.
+function lost(was, edit, now, next, editLands, nextLands) {
+  if (same(now, was) || same(nextLands, now)) return false;
+  const all = [was, edit, now, next, editLands, nextLands].map(byKey);
+  if (all.includes(null) || all.every((v) => !Object.keys(v ?? {}).length)) return same(next, edit) || same(nextLands, editLands);
+  const [w, e, n, x, el, xl] = /** @type {Record<string, any>[]} */ (all);
+  if ([...new Set([w, n].flatMap(Object.keys))].some((k) => !OWN.has(k) && lost(w[k], e[k], n[k], x[k], el[k], xl[k]))) return true;
+  // The order of what all have, as a designer's own order of the paths is.
   const order = (/** @type {any} */ v) => (Array.isArray(v) ? Object.keys(byKey(v) ?? {}).filter((k) => all.every((o) => o && Object.hasOwn(o, k))).join('\n') : '');
   const [ow, oe, on, ox] = [was, edit, now, next].map(order);
   return on !== ow && ox !== on && ox === oe;
@@ -46,43 +49,52 @@ function lost(was, edit, now, next) {
 /** The places of a layer's points and anchors, by id. @param {any} layer @returns {Map<string, { x: number, y: number }>} */
 const placesOf = (layer) => new Map([...(layer?.paths ?? []).flatMap((/** @type {any} */ p) => (p.points ?? []).map((/** @type {any} */ q) => [`${p.id} ${q.id}`, q])), ...(layer?.anchors ?? []).map((/** @type {any} */ a) => [a.id, a])]);
 
+/** What most of these numbers are. @param {number[]} values */
+function most(values) {
+  /** @type {Map<number, number>} */
+  const count = new Map();
+  for (const v of values) { const k = Math.round(v * 1e6) / 1e6; count.set(k, (count.get(k) ?? 0) + 1); }
+  return [...count].reduce((a, b) => (b[1] > a[1] ? b : a), [0, 0])[0];
+}
+
 /**
  * The layer an accept leaves, without a shift of the whole drawing that keeps what the designer moved within it. A sidebearing
  * set after they moved a stem puts the stem where the proposal showed it, and the rest as far from it as they left it.
+ * It is no such shift where the designer moved most of the drawing: that move is what the accept takes back. Nor is a point
+ * the edit put somewhere itself part of it. Sideways only, as no edit gives a whole drawing a height.
  * @param {any} was @param {any} edit @param {any} now @param {any} next
  */
 function unshifted(was, edit, now, next) {
   const [w, e, n, x] = [was, edit, now, next].map(placesOf), ids = [...w.keys()].filter((id) => e.has(id) && n.has(id) && x.has(id));
-  const by = (/** @type {'x' | 'y'} */ axis) => {
-    const at = (/** @type {Map<string, any>} */ m, /** @type {string} */ id) => m.get(id)[axis], moved = ids.map((id) => at(n, id) - at(w, id)), off = ids.map((id, i) => at(x, id) - at(e, id) - moved[i]);
-    return off.every((d) => Math.abs(d - off[0]) < 1e-6) && moved.some((d) => Math.abs(d - moved[0]) > 1e-6) ? off[0] : 0;
-  };
-  const dx = by('x'), dy = by('y'), back = (/** @type {any} */ q) => ({ ...q, x: q.x - dx, y: q.y - dy });
-  if (!dx && !dy) return next;
-  return { ...next, ...(next.paths ? { paths: next.paths.map((/** @type {any} */ p) => ({ ...p, points: p.points?.map(back) })) } : {}), ...(next.anchors ? { anchors: next.anchors.map(back) } : {}) };
+  const from = (/** @type {Map<string, any>} */ a, /** @type {Map<string, any>} */ b) => ids.map((id) => b.get(id).x - a.get(id).x);
+  const moved = from(w, n), edited = from(w, e), off = from(e, x).map((d, i) => d - moved[i]), dx = off[0];
+  if (!dx || most(moved) !== 0 || off.some((d) => Math.abs(d - dx) > 1e-6)) return next;
+  const whole = most(edited), its = new Set(ids.filter((_, i) => Math.abs(edited[i] - whole) < 1e-6));
+  const back = (/** @type {any} */ q, /** @type {string} */ id) => (its.has(id) ? { ...q, x: q.x - dx } : q);
+  return { ...next, ...(next.paths ? { paths: next.paths.map((/** @type {any} */ p) => ({ ...p, points: p.points?.map((/** @type {any} */ q) => back(q, `${p.id} ${q.id}`)) })) } : {}), ...(next.anchors ? { anchors: next.anchors.map((/** @type {any} */ a) => back(a, a.id)) } : {}) };
 }
 /** Part layers without whose they are. @param {any} v */
 const parts = (v) => (Array.isArray(v) ? v.map(({ glyph: _g, masterId: _m, ...l }) => l) : v);
 
-/** @param {any} was @param {any} edit @param {any} now @param {any} next @returns {string[]} */
-function lostWords(was, edit, now, next) {
+/** @param {any} was @param {any} edit @param {any} now @param {any} next @param {any} editLands @param {any} nextLands @returns {string[]} */
+function lostWords(was, edit, now, next, editLands, nextLands) {
   /** @type {Set<string>} */
   const out = new Set();
-  const fields = (/** @type {any[]} */ four, /** @type {boolean} */ layer) => {
-    const [w, e, n, left] = four.map((v) => v ?? {}), x = layer ? unshifted(w, e, n, left) : left;
+  const fields = (/** @type {any[]} */ six, /** @type {boolean} */ layer) => {
+    const [w, e, n, left, el, leftLands] = six.map((v) => v ?? {}), [x, xl] = layer ? [unshifted(w, e, n, left), unshifted(w, el, n, leftLands)] : [left, leftLands];
     for (const k of new Set([w, n].flatMap(Object.keys))) {
       if (LAYER_OWN.has(k)) continue;
       if (!layer && LAYERS.has(k)) {
-        const sets = [w[k], e[k], n[k], x[k]].map((v) => v ?? {});
+        const sets = [w[k], e[k], n[k], x[k], el[k], xl[k]].map((v) => v ?? {});
         for (const id of new Set(sets.flatMap(Object.keys))) {
           const at = sets.map((s) => s[id]);
           // One layer, or the part layers of a master.
-          if (at.some(Array.isArray)) { if (lost(parts(at[0]), parts(at[1]), parts(at[2]), parts(at[3]))) out.add('drawing'); } else fields(at, true);
+          if (at.some(Array.isArray)) { const [a, b, c, d, f, g] = at.map(parts); if (lost(a, b, c, d, f, g)) out.add('drawing'); } else fields(at, true);
         }
-      } else if (lost(w[k], e[k], n[k], x[k])) out.add(WORDS[k] ?? 'settings');
+      } else if (lost(w[k], e[k], n[k], x[k], el[k], xl[k])) out.add(WORDS[k] ?? 'settings');
     }
   };
-  fields([was, edit, now, next], false);
+  fields([was, edit, now, next, editLands, nextLands], false);
   return [...out];
 }
 
@@ -97,7 +109,7 @@ function namesById(glyphs) {
  * The glyphs whose later changes an accept would take back. A glyph the edit deletes is not one: what was done to it goes with it.
  * Two glyphs can have one id, so a glyph is the one that keeps its name, and else one whose name is not the other's.
  * @param {{ before: Record<string, any>, after: Record<string, any> }} p the proposal, with each glyph as it was and as it is shown
- * @param {any} font the font now @param {Record<string, any>} next the glyphs as the accept leaves them; one it leaves alone can be missing
+ * @param {any} font the font now @param {Record<string, any>} next the glyphs as the accept makes them, not yet rounded; one it leaves alone can be missing
  * @param {(before: any, after: any) => any} landed a glyph as it lands, which can be rounded @param {(name: string) => boolean} [wanted] whether a name the proposal shows is picked
  * @returns {TakenBack[]}
  */
@@ -118,7 +130,7 @@ export function takenBack(p, font, next, landed, wanted = () => true) {
     const end = find(next, was.id, [at, to], font.glyphs), shown = [name, to];
     if (end === undefined || next[end] === now) return [];
     if (!now) return [{ name, shown, deleted: true, what: [] }];
-    const what = lostWords(was, landed(was, p.after[to]), now, landed(now, next[end]));
+    const what = lostWords(was, p.after[to], now, next[end], landed(was, p.after[to]), landed(now, next[end]));
     return what.length ? [{ name: at ?? name, shown, deleted: false, what }] : [];
   });
 }

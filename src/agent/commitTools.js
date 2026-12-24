@@ -794,15 +794,18 @@ export function commitTools(shared) {
       const changes = {};
       // The names glyphs leave, by id: a glyph that lands under a new name left one of them.
       const leaving = new Map(Object.keys(after).filter((n) => !after[n] && glyphNamed(s.font, n)?.id).map((n) => [s.font.glyphs[n].id, n]));
+      /** @type {Record<string, any>} */
+      const unrounded = {};
       for (const name of names) {
         const now = glyphNamed(s.font, name);
         let next = Object.hasOwn(after, name) ? after[name] : now;
         if (next === now) continue;
+        unrounded[name] = next;
         if (next) next = asLands(now ?? glyphNamed(s.font, leaving.get(next.id)), next); // a renamed glyph is rounded against itself before the rename
         entry.glyphs[name] = { before: now, after: next };
         changes[name] = next;
       }
-      const back = takenBack(p, s.font, changes, asLands);
+      const back = takenBack(p, s.font, unrounded, asLands);
       if (back.length) throw refuseBack(back);
       // Accepting part of a proposal must not leave a component pointing at a glyph
       // the person left out: refuse before anything changes, and keep the proposal open.
