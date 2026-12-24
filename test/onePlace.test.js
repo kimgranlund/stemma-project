@@ -19,9 +19,11 @@ import { compileTarget } from '../src/export/compile.js';
 import { compareSample } from '../src/export/proof.js';
 import { exportTargets } from '../src/export/sources.js';
 import { glyphDrawings, glyphImagesFile } from '../src/store/glyphImages.js';
+import { variantDrawing } from '../src/ui/questionCards.js';
+import { layerToSVG } from '../src/core/svgpath.js';
 import { createDerive } from '../src/store/derivedStyles.js';
 import { saveProject } from '../src/store/project.js';
-import { cellHtml, cellNote, cellSvg } from '../src/ui/glyphCells.js';
+import { cellHtml, cellNote, cellSays, cellSvg } from '../src/ui/glyphCells.js';
 import { spacingModel, spacingSteps, heldBearing } from '../src/ui/panels/spacingModel.js';
 import { createWorkerPool } from '../src/workers/pool.js';
 import { handleTask } from '../src/workers/tasks.js';
@@ -305,7 +307,33 @@ test('#934: an italic derived from an instance names the glyph that could not be
   const id = exportTargets(s.font).targets.find((t) => t.kind === 'instance')?.id;
   says(refusal(() => derive({ action: 'preview', target: id, glyph: 'n', angle: 10 })), MEET['two layers'][1], 'preview');
   assert.equal(derive({ action: 'preview', target: id, glyph: 'o', angle: 10 }).glyph, 'o');
+  // nn places n, which would be missing from the drawing; the same one glyph further down, and in a layer of its own only.
+  says(refusal(() => derive({ action: 'preview', target: id, glyph: 'nn', angle: 10 })), MEET['two layers'][1], 'a composite');
+  for (const own of ['layers', 'intermediates']) {
+    const f = fontOf(MEET['two layers'][0]);
+    f.glyphs.deep = { name: 'deep', unicodes: [], layers: {}, intermediates: {} };
+    for (const m of ['Light', 'Bold']) f.glyphs.deep.layers[m] = { ...structuredClone(f.glyphs.o.layers[m]), glyph: 'deep' };
+    const place = (/** @type {any} */ l) => { l.components = [{ id: 'c1', base: 'nn', transform: [1, 0, 0, 1, 0, 0] }]; };
+    if (own === 'layers') Object.values(f.glyphs.deep.layers).forEach(place);
+    else place(f.glyphs.deep.intermediates.i1 = { ...structuredClone(f.glyphs.o.layers.Light), glyph: 'deep' });
+    says(refusal(() => createDerive(createSession({ font: f, glyph: 'o' }))({ action: 'preview', target: id, glyph: 'deep', angle: 10 })), MEET['two layers'][1], own);
+  }
+  assert.equal(createDerive(createSession({ font: fontOf([]), glyph: 'o' }))({ action: 'preview', target: id, glyph: 'nn', angle: 10 }).nodes.length, 10, 'a sound font draws every base');
   says(refusal(() => derive({ action: 'set', target: id, angle: 10, swaps: [['n', 'o']] })), MEET['two layers'][1], 'set');
+});
+
+test('#945: a variant is drawn in the intermediate layer its question names', () => {
+  const s = viewing(fontOf([]));
+  const { proposal } = s.tools.edit([{ op: 'setWidth', args: { width: 901 }, glyph: 'nn', master: AT, allMasters: false }], { why: 'wider', propose: true });
+  assert.equal(variantDrawing(s, { glyph: 'nn', master: AT }, proposal)?.layer.width, 901);
+  assert.equal(variantDrawing(s, { glyph: 'nn', master: 'Light' }, proposal)?.layer.width, 800);
+  assert.equal(variantDrawing(s, { glyph: 'nn', master: AT }, '$p99'), null);
+});
+
+test('#934: the words reach a screen reader and the picture file, whatever is in a master\'s name', () => {
+  assert.equal(cellSays('nn', undefined, MISMATCH, false), `nn (${MISMATCH})`);
+  assert.equal(cellSays('nn', undefined, '', true), 'nn: click to select, double-click or Enter to open');
+  assert.match(layerToSVG(makeLayer('n', 'Light', 400, []), { desc: 'Light & <Bold>' }), /<desc>Light &amp; &lt;Bold&gt;<\/desc>/);
 });
 
 test('#934: --ci exits 1 for an instance and a variable font it cannot build, and writes no font', async () => {

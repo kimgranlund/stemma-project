@@ -118,6 +118,9 @@ export function labelMark(label) {
   return css ? `<i class="cell-label" role="img" aria-label="${LABEL_NAMES[label ?? 0]} label" style="--label: ${css}"></i>` : '';
 }
 
+/** A cell's name for a screen reader: the glyph, its colour label, what its drawing is not (cellNote), and in the Grid how to open it. @param {string} name @param {number | undefined} label @param {string} note @param {boolean} opens */
+export const cellSays = (name, label, note, opens) => (labelCss(label) ? `${name} (${LABEL_NAMES[/** @type {number} */ (label)]} label)` : name) + (note ? ` (${note})` : '') + (opens ? ': click to select, double-click or Enter to open' : '');
+
 /**
  * A cell's markup. In the pane a cell is the drawing over the name; in the pane's list, and in the Grid, the code point
  * is shown too; a list's row holds the two in one line, which drops the code point in a narrow pane (src/app.css). Pure: svg is the cell's own drawing (cellSvg),
@@ -406,7 +409,7 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
     }
     const svg = cellSvg(session, g, s.master, name === s.glyph), note = cellNote(session, g, s.master, name === s.glyph);
     const html = cellHtml({ name, glyph: g, svg, note, as: kind === 'grid' ? 'grid' : listSeen ? 'row' : 'cell' });
-    const says = (labelCss(g.label) ? `${name} (${LABEL_NAMES[g.label]} label)` : name) + (note ? ` (${note})` : '') + (kind === 'grid' ? ': click to select, double-click or Enter to open' : '');
+    const says = cellSays(name, g.label, note, kind === 'grid');
     // The cell carries the glyph's stable id beside its name, the address a presence mark and a script read.
     if (g.id && cell.dataset.id !== g.id) cell.dataset.id = g.id;
     showMark(cell, marks.of(g.id), says); // by id, so a glyph the answer renamed keeps its mark

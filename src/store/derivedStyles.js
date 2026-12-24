@@ -1,6 +1,6 @@
 // The derive tool, split from files.js; the file service exposes it as derive.
 
-import { exportTargets, resolveExportTarget, refuseUnplaced, skipExportGlyphs } from '../export/sources.js';
+import { exportTargets, resolveExportTarget, refuseUnplaced, skipExportGlyphs, withBases } from '../export/sources.js';
 import { derivedTargets, normalizeDerived, shearLayers, swapLayers, derivedSummary } from '../export/derive.js';
 import { layerToSVG } from '../core/svgpath.js';
 
@@ -60,7 +60,7 @@ export function createDerive(session) {
       const t = find();
       const recipe = normalizeDerived({ ...(recipes[t.id] ?? {}), ...rest, ...(angle != null ? { angle: Number(angle) } : {}) }, t);
       const resolved = resolveExportTarget(font, t, {});
-      refuseUnplaced(resolved, `derive preview ${t.styleName}`, [glyph, ...(recipe.swaps ?? []).flat()]);
+      refuseUnplaced(resolved, `derive preview ${t.styleName}`, withBases(font, [glyph, ...(recipe.swaps ?? []).flat()])); // a base left out would be missing from the drawing
       if (!resolved.layers[glyph]) throw new Error(`derive preview: ${t.styleName} has no glyph ${glyph}`);
       const swapped = swapLayers(font, resolved.layers, recipe.swaps, { skip: skipExportGlyphs(font), styleName: recipe.styleName });
       const sheared = shearLayers(swapped, recipe, { only: [glyph] })[glyph];

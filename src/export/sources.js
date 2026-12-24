@@ -177,6 +177,16 @@ export function skippedTreatments(label, skipped, { omitSkipped = false } = {}) 
   throw new Error(`${label}: ${skipped.length} live treatment${skipped.length === 1 ? '' : 's'} cannot be drawn because ${lead}: ${list.slice(0, 5).join(', ')}${list.length > 5 ? ' ...' : ''}. Undo the edit that changed it, attach it again, move or remove the treatment, or export with --omit-skipped to build without it. The project can still be saved.`);
 }
 
+/** These glyphs and every glyph they place, in any layer and at any depth. @param {any} font @param {Iterable<string>} names @returns {Set<string>} */
+export function withBases(font, names) {
+  const all = new Set(names);
+  for (const name of all) { // a set also hands out what is added while it is read
+    const g = font.glyphs[name];
+    for (const l of [...Object.values(g?.layers ?? {}), ...Object.values(g?.intermediates ?? {})]) for (const c of l.components ?? []) all.add(c.base);
+  }
+  return all;
+}
+
 /**
  * Refuse a resolved target by name when a glyph it needs could not be placed there (kind noModel, src/core/interpolate.js).
  * names: the glyphs needed; every glyph when left out.
@@ -185,7 +195,7 @@ export function skippedTreatments(label, skipped, { omitSkipped = false } = {}) 
 export function refuseUnplaced(resolved, label, names) {
   const needed = names && new Set(names);
   const bad = resolved.problems.filter((p) => p.kind === 'noModel' && (!needed || needed.has(p.glyph)));
-  if (bad.length) throw new Error(`${label}: ${bad.length === 1 ? 'a glyph' : `${bad.length} glyphs`} cannot be drawn between the masters: ${bad.slice(0, 5).map((p) => p.problem).join('. ')}${bad.length > 5 ? ' ...' : ''}`);
+  if (bad.length) throw new Error(`${label}: ${bad.length === 1 ? 'a glyph' : `${bad.length} glyphs`} cannot be drawn between the masters: ${[...new Set(bad.slice(0, 5).map((p) => p.problem))].join('. ')}${bad.length > 5 ? ' ...' : ''}`);
 }
 
 /** Below this many square units a blended contour has collapsed (a point or a line). */

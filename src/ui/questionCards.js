@@ -20,6 +20,16 @@ const LETTERS = 'ABCD';
 const CLOSE = { w: 180, h: 120 };
 
 /**
+ * A variant's drawing: the proposal's live layer in the question's master, or in the intermediate layer it names; null when
+ * the proposal has none.
+ * @param {any} session @param {{ glyph: string, master: string }} q @param {string} pid
+ */
+export function variantDrawing(session, q, pid) {
+  const layer = layerInView(session.state.proposals.get(pid)?.after?.[q.glyph], q.master);
+  return layer ? session.live(layer, q.master) : null;
+}
+
+/**
  * send(text): deliver the answer to the agent as the person's message (the chat queues it while a turn runs).
  * tag(id, words): start a /$q message in the composer with the words typed in the card so far.
  * @param {{ session: any, chatRoot: HTMLElement, pin: HTMLElement, send: (text: string) => void,
@@ -98,13 +108,7 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
     }
   }
 
-  /** A variant's drawing: the proposal's live layer in the question's master, or in the intermediate layer it names; null when the proposal has none. */
-  function drawingOf(q, pid) {
-    const layer = layerInView(session.state.proposals.get(pid)?.after?.[q.glyph], q.master);
-    return layer ? session.live(layer, q.master) : null;
-  }
-
-  /** A close-up of one variant's outline (drawingOf). */
+  /** A close-up of one variant's outline (variantDrawing). */
   function thumb(q, drawing) {
     if (!drawing) return '<svg class="variant-thumb" viewBox="0 0 1 1"></svg>';
     const { layer } = drawing;
@@ -123,7 +127,7 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
   function strip(q, d) {
     if (!q.variants.length) return '';
     return `<div class="variant-strip" role="radiogroup" aria-label="Variants">${q.variants.map((pid, i) => {
-      const drawing = drawingOf(q, pid), why = standIns(drawing?.problems);
+      const drawing = variantDrawing(session, q, pid), why = standIns(drawing?.problems);
       return `
       <button type="button" class="variant" role="radio" aria-checked="${d.choice === i}" data-variant="${i}" title="${esc(why ? `${q.choices[i]} (${why})` : q.choices[i])}">
         ${thumb(q, drawing)}<span>${LETTERS[i]}</span>
