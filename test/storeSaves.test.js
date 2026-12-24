@@ -837,7 +837,7 @@ const TOKEN = {
   copy: 'a new folder under a new id, with no token',
 };
 const FORGETS = {
-  syncLinked: 'writes cache/linked.json, which no save reads or lists for',
+  syncLinked: 'writes cache/linked.json, which no save reads or lists for, and what only the folder had in originals/: a tab that does not see those keeps the same bytes under the same name',
   retryCopy: 'writes a failed import copy again; request forgets that project',
   settle: 'awaits the import copy, whose files are the ones the import saved and remembers',
 };

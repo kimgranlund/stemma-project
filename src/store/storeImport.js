@@ -6,6 +6,8 @@ import { createMemoryFS, eachFile } from './fs.js';
 import { placesInProject, settlePlaces } from './places.js';
 import { loadProject, saveProject, findProjectRoot, findSources, savedState } from './project.js';
 import { unzipTree } from './zip.js';
+import { takesName, freeName, countOriginals } from './originals.js';
+import { joinOriginals, originalsIn } from './originalsJoin.js';
 import { join, dirname, basename, hashBytes, toText, safeName } from '../formats/filePaths.js';
 import { ulid } from '../core/ids.js';
 import { readGlyphsData } from './glyphsApp/readGlyphs.js';
@@ -17,7 +19,7 @@ import { fontFromBytes } from './fontFile.js';
  * Imports into a project store: a tree of files (a picked folder, a zip, a converted .glyphs file)
  * becomes a project, written under its folder's lock. The store passes in its file system, locks,
  * exists and trash.
- * @param {{ rootFS: any, projectFS: (id: string) => any, deferCopy: boolean, holding: (id: string, fn: () => any) => Promise<any>, hold: (id: string) => Promise<() => void>, exists: (id: string) => Promise<boolean>, trash: (id: string) => Promise<void> }} parts
+ * @param {{ rootFS: any, projectFS: (id: string) => any, deferCopy: boolean, holding: (id: string, fn: () => any) => Promise<any>, hold: (id: string) => Promise<() => void>, exists: (id: string) => Promise<boolean>, trash: (id: string, then?: () => Promise<void>) => Promise<void> }} parts
  */
 /** A save token, or one a save left part way was still writing. */
 const isToken = (/** @type {string} */ p) => /(^|\/)cache\/saved\.json(\.stemma-tmp)?$/.test(p);
@@ -51,10 +53,67 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
   }
 
   /**
-   * Write a tree (Map of path -> bytes) as a new project, or as a copy when it was a plain UFO folder.
-   * @param {Map<string, any>} tree
+   * A project with a file that has the name of the folder originals/: its tree with that name free, and what to say, or null.
+   * A linked folder's file stays there and out of the copy, so that the person can rename it there and save; a copy takes it under another name.
+   * @param {Map<string, any>} tree @param {string} root @param {boolean} linked
+   * @returns {{ tree: Map<string, any>, note: import('./openingReport.js').OpeningProblem } | null}
    */
-  async function importTree(tree) {
+  function freeOriginals(tree, root, linked) {
+    const own = [...tree.keys()].filter((p) => p.startsWith(`${root}/`)).map((p) => p.slice(root.length + 1)), file = own.find(takesName);
+    if (!file) return null;
+    const path = join(root, file), bytes = tree.get(path), to = freeName(own.map((p) => p.split('/')[0])), out = new Map([...tree].filter(([p]) => p !== path));
+    if (!linked) out.set(join(root, to), bytes);
+    const name = 'is a file with the name of a folder Stemma keeps files in, so';
+    /** @type {import('./openingReport.js').OpeningProblem} */
+    const leftOut = { file, problem: `${name} it was left out of this copy; it is still in your folder`, fix: `Rename or move the file called ${file} in the folder. Until then, a save there that would lose part of a file is refused.`, places: [{ kind: 'refused', file, at: [] }] };
+    /** @type {import('./openingReport.js').OpeningProblem} */
+    const renamed = { file, problem: `${name} this project has it as ${to}`, fix: 'Nothing to do.', places: [{ kind: 'changed', file, at: [] }] };
+    return { tree: out, note: linked ? leftOut : renamed };
+  }
+
+  /**
+   * The folders in the trash that hold an originals/ and are not another project's. A project's folder can have any name, and
+   * one that went there only in part has no manifest.
+   * @param {string} dir @param {string} id the project @returns {Promise<string[]>}
+   */
+  async function copiesIn(dir, id) {
+    const names = await rootFS.children(dir), out = [];
+    let its = null;
+    if (names.includes('stemma.json')) try { its = JSON.parse(toText(await rootFS.read(`${dir}/stemma.json`))).id; } catch { /* its own, as far as is known */ }
+    if (typeof its === 'string' && its !== id) return [];
+    if (names.includes('originals/')) out.push(dir);
+    if (names.includes('stemma.json')) return out; // the project's own folder: nothing below it is another copy
+    for (const n of names) if (n.endsWith('/') && !n.endsWith('.ufo/') && n !== 'originals/') out.push(...await copiesIn(`${dir}/${n.slice(0, -1)}`, id));
+    return out;
+  }
+
+  /**
+   * A tree with what copies of the project in the trash have in originals/ and it does not, and how many kept files came only
+   * from copies that were there before this import. The caller holds the trash.
+   * @param {Map<string, any>} tree @param {string} root @param {string} id @param {Set<string>} before the trash's entries then
+   */
+  async function withOriginals(tree, root, id, before) {
+    const copies = [], here = new Set();
+    for (const entry of await rootFS.children('trash')) {
+      if (!entry.startsWith(`${id}-`)) continue;
+      for (const dir of await copiesIn(`trash/${entry.slice(0, -1)}`, id)) {
+        const copy = await originalsIn(rootFS, dir, { into: false });
+        if (copy.names.size) copies.push(copy);
+        if (!before.has(entry)) for (const n of copy.names) here.add(n);
+      }
+    }
+    if (!copies.length) return { tree, cameBack: 0 };
+    const mem = createMemoryFS(tree, { copies: false });
+    const { written } = await joinOriginals([...copies, await originalsIn(mem, root)]);
+    return { tree: mem.files, cameBack: countOriginals(written.filter((p) => !here.has(basename(p)))) };
+  }
+
+  /**
+   * Write a tree (Map of path -> bytes) as a new project, or as a copy when it was a plain UFO folder.
+   * linked: it stays with the folder it came from.
+   * @param {Map<string, any>} tree @param {{ linked?: boolean }} [opts]
+   */
+  async function importTree(tree, { linked = false } = {}) {
     // A save token names one store's save of one folder (project.js, SAVE_TOKEN): a copied one would let
     // a tab that holds this project trust its memory of a folder this import replaces.
     if ([...tree.keys()].some(isToken)) tree = new Map([...tree].filter(([p]) => !isToken(p)));
@@ -70,7 +129,14 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
         root = dir;
       }
       let id = manifest?.id && /^[0-9A-Z]{26}$/.test(manifest.id) ? manifest.id : ulid();
-      if (await exists(id)) await holding(id, () => trash(id));
+      const nameTaken = freeOriginals(tree, root, linked);
+      if (nameTaken) tree = nameTaken.tree;
+      // The copy here before goes to the trash, and what it kept in originals/ comes along (docs/design/originals.md): the
+      // folder may have lost its own. An import that stopped after that left them there, so every copy of this project in the trash is asked.
+      const before = new Set(await rootFS.children('trash'));
+      let cameBack = 0;
+      const takeOver = async () => { ({ tree, cameBack } = await withOriginals(tree, root, id, before)); };
+      await (await exists(id) ? holding(id, () => trash(id, takeOver)) : holding('trash', takeOver));
       // Read from the bytes in memory, not back from the file system, unless a save was cut short
       // and the journal must be finished there (issue #190): then written and opened under one hold
       // of the folder's lock, so no other tab saves between the files and their recovery.
@@ -79,6 +145,8 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
         ? await holding(id, async () => { await eachFile(tree, ([p, d]) => projectFS(id).write(p, d)); return loadProject(projectFS(id)); })
         : (await writeProject(id, [...tree]), await loadProject(createMemoryFS([...tree])));
       const { font, report, unknownWords, skills } = read;
+      if (nameTaken) report.problems.push(nameTaken.note);
+      if (cameBack) report.cameBack = cameBack;
       return { projectId: id, font, report, unknownWords, skills };
     }
     if (!findSources(paths)) {
@@ -179,14 +247,14 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
      * the next syncLinked writes what Stemma changed and only reports files changed on disk since.
      */
     async importFiles({ files, linked = false }) {
-      const r = await importTree(new Map(files));
+      const r = await importTree(new Map(files), { linked });
       if (linked) {
         const pickedRoot = findProjectRoot(files.map(([p]) => p)) ?? '';
         const baseline = {};
         for (const [p, d] of files) {
           if (pickedRoot && !p.startsWith(pickedRoot + '/')) continue;
           if (/(^|\/)cache\//.test(p)) continue;
-          baseline[pickedRoot ? p.slice(pickedRoot.length + 1) : p] = hashBytes(d);
+          baseline[pickedRoot ? p.slice(pickedRoot.length + 1) : p] = hashBytes(d); // for a file in originals/ no stamp, so the first sync reads it
         }
         const write = () => projectFS(r.projectId).write(join(r.font.project.dir, 'cache/linked.json'), JSON.stringify(baseline));
         // Deferred, the copy holds the lock until it is written and keeps it while it fails, so waiting
