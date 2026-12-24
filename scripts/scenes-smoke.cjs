@@ -9,7 +9,8 @@
 // and a selected point shows a linked mark in the other master; the proof
 // draws what is typed and names what the font lacks; a double-click in Grid
 // and Enter in Table open the glyph in Letter; Grid's Copy names, refused and
-// allowed (the fallback text, its focus and clearing, the message); each canvas scene keeps its own
+// allowed (the fallback text, its focus and clearing, the message); Copy and Paste of an outline say so over the
+// canvas in Proof, Grid and Table, and on the status line alone beside a letter canvas; each canvas scene keeps its own
 // zoom; Split puts a proof, grid or table beside the canvas, a click focuses a
 // half and the buttons change that half; the split half as a second editing
 // canvas (Masters beside Letter): both stages draw the glyph, the bar moves to
@@ -170,6 +171,37 @@ async function run(browser, scheme) {
     || !copied?.endsWith(', ') || success.message !== `Copied ${glyphCount} glyph${glyphCount === 1 ? '' : 's'} (comma-separated).` || !success.focused || success.box) {
     fail(`${scheme}: Grid copy names ${JSON.stringify({ label, fallback, afterEdit, cleared, copied: copied?.slice(-20), success })}`);
   } else ok(`${scheme}: Grid's Copy names counts the glyphs; refused, its text shows selected and goes with an edit or a new format; copied, the focus stays on Copy`);
+  await scene('letter');
+
+  // Copy and Paste of the outline (#920): over the canvas where no scene in view has the status line, else on that line
+  // alone. Neither is said twice.
+  const told = [];
+  for (const [main, split] of [['proof', null], ['grid', null], ['table', null], ['proof', 'table'], ['letter', null], ['letter', 'proof'], ['proof', 'letter']]) {
+    await page.evaluate(([m, s]) => {
+      const { canvas } = stemma.session;
+      canvas.setGlyph('n'); canvas.setSplit(null); canvas.setScene(m);
+      if (s) canvas.setSplit(s);
+      canvas.setSelection(stemma.session.layer.paths.flatMap((p) => p.points.map((q) => q.id)));
+    }, [main, split]);
+    await page.waitForTimeout(120);
+    const line = main === 'letter' || split === 'letter', seen = [];
+    for (const [key, want] of [['c', 'Copied 1 run from n'], ['v', 'Pasted 1 path into n']]) {
+      await page.keyboard.press(`ControlOrMeta+${key}`);
+      await page.waitForTimeout(120);
+      const r = await page.evaluate(() => {
+        const note = document.querySelector('.canvas-note'), status = document.getElementById('status'), b = note.getBoundingClientRect();
+        return { note: note.hidden ? null : note.querySelector('[data-text]').textContent, onTop: note.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)), status: status.checkVisibility() ? status.textContent : null };
+      });
+      if (line ? r.note !== null || !r.status?.startsWith(want) : !r.note?.startsWith(want) || !r.onTop || r.status !== null) seen.push({ want, ...r });
+    }
+    const paths = await page.evaluate(() => stemma.session.layer.paths.length);
+    if (seen.length || paths !== 2) told.push({ main, split, paths, seen });
+    if (!line) { await contrast(); await shot(`paste-${main}${split ? `-${split}` : ''}`); await page.click('.canvas-note button', { timeout: 1000 }).catch(() => {}); }
+    await page.evaluate(() => stemma.session.tools.history('undo'));
+  }
+  if (told.length) fail(`${scheme}: Copy and Paste of an outline ${JSON.stringify(told)}`);
+  else ok(`${scheme}: Copy and Paste of an outline say so over the canvas in Proof, Grid and Table, and on the status line alone beside a letter canvas`);
+  await page.evaluate(() => { stemma.session.canvas.setSplit(null); stemma.session.canvas.setGlyph('o'); });
   await scene('letter');
 
   // Each canvas scene keeps its zoom while the glyph stays.

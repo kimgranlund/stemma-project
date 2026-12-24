@@ -11,14 +11,18 @@ import { handleOwner } from '../ops/util.js';
 import { editPlace, samePlace, commitAt, onStepBack } from './editPlace.js';
 import { hitTest, pointsInRect, pointsInPolygon, hitTreatment, hitAnchor, hitComponent } from './hittest.js';
 import { runsAsSteps } from '../core/runs.js';
+import { editingInView } from '../core/scenes.js';
 import { selectedClosedPaths, cornerAction, nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from './selectionActions.js';
 import { canvasKey, yieldsToControl, inPageText, onKeyboardControl, ALT_NAME } from './keymap.js';
 
+/** How long a message over the canvas stays when it need not wait for the person, as the problem notice does. */
+const TOLD_MS = 6000;
 
 /**
  * shown: false while the half shows Proof, Grid or Table, where Select all is for their text and no key edits the outline;
  * held: a pointer pressed on this stage is still down;
  * keepsText: true while a press only moves the view (Hand, Zoom), so text selected elsewhere stays selected;
+ * tell: a message over the canvas, for a scene that shows no status line;
  * clipboard: what Cmd-C copied, one for both halves of a split;
  * isActive: false while another tool (Pen, Measure) has the pointer; panning,
  * zooming and undo work whatever the tool. hasKeys: false while this stage's
@@ -27,7 +31,7 @@ import { canvasKey, yieldsToControl, inPageText, onKeyboardControl, ALT_NAME } f
  * (Shift-V) is in hand, so a drag on empty canvas draws a free-form outline. onZoom:
  * a zoom key (in, out, fit, actual) for the half this tool's stage is in.
  */
-export function createSelectTool({ session, view, input, requestRender, onStatus, onEmptyClick, isActive = () => true, hasKeys = () => true, shown = () => true, held = () => false, keepsText = () => false, clipboard = { copied: null }, lasso = () => false, onZoom = (/** @type {string} */ _to) => {} }) {
+export function createSelectTool({ session, view, input, requestRender, onStatus, tell = (/** @type {string} */ _text, /** @type {{ ms: number }} */ _o) => {}, onEmptyClick, isActive = () => true, hasKeys = () => true, shown = () => true, held = () => false, keepsText = () => false, clipboard = { copied: null }, lasso = () => false, onZoom = (/** @type {string} */ _to) => {} }) {
   const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
   const { signal } = ac;
   let drag = null; // { kind, start, startGlyph, hit, step, moved, ... }
@@ -460,24 +464,37 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     else if (nodes.length) session.canvas.commitSteps([{ op: 'deleteNodes', args: { ids: nodes } }], 'Delete nodes');
   }
 
+  /**
+   * What Copy and Paste say: on the status line, or over the canvas where Proof, Grid and Table leave that line out (#920).
+   * Over the canvas it names the glyph, which those scenes need not show.
+   * @param {{ warnings?: any[], error?: string }} status @param {string} [text] over the canvas, when it says more
+   */
+  function say(status, text = status.error ?? '') {
+    if (editingInView(session.state)) onStatus?.(status); else tell(text, { ms: TOLD_MS });
+  }
+
   /** Cmd-C: the selected runs, read in every master, as addPath steps. Nothing changes. */
   function copy() {
     const r = runsAsSteps(session.font, session.glyph, sel());
-    if ('error' in r) { onStatus?.({ error: `Copy: ${r.error}` }); return; }
+    if ('error' in r) { say({ error: `Copy: ${r.error}` }, `Copy from ${session.state.glyph}: ${r.error}`); return; }
     clipboard.copied = { steps: r.steps, from: session.state.glyph };
     const closed = r.steps.filter((st) => st.args.closed).length;
-    onStatus?.({ error: `Copied ${r.steps.length} ${r.steps.length > 1 ? 'runs' : 'run'} from ${session.state.glyph} (${closed} closed, ${r.steps.length - closed} open)` });
+    say({ error: `Copied ${r.steps.length} ${r.steps.length > 1 ? 'runs' : 'run'} from ${session.state.glyph} (${closed} closed, ${r.steps.length - closed} open)` });
   }
 
   /** Cmd-V: the copied runs as new paths with fresh ids, in every master, as one undo step; the paste is selected. */
   function paste() {
     const before = new Set(layer().paths.map((p) => p.id));
+    // Counted in every master: one added since the copy gets no path, though the others do.
+    const counts = () => Object.values(session.glyph.layers).map((/** @type {any} */ l) => l.paths.length), had = counts();
     try {
       const r = session.canvas.commitSteps(clipboard.copied.steps, `Paste from ${clipboard.copied.from}`);
       const added = layer().paths.filter((p) => !before.has(p.id));
       session.canvas.setSelection(added.flatMap((p) => p.points.map((q) => q.id)));
-      onStatus?.({ warnings: r.warnings, error: r.warnings?.length ? undefined : `Pasted ${added.length} ${added.length > 1 ? 'paths' : 'path'} into ${session.state.glyph}` });
-    } catch (err) { onStatus?.({ error: `Paste: ${err.message}` }); }
+      const n = Math.max(added.length, ...counts().map((c, i) => c - had[i]));
+      const done = `Pasted ${n} ${n > 1 ? 'paths' : 'path'} into ${session.state.glyph}`, warnings = r.warnings ?? [];
+      say(warnings.length ? { warnings } : { error: done }, [done, ...warnings.map((/** @type {any} */ w) => w.message)].join(' · '));
+    } catch (err) { say({ error: `Paste: ${err.message}` }, `Paste into ${session.state.glyph}: ${err.message.split('\n')[0]}`); }
   }
 
   /**

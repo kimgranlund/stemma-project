@@ -9,7 +9,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `askBeforeLeaving.js` | The browser's own question before the page goes away with unsaved work (docs/design/stemma-project-folder.md, decision of 23 December 2026). |
 | `binaryFace.js` | One isolated font face for a built binary (issue #86): the exact bytes the designer received, loaded under a family name made from their digest, so it can never be confused with … |
 | `browserCollections.js` | Browser operator interface (#830). |
-| `canvasNote.js` | A message over the canvas that is no problem: what a save kept in originals/ and what a zip holds (docs/design/originals.md, "What is told"). |
+| `canvasNote.js` | A message over the canvas that is no problem: what a save kept in originals/ and what a zip holds (docs/design/originals.md, "What is told"), and for a few seconds what Copy and … |
 | `chatImages.js` | Images in the chat composer (docs/design/chat-images.md): paste an image into the message box, drop one on the composer, or pick one with the Image button. |
 | `cmdk.js` | ⌘K, "Go, do or ask" (docs/design/screen-layout.md): one field that goes to a glyph or a scene, runs a command, or asks the agent. |
 | `colors.request.json` |  |
