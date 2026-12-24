@@ -30,8 +30,8 @@ import { guideToSVG } from './inspectGuides.js';
 import { zoneHits, zonesOf } from '../core/checks.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-const LAYERS = ['background', 'metrics', 'context', 'outline'];
-const SCREEN = ['handles', 'nodes', 'selection', 'agent'];
+export const LAYERS = ['background', 'metrics', 'context', 'outline'];
+export const SCREEN = ['handles', 'nodes', 'selection', 'agent'];
 
 /**
  * Build the stage's groups in an empty SVG. idPrefix keeps ids unique when the page holds a
