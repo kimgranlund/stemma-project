@@ -59,7 +59,7 @@ Atlas.stemma/
 │   ├── emptied.json            the ids of the records that were emptied
 │   └── .gitignore              one line: *
 ├── eval/cases/, eval/runs/
-├── cache/                      disposable, never committed; view.json, the master last in view and the recent finds; in-place/, copies of files the binary is writing in place
+├── cache/                      disposable, never committed; view.json, the master last in view and the recent finds; in-place/, copies of files the binary is writing in place; opened-from.json, the folder or zip the browser's copy was opened from
 └── .gitignore                  written by Stemma: cache/ and vocab/
 ```
 
