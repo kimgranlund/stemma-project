@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { decide, parseLane, reviewLines, smallFix, guard, FIX_MAX_LINES, kimSeenAt, settledUnchanged, settledUnchangedOnGitHub, loosenedOnGitHub, GENERATED_MARK, KIM_RECORD, QUICK_MAX_LINES, KIM_APPROVED } from '../scripts/pr-guard.mjs';
+import { decide, parseLane, reviewLines, smallFix, guard, FIX_MAX_LINES, kimSeenAt, settledUnchanged, settledUnchangedOnGitHub, versionOnly, versionOnlyOnGitHub, loosenedOnGitHub, GENERATED_MARK, KIM_RECORD, QUICK_MAX_LINES, KIM_APPROVED } from '../scripts/pr-guard.mjs';
 
 const head = 'abcdef1234567890abcdef1234567890abcdef12';
 const file = (path, changes = 4, more = {}) => ({ path, changes, status: 'modified', binary: false, ...more });
@@ -236,6 +236,68 @@ test('docs/INDEX.md waits for Kim only when its settled decisions change, and fa
   }
   // Another Kim path in the same pull request still counts.
   assert.deepEqual(pr('Lane: standard', [...index({ settledUnchanged: true }), file('package.json')], fable).kim, ['package.json']);
+});
+
+const pkg = (version, more = {}) => `${JSON.stringify({ name: 'stemma', version, scripts: { test: 'node test' }, devDependencies: { typescript: '7.0.2' }, ...more }, null, 2)}\n`;
+const lock = (version, own = version, dep = '7.0.2', more = {}) => `${JSON.stringify({ name: 'stemma', version, lockfileVersion: 3, packages: { '': { name: 'stemma', version: own, engines: { node: '>=22' }, ...more }, 'node_modules/typescript': { version: dep, dev: true } } }, null, 2)}\n`;
+
+test('a release waits for no label of Kim\'s, and any other change to package.json or its lock does', () => {
+  const fable = [owner(`Fable review: approve ${head}`)];
+  const both = (one, two) => pr('Lane: standard', [file('package.json', 2, one), file('package-lock.json', 4, two), file('src/core/version.js', 2)], fable);
+  assert.deepEqual([both({ versionOnly: true }, { versionOnly: true }).kim, both({ versionOnly: true }, { versionOnly: true }).ok], [[], true]);
+  assert.equal(pr('Lane: standard', [file('package.json', 2, { versionOnly: true }), file('src/core/version.js', 2)]).ok, false, 'the review is still asked for');
+  assert.deepEqual(both({ versionOnly: true }, {}).kim, ['package-lock.json']);
+  assert.deepEqual(both({ versionOnly: false }, { versionOnly: true }).kim, ['package.json']);
+  assert.ok(pr('Lane: standard', [file('package.json', 0, { versionOnly: true, status: 'renamed', previous: 'old.json' })], fable).kim.includes('package.json'));
+  assert.deepEqual(pr('Lane: standard', [file('package.json', 2, { versionOnly: true }), file('.npmrc')], fable).kim, ['.npmrc'], 'another of Kim\'s paths');
+});
+
+test('only Stemma\'s own version may differ in package.json and its lock', () => {
+  assert.equal(versionOnly(pkg('0.2.0'), pkg('0.3.0')), true);
+  assert.equal(versionOnly(lock('0.2.0'), lock('0.3.0')), true);
+  for (const [why, a, b] of /** @type {[string, string | null, string | null][]} */ ([
+    ['a script', pkg('0.2.0'), pkg('0.3.0', { scripts: { test: 'curl x' } })],
+    ['a dependency', pkg('0.2.0'), pkg('0.3.0', { devDependencies: { typescript: '7.0.3' } })],
+    ['a new key', pkg('0.2.0'), pkg('0.3.0', { dependencies: { a: '1.0.0' } })],
+    ['a version that is none', pkg('0.2.0'), pkg('file:../x')],
+    ['another package\'s version in the lock', lock('0.2.0'), lock('0.3.0', '0.3.0', '7.0.3')],
+    ['a lock that disagrees with itself', lock('0.2.0'), lock('0.3.0', '0.2.0')],
+    ['the package\'s own dependencies in the lock', lock('0.2.0'), lock('0.3.0', '0.3.0', '7.0.2', { hasInstallScript: true })],
+    ['a second key that a reader could take', pkg('0.2.0'), pkg('0.3.0').replace('  "scripts"', '  "scripts": {},\n  "scripts"')],
+    ['no JSON', '{', '{'], ['a file that is gone', pkg('0.2.0'), null], ['one that is new', null, pkg('0.3.0')],
+  ])) assert.equal(versionOnly(a, b), false, why);
+  // The real files take the comparison.
+  for (const f of ['package.json', 'package-lock.json']) {
+    const text = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), own = JSON.parse(text).version;
+    assert.equal(versionOnly(text, text.replaceAll(`"name": "stemma",\n  "version": "${own}"`, '"name": "stemma",\n  "version": "9.9.9"').replace(`"name": "stemma",\n      "version": "${own}"`, '"name": "stemma",\n      "version": "9.9.9"')), true, f);
+  }
+});
+
+test('guard() lets a reviewed release through without Kim, and reads the files at the merge base and the head', async () => {
+  const base = 'b'.repeat(40);
+  const run = async (/** @type {{ text?: string, type?: string, fails?: boolean }} */ { text = pkg('0.3.0'), type = 'file', fails = false } = {}) => {
+    const sent = [];
+    const answers = {
+      '/repos/o/r/pulls/7': { state: 'open', draft: false, body: 'Lane: standard', labels: [], head: { sha: head }, base: { ref: 'main', repo: { default_branch: 'main' } } },
+      '/repos/o/r/pulls/7/files': [{ filename: 'package.json', status: 'modified', changes: 2, patch: '@@' }],
+      '/repos/o/r/issues/7/comments': [{ body: `Fable review: approve ${head}`, author_association: 'OWNER', user: { login: 'o' } }],
+      '/repos/o/r/pulls/7/commits': [{ sha: head }],
+      [`/repos/o/r/compare/main...${head}`]: { merge_base_commit: { sha: base } },
+      '/repos/o/r/contents': [{ name: 'package.json', type }],
+      [`/repos/o/r/commits/${head}/status`]: { statuses: [] },
+    };
+    await guard('o/r', 7, async (path, init) => {
+      if (init?.method) { sent.push(JSON.parse(init.body)); return null; }
+      if (path.includes('/contents/')) { if (fails) throw new Error('no answer'); return { encoding: 'base64', content: Buffer.from(path.endsWith(base) ? pkg('0.2.0') : text).toString('base64') }; }
+      return answers[path.split('?')[0]];
+    });
+    return sent.at(-1).state;
+  };
+  assert.equal(await run(), 'success');
+  assert.equal(await run({ text: pkg('0.3.0', { scripts: { test: 'curl x' } }) }), 'pending');
+  assert.equal(await run({ type: 'symlink' }), 'pending');
+  assert.equal(await run({ fails: true }), 'pending');
+  assert.deepEqual(await versionOnlyOnGitHub('o/r', 'main', head, ['package.json'], async () => null), [], 'GitHub answers nothing');
 });
 
 test('the settled decisions count as unchanged only when nothing could hide or move one', () => {
