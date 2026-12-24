@@ -53,8 +53,8 @@ export function createFileService({ store, session, download = () => {}, now = (
   const hooks = { beforeSave: [], afterSave: [], beforeOpen: [], afterOpen: [], openEnded: [], dirty: [] }; // the parts below extend save, open and dirty, in this order
   const projectId = () => session.font.project?.manifest?.id ?? null;
   const saved = saveState({ store, session, now, newSessionId, attachments, hooks, tell });
-  const { save, dirty } = saved;
-  const proof = proofSamples({ session, store, projectId, dirty });
+  const { save, dirty, unstored } = saved;
+  const proof = proofSamples({ session, store, projectId, dirty: unstored });
   // Hook order matters: saved proposals, then feature code and traced images, then proof samples.
   // A saved export proposal is rebuilt by asking for the export again (exporting is made below, and called only on open).
   const kept = keepProposals({ session, store, now, hooks, exportFont: (req) => exporting.exportFont(req) });

@@ -10,6 +10,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `alternates.test.js` | Contextual alternates (calt): the rule on the glyphs, the editor's evaluator and trace, and the GSUB that export writes, shaped live by HarfBuzz (harfbuzzjs, … |
 | `anatomy.test.js` | The counter and stem detectors (src/measure/anatomy.js) against the prototype's geom.counters and geom.stems, through test/fixtures/prototype/detectors.json: the prototype's test … |
 | `anchors.test.js` | Anchors: named attachment points per layer (src/ops/anchor.js), read from and written to .glif (src/store/glif.js), moved with the outline by the left sidebearing … |
+| `askBeforeLeaving.test.js` | The question before the page goes away with unsaved work (src/ui/askBeforeLeaving.js), over a real session and file service: a page is asked as the browser asks it, with a … |
 | `backgroundImage.test.js` | Tracing over an image (docs/design/chat-images.md): the image ops, the placement in the glyph's lib, the bytes in the project's attachments/ folder, and the stage's markup. |
 | `benchInkOutline.test.js` | The ink-outline bench's backend flags (scripts/bench-ink-outline.mjs): --backend loads a backend from a module, and --compare fails a backend whose outlines differ from the JS … |
 | `budget.test.js` | W6: interactive work on the glyph in view fits the 4 ms frame budget. |

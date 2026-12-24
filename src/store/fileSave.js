@@ -46,7 +46,10 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
   const lineIds = new WeakMap();
   let sessionId = null;
   let savedRev = null;
-  /** @type {{ handle: any, name: string } | null} */
+  // behind: the browser's copy holds something this folder does not have yet. Opening the folder again takes the folder's files
+  // over that copy, so until a save has reached the folder the project counts as unsaved (#956).
+  // stored: a save to it has written something new to the browser's copy.
+  /** @type {{ handle: any, name: string, behind?: boolean, stored?: boolean } | null} */
   let linked = null;
   let freshFamily = false; // the open family was started with newFamily and has not been saved
   let fullNext = false; // the next save compares every file on disk (forceFull)
@@ -68,9 +71,14 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     return savedRev === null ? session.state.undoStack.length > 0 : session.font.rev !== savedRev;
   }
 
-  /** Changes since the last save or open: to the font, or to what a part keeps beside it (reference records). */
-  function dirty() {
+  /** Changes the browser's copy does not have: to the font, or to what a part keeps beside it (reference records). */
+  function unstored() {
     return fontDirty() || (hooks.dirty ?? []).some((fn) => fn());
+  }
+
+  /** Changes no save has finished with: ones the browser's copy does not have, or ones the linked folder does not. */
+  function dirty() {
+    return unstored() || !!linked?.behind;
   }
 
   /**
@@ -153,17 +161,23 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     for (const p of pending) savedEntries.add(p.entry);
     session.setProject({ ...(session.font.project ?? {}), dir: r.root, manifest: r.manifest, ufoDirs: r.ufoDirs });
     savedRev = rev;
+    const folder = linked;
+    if (folder && (r.written.length || r.removed?.length)) {
+      folder.behind = folder.stored = true;
+      session.notify?.('link'); // the project may have been clean until now, and a sync that fails never reaches the notify below
+    }
     const out = { saved: r.root, projectId: r.projectId, filesChanged: r.written.length, history: pending.length };
     let wrote = touchesSources(r), keptThere = true, reloaded = false, restored = 0;
-    if (linked) {
+    if (folder) {
       // The browser copy is written by now: a sync that fails says so, so the Problems entry can tell the person
       // what was saved and what was not (#491).
-      const s = await store.syncLinked({ projectId: r.projectId, handle: linked.handle }).catch((err) => { throw Object.assign(err instanceof Error ? err : new Error(String(err)), { stage: 'sync', folder: linked?.name }); });
+      const s = await store.syncLinked({ projectId: r.projectId, handle: folder.handle }).catch((err) => { throw Object.assign(err instanceof Error ? err : new Error(String(err)), { stage: 'sync', folder: folder.name }); });
+      folder.behind = false;
       wrote = touchesSources(s); // the folder is the source; the browser's is a copy
       keptThere = s.written.some(isOriginals);
       restored = s.restored?.length ?? 0;
       reloaded = !!s.reloaded;
-      out.linked = linked.name;
+      out.linked = folder.name;
       out.synced = s.written.length;
       if (s.conflicts.length) out.conflicts = s.conflicts;
       // The Node host read the folder again because it had changed on disk (bin/host.mjs): what changed, and the proposals as they are now.
@@ -184,6 +198,7 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     if (store.persisted && !(await store.persisted())) notices.push('The browser has not agreed to keep this data; download a zip to be safe.');
     if (notices.length) out.notice = notices.join(' ');
     if (lost) tell(/** @type {string} */ (out.notice));
+    session.notify?.('saved'); // whoever saved: the save state beside the File menu, and the question before leaving, read dirty again
     return out;
   }
 
@@ -192,14 +207,23 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     // A link whose first save or sync fails leaves the folder unlinked (or the one linked before), so the save
     // state does not claim a folder that was never written (#491).
     const before = linked;
-    linked = { handle, name };
+    linked = { handle, name, behind: true };
     const mine = linked;
+    session.notify?.('link');
     // Put back only the link this call made: an open that finished meanwhile has set its own.
-    try { return await save({ quiet }); } catch (err) { if (linked === mine) linked = before; throw err; }
+    try { return await save({ quiet }); } catch (err) {
+      if (linked === mine) {
+        linked = before;
+        // What this save wrote to the browser's copy, the folder linked before does not have.
+        if (before && mine.stored) before.behind = true;
+        session.notify?.('link'); // the mark and the question read dirty again
+      }
+      throw err;
+    }
   }
 
   return {
-    dirty, pendingHistory, save, link,
+    dirty, unstored, pendingHistory, save, link,
     /** For a save of a copy, which is not this one's (Save as): what the open found, and what to say of what it kept. */
     openForOriginals: (/** @type {string[] | undefined} */ unread) => forOriginals({ ...found, landed: false }, unread),
     /** @param {Kept | null} kept */

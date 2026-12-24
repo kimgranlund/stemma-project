@@ -25,6 +25,7 @@ import { measureLayer } from './measure/index.js';
 import { treatmentTargets } from './treatments/targets.js';
 import { mountCanvasNote } from './ui/canvasNote.js';
 import { mountFileControls } from './ui/fileMenu.js';
+import { mountAskBeforeLeaving } from './ui/askBeforeLeaving.js';
 import { mountTheme } from './ui/theme.js';
 import { mountLinkRoute } from './ui/linkRoute.js';
 import { replayTransport } from './agent/chat.js';
@@ -719,6 +720,7 @@ const files = mountFileControls({
   tell: canvasNote.show,
 });
 showTheme = files.showTheme;
+mountAskBeforeLeaving({ session, dirty: files.files.dirty });
 
 setupCli(); // the panels draw from their effects above
 // A show link (#show?project=ID&glyphs=n,o,v&master=Bold) opens its project and glyphs, now and on each hash change.

@@ -7,6 +7,7 @@
 // of a button shows: hover, held and disabled faces differ from rest in light and dark, the focus ring on a solid face
 // has its inner gap, in forced colours a pressed segment is Highlight, and a font that fails to open stays in the
 // Problems list (a notice, the bell's count and a row, issue #486), and so does a save that fails (#491).
+// Then that the browser asks before a reload that would lose an edit, and not after a save (#956).
 
 const { chromium } = require('playwright');
 
@@ -379,6 +380,37 @@ async function failedSave(page) {
   await page.evaluate(() => { window.showDirectoryPicker = window.realPicker; window.stemma.files.store.syncLinked = window.realSync; });
 }
 
+// The browser's own question before the page goes with unsaved work (src/ui/askBeforeLeaving.js, #956). A page that
+// stayed keeps the mark put on its window; one that was loaded again has lost it.
+async function leaving(page) {
+  await page.click('#tab-chat'); // browsers ask only a person who has used the page
+  const widen = () => page.evaluate(() => {
+    const s = window.stemma.session;
+    window.here = true;
+    s.tools.edit([{ op: 'setWidth', args: { width: s.layer.width + 7 } }], { why: 'wider' });
+    return s.layer.width;
+  });
+  const now = () => page.evaluate(() => ({ here: window.here === true, width: window.stemma.session.layer.width }));
+  let asked = 0;
+  const stay = (d) => { if (d.type() === 'beforeunload') asked++; d.dismiss(); };
+  page.on('dialog', stay);
+  const width = await widen();
+  // Chromium says nothing when the person stays, so the reload runs out of time.
+  await page.reload({ timeout: 2000 }).catch(() => {});
+  await page.waitForFunction(() => window.stemma?.files);
+  const stayed = await now();
+  check(asked === 1 && stayed.here && stayed.width === width, `with an unsaved edit a reload asks, and staying keeps the edit (asked ${asked}, ${JSON.stringify(stayed)}, width ${width})`);
+  asked = 0;
+  await widen();
+  await page.evaluate(() => window.stemma.run('save'));
+  const mark = await page.textContent('[data-act="save-state"]');
+  check(mark === 'Saved', `a save typed as a command shows in the save state (${mark})`);
+  await page.reload({ timeout: 10000 }).catch(() => {});
+  await page.waitForFunction(() => window.stemma?.files);
+  check(asked === 0 && !(await now()).here, `after a save a reload does not ask (asked ${asked})`);
+  page.off('dialog', stay);
+}
+
 (async () => {
   const browser = await chromium.launch();
   for (const scheme of ['light', 'dark']) {
@@ -389,6 +421,7 @@ async function failedSave(page) {
     await page.waitForSelector('#tool-palette button');
     if (scheme === 'light') { await keyboard(page); await splitPan(page); await failedOpen(page); await failedSave(page); }
     await states(page, scheme);
+    if (scheme === 'light') await leaving(page);
     check(errors.length === 0, `${scheme}: no page errors ${errors.join(' | ')}`);
     await page.close();
   }
