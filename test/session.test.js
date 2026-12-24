@@ -1085,6 +1085,8 @@ test('a held restore that follows a rename keeps the pair the designer made mean
   for (const [saved, changed, since, part, want] of /** @type {[any[], any[], any[], any, any][]} */ ([
     // The restore adds v n alone.
     [[kern('n', 'o'), kern('v', 'n')], [un('v', 'n')], [rename('o', 'oh'), mine('v', 'v')], undefined, { n: { oh: -33 }, v: { v: -77, n: -33 } }],
+    // Its n is the glyph called en now, not the one that has taken the name.
+    [[kern('n', 'o')], [un('n', 'o')], [rename('n', 'en'), rename('v', 'n'), mine('n', 'n')], undefined, { n: { n: -77 }, en: { o: -33 } }],
     // It draws x again, which is old now, and the pair is on the new x or on old.
     [...own, [rename('x', 'old'), make('x'), mine('x', 'o')], { glyphs: ['n'] }, { x: { o: -77 }, old: { o: -33 } }],
     [...own, [rename('x', 'old'), make('x'), mine('old', 'v')], { glyphs: ['n'] }, { old: { v: -77, o: -33 } }],
@@ -1106,6 +1108,7 @@ test('two glyphs of a checkpoint that come to one name keep their kerning apart,
     const { s, p } = await back(saved, more), was = s.font;
     assert.throws(() => s.tools.commit(p, { glyphs: ['n'] }), /also changes the kerning of x, which you left out, and x is another glyph's name now\. Rename that glyph and accept x too, or reject the proposal\. Nothing changed/, JSON.stringify([saved, more]));
     assert.deepEqual([s.font === was, s.state.proposals.has(p)], [true, true]);
+    assert.throws(() => s.tools.commit(p), /also changes the kerning of x, and x is another glyph's name now\. Rename that glyph and accept x too/, 'nor whole');
     // What it asks for lands, with each glyph's own.
     s.tools.edit([rename('x', 'mine')]);
     assert.deepEqual(s.tools.commit(p, { glyphs: ['n', 'x'] }).stale, []);
@@ -1297,7 +1300,9 @@ test('a part never leaves a rule, a spacing link or a corner component pointing 
   moved.tools.commit(moved.tools.edit([rule], { propose: true }).proposal);
   moved.tools.edit([restore({ zz: null })]);
   assert.deepEqual(moved.tools.commit(moved.tools.edit([rename('n', 'x'), width('o', 610)], { propose: true }).proposal, { glyphs: ['n', 'x'] }).accepted.sort(), ['n', 'x']);
-  assert.deepEqual(heldThenLanded([corner(n, 'cornerComponent', 'v'), width('o', 610)], [], { glyphs: ['n'] }).accepted, 'n');
+  assert.deepEqual(heldThenLanded([corner(n, 'cornerComponent', 'o'), width('o', 610)], [], { glyphs: ['n'] }).accepted, 'n');
+  const again = moved.tools.edit([rename('x', 'n'), restore({ zz: rec() })], { propose: true }).proposal; // zz is still gone
+  assert.deepEqual(moved.tools.commit(again, { glyphs: ['x', 'n'] }).accepted.sort(), ['n', 'x']);
   // One to a glyph gone since is dead in the whole edit too: it asks for no glyph that cannot be picked, and the whole lands as before.
   for (const type of ['cornerComponent', 'headComponent']) {
     const attach = { op: 'attachTreatment', glyph: 'n', args: { type, target: { node: 'n2' }, params: { source: 'o' } } };
@@ -1357,7 +1362,7 @@ test('a part with a name that no glyph has is refused, and one that has all gone
   const third = held({ glyphs: ['n', 'o'] }, [drop('n')], [...steps, width('v', 510)]);
   assert.deepEqual([third.accept(), third.s.state.proposals.size].map((r) => r.stale ?? r), [['n'], 0]);
   assert.deepEqual(third.s.font.glyphs.o.layers['m-light'].width, 710);
-  const already = held({ glyphs: ['n'] }, [width('n', 700)]);
+  const already = held({ glyphs: ['n', 'x'] }, [rename('n', 'x')], [rename('n', 'x'), width('o', 710)]);
   assert.deepEqual([already.accept(), already.s.state.proposals.size].map((r) => r.stale ?? r), [[], 0]);
   // Only a pick that can land is offered: here the pair, which lands whole with any pick, names a glyph that is another now.
   for (const part of [{ glyphs: ['n'] }, { glyphs: ['o'] }]) {
@@ -1367,6 +1372,12 @@ test('a part with a name that no glyph has is refused, and one that has all gone
   // Not the name just refused, though it lands beside the other; and one of the picks where the other alone is in the way.
   const offered = (/** @type {any} */ h, /** @type {string} */ can) => assert.throws(h.accept, (/** @type {any} */ e) => e.code === 'stale-selection' && e.message.includes(`Pick from those that can (${can}), or`));
   offered(held({ glyphs: ['x'] }, [rename('v', 'x')], [drop('v'), make('x')]), 'v (now x)');
+  offered(held({ glyphs: ['n'] }, [drop('n'), rename('v', 'x')], [width('n', 700), drop('v'), make('x')]), 'v (now x), x');
+  // Nor one that is stale itself: gone too, or with point ids that have other points now.
+  offered(held({ glyphs: ['n'] }, [drop('n'), drop('o')], [...steps, width('v', 510)]), 'v');
+  const ids = held({ glyphs: ['n'] }, [drop('n')], [width('n', 700), { op: 'moveNodes', glyph: 'o', args: { ids: ['n2'], dx: 5, dy: 0 } }, width('v', 510)]);
+  ids.s.tools.commit(ids.s.tools.edit([{ op: 'renamePoints', glyph: 'o', args: { path: 'p1', map: { n2: 'n5', n5: 'n2' } } }], { propose: true }).proposal);
+  offered(ids, 'v');
   const beside = held({ glyphs: ['n', 'x'] }, [drop('v')], [rename('v', 'x'), width('n', 700)]);
   offered(beside, 'n');
   assert.deepEqual(beside.s.tools.commit(beside.p, { glyphs: ['n'] }).accepted, ['n']);
