@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { audit, checkSuite, loadSuite } from '../evals/references/phrase-benchmark.mjs';
 import { observations } from '../evals/references/phrases-v1/readings.mjs';
-import { fixtureContext } from '../evals/references/phrases-v1/fixture.mjs';
+import { digest, fixtureContext, vocab as edition } from '../evals/references/phrases-v1/fixture.mjs';
 import { scan } from '../evals/references/phrases-v1/scan.mjs';
+import { canonicalJSON } from '../src/core/digest.js';
 import { buildCollection, checkObservations } from '../src/reference/index.js';
+import { vocab } from '../src/vocab/index.js';
 
 const frozen = await loadSuite();
 const byText = (suite, phrase) => {
@@ -95,4 +97,26 @@ test('independent pins reject changed metadata and plausible but incorrect answe
   const other = structuredClone(frozen);
   byText(other, 'Inline').request.choices.reverse();
   await assert.rejects(audit(other), /keys digest changed/);
+});
+
+// Concepts whose meaning has changed on purpose since edition 1 while its keys still hold: { id: digest }, each
+// with its date and reason in a comment. The digest is the one the test below prints, so a later change fails again.
+const accepted = {};
+
+test('the concepts edition 1 names still mean the same in the vocabulary of today', () => {
+  const named = JSON.stringify([frozen.keys, frozen.observations]);
+  const ids = [...edition.concepts.values()].map(c => c.uid).filter(id => named.includes('"' + id + '"'));
+  assert.equal(ids.length, 8);
+  // What decides a reading: the words, what each of them can mean, and the broader concepts. Not parameters or links.
+  const meaning = (words, id) => {
+    const c = words.get(id);
+    return digest(canonicalJSON(c && { definition: c.definition, excludes: c.excludes, scopeNote: c.scopeNote,
+      names: [c.prefLabel, ...c.altLabel, ...c.hiddenLabel].map(name => [name, words.senses(name)]),
+      broader: [...words.concepts.values()].filter(b => words.isA(id, b.uid)).map(b => b.uid).sort() }));
+  };
+  const changed = ids.filter(id => ![meaning(edition, id), accepted[id]].includes(meaning(vocab, id)));
+  assert.deepEqual(changed, [], 'Changed or gone in src/vocab/schemes since phrases-v1 was sealed: '
+    + changed.map(id => `${id} (now ${meaning(vocab, id)})`).join(', ') + '. The edition itself still holds, so leave its files as they are. '
+    + 'If the change was not meant, take it back. If it was, and a phrase now has another right answer, publish a new edition as '
+    + 'phrases-v1/review.md says; if every answer still holds, add the id and its digest to `accepted` above, with the date and the reason.');
 });
