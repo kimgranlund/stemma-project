@@ -59,7 +59,7 @@ Atlas.stemma/
 │   ├── emptied.json            the ids of the records that were emptied
 │   └── .gitignore              one line: *
 ├── eval/cases/, eval/runs/
-├── cache/                      disposable, never committed; view.json, the master last in view and the recent finds
+├── cache/                      disposable, never committed; view.json, the master last in view and the recent finds; in-place/, copies of files the binary is writing in place
 └── .gitignore                  written by Stemma: cache/ and vocab/
 ```
 
@@ -374,6 +374,15 @@ Not done yet: no shaping engine runs, so the comparison is a sequence of advance
   - **A variable font setting** with a bad number in a list, such as its `panose`, stopped the open. The entry is now left out and said. A bad coordinate in a Glyphs 2 node stopped it too, and is now 0 and said, as in Glyphs 3.
   - **Not covered:** a project already saved with such a number opens with nothing said, and the Masters panel lists it. A Glyphs 2 layer name such as `[1OO]` is no bracket layer to glyphsLib, so it counts among the other layers that are not imported.
 
+- **2026-12-23. A save killed while it writes a file in place is made good by the next one (#943).** Where a folder refuses a new file or a rename, the `stemma` binary writes the file in place (#900), and a killed process left a part of it, which the next run could not open.
+  - **What is kept, and where:** before it writes in place, the binary puts one file in the project's `cache/in-place/`, with a line of JSON (`inPlace`, `file`, `was`, `now`), the old bytes and the new ones. It goes when the write is done. Git, a zip and the app's sync leave `cache/` out already. The path is from the project's folder, so the project can be moved. Only the binary writes and reads these files.
+  - **An open changes nothing:** it reads the whole file from the copy. The next save, also one with no change, writes it to the folder and takes the copy away. The binary says both on stderr.
+  - **What is mended:** a file that is the first part of the new bytes gets the new ones, and one that is the first part of the old bytes, left by a stop while they were put back, the old ones. The bytes themselves are compared, so no digest is kept. A file that is anything else, or gone, was changed by somebody: it stays, and the binary says so. An emptied file cannot be told from one that was cut, and is mended.
+  - **Two processes:** a mend never cuts the file shorter, so beside a process that still writes the same bytes it spoils nothing. A copy that mends nothing stays until it is a minute old, since its write may only be starting.
+  - **Where `cache/` takes no file either,** as when the whole project refuses, nothing is kept: a killed process can still leave a part, and the next run says which file it cannot read. A full disk stops the save before the file is touched.
+  - **Why not `originals/`:** it holds a file only when a save would lose something of it. Of a file that Stemma wrote there is no copy, and a cut text such as `features.fea` can be read without an error.
+  - **The cost:** none where renames work. In place, 3,000 small files took about 1.3 s without the copies and 2.8 s with them in one run, on a busy Mac.
+  - **Not covered:** a loss of power, a folder whose `cache/` somebody emptied after the kill, and the app, which reads no copy: until the binary has saved, it meets the cut file.
 - **2026-12-22. A save to a folder on disk that stops leaves whole files, and the next save writes the rest (#900).** The `stemma` binary wrote each file in place, so a full disk left part of one, and its baseline said every file was written. The next save took what was missing for deleted, or the part for somebody else's change, and dropped the session's edits.
   - **How a file is written** (`replaceFile`, `bin/host.mjs`): to a new file in the same folder, which then takes the name; when either step fails the new file is removed. A link stays a link, the permissions stay, and a file that may not be written is refused as before. Where the folder refuses the new file or the rename, the file is written in place, and put back (a new one removed) when that fails. The store's own safe write (`writeBatch`) was not used: it needs its journal in `cache/`, which the folder does not get.
   - **The baseline** holds what was really written, so the next save writes the rest, also when a file the session did not change was changed there between. A file that both changed is still refused, and the refusal says when some of the edits are already in the folder.
