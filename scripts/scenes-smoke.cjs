@@ -438,6 +438,38 @@ async function run(browser, scheme) {
   if (elsewhere.length) fail(`${scheme}: a drag with another glyph or master brought into view ${JSON.stringify(elsewhere)}`);
   else ok(`${scheme}: a drag with another glyph or master brought into view keeps what it had, where it began, and is not drawn in the other`);
 
+  // The view turned in the middle of a drag of n16 (issue #968): by the agent's zoom or a rename's fit the drag ends; by the person's own zoom keys it goes on.
+  const turned = [];
+  for (const by of ['the agent\'s zoom', 'a rename', 'the zoom key', 'the fit key']) {
+    const from = await page.evaluate(() => {
+      const { canvas } = stemma.session;
+      canvas.setGlyph('n'); canvas.setSelection([]);
+      return new Promise((done) => setTimeout(() => {
+        canvas.requestUi({ zoom: 'fit' });
+        const { svg, view } = stemma.halves.main, r = svg.getBoundingClientRect();
+        view.zoomAt(1.5, r.width / 2, r.height / 2);
+        const q = stemma.session.layer.paths[0].points.find((z) => z.id === 'n16'), at = view.toScreen(q.x, q.y);
+        done({ x: r.left + at.x, y: r.top + at.y, want: [Math.round(q.x + 20 / view.zoom), q.y], undo: stemma.session.state.undoStack.length });
+      }, 400)); // past a double click's time since the last press
+    });
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 20, from.y, { steps: 4 });
+    if (by.endsWith('key')) await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+${by === 'the fit key' ? '0' : '='}`);
+    else await page.evaluate((rename) => { const { canvas, tools } = stemma.session; if (rename) tools.edit([{ op: 'renameGlyph', args: { glyph: 'n', to: 'n.alt' } }], { why: 'Rename' }); else canvas.requestUi({ zoom: 1 }); }, by === 'a rename');
+    await page.waitForTimeout(150);
+    await page.mouse.move(from.x + 40, from.y, { steps: 4 });
+    const under = await page.evaluate(([x, y]) => { const { svg, view } = stemma.halves.main, r = svg.getBoundingClientRect(), q = view.toModel(x - r.left, y - r.top); return [Math.round(q.x), Math.round(q.y)]; }, [from.x + 40, from.y]);
+    await page.mouse.up();
+    const got = await page.evaluate(() => { const q = stemma.session.layer.paths[0].points.find((z) => z.id === 'n16'); return [q.x, q.y]; });
+    const want = by.endsWith('key') ? under : from.want;
+    if (`${got}` !== `${want}`) turned.push({ by, got, want });
+    await page.evaluate((undo) => { while (stemma.session.state.undoStack.length > undo) stemma.session.tools.history('undo'); }, from.undo);
+  }
+  await page.evaluate(() => { const { canvas } = stemma.session; canvas.setGlyph('n'); canvas.setSelection([]); canvas.requestUi({ zoom: 'fit' }); });
+  if (turned.length) fail(`${scheme}: a drag with the view turned under it ${JSON.stringify(turned)}`);
+  else ok(`${scheme}: a drag ends where it was when the agent's zoom or a rename's fit turns the view, and goes on through the person's own zoom keys`);
+
   // The scene survives a reload.
   await scene('table');
   await page.reload();
