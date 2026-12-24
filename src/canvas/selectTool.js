@@ -481,13 +481,13 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
 
   /** Cmd-C: the selected runs and anchors, read in every master and intermediate layer, as steps. Nothing changes. What is selected and not copied is said. */
   function copy() {
-    const r = runsAsSteps(session.font, session.glyph, sel());
+    const r = runsAsSteps(session.font, session.glyph, sel(), { view: session.state.master });
     if ('error' in r) { say({ error: `Copy: ${r.error}` }, `Copy from ${session.state.glyph}: ${r.error}`); return; }
     clipboard.copied = { steps: r.steps, from: session.state.glyph };
     const runs = r.steps.filter((st) => st.op === 'addPath'), closed = runs.filter((st) => st.args.closed).length, components = selectedComponents().length;
     const what = [runs.length ? `${runs.length} ${runs.length > 1 ? 'runs' : 'run'}` : '', anchorWords(r.steps)].filter(Boolean).join(' and ');
-    const not = components ? `; the selected component${components > 1 ? 's were' : ' was'} not copied` : '';
-    say({ error: `Copied ${what} from ${session.state.glyph}${runs.length ? ` (${closed} closed, ${runs.length - closed} open)` : ''}${not}` });
+    const not = [...r.left, ...(components ? [`the selected component${components > 1 ? 's were' : ' was'} not copied`] : [])];
+    say({ error: [`Copied ${what} from ${session.state.glyph}${runs.length ? ` (${closed} closed, ${runs.length - closed} open)` : ''}`, ...not].join('; ') });
   }
 
   /** Cmd-V: the copied runs and anchors with fresh ids, in every master, as one undo step; the paste is selected. */
@@ -504,7 +504,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       const n = Math.max(added.length, ...counts().map((c, i) => c - had[i]));
       const what = [n ? `${n} ${n > 1 ? 'paths' : 'path'}` : '', anchorWords(steps)].filter(Boolean).join(' and ');
       const done = [`Pasted ${what} into ${session.state.glyph}`, ...left].join('; '), warnings = r.warnings ?? [];
-      say(warnings.length ? { warnings: [...warnings, ...left.map((message) => ({ message }))] } : { error: done }, [done, ...warnings.map((/** @type {any} */ w) => w.message)].join(' · '));
+      say(warnings.length ? { warnings: [...warnings, ...left.map((message) => ({ code: 'anchorLeftOut', message, ids: [] }))] } : { error: done }, [done, ...warnings.map((/** @type {any} */ w) => w.message)].join(' · '));
     } catch (err) { say({ error: `Paste: ${err.message}` }, `Paste into ${session.state.glyph}: ${err.message.split('\n')[0]}`); }
   }
 

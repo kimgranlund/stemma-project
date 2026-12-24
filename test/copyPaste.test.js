@@ -160,7 +160,9 @@ test('an anchor that a source lacks and a component are said', () => {
   const t = tool(f);
   try {
     t.pick('a1');
-    assert.equal(t.press('c'), 'Copy: the anchor top is not in Light {500}; add it there first');
+    assert.equal(t.press('c'), 'Copy: the anchor top was not copied, as Light {500} has none of that name');
+    t.pick(...t.points(), 'a1');
+    assert.equal(t.press('c'), 'Copied 1 run from s (1 closed, 0 open); the anchor top was not copied, as Light {500} has none of that name');
   } finally { t.dispose(); }
   const g = font();
   for (const l of [g.glyphs.s.layers.L, g.glyphs.s.layers.B, g.glyphs.s.intermediates.i1]) l.components = [{ id: 'c1', base: 'o', transform: [1, 0, 0, 1, 0, 0] }];
@@ -176,4 +178,56 @@ test('an anchor that a source lacks and a component are said', () => {
 test('an offset moves the paths and the anchors alike', () => {
   const f = font(), { steps } = runsAsSteps(f, f.glyphs.s, ['a1'], { dx: 5, dy: 7 });
   assert.deepEqual(steps, [{ op: 'addAnchor', args: { name: 'top', x: { L: 105, B: 205, 'L~i1': 135 }, y: { L: 767, B: 867, 'L~i1': 797 } } }]);
+});
+
+test('an anchor is paired by its name, whatever its id is in another layer, and read from the layer in view', () => {
+  const f = font(), { s } = f.glyphs;
+  // Bold lists them the other way round, so its a1 is bottom; and it alone has one more.
+  s.layers.B.anchors = [{ id: 'a1', name: 'bottom', x: 10, y: 860 }, { id: 'a2', name: 'top', x: 200, y: 860 }, { id: 'a3', name: 'ogonek', x: 1, y: 1 }];
+  for (const [view, id] of [['L', 'a1'], ['B', 'a2'], ['L~i1', 'a1']]) {
+    const t = tool(f, view), { session } = t;
+    try {
+      t.pick(id);
+      assert.equal(t.press('c'), 'Copied the anchor top from s', view);
+      session.canvas.setGlyph('z');
+      t.press('v');
+      assert.deepEqual(anchors(session, 'z'), { L: [['top', 100]], B: [['top', 200]], 'L~i1': [['top', 130]] }, view);
+      assert.deepEqual(heights(session, 'z', 'top'), [760, 860, 790], view);
+    } finally { t.dispose(); }
+  }
+  const t = tool(f, 'B');
+  try {
+    t.pick(...t.points(), 'a3');
+    assert.equal(t.press('c'), 'Copied 1 run from s (1 closed, 0 open); the anchor ogonek was not copied, as Light has none of that name');
+  } finally { t.dispose(); }
+});
+
+test('a glyph that is not drawn in a master is pasted into that one too, and a layer of no master is not read', () => {
+  const f = font();
+  delete f.glyphs.s.layers.B;
+  f.glyphs.s.layers.gone = drawing('s', 'gone', 5);
+  const t = tool(f), { session } = t;
+  try {
+    t.pick(...t.points());
+    t.press('c');
+    session.canvas.setGlyph('z');
+    assert.equal(t.press('v'), 'Pasted 1 path into z');
+    assert.deepEqual(['L', 'B', 'L~i1'].map((x) => stem(session, 'z', x)), [60, 60, 90]);
+  } finally { t.dispose(); }
+});
+
+test('a smart layer gets its master\'s shape from a paste, gives none to a copy, and its anchors\' names are taken too', () => {
+  const f = font();
+  const smart = (/** @type {string} */ name, /** @type {number} */ w, /** @type {any} */ a) => ({ L: [{ ...drawing(name, 'L', w, a), smartId: 's1' }] });
+  f.glyphs.s.smartLayers = smart('s', 5, { top: 3 });
+  f.glyphs.z.smartLayers = smart('z', 7, { bottom: 3 });
+  const t = tool(f), { session } = t;
+  try {
+    t.pick(...t.points(), 'a1', 'a2');
+    t.press('c');
+    session.canvas.setGlyph('z');
+    assert.equal(t.press('v'), 'Pasted 1 path and the anchor top into z; z already has an anchor named bottom, so that one was left out');
+    const [l] = session.font.glyphs.z.smartLayers.L;
+    assert.deepEqual([stem(session, 'z', 'L~s1'), l.anchors.map((/** @type {any} */ a) => [a.name, a.x])], [60, [['bottom', 3], ['top', 100]]]);
+  } finally { t.dispose(); }
 });

@@ -1,6 +1,6 @@
 // Runs of a selection: the pieces of outline that copy and paste carry, and the selected anchors with them.
 //
-//   runsAsSteps(font, glyph, selection, { dx, dy }) -> { steps: [{ op: 'addPath' | 'addAnchor', args }] } | { error }
+//   runsAsSteps(font, glyph, selection, { dx, dy, view }) -> { steps: [{ op: 'addPath' | 'addAnchor', args }], left } | { error }
 //   stepsInto(font, glyph, steps) -> { steps, left }   those that can go into this glyph, and why the others cannot
 //
 // (extractRuns reads one layer; runsAsSteps reads every master and intermediate layer with it.)
@@ -83,13 +83,17 @@ function extractRuns(layer, selection) {
  * rename between copy and paste is harmless), and an intermediate layer's own beside them, under its target ('m1~i1'),
  * so the paste keeps the sources compatible and each gets its own shape (#992). A smart layer is not read: its id
  * means something in its own glyph only. dx and dy move the paste (font units).
+ *
+ * An anchor is the one of its name in each layer, as interpolation pairs them: an id read from a file without them counts
+ * in the file's order, so one id can be two anchors. view: the layer target the selection was made in, whose ids it holds;
+ * the first master without it. left: why each selected anchor that is not copied is not.
  * @param {Font} font
  * @param {Glyph} glyph
  * @param {Set<string> | string[]} selection
- * @param {{ dx?: number, dy?: number }} [offset]
- * @returns {{ steps: CopyStep[], error?: undefined } | { error: string, steps?: undefined }}
+ * @param {{ dx?: number, dy?: number, view?: string }} [at]
+ * @returns {{ steps: CopyStep[], left: string[], error?: undefined } | { error: string, steps?: undefined }}
  */
-export function runsAsSteps(font, glyph, selection, { dx = 0, dy = 0 } = {}) {
+export function runsAsSteps(font, glyph, selection, { dx = 0, dy = 0, view } = {}) {
   const sel = selection instanceof Set ? selection : new Set(selection);
   const targets = sourceTargets(glyph).filter((t) => masterById(font, masterOfTarget(t)));
   /** @type {{ target: string, label: string, layer: Layer, runs: Run[] }[]} */
@@ -101,26 +105,39 @@ export function runsAsSteps(font, glyph, selection, { dx = 0, dy = 0 } = {}) {
   }
   const [first] = per;
   if (!first) return { error: `${glyph.name} has no layers` };
-  for (const { label, runs } of per) {
+  for (const { target, label, runs } of per) {
     const same = runs.length === first.runs.length && runs.every((r, i) => r.closed === first.runs[i].closed && r.points.length === first.runs[i].points.length && r.points.every((p, j) => p[2] === first.runs[i].points[j][2]));
-    if (!same) return { error: `the selection has a different structure in ${label} than in ${first.label}; make the masters compatible first` };
+    if (!same) return { error: `the selection has a different structure in ${label} than in ${first.label}; make ${target === masterOfTarget(target) ? 'the masters' : 'that layer'} compatible first` };
   }
-  /** One number where all agree, else one per target. @param {(at: typeof first) => number} read @returns {number | Record<string, number>} */
-  const each = (read) => { const vals = per.map(read); return vals.every((v) => v === vals[0]) ? vals[0] : Object.fromEntries(per.map(({ target }, i) => [target, vals[i]])); };
+  /**
+   * One number where all agree, else one per master, and one for each intermediate layer that has another than its master.
+   * Masters that agree speak for one the glyph has no layer in, as a plain number does.
+   * @param {(at: typeof first) => number} read @returns {number | Record<string, number>}
+   */
+  const each = (read) => {
+    const values = Object.fromEntries(per.map((at) => [at.target, read(at)])), own = per.map((at) => at.target);
+    const vals = own.filter((t) => t === masterOfTarget(t)).map((t) => values[t]), inter = own.filter((t) => t !== masterOfTarget(t) && values[t] !== values[masterOfTarget(t)]);
+    const agree = vals.every((v) => v === vals[0]);
+    if (agree && !inter.length) return vals[0];
+    return Object.fromEntries([...(agree ? font.masters.map((m) => [m.id, vals[0]]) : own.filter((t) => t === masterOfTarget(t)).map((t) => [t, values[t]])), ...inter.map((t) => [t, values[t]])]);
+  };
   /** @type {CopyStep[]} */
   const steps = first.runs.map((run, i) => ({
     op: 'addPath',
     args: { closed: run.closed, points: run.points.map((p, j) => [each((at) => at.runs[i].points[j][0] + dx), each((at) => at.runs[i].points[j][1] + dy), p[2]]) },
   }));
-  for (const { id, name } of (first.layer.anchors ?? []).filter((a) => a.id !== undefined && sel.has(a.id))) {
+  /** @type {string[]} */
+  const left = [];
+  const seen = (view !== undefined && layerInView(glyph, view)) || first.layer;
+  for (const name of new Set((seen.anchors ?? []).flatMap((a) => (a.id !== undefined && sel.has(a.id) ? [a.name] : [])))) {
     /** @param {typeof first} at */
-    const own = (at) => at.layer.anchors?.find((a) => a.id === id);
+    const own = (at) => at.layer.anchors?.find((a) => a.name === name);
     const without = per.find((at) => !own(at));
-    if (without) return { error: `the anchor ${name} is not in ${without.label}; add it there first` };
+    if (without) { left.push(`the anchor ${name} was not copied, as ${without.label} has none of that name`); continue; }
     steps.push({ op: 'addAnchor', args: { name, x: each((at) => /** @type {{ x: number }} */ (own(at)).x + dx), y: each((at) => /** @type {{ y: number }} */ (own(at)).y + dy) } });
   }
-  if (!steps.length) return { error: 'nothing to copy: select whole paths, two or more neighbouring nodes, or anchors' };
-  return { steps };
+  if (!steps.length) return { error: left.join('; ') || 'nothing to copy: select whole paths, two or more neighbouring nodes, or anchors' };
+  return { steps, left };
 }
 
 /**
