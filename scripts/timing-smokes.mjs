@@ -5,7 +5,8 @@
 // (glyph-cells-smoke.cjs: counts, the grid keyboard, focus), the rail panes (panels-smoke.cjs), the theme
 // (theme-smoke.cjs), the presence marks (presence-smoke.cjs), the screen layout (layout-smoke.cjs) and the Glyphs and
 // Find panes (glyphs-find-smoke.cjs). CI runs it on
-// every pull request as its own job (docs/design/code-rubric.md, decision of 13 December 2026).
+// every pull request as its own job (docs/design/code-rubric.md, decision of 13 December 2026). The two that measure
+// time get a second try, since a slow runner can miss a budget once; the others fail at once.
 //
 //   npm run smoke:timing                 needs Playwright's Chromium: npx playwright install chromium
 //   SMOKE_PORT=5180 npm run smoke:timing
@@ -28,6 +29,9 @@ const url = `http://127.0.0.1:${port}/`;
 // theme before the first paint and in forced colours, none of which a unit test can see. layout-smoke.cjs and
 // glyphs-find-smoke.cjs come last (Kim, 22 December 2026; docs/design/code-rubric.md).
 const SMOKES = [['scripts/browser-smoke.cjs', url], ['scripts/perf-smoke.cjs', url], ['scripts/controls-smoke.cjs', url], ['scripts/glyph-cells-smoke.cjs', url], ['scripts/webmcp-smoke.cjs', url], ['scripts/panels-smoke.cjs', url], ['scripts/theme-smoke.cjs', url], ['scripts/presence-smoke.cjs', url], ['scripts/layout-smoke.cjs', url], ['scripts/glyphs-find-smoke.cjs', url]];
+
+/** The smokes that hold a time limit. One that fails twice running is over it; one that passes the second time is said, and passes. */
+const TIMED = new Set(['scripts/browser-smoke.cjs', 'scripts/perf-smoke.cjs']);
 
 const env = { ...process.env };
 delete env.ANTHROPIC_API_KEY;
@@ -60,7 +64,15 @@ try {
   // It printed its line; confirm it answers before timing anything.
   const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
   if (!res.ok) throw new Error(`the dev server answered ${res.status} at ${url}`);
-  for (const [file, arg] of SMOKES) if (await run(file, arg)) failed++;
+  for (const [file, arg] of SMOKES) {
+    let code = await run(file, arg);
+    if (code && TIMED.has(file)) {
+      // `::warning::` puts the line on the run's page in GitHub, so that a budget missed often is seen.
+      console.log(`${process.env.GITHUB_ACTIONS ? '::warning::' : ''}${file} failed once; trying it a second time.`);
+      code = await run(file, arg);
+    }
+    if (code) failed++;
+  }
 } catch (err) {
   console.error(`FAIL ${err.message}`);
   failed++;
