@@ -12,7 +12,7 @@
 // ids and axes, so a stand-in must not take its place. Where a save named it, it wins over the places, and a line says when they disagree.
 // Each line ends with a step that works, also with other faults there (test/designspaceNumbers.test.js runs them all).
 //
-// Exports: sourcesAtDefault, soundAxis, soundPlace, instanceProblems, ruleProblems, namedDefault, sayMapFirst.
+// Exports: wayTo, sourcesAtDefault, soundAxis, soundPlace, instanceProblems, ruleProblems, namedDefault, sayMapFirst.
 
 import { elements, firstElement, formatNumber, numberOfText, writableNumber } from '../formats/xml.js';
 import { mapToDesign, mapToUser } from '../formats/designspace.js';
@@ -28,7 +28,7 @@ const IN_FILE = 'Set it in the file and open the font again', IN_PANE = 'Set it 
  * each element's name, with its number in the file where the one above has more of that name.
  * @param {any} from @param {any} el @returns {string[]}
  */
-function wayTo(from, el) {
+export function wayTo(from, el) {
   const step = elements(from).find((c) => c.start <= el.start && el.end <= c.end);
   if (!step) return [];
   const same = elements(from, step.name);

@@ -4,7 +4,7 @@
 // (https://unifiedfontobject.org/versions/ufo3/layercontents.plist/, read 23 December 2026). So the folder tells, and
 // neither the name nor the place does. Rows are [name, folder], as layersListed (plistTypes.js) gives them.
 //
-// Exports: DEFAULT_NAME, DEFAULT_FOLDER, SMART_LAYER, isSmartLayer, settleLayers, inListOrder.
+// Exports: DEFAULT_NAME, DEFAULT_FOLDER, SMART_LAYER, isSmartLayer, settleLayers, unreadSource, inListOrder.
 
 import { textOfValue } from './plistTypes.js';
 
@@ -63,6 +63,28 @@ export function settleLayers(rows, { file, hasDrawing, placeOf = () => 0, isInte
     return [own, folder];
   });
   return { names: first ? [first, ...more].map(([name]) => name) : [DEFAULT_NAME], drawing: first ?? [DEFAULT_NAME, DEFAULT_FOLDER], others, misnamed, problems };
+}
+
+/**
+ * The line about a designspace source that names a layer and was not read: it stays in the file as text, and the font has
+ * no drawing from it (#989). It is not `altered`, since a save keeps it.
+ * @param {string} file the designspace @param {{ name?: string, layer?: string, filename?: string }} source as the file has it
+ * @param {string[]} at the way to it in the file @param {'taken' | 'smart' | 'no layer' | 'no master'} why another source has the
+ *   layer; its name is a smart layer's; the UFO does not list it; or no master is read from that UFO
+ * @returns {import('./openingReport.js').OpeningProblem}
+ */
+export function unreadSource(file, { name, layer, filename }, at, why) {
+  const called = layer ? `the layer ${layer}` : 'a layer with no name', ufo = filename ?? 'a UFO it does not name';
+  const [is, mend] = {
+    taken: ['which another source before it already has', 'Give it a layer of its own'],
+    smart: ['a name that only a smart layer may have', 'Give the layer another name, in the UFO and in the designspace,'],
+    'no layer': ['which that UFO does not list', 'Correct the layer\'s name in the designspace, or add the layer to the UFO,'],
+    'no master': ['and no master is read from that UFO', 'Move the layer to the UFO of a master and name that one,'],
+  }[why];
+  return {
+    file, problem: `the source ${name ? `${name} ` : ''}names ${called} of ${ufo}, ${is}, so its drawings are not in the font. ${mend} and open the font again`,
+    fix: 'A save keeps the source as the file has it.', places: [{ kind: 'left-out', file, at, ...(layer === undefined ? {} : { was: layer }) }],
+  };
 }
 
 /**
