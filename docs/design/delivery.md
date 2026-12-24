@@ -66,7 +66,7 @@ One rule comes earlier, while a review's findings are mended:
 
 - **A fault found twice in reviews becomes a check.** The second time, the pull request adds a lint check or a test for it, or a line to a rule file where nothing can check it.
 
-To open the pull request, `node scripts/land.mjs open` takes the title, the body and the reviewer's own answer in a file. It refuses a commit that was not checked, conflicts with main, or was not approved by a high enough reviewer, and only then pushes, so GitHub runs its checks once. `node scripts/land.mjs watch NUMBER` waits for the merge.
+To open the pull request, `node scripts/land.mjs open` takes the title, the body and the reviewer's own answer in a file. It refuses a commit that was not checked, conflicts with main, or was not approved by a high enough reviewer, and only then pushes that commit, so GitHub runs its checks once. `node scripts/land.mjs watch NUMBER` waits for the merge.
 
 ## Releases
 
@@ -87,7 +87,7 @@ While the version is below 1, a week with a new ability raises the middle number
 
 ## Decisions
 
-- **2026-12-24. The lead's scripts are `scripts/land.mjs` (Kim's choice below).** They were four files in one session's temporary folder. What a person had to remember is refused now: a review line for a commit the reviewer did not name, a push of a commit nobody checked, and one that does not merge. It cannot tell a reviewer's answer from one typed by hand, and the guard on GitHub still decides.
+- **2026-12-24. The lead's scripts are `scripts/land.mjs` (Kim's choice below).** They were four files in one session's temporary folder. What a person had to remember is refused now: a review line that the last block of the reviewer's answer does not give for this commit in the exact form, a push of a commit nobody checked, and one that does not merge. Who has to review is asked of the guard's own function. It cannot tell a reviewer's answer from one typed by hand, and the guard on GitHub still decides.
 - **2026-12-24. The agents get no GitHub account of their own (Kim).** It was one of the seven recommendations below, and Kim dropped it the same day. An agent's approval still cannot be told from Kim's.
 - **2026-12-24. Three things that were only written down are to be enforced (Kim).** The guard asks for Kim's label when a pull request loosens a time limit, an eval case or the lint baseline. A paid run refuses Fable in code. The lead's scripts for the full check, for opening a pull request and for watching it move into `scripts/`. Each follows in its own pull request, after the branches that wait now.
 - **2026-12-24. How work is delivered (Kim took all seven recommendations).** One builder by default; the builder's rules and a brief in the repo; issues sorted by risk and readiness, with a fault found twice in reviews made a check; each branch tested with the latest main; an account of their own for the agents; the browser timing job made a required check, which its own pull request records in [code-rubric.md](code-rubric.md); and a weekly release. Up to three builders had run at once. On that morning ten branches waited on the Mac where they were built, three of them with a pull request, and two unmerged ones had changed the same save code and were joined by hand. Of the last 200 merged pull requests half merged within about 6 minutes of opening, so the wait is before that, in review. 39 of 44 open issues had no label, and the repo had no tag and no release. The builder's rules were in a temporary folder of one session.

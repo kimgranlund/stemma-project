@@ -19,12 +19,19 @@ export const ALIASES = {
   [KEY_NAME]: ['STEMMA_ANTHROPIC_API_KEY'],
   [WORKSPACE_NAME]: ['STEMMA_ANTHROPIC_WORKSPACE_ID'],
 };
-/** Kim, 23 December 2026: never on a paid run, not as the model, a judge or a fallback. */
+/** Kim, 23 December 2026: never on a paid run, not as the model, a judge or a fallback. A judge is a model of its own request, or one a tool of this one names. */
 const NOT_ON_A_KEY = /fable/i;
 
-/** The model of a request that may not run on an API key: the one it asks for, or one it names to take over. @param {any} body @returns {string | null} */
+/**
+ * The model of a request that may not run on an API key: any `model` in what is sent, or a name in `fallbacks`. What people
+ * and models write (messages, system) is not looked at.
+ * @param {any} body @returns {string | null}
+ */
 export function notOnAKey(body) {
-  const named = [body?.model, ...(Array.isArray(body?.fallbacks) ? body.fallbacks : [body?.fallbacks]).map((f) => f?.model ?? f)];
+  const { messages: _m, system: _s, ...settings } = body, sent = JSON.parse(JSON.stringify(settings)); // as it is sent, whatever it was made of
+  /** @type {any[]} */
+  const named = [sent.fallbacks].flat();
+  JSON.stringify(sent, (key, value) => { if (key === 'model') named.push(value); return value; });
   return named.find((m) => typeof m === 'string' && NOT_ON_A_KEY.test(m)) ?? null;
 }
 
