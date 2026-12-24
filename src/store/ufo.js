@@ -519,7 +519,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
   for (const p of units.problems) report.problems.push(p);
   // Intermediates: each sparse layer source whose UFO is a master's; one in any other UFO is kept as written.
   const intermediates = [];
-  const intermediateGlyphs = new Map(), hadBy = new Set(); // the UFO and layer of each source read here, as the file names them
+  const intermediateGlyphs = new Map(), took = new Set(); // the UFO and layer each source read here took
   for (const s of layerSources) {
     const p = perMaster.find((x) => x.filename === s.filename);
     // Where the list has layers under a name they may not have, the sources that say it mean those, each the next one.
@@ -527,13 +527,15 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
     const entry = p && p.master.ufo.layers.find(([n]) => meant.includes(n));
     // One too many names the layer as it is called now: kept as it was, it would name the drawing after the save.
     if (!entry) {
-      extraSources.push(meant[0] === s.layer ? s.raw : withLayer(s.raw, meant[0]));
-      const why = !p ? 'no master' : hadBy.has(JSON.stringify([s.filename, s.layer])) ? 'taken' : isSmartLayer([s.layer ?? '']) ? 'smart' : 'no layer';
-      report.problems.push(unreadSource(designspacePath, s, [...wayTo(root, s.el), 'layer'], why));
+      const now = meant[0] === s.layer ? undefined : meant[0];
+      extraSources.push(now === undefined ? s.raw : withLayer(s.raw, now));
+      const steps = (/** @type {string} */ path = '') => path.split('/').filter((x) => x && x !== '.').join('/'), other = perMaster.find((x) => steps(x.filename) === steps(s.filename));
+      const why = !p ? (other ? 'spelled' : 'no master') : meant.some((n) => took.has(JSON.stringify([s.filename, n]))) ? 'taken' : isSmartLayer([s.layer]) ? 'smart' : 'no layer';
+      report.problems.push(unreadSource(designspacePath, s, [...wayTo(root, s.el), 'layer'], why, { now, spelled: other?.filename }));
       continue;
     }
-    hadBy.add(JSON.stringify([s.filename, s.layer]));
     const layer = entry[0];
+    took.add(JSON.stringify([s.filename, layer]));
     const id = ids.intermediateIds?.[intermediates.length] ?? `i${intermediates.length + 1}`;
     for (const u of s.unread) report.problems.push({ ...u, places: u.places.map((place) => ({ ...place, master: p.master.id })) });
     p.master.ufo.layers = p.master.ufo.layers.filter((l) => l !== entry);

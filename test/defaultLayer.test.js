@@ -465,30 +465,45 @@ test('a source that names a layer of a UFO that is not there, or has no drawing,
   }
 });
 
-test('a source whose layer is not read is said on opening, with why, and is kept as the file has it (#989)', async () => {
-  const SMART = 'com.stemma.smart.1', ds = `${ROOT}/${DESIGNSPACE}`;
+test('a source whose layer is not read is said on opening, with why, and a save does with it what the line says (#989)', async () => {
+  const SMART = 'com.stemma.smart.1', L = 'StemmaTest-Light.ufo', RENAMED = [['public.default', 'glyphs.back'], ['fore', 'glyphs']];
   const named = (/** @type {string} */ s) => s.replace('<source ', '<source name="Mid" ');
-  const end = 'so its drawings are not in the font.', again = 'and open the font again';
-  for (const [what, rows, sources, lines, at] of /** @type {[string, string[][], string[], string[], number[]][]} */ ([
-    ['no such layer', FORE, [named(source('gone', 500))], [`the source Mid names the layer gone of StemmaTest-Light.ufo, which that UFO does not list, ${end} Correct the layer's name in the designspace, or add the layer to the UFO, ${again}`], [3]],
-    ['no name of its own', FORE, [source('gone', 500)], [`the source names the layer gone of StemmaTest-Light.ufo, which that UFO does not list, ${end} Correct the layer's name in the designspace, or add the layer to the UFO, ${again}`], [3]],
-    ['another UFO', FORE, [named(source('back', 500, 'Other.ufo'))], [`the source Mid names the layer back of Other.ufo, and no master is read from that UFO, ${end} Move the layer to the UFO of a master and name that one, ${again}`], [3]],
-    ['one too many', FORE, [source('back', 400), named(source('back', 500))], [`the source Mid names the layer back of StemmaTest-Light.ufo, which another source before it already has, ${end} Give it a layer of its own ${again}`], [4]],
-    ['one too many, and the layer was renamed', [['public.default', 'glyphs.back'], ['fore', 'glyphs']], [source('public.default', 400), named(source('public.default', 500))], [`the source Mid names the layer public.default of StemmaTest-Light.ufo, which another source before it already has, ${end} Give it a layer of its own ${again}`], [4]],
-    ['the same layer of the other master is no other source of it', FORE, [source('back', 400), named(source('back', 500, 'StemmaTest-Bold.ufo'))], [`the source Mid names the layer back of StemmaTest-Bold.ufo, which that UFO does not list, ${end} Correct the layer's name in the designspace, or add the layer to the UFO, ${again}`], [4]],
-    ['all there', FORE, [source('back', 400)], [], []],
+  const ends = {
+    'no layer': ['which that UFO does not list', "Correct the layer's name in the designspace, or add the layer to the UFO,"], taken: ['which another source before it already has', 'Give it a layer of its own'],
+    smart: ['a name that only a smart layer may have', 'Name another layer in it, or take the source out,'], 'no master': ['and no master is read from that UFO', 'Put the layer in the UFO of a master and name that one,'],
+    spelled: [`a file name that the masters' sources write as ${L}`, 'Write it the same way in it'],
+  };
+  const line = (/** @type {string} */ what, /** @type {keyof typeof ends} */ why, who = 'the source Mid') => `${who} names ${what}, ${ends[why][0]}, so its drawings are not in the font. ${ends[why][1]} and open the font again`;
+  // The rows of Light's list, the sources (the last one is not read), the line, the place, the layer's name as the save writes it, and the line at the next open.
+  for (const [what, rows, sources, said, place, now, next = said] of /** @type {[string, string[][], string[], string, number, string?, string?][]} */ ([
+    ['no such layer', FORE, [named(source('gone', 500))], line(`the layer gone of ${L}`, 'no layer'), 3],
+    ['no name of its own', FORE, [source('gone', 500)], line(`the layer gone of ${L}`, 'no layer', 'the source'), 3],
+    ['another UFO', FORE, [named(source('back', 500, 'Other.ufo'))], line('the layer back of Other.ufo', 'no master'), 3],
+    ['no UFO', FORE, [named(source('back', 500, ''))], line('the layer back of a UFO it does not name', 'no master'), 3],
+    ['the UFO spelled another way', FORE, [named(source('back', 500, `./${L}`))], line(`the layer back of ./${L}`, 'spelled'), 3],
+    ['a slash after the UFO', FORE, [named(source('back', 500, `${L}/`))], line(`the layer back of ${L}/`, 'spelled'), 3],
+    ['one too many', FORE, [source('back', 400), named(source('back', 500))], line(`the layer back of ${L}`, 'taken'), 4],
+    ['one too many, renamed', RENAMED, [source('public.default', 400), named(source('public.default', 500))], line(`the layer public.default of ${L}`, 'taken'), 4, 'back', line(`the layer back of ${L}`, 'taken')],
+    ['one too many, called by both names', RENAMED, [source('back', 400), named(source('public.default', 500))], line(`the layer public.default of ${L}`, 'taken'), 4, 'back', line(`the layer back of ${L}`, 'taken')],
+    ['one too many, by both names the other way', RENAMED, [source('public.default', 400), named(source('back', 500))], line(`the layer back of ${L}`, 'taken'), 4],
+    ['one too many with no name', [['', 'glyphs.back'], ['fore', 'glyphs']], [source('', 400), named(source('', 500))], line(`a layer with no name of ${L}`, 'taken'), 4, 'back', line(`the layer back of ${L}`, 'taken')],
+    ['one too many with a smart layer\'s name', [[SMART, 'glyphs.back'], ['fore', 'glyphs']], [source(SMART, 400), named(source(SMART, 500))], line(`the layer ${SMART} of ${L}`, 'taken'), 4, 'back', line(`the layer back of ${L}`, 'taken')],
+    ['the other master\'s layer of that name', FORE, [source('back', 400), named(source('back', 500, 'StemmaTest-Bold.ufo'))], line('the layer back of StemmaTest-Bold.ufo', 'no layer'), 4],
+    ['a smart layer\'s name', FORE, [named(source(SMART, 500))], line(`the layer ${SMART} of ${L}`, 'smart'), 3],
   ])) {
+    const last = sources[sources.length - 1], was = /layer="([^"]*)"/.exec(last)?.[1] ?? '';
     const s = await inStore(await projectWith(listing(rows), undefined, (t) => t.replace('</sources>', `${sources.join('')}</sources>`)));
-    const said = (/** @type {any} */ r) => r.report.problems.filter((/** @type {any} */ p) => p.places.some((/** @type {any} */ x) => x.kind === 'left-out'));
-    assert.deepEqual(said(s).map((/** @type {any} */ p) => p.problem), lines, what);
-    assert.deepEqual(said(s).map((/** @type {any} */ p) => [p.altered, p.places]), at.map((n) => [undefined, [{ kind: 'left-out', file: DESIGNSPACE, at: ['sources', 'source', 'place', String(n), 'layer'], was: /layer="([^"]*)"/.exec(sources[sources.length - 1])?.[1] }]]), what);
-    if (lines.length) assert.ok(await s.store.exportFile({ projectId: s.projectId, format: 'glyphs', strict: true }), `${what}: an export with --ci is not refused`);
+    const left = (/** @type {any} */ r) => r.report.problems.filter((/** @type {any} */ p) => p.places.some((/** @type {any} */ x) => x.kind === 'left-out'));
+    assert.deepEqual(left(s), [{
+      file: `${ROOT}/${DESIGNSPACE}`, problem: said, fix: now ? `The next save names the layer ${now} in it, as the layer is called now.` : 'A save keeps the source as text.', ...(now ? { altered: true } : {}),
+      places: [{ kind: 'left-out', file: DESIGNSPACE, at: ['sources', 'source', 'place', String(place), 'layer'], was, ...(now ? { used: now } : {}) }],
+    }], what);
+    assert.ok(await s.store.exportFile({ projectId: s.projectId, format: 'glyphs', strict: true }), `${what}: an export with --ci is not refused`);
     await s.store.save({ font: s.font });
     const kept = dec([...s.root.files].find(([p]) => p.endsWith('.designspace') && p.startsWith('projects/'))?.[1]) ?? '';
-    if (lines.length && !/renamed/.test(what)) assert.ok(kept.includes(sources[sources.length - 1]), what);
-    assert.equal(said(await s.again()).length, lines.length, `${what}: said at each open`);
+    assert.ok(kept.includes(now ? last.replace(`layer="${was}"`, `layer="${now}"`) : last), what);
+    assert.deepEqual(left(await s.again()).map((/** @type {any} */ p) => p.problem), [next], `${what}: said at each open`);
   }
-  // A smart layer's name is refused as a name: whether the UFO lists one is not what is wrong.
-  const s = await inStore(await projectWith(listing(FORE), undefined, (t) => t.replace('</sources>', `${source(SMART, 500)}</sources>`)));
-  assert.deepEqual(s.report.problems.map((/** @type {any} */ p) => p.problem), [`the source names the layer ${SMART} of StemmaTest-Light.ufo, a name that only a smart layer may have, ${end} Give the layer another name, in the UFO and in the designspace, ${again}`]);
+  const s = await inStore(await projectWith(listing(FORE), undefined, (t) => t.replace('</sources>', `${source('back', 400)}</sources>`)));
+  assert.deepEqual([s.report.problems, s.font.designspace.intermediates.length], [[], 1], 'nothing is said where each is read');
 });

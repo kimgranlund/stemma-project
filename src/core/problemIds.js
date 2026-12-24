@@ -14,7 +14,7 @@ import { digestOf } from './digest.js';
  * Stemma does not read; units-differ: a master's units per em are not the font's; no-glyph-id; repeated-glyph-id;
  * masters-differ: a glyph's drawing does not match between masters; export-name: files that would share a name, or
  * a name no disk can hold; listed-twice: a setting under two keys; not-json; refused: a skill, proposal, reference or
- * pin the app would not take; left-out: what a Glyphs file or compiled font has and Stemma does not read; changed:
+ * pin the app would not take; left-out: what a Glyphs file, a compiled font or a designspace's source has and Stemma does not read; changed:
  * what it read another way; read-twice: the page and the store worker read a font differently; dropped: something of a
  * file that a save loses and none of the others explains (docs/design/originals.md), made by the save and not the open.
  * @typedef {'unread' | 'missing' | 'unlisted' | 'shared-file' | 'format' | 'units-differ' | 'no-glyph-id' | 'repeated-glyph-id' | 'masters-differ' | 'export-name' | 'listed-twice' | 'not-json' | 'refused' | 'left-out' | 'changed' | 'read-twice' | 'dropped'} ProblemKind

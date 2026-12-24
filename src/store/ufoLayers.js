@@ -1,4 +1,4 @@
-// Which of a UFO's layers is the drawing, and the order its list of them is written in (#965,
+// Which of a UFO's layers is the drawing, the order its list of them is written in, and what is said of a source whose layer is not read (#965, #989,
 // docs/design/stemma-project-folder.md, 23 December 2026). "The required glyph set stored in the glyphs directory may have
 // a user defined name", and the list "defines the order of the layers from top to bottom"
 // (https://unifiedfontobject.org/versions/ufo3/layercontents.plist/, read 23 December 2026). So the folder tells, and
@@ -67,23 +67,28 @@ export function settleLayers(rows, { file, hasDrawing, placeOf = () => 0, isInte
 
 /**
  * The line about a designspace source that names a layer and was not read: it stays in the file as text, and the font has
- * no drawing from it (#989). It is not `altered`, since a save keeps it.
- * @param {string} file the designspace @param {{ name?: string, layer?: string, filename?: string }} source as the file has it
- * @param {string[]} at the way to it in the file @param {'taken' | 'smart' | 'no layer' | 'no master'} why another source has the
- *   layer; its name is a smart layer's; the UFO does not list it; or no master is read from that UFO
+ * no drawing from it (#989).
+ * @param {string} file the designspace @param {{ name?: string, layer: string, filename?: string }} source as the file has it
+ * @param {string[]} at the way to it in the file
+ * @param {'taken' | 'smart' | 'no layer' | 'spelled' | 'no master'} why another source has the layer; its name is a smart
+ *   layer's; the UFO does not list it; the masters' sources spell the UFO's name another way; or no master is read from that UFO
+ * @param {{ now?: string, spelled?: string }} [to] now: the name its layer got (settleLayers), which a save writes in the source,
+ *   so the line is `altered`; without one a save keeps the source as it is. spelled: the UFO's name as the masters' sources have it
  * @returns {import('./openingReport.js').OpeningProblem}
  */
-export function unreadSource(file, { name, layer, filename }, at, why) {
-  const called = layer ? `the layer ${layer}` : 'a layer with no name', ufo = filename ?? 'a UFO it does not name';
+export function unreadSource(file, { name, layer, filename }, at, why, { now, spelled } = {}) {
+  const called = layer ? `the layer ${layer}` : 'a layer with no name', ufo = filename || 'a UFO it does not name';
   const [is, mend] = {
     taken: ['which another source before it already has', 'Give it a layer of its own'],
-    smart: ['a name that only a smart layer may have', 'Give the layer another name, in the UFO and in the designspace,'],
+    smart: ['a name that only a smart layer may have', 'Name another layer in it, or take the source out,'],
     'no layer': ['which that UFO does not list', 'Correct the layer\'s name in the designspace, or add the layer to the UFO,'],
-    'no master': ['and no master is read from that UFO', 'Move the layer to the UFO of a master and name that one,'],
+    spelled: [`a file name that the masters' sources write as ${spelled}`, 'Write it the same way in it'],
+    'no master': ['and no master is read from that UFO', 'Put the layer in the UFO of a master and name that one,'],
   }[why];
   return {
     file, problem: `the source ${name ? `${name} ` : ''}names ${called} of ${ufo}, ${is}, so its drawings are not in the font. ${mend} and open the font again`,
-    fix: 'A save keeps the source as the file has it.', places: [{ kind: 'left-out', file, at, ...(layer === undefined ? {} : { was: layer }) }],
+    ...(now === undefined ? { fix: 'A save keeps the source as text.' } : { fix: `The next save names the layer ${now} in it, as the layer is called now.`, altered: /** @type {const} */ (true) }),
+    places: [{ kind: 'left-out', file, at, was: layer, ...(now === undefined ? {} : { used: now }) }],
   };
 }
 
