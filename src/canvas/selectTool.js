@@ -259,7 +259,10 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     }
   }
 
+  /** The drag ends: let go, cancelled, or its release was lost (a pointercancel from holdPresses, stageHalf.js). The last two are no click. */
   function onPointerUp(e) {
+    const cancelled = e.type === 'pointercancel';
+    if (cancelled) lastClick = { time: 0, id: null };
     if (!drag) return;
     const d = drag;
     drag = null;
@@ -267,7 +270,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     ui.triangle = null;
     // A click on empty canvas (a marquee that never grew) may land on another glyph of the scene:
     // the Line and Masters scenes make that glyph or master the one being edited.
-    if (d.kind === 'marquee' && onEmptyClick && !e.shiftKey) {
+    if (d.kind === 'marquee' && onEmptyClick && !e.shiftKey && !cancelled) {
       const p = modelPoint(e);
       // Let go in another scene is no click: the point would be looked up among what stands there now.
       if (!view.holding && Math.hypot(p.x - d.start.x, p.y - d.start.y) < view.units(3)) onEmptyClick(d.start);

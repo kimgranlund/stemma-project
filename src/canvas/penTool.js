@@ -140,7 +140,8 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
   input.addEventListener('pointerdown', onPointerDown, { signal });
   input.addEventListener('pointermove', onPointerMove, { signal });
   input.addEventListener('pointerup', onPointerUp, { signal });
-  input.addEventListener('pointercancel', () => cancel('Pen: draft cancelled'), { signal });
+  // The nodes placed before are not the pointer's to take: a cancelled press, or one whose release was lost, ends as if let go (issue #754).
+  input.addEventListener('pointercancel', onPointerUp, { signal });
   window.addEventListener('keydown', onKeyDown, { capture: true, signal });
   window.addEventListener('keydown', onSpace, { signal });
   window.addEventListener('keyup', onSpace, { signal });

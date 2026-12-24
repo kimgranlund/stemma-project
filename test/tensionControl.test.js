@@ -29,7 +29,7 @@ function ears() {
 function sliderRig() {
   const kept = globalThis.window, page = ears(), ac = new AbortController();
   Object.assign(globalThis, { window: page });
-  const input = /** @type {any} */ ({ ...ears(), value: '', hidden: false, thumb: 0, blurred: 0, get disabled() { return false; }, set disabled(off) { if (off) input.thumb = 0; }, blur() { input.blurred++; } });
+  const input = /** @type {any} */ ({ ...ears(), value: '', hidden: false, thumb: 0, blurred: 0, off: false, get disabled() { return input.off; }, set disabled(off) { input.off = off; if (off) input.thumb = 0; }, blur() { input.blurred++; } });
   const parts = /** @type {any} */ ({ input, output: { value: '' }, '[data-label]': { textContent: '' } });
   const root = /** @type {any} */ ({ innerHTML: '', hidden: true, right: 960, querySelector: (/** @type {string} */ q) => parts[q], getBoundingClientRect: () => ({ right: root.hidden ? 0 : root.right }) });
   const s = createSession({ font: createSampleFont(), glyph: 'n' }), heard = new Set(), errors = /** @type {string[]} */ ([]);
@@ -195,6 +195,7 @@ test('a drag that is taken away lets go of the thumb, so the pointer over the sl
     try {
       r.fire('pointerdown'); if (!press) r.to(0.74);
       r.act(() => leave(r)); r.to(0.8); r.fire('pointerup', 1, null);
+      assert.equal(r.input.disabled, false, `${name}, press only ${press}: the slider can be used again`);
       r.act(() => { r.s.canvas.setSplit(null); r.s.canvas.setScene('letter'); r.s.canvas.setGlyph('n'); r.s.canvas.setMaster(r.light); r.s.canvas.setSelection(['h14']); });
       const { font } = r.s, { value } = r.input;
       r.to(0.6);
@@ -264,6 +265,18 @@ test('a drag whose release is never heard is dropped by the next press, and a ca
       assert.deepEqual([r.drawn()[0], r.s.state.undoStack.length], [wanted(0.9), 2], `${at}: the press after a lost release begins a drag of its own`);
     } finally { r.dispose(); }
   }
+});
+
+test('letting go of the slider hands the focus back to the canvas, whether it wrote or not', () => {
+  const r = sliderRig();
+  try {
+    const start = Number(r.input.value);
+    r.fire('pointerdown'); r.to(0.74); r.fire('pointerup');
+    assert.deepEqual([r.s.state.undoStack.length, r.input.blurred], [1, 1]);
+    r.s.tools.history('undo'); r.control.update();
+    r.fire('pointerdown'); r.to(0.8); r.to(start); r.fire('pointerup');
+    assert.deepEqual([r.s.state.undoStack.length, r.input.blurred], [0, 2], 'let go where it began');
+  } finally { r.dispose(); }
 });
 
 test('a key writes once for each change, and none during a drag', () => {
