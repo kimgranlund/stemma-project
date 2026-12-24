@@ -11,6 +11,8 @@ import { filesListed, layersListed } from './plistTypes.js';
 import { DEFAULT_FOLDER } from './ufoLayers.js';
 
 const SMART_FOLDER = /\.ufo\/glyphs\.com\.stemma\.smart\.\d+$/;
+/** A smart layer's name, in a UFO folder of any name. */
+const SMART_NAME = /^com\.stemma\.smart\.\d+$/;
 
 /** contents.plist bytes -> what they list. The store never changes a bytes object in place, and a save keeps the one of a file it did not change. @type {WeakMap<Uint8Array, Map<string, string>>} */
 const listings = new WeakMap();
@@ -106,7 +108,7 @@ export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, d
   };
   return {
     /** The folders this UFO lists for a layer of this name: other layers can have the name too, the drawing's among them, whose folder no other takes. A smart layer's row is none of them. @param {string} ufo @param {string} name */
-    layerFolders: (ufo, name) => (layers.get(ufo) ?? []).flatMap(([n, folder]) => (n === name && !SMART_FOLDER.test(`${ufo}/glyphs.${name}`) ? [folder] : [])),
+    layerFolders: (ufo, name) => (layers.get(ufo) ?? []).flatMap(([n, folder]) => (n === name && !SMART_NAME.test(name) ? [folder] : [])),
     /**
      * Whether a layer that has no folder yet must leave this one alone: something is there, in any case of its name, and this
      * open neither read it nor wrote it (an undo takes a layer out of the listing, and a redo wants its folder back).

@@ -357,6 +357,12 @@ test('a layer named like a smart layer leaves the folder of a row with that name
   const smart = await inStore(await projectWith({ 'layercontents.plist': plist(`<array>${row('public.default', 'glyphs')}${row('com.stemma.smart.1', 'glyphs.mine')}</array>`), 'glyphs.mine/contents.plist': LISTS_N, 'glyphs.mine/n.glif': GLIF }));
   await smart.store.save({ font: called(intermediate(smart.font), 'com.stemma.smart.1') });
   assert.deepEqual([smart.light().get('glyphs.mine/n.glif'), smart.light().get('glyphs.mine/contents.plist')], [GLIF, LISTS_N]);
+  // The same in a UFO whose folder does not end in .ufo, which an open takes as well.
+  const named = (/** @type {string} */ p) => p.replace('StemmaTest-Light.ufo', 'StemmaTest-Light');
+  const other = await inStore([...await projectWith({ 'layercontents.plist': plist(`<array>${row('public.default', 'glyphs')}${row('com.stemma.smart.1', 'glyphs.mine')}</array>`), 'glyphs.mine/contents.plist': LISTS_N, 'glyphs.mine/n.glif': GLIF })].map(([p, d]) => [named(p), p.endsWith('.designspace') ? enc((dec(d) ?? '').replaceAll('StemmaTest-Light.ufo', 'StemmaTest-Light')) : d]));
+  await other.store.save({ font: called(intermediate(other.font), 'com.stemma.smart.1') });
+  const there = [...other.root.files].filter(([p]) => p.endsWith('StemmaTest-Light/glyphs.mine/n.glif')).map(([, d]) => dec(d));
+  assert.deepEqual(there, [GLIF]);
 
   const s = await inStore(await projectWith({}));
   const one = intermediate(s.font), [first] = one.designspace.intermediates, font = { ...one, designspace: { ...one.designspace, intermediates: [{ ...first, name: 'same' }, { ...first, id: 'i2', name: 'same', location: { wght: 600 } }] } };
