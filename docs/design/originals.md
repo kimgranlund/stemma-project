@@ -80,7 +80,7 @@ A file is read into items, and each one the old file has must be in the new one.
 
 None of the 51,237 `.glif` files of format 1 in these and four sets of test data has more than two off-curve points before a curve. They showed four false alarms that the rules above now leave out: a kerning value that rounds up at the sixth decimal, the format number of a `.glif`, the order of the axes in a location, and an empty `<instances>`.
 
-**Five values are lost that Stemma could keep,** which is better than an original. They keep an original until they are mended: a default layer with another name than `public.default`, a glyph order that differs between masters, a curve with one handle, which becomes a `qcurve`; the anchors of a UFO 2, which stay contours of one point (the GLIF spec lets a tool turn them into anchors); and the names in `public.glyphOrder` of glyphs without a drawing.
+**Four values are lost that Stemma could keep,** which is better than an original. (A fifth, a default layer with another name than `public.default`, has been kept since #965; the tables above are from before.) They keep an original until they are mended: a glyph order that differs between masters, a curve with one handle, which becomes a `qcurve`; the anchors of a UFO 2, which stay contours of one point (the GLIF spec lets a tool turn them into anchors); and the names in `public.glyphOrder` of glyphs without a drawing.
 
 ## What the first save costs
 

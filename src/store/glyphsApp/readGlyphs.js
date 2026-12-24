@@ -48,7 +48,8 @@ import { LABEL_COLORS, labelOfGlyphsColor, markColorOfRgba } from '../../core/gl
 import { glyphFileName } from '../glif.js';
 import { soundEntries, textOfNumber } from '../unreadable.js';
 import { safeName } from '../../formats/filePaths.js';
-import { MASTER_ID_KEY, SMART_LAYER } from '../ufo.js';
+import { MASTER_ID_KEY } from '../ufo.js';
+import { SMART_LAYER } from '../ufoLayers.js';
 
 const METRIC_KEYS = { ascender: 'ascender', 'cap height': 'capHeight', 'x-height': 'xHeight', descender: 'descender' };
 const NODE_TYPES = { l: 'line', c: 'curve', q: 'qcurve', o: null };
