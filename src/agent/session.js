@@ -107,10 +107,6 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     return rounding.enabled ? roundChangedLayers(before, after, rounding.grid) : after;
   }
 
-  function replaceGlyph(name, data) {
-    s.font = { ...s.font, glyphs: { ...s.font.glyphs, [name]: data }, rev: (s.font.rev ?? 0) + 1 };
-  }
-
   /** Expand a $set handle or an id list into local ids for one glyph and master. */
   function resolveIds(ref, glyphName = s.glyph, masterId = s.master) {
     if (typeof ref === 'string' && ref.startsWith('$')) {
@@ -179,7 +175,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   };
   // What the tool families and the canvas side share. tools and api are set below.
   const shared = {
-    whileCurrent, occurrenceInView, notingMasters, applyGlyphChanges, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, viewIdEpoch, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, staleReads, fieldRecord, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
+    whileCurrent, occurrenceInView, notingMasters, applyGlyphChanges, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, viewIdEpoch, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, staleReads, fieldRecord, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, resolveIds, s, stepMasters, summarizeWarnings,
     screenNow, screenManifest, screenNote,
     script,
     // The caller whose call is running now (sessionApi asCaller), else the person. A value that is no

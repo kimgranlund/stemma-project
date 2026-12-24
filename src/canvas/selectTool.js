@@ -447,8 +447,9 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     const components = selectedComponents();
     if (components.length) {
       try {
-        session.canvas.commitSteps(components.map((id) => ({ op: 'deleteComponent', args: { id } })), components.length > 1 ? 'Delete components' : 'Delete component');
-        if (selectedPoints().length) onStatus?.({ error: 'Deleted the selected components; the selected points were kept. Delete again removes them.' });
+        const { warnings } = session.canvas.commitSteps(components.map((id) => ({ op: 'deleteComponent', args: { id } })), components.length > 1 ? 'Delete components' : 'Delete component');
+        const kept = 'Deleted the selected components; the selected points were kept. Delete again removes them.';
+        onStatus?.({ warnings, error: selectedPoints().length ? [kept, ...warnings.map((/** @type {{ message: string }} */ w) => w.message)].join(' · ') : undefined });
       } catch (err) { onStatus?.({ error: err.message }); }
       return;
     }

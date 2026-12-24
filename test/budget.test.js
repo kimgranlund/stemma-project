@@ -464,3 +464,37 @@ test('a composite whose base has two layers at one place draws inside the budget
   const ms = medianFrame(() => ({ ...font }), (f) => assert.equal(componentsAt(f, `${light}~i1`, layer).problems[0].kind, 'noModel'));
   inside(t, 'a composite with a base that cannot be placed', ms);
 });
+
+/**
+ * A font of 6 glyphs and `families` times 3: a U and two accented letters bound to it. The first U has `users` of them.
+ * @param {number} families @param {number} users
+ */
+function accentedFont(families, users) {
+  const font = profileFont(), [light, bold] = font.masters.map((m) => m.id);
+  const box = { closed: true, points: [[0, 0], [100, 0], [100, 100], [0, 100]] };
+  const add = (/** @type {string} */ name, /** @type {any} */ parts) => {
+    font.glyphs[name] = { name, unicodes: [], layers: Object.fromEntries([light, bold].map((m) => [m, { ...makeLayer(name, m, 400, parts.paths ?? []), anchors: structuredClone(parts.anchors ?? []), components: structuredClone(parts.components ?? []) }])) };
+  };
+  add('mark', { paths: [box], anchors: [{ id: 'a1', name: '_top', x: 50, y: 0 }] });
+  add('alone', { paths: [box], anchors: [{ id: 'a1', name: 'top', x: 50, y: 100 }] });
+  for (let i = 0; i < families; i++) {
+    add(`U${i}`, { paths: [box], anchors: [{ id: 'a1', name: 'top', x: 50, y: 100 }] });
+    for (let k = 0; k < (i ? 2 : users); k++) add(`U${i}.accent${k}`, { components: [{ id: 'c1', base: `U${i}`, transform: [1, 0, 0, 1, 0, 0] }, { id: 'c2', base: 'mark', transform: [1, 0, 0, 1, 0, 100], bind: { mode: 'live', anchor: 'top' } }] });
+  }
+  return font;
+}
+
+// 2026-12-24 (#991, which stays open): in 3,000 glyphs a gesture costs more than a frame, and `edit` as much. 10 accents take 15 to 21 ms on a
+// quiet Mac and 29 to 52 on a busy one; with none, 2 to 7. CI can be six times slower,
+// so those two are held to 250 and 60, which stops a large growth only.
+test('a nudge of an anchor lands inside its limit with the accents bound to it (#970)', (t) => {
+  for (const [families, glyph, users, limit] of /** @type {[number, string, number, number][]} */ ([[100, 'U0', 2, BUDGET_MS], [100, 'alone', 0, BUDGET_MS], [1000, 'U0', 10, 250], [1000, 'alone', 0, 60]])) {
+    const s = createSession({ font: accentedFont(families, users || 2), glyph });
+    const at = () => s.font.glyphs['U0.accent0'].layers[s.state.master].components[1].transform[4];
+    const before = at();
+    const ms = medianFrame((i) => [{ op: 'moveAnchor', args: { id: 'a1', dx: i % 2 ? -1 : 1, dy: 0 } }], (steps) => s.canvas.commitSteps(steps, 'Nudge'));
+    s.canvas.commitSteps([{ op: 'moveAnchor', args: { id: 'a1', dx: 7, dy: 0 } }], 'Nudge');
+    assert.equal(at() - before, users ? 7 : 0, 'the accent follows its own base only');
+    inside(t, `a nudge of ${glyph} with ${users} accents in ${Object.keys(s.font.glyphs).length} glyphs`, ms, limit);
+  }
+});

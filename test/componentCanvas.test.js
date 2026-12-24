@@ -235,6 +235,28 @@ test('Delete removes selected components in every master; points selected with t
   } finally { h.dispose(); }
 });
 
+test('Delete says which bound placement can no longer follow, with the points it kept too (issue #970)', () => {
+  for (const points of [false, true]) {
+    const s = withBar();
+    s.tools.edit([
+      { op: 'addAnchor', glyph: '_part.bar', args: { name: 'top', x: 20, y: 500 } },
+      { op: 'createGlyph', args: { glyph: 'dot' } }, { op: 'addAnchor', args: { name: '_top', x: 0, y: 0 } },
+      { op: 'addComponent', glyph: 'bar', args: { base: 'dot' } }], { why: 'Dot' });
+    const { id } = s.font.glyphs.bar.layers[L].components.at(-1);
+    s.tools.edit([{ op: 'setComponentBinding', glyph: 'bar', args: { id, mode: 'live', anchor: 'top' } }], { why: 'Bind' });
+    s.canvas.setGlyph('bar');
+    const h = harness(s);
+    try {
+      h.click(120, 250);
+      if (points) h.click(300, 0, { shiftKey: true });
+      h.key('Delete');
+      const said = h.status.at(-1);
+      assert.match(said.error ?? said.warnings.map((w) => w.message).join(' · '), /nothing placed before dot has a top anchor; it stays where it is/, `points selected ${points}`);
+      assert.equal(/selected points were kept/.test(said.error), points);
+    } finally { h.dispose(); }
+  }
+});
+
 test('double-click on a component opens its base glyph', () => {
   const s = withBar();
   const h = harness(s);
