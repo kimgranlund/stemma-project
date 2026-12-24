@@ -379,9 +379,48 @@ test('the app: a project under any folder name takes its originals over from the
     const before = inTrash(), opened = await open();
     assert.equal(kept(s, projectId), 1, what);
     if (how === 'deleted') { assert.equal(inTrash(), before, 'nothing is written there'); assert.ok(before.length > 9); }
-    assert.deepEqual(opened.notes.filter((/** @type {string} */ n) => /originals/.test(n)), how === 'deleted' ? ['1 file in originals/ came back from the trash, with a copy of this project that had been deleted'] : [], what);
+    assert.deepEqual(opened.notes.filter((/** @type {string} */ n) => /originals/.test(n)), how === 'deleted' ? ['1 file in originals/ came back from the trash, with a copy of this project that had been deleted']
+      : [`1 file in originals/ came from the copy of this project that this browser had, opened from "${[as === 'zip' ? 'F.zip' : 'F', dir].filter(Boolean).join('/')}"`], what);
     await s.files.freeStorage();
     assert.equal(kept(s, projectId), 1, what);
+  }
+});
+
+test('the app: of two folders with one project id, an open says how many originals came over and from which folder', async () => {
+  const s = setup(), said = (/** @type {any} */ o) => o.notes.filter((/** @type {string} */ n) => /originals/.test(n));
+  const files = await folder(['n']); // the copy, as the Finder makes one, has a comment of its own in o
+  const disks = { 'Brisa.stemma': createMemoryFS(files), 'Brisa copy.stemma': createMemoryFS(files.map(([p, d]) => (p === O ? [p, enc(dec(d).replace('<outline>', '<!-- the copy\'s --><outline>'))] : [p, d]))) };
+  /** @type {any} */
+  let disk = null;
+  const { syncLinked } = s.store;
+  s.store.syncLinked = (/** @type {any} */ a) => syncLinked({ projectId: a.projectId, linkedFS: disk });
+  const open = async (/** @type {keyof typeof disks} */ name) => { disk = disks[name]; return s.files.openFiles({ files: [...disk.files], handle: { name }, name, discard: true }); };
+  const save = async (/** @type {number} */ w) => { await s.run(`edit setWidth width=${w} -- Wider`); await s.run('save'); };
+  assert.deepEqual(said(await open('Brisa.stemma')), []);
+  await save(640);
+  assert.deepEqual(said(await open('Brisa.stemma')), [], 'the same folder again has them already');
+  assert.deepEqual(said(await open('Brisa copy.stemma')), ['1 file in originals/ came from the copy of this project that this browser had, opened from "Brisa.stemma"; the next save puts it in this folder too']);
+  await save(650);
+  assert.deepEqual(said(await open('Brisa copy.stemma')), []);
+  const back = said(await open('Brisa.stemma'));
+  assert.deepEqual(back, ['1 file in originals/ came from the copy of this project that this browser had, opened from "Brisa copy.stemma"; the next save puts it in this folder too']);
+  // Where it was opened from stays in this browser.
+  for (const d of Object.values(disks)) assert.deepEqual([...d.files.keys()].filter((f) => f.includes('cache/')), []);
+});
+
+test('the app: originals that came over are promised to the folder only where the next save can put them', async () => {
+  const files = await folder(), kept = record(1, ['a']), file = bytesOf('a');
+  const later = files.map(([p, d]) => /** @type {[string, Uint8Array]} */ (p === 'stemma.json' ? [p, enc(JSON.stringify({ ...JSON.parse(dec(d)), formatVersion: '99.0' }))] : [p, d]));
+  const blocked = /** @type {Tree} */ ([...files, ['originals', enc('mine')]]);
+  for (const place of ['Old', 'Old/fonts/Brisa']) for (const [what, tree, linked, end] of /** @type {[string, Tree, boolean, string][]} */ ([
+    ['a folder', files, true, '; the next save puts it in this folder too'], ['a copy', files, false, ''],
+    ['read-only', later, true, ''], ['a file has the name', blocked, true, ''],
+  ])) {
+    const s = setup();
+    // The folder picked is in the paths too, as a folder input gives them.
+    await s.files.openFiles({ files: [...files, .../** @type {Tree} */ ([kept, file].map(([n, x]) => [`originals/${n}`, enc(x)]))].map(([p, d]) => [`${place}/${p}`, d]), name: 'Old' });
+    const out = await s.files.openFiles({ files: tree, handle: linked ? { name: 'New' } : null, name: 'New', discard: true });
+    assert.deepEqual(out.notes.filter((/** @type {string} */ n) => /originals/.test(n)), [`1 file in originals/ came from the copy of this project that this browser had, opened from "${place}"${end}`], what);
   }
 });
 

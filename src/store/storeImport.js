@@ -8,13 +8,16 @@ import { loadProject, saveProject, findProjectRoot, findSources, savedState } fr
 import { unzipTree } from './zip.js';
 import { takesName, freeName, countOriginals } from './originals.js';
 import { joinOriginals, originalsIn } from './originalsJoin.js';
-import { join, dirname, basename, hashBytes, toText, safeName } from '../formats/filePaths.js';
+import { join, dirname, basename, hashBytes, toBytes, toText, safeName } from '../formats/filePaths.js';
 import { ulid } from '../core/ids.js';
 import { readGlyphsData } from './glyphsApp/readGlyphs.js';
 import { findPackage, readPackage } from './glyphsApp/package.js';
 import { parseOpenStep } from './glyphsApp/openstep.js';
 import { fontFromBytes } from './fontFile.js';
 import { readOf } from './fileFaults.js';
+
+/** The folder or zip a project in this browser was opened from. In cache/, so no zip, linked folder or save has it. */
+const OPENED_FROM = 'cache/opened-from.json';
 
 /**
  * Imports into a project store: a tree of files (a picked folder, a zip, a converted .glyphs file)
@@ -89,24 +92,30 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
   }
 
   /**
-   * A tree with what copies of the project in the trash have in originals/ and it does not, and how many kept files came only
-   * from copies that were there before this import. The caller holds the trash.
+   * A tree with what copies of the project in the trash have in originals/ and it does not. cameBack: how many kept files came only
+   * from copies that were there before this import; cameOver: how many the copy this browser had until now gave, and the name of the
+   * folder or zip that one was opened from, when it is known. The caller holds the trash.
    * @param {Map<string, any>} tree @param {string} root @param {string} id @param {Set<string>} before the trash's entries then
    */
   async function withOriginals(tree, root, id, before) {
     const copies = [], here = new Set();
+    /** @type {string | null} */
+    let from = null;
     for (const entry of await rootFS.children('trash')) {
       if (!entry.startsWith(`${id}-`)) continue;
       for (const dir of await copiesIn(`trash/${entry.slice(0, -1)}`, id)) {
         const copy = await originalsIn(rootFS, dir, { into: false });
         if (copy.names.size) copies.push(copy);
-        if (!before.has(entry)) for (const n of copy.names) here.add(n);
+        if (before.has(entry)) continue;
+        for (const n of copy.names) here.add(n);
+        try { from = JSON.parse(toText(await rootFS.read(`${dir}/${OPENED_FROM}`))).name ?? null; } catch { /* opened before this was noted, or begun here */ }
       }
     }
-    if (!copies.length) return { tree, cameBack: 0 };
+    if (!copies.length) return { tree, cameBack: 0, cameOver: null };
     const mem = createMemoryFS(tree, { copies: false });
     const { written } = await joinOriginals([...copies, await originalsIn(mem, root)]);
-    return { tree: mem.files, cameBack: countOriginals(written.filter((p) => !here.has(basename(p)))) };
+    const cameBack = countOriginals(written.filter((p) => !here.has(basename(p)))), files = countOriginals(written) - cameBack;
+    return { tree: mem.files, cameBack, cameOver: files ? { files, from } : null };
   }
 
   /** What a record is made of for a font from one file. @param {any} report @returns {import('./originals.js').Brought} */
@@ -116,9 +125,10 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
    * Write a tree (Map of path -> bytes) as a new project, or as a copy when it was a plain UFO folder.
    * linked: it stays with the folder it came from. name: that of the folder the person picked, when it is known.
    * brought in the answer is what an import's record is made of (originals.js); a project that is opened has none.
-   * @param {Map<string, any>} tree @param {{ linked?: boolean, name?: string | null }} [opts]
+   * openedFrom: the name of the folder or zip that holds the tree.
+   * @param {Map<string, any>} tree @param {{ linked?: boolean, name?: string | null, openedFrom?: string | null }} [opts]
    */
-  async function importTree(tree, { linked = false, name = null } = {}) {
+  async function importTree(tree, { linked = false, name = null, openedFrom = name } = {}) {
     // A save token names one store's save of one folder (project.js, SAVE_TOKEN): a copied one would let
     // a tab that holds this project trust its memory of a folder this import replaces.
     if ([...tree.keys()].some(isToken)) tree = new Map([...tree].filter(([p]) => !isToken(p)));
@@ -127,6 +137,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     if (root != null) {
       let manifest = null;
       try { manifest = JSON.parse(toText(tree.get(join(root, 'stemma.json')))); } catch { /* checked on load */ }
+      const place = openedFrom && root !== openedFrom && !root.startsWith(`${openedFrom}/`) ? join(openedFrom, root) : root || null; // where it was, as the person picked it
       if (root === '') {
         // The person picked the .stemma folder itself: keep it as a folder inside the project, as on disk.
         const dir = `${safeName(manifest?.name, 'Untitled')}.stemma`;
@@ -140,8 +151,13 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
       // folder may have lost its own. An import that stopped after that left them there, so every copy of this project in the trash is asked.
       const before = new Set(await rootFS.children('trash'));
       let cameBack = 0;
-      const takeOver = async () => { ({ tree, cameBack } = await withOriginals(tree, root, id, before)); };
+      /** @type {{ files: number, from: string | null } | null} */
+      let cameOver = null;
+      const takeOver = async () => { ({ tree, cameBack, cameOver } = await withOriginals(tree, root, id, before)); };
       await (await exists(id) ? holding(id, () => trash(id, takeOver)) : holding('trash', takeOver));
+      // Two folders with one project id share what they kept, and the next open says whose it was (#993).
+      tree = new Map([...tree].filter(([p]) => p !== join(root, OPENED_FROM)));
+      if (place) tree.set(join(root, OPENED_FROM), toBytes(JSON.stringify({ name: place })));
       // Read from the bytes in memory, not back from the file system, unless a save was cut short
       // and the journal must be finished there (issue #190): then written and opened under one hold
       // of the folder's lock, so no other tab saves between the files and their recovery.
@@ -152,6 +168,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
       const { font, report, unknownWords, skills } = read;
       if (nameTaken) report.problems.push(nameTaken.note);
       if (cameBack) report.cameBack = cameBack;
+      if (cameOver) report.cameOver = { ...cameOver, goesThere: linked && !nameTaken && !report.readOnly };
       return { projectId: id, font, report, unknownWords, skills };
     }
     if (!findSources(paths)) {
@@ -223,8 +240,8 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
       unwritten = null;
     },
 
-    /** @param {{ bytes: Uint8Array }} req */
-    async importZip({ bytes }) { return importTree(await unzipTree(bytes)); },
+    /** @param {{ bytes: Uint8Array, name?: string | null }} req */
+    async importZip({ bytes, name = null }) { return importTree(await unzipTree(bytes), { openedFrom: name }); },
 
     /**
      * A Glyphs 2 or 3 .glyphs file becomes a new project: converted to UFOs, then opened
