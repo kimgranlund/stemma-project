@@ -6,6 +6,7 @@
 //   quoteWord(`it's "x"`)      "it's \u0022x\u0022": a value that holds both kinds spells its double quotes
 //   wordsOf('save --as "A B"')   [{ text: 'save', … }, { text: '--as', … }, { text: 'A B', quoted: true, … }]
 //   takeOption(rest, 'master') the value of --master, and the line without it
+//   hideQuoted(rest)           the line with its quoted values filled in, to look for flags and the why
 //   jsonWord(steps)            a JSON body that no reader mistakes for flags or a why
 //
 // A quoted run never holds its own quote character, so everything that steps over runs without reading
@@ -86,12 +87,67 @@ export function quoteWord(value) {
  */
 export const jsonWord = (value) => hideDashes(spellSeparators(JSON.stringify(value))).replace(/\$(?=[A-Za-z_]\w*\s+[&+-]\s+\$)/g, '\\u0024');
 
+/** Where the JSON body that opens at `from` ends, its strings read as JSON reads them; -1 when it does not close. @param {string} line @param {number} from */
+function jsonEnd(line, from) {
+  let depth = 0;
+  for (let i = from; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"') {
+      for (i++; i < line.length && line[i] !== '"'; i++) if (line[i] === '\\') i++;
+    } else if (c === '[' || c === '{') depth++;
+    else if ((c === ']' || c === '}') && --depth === 0) return i;
+  }
+  return -1;
+}
+
+/** The inside of each string of a JSON body filled in. @param {string} json */
+const hideStrings = (json) => json.replace(/"((?:\\.|[^"\\])*)"/gs, (_, inside) => `"${'x'.repeat(inside.length)}"`);
+
+/** The last line filled in, since each reader of a line asks for it again. */
+let last = { line: '', hidden: '' };
+
+/**
+ * A line with the inside of each quoted value filled in, every character still at its place: what a reader searches
+ * for flags and the why, so that none is found in a value. A quote opens a value at the start of a word or after = and
+ * the like (Kim's is a word), and closes it at the next quote of its kind, unless a letter or a digit
+ * follows (the one in Kim's). Any other quote is an ordinary character. The strings of a JSON body, at
+ * the start of a word, are read as JSON reads them.
+ * @param {string} line
+ */
+export function hideQuoted(line) {
+  if (line === last.line) return last.hidden;
+  let out = '', at = 0;
+  // Once a body does not close, none is looked for again: each would read to the end of the line.
+  let bodies = true;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if ((c === '[' || c === '{') && bodies && (i === 0 || /\s/.test(line[i - 1])) && /^.\s*["[{\]}]/s.test(line.slice(i, i + 40))) {
+      const end = jsonEnd(line, i);
+      if (end < 0) { bodies = false; continue; }
+      out += line.slice(at, i) + hideStrings(line.slice(i, end + 1));
+      at = end + 1;
+      i = end;
+    } else if ((c === '"' || c === "'") && (i === 0 || /[\s=(,[{:]/.test(line[i - 1]))) {
+      const end = line.indexOf(c, i + 1);
+      if (end > 0 && !/^[\p{L}\p{N}]/u.test(line.slice(end + 1, end + 3))) {
+        out += line.slice(at, i + 1) + 'x'.repeat(end - i - 1);
+        at = end;
+        i = end;
+      }
+    }
+  }
+  last = { line, hidden: out + line.slice(at) };
+  return last.hidden;
+}
+
 /**
  * The value of --name in a line, and the line without the two: for commands that read the rest themselves.
  * @param {string} rest @param {string} name
  * @returns {{ value: string | undefined, rest: string }}
  */
 export function takeOption(rest, name) {
-  const m = new RegExp(`(^|\\s)--${name}\\s+("[^"]*"|'[^']*'|\\S+)(?=\\s|$)`).exec(rest);
-  return m ? { value: unquote(m[2]), rest: (rest.slice(0, m.index) + rest.slice(m.index + m[0].length)).trim() } : { value: undefined, rest };
+  const m = new RegExp(`(^|\\s)--${name}\\s+(\\S+)(?=\\s|$)`).exec(hideQuoted(rest));
+  if (!m) return { value: undefined, rest };
+  const end = m.index + m[0].length;
+  return { value: unquote(rest.slice(end - m[2].length, end)), rest: (rest.slice(0, m.index) + rest.slice(end)).trim() };
 }

@@ -25,11 +25,11 @@ test('system set makes the same step as the raw setSystem edit', async () => {
   await runCommand(b, 'edit [{"op":"setSystem","args":{"case":"upper","master":"Bold","values":{"stem":118,"counter":161}}}] -- Heavier capitals');
   assert.equal(lastEdit(a), lastEdit(b));
   assert.deepEqual(a.font.settings.font.system, b.font.settings.font.system);
-  // With no why, both take the edit's own label.
+  // With no why the step is the same too, but its label says what was set.
   const c = fresh(), d = fresh();
   await runCommand(c, 'system set curve=0.6 terminal=round thin=null');
   await runCommand(d, 'edit [{"op":"setSystem","args":{"values":{"thin":null},"curve":0.6,"terminal":"round"}}]');
-  assert.equal(lastEdit(c), lastEdit(d));
+  assert.deepEqual(JSON.parse(lastEdit(c)), { ...JSON.parse(lastEdit(d)), why: 'Set thin=null curve=0.6 terminal=round in the system spec' });
 });
 
 test('system set refuses what setSystem does not take, with the names it does', async () => {

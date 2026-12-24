@@ -17,6 +17,8 @@
   ],
   "dom": true,
   "public": [
+    "askBeforeLeaving.js",
+    "canvasNote.js",
     "chatImages.js",
     "cmdk.js",
     "decisionCards.js",

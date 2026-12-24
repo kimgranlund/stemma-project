@@ -6,9 +6,11 @@
 // (docs/design/ui-components.md). The keyboard shortcuts this pane used to list are in the Cmd-/ sheet (shortcuts.js).
 
 import { render } from '../vendor/solid/web/web.js';
-import { Switch, Match, createMemo, untrack } from '../vendor/solid/solid-js/solid.js';
+import { Switch, Match, createMemo, onCleanup, untrack } from '../vendor/solid/solid-js/solid.js';
 import { tpl } from './panels/solid.js';
 import { infoModel } from './infoModel.js';
+import { findPoint, layerInView, sourceTargets } from '../core/model.js';
+import { glyphIdOf, glyphNameOf } from '../core/ids.js';
 
 /** The node types the type control offers, in the order Glyphs' context menu lists them, with the op's spelling.
  * @type {{ type: string, label: string, title: string }[]} */
@@ -34,6 +36,100 @@ export function inspectorTitle(m) {
 }
 
 /**
+ * What is open and in view now, to keep with a value while it is typed: history is the undo list of the open font.
+ * @param {any} session
+ * @returns {{ history: any[], glyphId: string | null, master: string }}
+ */
+export const typedHere = (session) => ({ history: session.state.undoStack, glyphId: glyphIdOf(session.font, session.state.glyph), master: session.state.master });
+
+/**
+ * The key of a section of fields: it changes with the thing selected and its glyph (by id: a rename keeps the field) and
+ * master, whose fields write elsewhere.
+ * @param {any} session @param {ReturnType<typeof infoModel>} m @returns {string}
+ */
+export function sectionKey(session, m) {
+  const { glyphId, master } = typedHere(session);
+  return m.kind === 'one' ? `one ${glyphId} ${master} ${m.point.id}` : m.kind === 'component' ? `component ${glyphId} ${master} ${m.id}` : m.kind;
+}
+
+/**
+ * The handlers of a field in a section that is taken down when something else is selected. Chromium fires a change
+ * for the value typed in a field it removes; WebKit fires none (Playwright's WebKit, tried 23 December 2026), so there
+ * the value is written once the section is down, unless it is blank or the one shown. Chromium also fires one for a text
+ * the program put over a typed one, which is not written. After a change the field shows the value that holds. Called
+ * while the section is built.
+ * @param {(input: HTMLInputElement) => void} write
+ * @param {() => any} shown the value the field shows when nothing is typed
+ */
+export function typedField(write, shown) {
+  /** @type {{ input: HTMLInputElement, text: string, waits: boolean } | null} */
+  let typed = null;
+  // Not in the clean-up itself, which runs inside the redraw. A value put back by an edit meanwhile is not the typed one.
+  onCleanup(() => queueMicrotask(() => { if (typed?.waits && typed.input.value === typed.text) write(typed.input); }));
+  return {
+    input: (/** @type {any} */ e) => {
+      const input = e.currentTarget, text = input.value;
+      typed = { input, text, waits: text.trim() !== '' && text !== String(shown()) };
+    },
+    change: (/** @type {any} */ e) => {
+      const input = e.currentTarget, own = !typed || typed.text === input.value;
+      typed = null;
+      try { if (own) write(input); } finally { input.value = String(shown()); }
+    },
+    // Left with no change: nothing waits. Still the active element, it is the window that lost the focus.
+    blur: (/** @type {any} */ e) => { if (e.currentTarget.isConnected && document.activeElement !== e.currentTarget) typed = null; },
+  };
+}
+
+/**
+ * Run a typed coordinate on the node, handle or component it was typed for, in the glyph and master it was typed for
+ * (#926). By the time a field commits, the selection, the glyph or the master in view may be another, so at is taken
+ * when the field is built, and the move is worked out from where the thing is now. Gone by then, or with another font
+ * opened, nothing is written: history is the undo list of the open font, which only an open replaces.
+ * @param {any} session
+ * @param {{ history: any[], glyphId: string | null, master: string, id: string }} at
+ * @param {'x' | 'y'} axis
+ * @param {number} value
+ * @returns {boolean} whether anything was written
+ */
+export function setTypedPosition(session, at, axis, value) {
+  const s = session.state;
+  const glyph = at.history === s.undoStack ? glyphNameOf(session.font, at.glyphId) : null;
+  const layer = glyph ? layerInView(session.font.glyphs[glyph], at.master) : undefined;
+  if (!glyph || !layer) return false;
+  const point = findPoint(layer, at.id)?.point;
+  const [x, y] = point ? [point.x, point.y] : layer.components?.find((c) => c.id === at.id)?.transform.slice(4, 6) ?? [NaN, NaN];
+  const d = { dx: axis === 'x' ? value - x : 0, dy: axis === 'y' ? value - y : 0 };
+  if (!Number.isFinite(d.dx + d.dy) || (!d.dx && !d.dy)) return false;
+  // The numeric twin of a drag: typing a coordinate runs the same operation.
+  const step = !point ? { op: 'moveComponent', args: { id: at.id, ...d } }
+    : point.kind === 'handle' ? { op: 'moveHandle', args: { id: at.id, ...d } } : { op: 'moveNodes', args: { ids: [at.id], ...d } };
+  // A gesture runs on the glyph and master in view; once the view has left, the step names its own through edit.
+  if (glyph === s.glyph && at.master === s.master) session.canvas.commitSteps([step], 'Set position');
+  else {
+    // All masters as the gesture has it: every source that holds the thing. The scope "all" would refuse one without it.
+    const drawing = session.font.glyphs[glyph];
+    const holds = (/** @type {string} */ t) => { const l = layerInView(drawing, t); return !!l && (point ? !!findPoint(l, at.id) : !!l.components?.some((c) => c.id === at.id)); };
+    const masters = s.allMasters ? sourceTargets(drawing).filter(holds) : [at.master];
+    session.act('edit', { steps: masters.map((master) => ({ ...step, glyph, master })), why: `Set position${s.allMasters ? ' (all masters)' : ''}` });
+  }
+  return true;
+}
+
+/**
+ * The number field of a coordinate, in Selection and in Info. It writes to the thing it is built for, in the glyph and
+ * master in view then. A blank or unreadable value writes nothing, and after a change the field shows the value that holds.
+ * @param {any} session @param {string} id @param {'x' | 'y'} axis @param {() => number} value @param {string} [label] its accessible name
+ */
+export function coordinateInput(session, id, axis, value, label) {
+  const at = { ...typedHere(session), id };
+  // A memo, so an edit elsewhere in the font leaves a value being typed: only a new value here is drawn over it.
+  const shown = createMemo(value);
+  const on = typedField((input) => { if (input.value.trim() !== '') setTypedPosition(session, at, axis, Number(input.value)); }, shown);
+  return tpl`<input type="number" step="1" data-axis=${axis} aria-label=${label} value=${shown} onInput=${on.input} onChange=${on.change} onBlur=${on.blur} />`;
+}
+
+/**
  * Mount the inspector into root. Returns dispose.
  * @param {{ ui: any, session: any, root: Element, measure: (layer: any) => any }} opts
  * @returns {() => void}
@@ -52,18 +148,16 @@ export function mountInspector({ ui, session, root, measure }) {
     // field or the type control keeps that control (its focus, so Tab from X reaches Y); a new selection builds anew.
     const key = createMemo(() => {
       const m = model();
-      if (m.kind === 'one') return `one ${m.point.id}`;
-      if (m.kind === 'component') return `component ${m.id}`;
-      if (m.kind === 'many') return `many ${ui.selection().join(' ')}`;
-      return m.kind;
+      return m.kind === 'many' ? `many ${ui.selection().join(' ')}` : sectionKey(session, m);
     });
+    const history = createMemo(() => { ui.font(); return session.state.undoStack; });
     /** The model while it is still of this kind (a section being taken down may read it once more). @param {string} kind */
     const as = (kind) => () => { const m = model(); return /** @type {any} */ (m.kind === kind ? m : null); };
     return tpl`<${Switch}>
       <${Match} when=${() => model().kind === 'layer' || model().kind === 'none'}>${() => Empty(model())}</${Match}>
-      <${Match} when=${() => model().kind === 'one'}>${() => { key(); return untrack(() => One(as('one'))); }}</${Match}>
+      <${Match} when=${() => model().kind === 'one'}>${() => { key(); history(); return untrack(() => One(as('one'))); }}</${Match}>
       <${Match} when=${() => model().kind === 'many'}>${() => { key(); return untrack(() => Many(as('many'))); }}</${Match}>
-      <${Match} when=${() => model().kind === 'component'}>${() => { key(); return untrack(() => Component(as('component'))); }}</${Match}>
+      <${Match} when=${() => model().kind === 'component'}>${() => { key(); history(); return untrack(() => Component(as('component'))); }}</${Match}>
     </${Switch}>`;
   }
 
@@ -76,15 +170,8 @@ export function mountInspector({ ui, session, root, measure }) {
   /** A section header with its name and an optional count. @param {() => string} name @param {() => string} [count] */
   const Head = (name, count = () => '') => tpl`<div class="section-head"><h3><span class="section-title">${name}</span></h3><span class="section-count">${count}</span></div>`;
 
-  /** A label-inside number field that commits on change. A blank or unreadable value commits nothing; when the commit
-   * changes nothing (refused, or no move) the field shows the point's value again rather than what was typed.
-   * @param {string} label @param {string} axis @param {() => number} value @param {(v: number) => void} set */
-  const Field = (label, axis, value, set) => tpl`<label class="field-in"><span class="field-label">${label}</span><input type="number" step="1" data-axis=${axis} aria-label=${`${label} position`} value=${value} onChange=${(/** @type {any} */ e) => {
-    const input = /** @type {HTMLInputElement} */ (e.currentTarget);
-    const v = input.value.trim() === '' ? NaN : Number(input.value);
-    if (Number.isFinite(v)) set(v);
-    input.value = String(value());
-  }} /></label>`;
+  /** A label-inside coordinate. @param {string} id @param {'x' | 'y'} axis @param {() => number} value */
+  const Field = (id, axis, value) => tpl`<label class="field-in"><span class="field-label">${axis.toUpperCase()}</span>${coordinateInput(session, id, axis, value, `${axis.toUpperCase()} position`)}</label>`;
 
   /** Read-only rows: a name and a muted value. @param {[string, string][]} rows */
   const Rows = (rows) => rows.map(([k, v]) => tpl`<div class="pane-row"><span class="row-name">${k[0].toUpperCase() + k.slice(1)}</span><span class="row-value">${v}</span></div>`);
@@ -93,13 +180,6 @@ export function mountInspector({ ui, session, root, measure }) {
   function One(m) {
     const first = m();
     const p = () => m()?.point ?? first.point;
-    // The numeric twin of a drag: typing a coordinate runs the same operation.
-    const set = (/** @type {'x' | 'y'} */ axis) => (/** @type {number} */ v) => {
-      const pt = p();
-      const d = axis === 'x' ? { dx: v - pt.rawX, dy: 0 } : { dx: 0, dy: v - pt.rawY };
-      if (!d.dx && !d.dy) return;
-      commit([pt.kind === 'handle' ? { op: 'moveHandle', args: { id: pt.id, ...d } } : { op: 'moveNodes', args: { ids: [pt.id], ...d } }], 'Set position');
-    };
     // A smooth node between a line and a curve is stored as tangent (Glyphs' own name for it); it shows as Smooth.
     const type = () => { const t = (m() ?? first).rows.find((/** @type {[string, string]} */ [k]) => k === 'type')?.[1]; return t === 'tangent' ? 'smooth' : t; };
     const shape = () => (m() ?? first).rows.filter((/** @type {[string, string]} */ [k]) => k !== 'type');
@@ -108,7 +188,7 @@ export function mountInspector({ ui, session, root, measure }) {
       ${Head(() => inspectorTitle(m() ?? first), () => (m() ?? first).address)}
       ${first.point.kind === 'node' ? tpl`<ui-segmented role="group" aria-label="Node type" class="segmented inspector-type">${NODE_TYPES.map((t) => tpl`<button type="button" data-node-type=${t.type} title=${t.title} aria-pressed=${() => String(type() === t.type)} onClick=${() => { if (type() !== t.type) commit([{ op: 'setNodeType', args: { ids: [p().id], type: t.type } }], `Make ${t.type === 'g2' ? 'super-smooth' : t.type}`); }}>${t.label}</button>`)}</ui-segmented>` : ''}
       ${Head(() => 'Position')}
-      <div class="field-grid">${Field('X', 'x', () => p().x, set('x'))}${Field('Y', 'y', () => p().y, set('y'))}</div>
+      <div class="field-grid">${Field(first.point.id, 'x', () => p().x)}${Field(first.point.id, 'y', () => p().y)}</div>
       ${() => (shape().length ? [Head(() => (first.point.kind === 'node' ? 'Shape' : 'Handle')), Rows(shape())] : '')}
       ${() => (others().length ? [Head(() => 'Other masters'), Rows(others())] : '')}
     </div>`;
@@ -144,14 +224,10 @@ export function mountInspector({ ui, session, root, measure }) {
   function Component(m) {
     const first = m();
     const c = () => m() ?? first;
-    const set = (/** @type {'x' | 'y'} */ axis) => (/** @type {number} */ v) => {
-      const dx = axis === 'x' ? v - c().rawX : 0, dy = axis === 'y' ? v - c().rawY : 0;
-      if (dx || dy) commit([{ op: 'moveComponent', args: { id: c().id, dx, dy } }], 'Set position');
-    };
     return tpl`<div data-inspector="component">
       ${Head(() => inspectorTitle(c()), () => c().base)}
       ${Head(() => 'Position')}
-      <div class="field-grid">${Field('X', 'x', () => c().x, set('x'))}${Field('Y', 'y', () => c().y, set('y'))}</div>
+      <div class="field-grid">${Field(first.id, 'x', () => c().x)}${Field(first.id, 'y', () => c().y)}</div>
       ${() => Rows([['Follows', c().bind]])}
     </div>`;
   }

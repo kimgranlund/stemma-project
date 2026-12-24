@@ -16,6 +16,7 @@
 import { parseOpenStep, writeOpenStep } from './openstep.js';
 import { basename, dirname, join, toText } from '../../formats/filePaths.js';
 import { glyphFileName } from '../glif.js';
+import { passFault, readOf } from '../fileFaults.js';
 
 /**
  * Where a package is in a tree of paths: the folder that holds fontinfo.plist and
@@ -34,13 +35,16 @@ export function findPackage(paths) {
   return roots.size ? [...roots][0] : null;
 }
 
-/** A package (tree: Map of path -> bytes or text, root from findPackage) -> parsed .glyphs data. */
-export function readPackage(tree, root = findPackage([...tree.keys()])) {
+/**
+ * A package (tree: Map of path -> bytes or text, root from findPackage) -> parsed .glyphs data.
+ * @param {Map<string, any>} tree @param {string | null} [root] @param {import('../fileFaults.js').FileFaults} [faults] goes on past a file that cannot be read, which it gets
+ * @returns {any}
+ */
+export function readPackage(tree, root = findPackage([...tree.keys()]), faults) {
   if (root == null) throw new Error('No .glyphspackage here: it needs fontinfo.plist and a glyphs folder of .glyph files.');
-  const read = (p) => { const t = toText(tree.get(join(root, p))); return t == null ? null : parseOpenStep(t); };
-  const doc = read('fontinfo.plist');
-  if (!doc || typeof doc !== 'object') throw new Error(`${root || 'The package'}: fontinfo.plist is not a Glyphs font.`);
-  const order = read('order.plist') ?? [];
+  const read = (/** @type {string} */ p, of = (/** @type {any} */ v) => v) => { const at = join(root, p), d = tree.get(at); return readOf(at, () => of(d == null ? null : parseOpenStep(toText(d))), faults); };
+  const doc = read('fontinfo.plist', (v) => { if (!v || typeof v !== 'object') throw new Error(`${root || 'The package'}: fontinfo.plist is not a Glyphs font.`); return v; }) ?? {};
+  const at = read('order.plist', (order) => new Map((order ?? []).map((/** @type {any} */ name, /** @type {number} */ i) => [String(name), i]))) ?? new Map();
   const ui = read('UIState.plist');
   if (ui && typeof ui === 'object') {
     if (ui.displayStrings && !ui.DisplayStrings) { ui.DisplayStrings = ui.displayStrings; delete ui.displayStrings; }
@@ -50,11 +54,10 @@ export function readPackage(tree, root = findPackage([...tree.keys()])) {
   const prefix = join(root, 'glyphs') + '/';
   for (const [p, data] of tree) {
     if (!p.startsWith(prefix) || !p.endsWith('.glyph') || p.slice(prefix.length).includes('/')) continue;
-    const g = parseOpenStep(toText(data));
-    if (!g || typeof g !== 'object' || g.glyphname == null) throw new Error(`${p} is not a Glyphs glyph.`);
-    glyphs.push(g);
+    const g = readOf(p, () => parseOpenStep(toText(data)), faults);
+    if (g && typeof g === 'object' && g.glyphname != null) glyphs.push(g);
+    else passFault(p, new Error(`${p} is not a Glyphs glyph.`), faults);
   }
-  const at = new Map(order.map((name, i) => [String(name), i]));
   const key = (g) => (at.has(String(g.glyphname)) ? [0, at.get(String(g.glyphname)), ''] : [1, 0, String(g.glyphname)]);
   glyphs.sort((a, b) => { const x = key(a), y = key(b); return x[0] - y[0] || x[1] - y[1] || (x[2] < y[2] ? -1 : x[2] > y[2] ? 1 : 0); });
   doc.glyphs = glyphs;

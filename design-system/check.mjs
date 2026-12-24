@@ -137,7 +137,7 @@ try {
   await page.waitForSelector('#theme:disabled');
   await page.waitForSelector('#evidence[data-review-state="unverified"]');
   await page.selectOption('#review-filter', 'gap');
-  assert.equal(await page.locator('#evidence article:visible').count(), 3);
+  assert.equal(await page.locator('#evidence article:visible').count(), 2);
   await page.selectOption('#review-filter', 'all');
   await checkLinks(page, base + '/');
   assert.deepEqual(errors, []);

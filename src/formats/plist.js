@@ -38,10 +38,13 @@ function numberOf(el, keepText) {
   return keepText && !Number.isFinite(v) ? new UnreadNumber(raw, el.name) : v;
 }
 
+/** @param {{ start: number }} el @param {string} message */
+const errorAt = (el, message) => Object.assign(new Error(message), { offset: el.start });
+
 /** @param {any} text the plist's text, or its root element @param {{ keepText?: boolean }} [opts] @returns {any} */
 export function parsePlist(text, { keepText = false } = {}) {
   const root = typeof text === 'string' ? parseXML(text) : text;
-  if (root.name !== 'plist') throw new Error(`plist: root is <${root.name}>, expected <plist>`);
+  if (root.name !== 'plist') throw errorAt(root, `plist: root is <${root.name}>, expected <plist>`);
   const [v] = elements(root);
   return v ? fromElement(v, { keepText }) : null;
 }
@@ -53,8 +56,8 @@ export function fromElement(/** @type {any} */ el, { keepText = false } = {}) {
       const out = /** @type {Record<string, any>} */ ({});
       const kids = elements(el);
       for (let k = 0; k < kids.length; k += 2) {
-        if (kids[k].name !== 'key') throw new Error(`plist: expected <key> in <dict>, found <${kids[k].name}>`);
-        if (!kids[k + 1]) throw new Error(`plist: key ${textOf(kids[k])} has no value`);
+        if (kids[k].name !== 'key') throw errorAt(kids[k], `plist: expected <key> in <dict>, found <${kids[k].name}>`);
+        if (!kids[k + 1]) throw errorAt(kids[k], `plist: key ${textOf(kids[k])} has no value`);
         out[textOf(kids[k])] = fromElement(kids[k + 1], { keepText });
       }
       return out;
@@ -67,8 +70,15 @@ export function fromElement(/** @type {any} */ el, { keepText = false } = {}) {
     case 'false': return false;
     case 'date': return { $date: textOf(el).trim() };
     case 'data': return { $data: textOf(el).replace(/\s+/g, '') };
-    default: throw new Error(`plist: unknown element <${el.name}>`);
+    default: throw errorAt(el, `plist: unknown element <${el.name}>`);
   }
+}
+
+/** Which of the objects above a value is, by its one key; undefined for any other. A font's own dictionary may have such a key beside others. @param {any} v @returns {'$real' | '$date' | '$data' | undefined} */
+export function markOf(v) {
+  if (!v || typeof v !== 'object') return undefined;
+  const key = '$real' in v ? '$real' : '$date' in v ? '$date' : '$data' in v ? '$data' : undefined;
+  return key && Object.keys(v).length === 1 ? key : undefined;
 }
 
 /** Serialise a value to plist XML lines at an indent level (tabs, as ufoLib writes). */
@@ -86,9 +96,10 @@ export function toPlistLines(v, depth = 0) {
   }
   if (v instanceof UnreadNumber) return [`${t}${v.toXML()}`];
   if (v && typeof v === 'object') {
-    if ('$real' in v) return [`${t}<real>${formatReal(v.$real)}</real>`];
-    if ('$date' in v) return [`${t}<date>${escapeText(v.$date)}</date>`];
-    if ('$data' in v) return [`${t}<data>${v.$data}</data>`];
+    const mark = markOf(v);
+    if (mark === '$real') return [`${t}<real>${formatReal(v.$real)}</real>`];
+    if (mark === '$date') return [`${t}<date>${escapeText(v.$date)}</date>`];
+    if (mark === '$data') return [`${t}<data>${v.$data}</data>`];
     const entries = Object.entries(v).filter(([, x]) => x !== undefined && x !== null); // plist has no null
     if (!entries.length) return [`${t}<dict/>`];
     return [`${t}<dict>`, ...entries.flatMap(([k, x]) => [`${t}\t<key>${escapeText(k)}</key>`, ...toPlistLines(x, depth + 1)]), `${t}</dict>`];
@@ -106,4 +117,4 @@ function formatReal(v) {
 }
 
 /** The number in a plist value that may be { $real }. */
-export const num = (v) => (v && typeof v === 'object' && '$real' in v ? v.$real : v);
+export const num = (v) => (markOf(v) === '$real' ? v.$real : v);

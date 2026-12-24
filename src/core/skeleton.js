@@ -7,7 +7,8 @@
 //                draws with them and only the system spec changes them: it never measures letters that
 //                were themselves redrawn, which made redraws depend on their order and drift
 //     drawn      per master id, a short hash of the outline the skeleton gave, so a later reader can
-//                tell a glyph that is still as drawn from one edited by hand since
+//                tell a glyph that is still as drawn from one edited by hand since; empty when the skeleton
+//                was given without drawing the glyph from it (setSkeleton), which counts as edited
 //
 // The hash reads paths (point kinds, node types and coordinates) and components (base and transform). Coordinates
 // go on the font's rounding grid first, as a commit puts them, and x is read from the outline's left

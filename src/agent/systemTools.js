@@ -17,8 +17,8 @@
 // glyph's stored skeleton and the values it was drawn with, the spec's values taking their place, and
 // runs them all through edit as one step. A glyph whose outline was edited since it was drawn is
 // skipped and named, unless the command names it; one with live treatments is always skipped. redraw has
-// no --propose: a proposal accepted later would redraw over a hand edit made meanwhile. CLI and API only
-// until a keyed run (rule X10).
+// no --propose: a proposal accepted later would redraw over a hand edit made meanwhile. The chat's
+// agent reaches it through a command line (docs/design/chat-commands.md, "The system through a line").
 
 import { registry } from '../kernel/index.js';
 import { decide } from '../core/policy.js';
@@ -26,6 +26,7 @@ import { settingsOf, glyphNamed } from '../core/model.js';
 import { measureFont } from '../draw/measure.js';
 import { editedSinceDrawn } from '../core/skeleton.js';
 import { drawSteps } from './editTools.js';
+import { landsChanges, refuseDesignersStep } from './commitTools.js';
 import { BUILTIN_PARTS, skeletonPartsOf, partsUsedBy, namesUsedBy, namesProblem } from '../core/parts.js';
 import { namedValuesIn } from '../draw/index.js';
 import { compileRecipe, recipesOf, recipeMatrix } from '../core/letterRecipes.js';
@@ -93,6 +94,11 @@ export function parseSystemValues(pairs) {
   return out;
 }
 
+/** The values of a set or name line, for the undo step's label. @param {Record<string, unknown>} values */
+const pairs = (values) => Object.entries(values).map(([k, v]) => `${k}=${v}`).join(' ');
+/** The case and master a label names. @param {string} [kase] @param {string} [master] */
+const where = (kase, master) => { const w = [kase, master].filter(Boolean).join(', '); return w && ` (${w})`; };
+
 /** @param {any} shared */
 export function systemTools(shared) {
   const { s } = shared;
@@ -116,10 +122,13 @@ export function systemTools(shared) {
       if (action === 'show') return show(kase);
       if (action === 'score') return score(options.piece, master);
       if (action === 'fit') return fitSystem(shared, { piece: options.piece, master, kase: kase === undefined ? 'upper' : kase });
+      const by = shared.whoNow().caller;
+      // setSystem under another name, which an MCP client and a web page may not run (editTools.js, edit).
+      if ((action === 'set' || action === 'name') && !landsChanges(by)) refuseDesignersStep(by, 'system', `${action} the font's system`, 'Name the line, and ask the designer to run it.');
       if (options.piece !== undefined) throw new Error(`system ${action}: --piece belongs to system score and system fit`);
       if (action === 'set') {
         if (!(values && Object.keys(values).length) && curve === undefined && terminal === undefined) throw new Error('system set: give at least one name=value, such as system set stem=118 --case upper');
-        // The step is spelled as the raw edit is, so both make the same history entry.
+        // The step is spelled as the raw edit is, so both make the same history entry; only the label of one with no why says more.
         /** @type {any} */
         const args = {};
         if (kase !== undefined) args.case = kase;
@@ -127,7 +136,8 @@ export function systemTools(shared) {
         if (values && Object.keys(values).length) args.values = values;
         if (curve !== undefined) args.curve = curve;
         if (terminal !== undefined) args.terminal = terminal;
-        return shared.tools.edit([{ op: 'setSystem', args }], { toolSteps: true, ...(why ? { why } : {}), propose, plan });
+        const label = why || `Set ${pairs({ ...values, ...(curve !== undefined ? { curve } : {}), ...(terminal !== undefined ? { terminal } : {}) })} in the system spec${where(kase, s.font.masters.find((/** @type {any} */ m) => m.id === master || m.name.toLowerCase() === master?.toLowerCase())?.name ?? master)}`;
+        return shared.tools.edit([{ op: 'setSystem', args }], { toolSteps: true, why: label, propose, plan });
       }
       if (action === 'redraw') {
         if (propose) throw new Error('system redraw has no --propose: accepted later, it would draw over a hand edit made meanwhile. Use --plan to see what it would change.');
@@ -150,7 +160,7 @@ export function systemTools(shared) {
             try { namedValuesIn(trial, m.id, c); } catch (err) { throw new Error(`system name: in ${m.name}, ${c}case: ${/** @type {Error} */ (err).message}`); }
           }
         }
-        return shared.tools.edit([{ op: 'setSystem', args: { ...(kase !== undefined ? { case: kase } : {}), names } }], { toolSteps: true, ...(why ? { why } : {}), propose, plan });
+        return shared.tools.edit([{ op: 'setSystem', args: { ...(kase !== undefined ? { case: kase } : {}), names } }], { toolSteps: true, why: why || `Name ${pairs(names)} in the system spec${where(kase)}`, propose, plan });
       }
       throw new Error(`system: no action ${action}. Actions: show, set, name, redraw, score, fit`);
     },

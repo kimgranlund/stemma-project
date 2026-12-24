@@ -8,6 +8,7 @@
 
 import { render } from '../../vendor/solid/web/web.js';
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from '../../vendor/solid/solid-js/solid.js';
+import { fieldValue } from './solid.js';
 
 /** A treatment type as a designer names it: inkTrap reads "Ink trap". */
 export const typeName = (/** @type {string | null} */ type) => (type ? type[0].toUpperCase() + type.slice(1).replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`) : '');
@@ -173,6 +174,18 @@ export default {
         tell({ text: `Preview: ${r.why}. Changes ${r.affected.length ? r.affected.join(', ') : 'nothing drawn'}.`, proposal: r.proposal, report: r, pending });
         return true;
       }, field, value);
+      // A value typed for one cut is not for the next one picked: like a preview, it goes when the pick, the glyph or the
+      // font does (#951). Its field may be taken down by then, and the change that fires comes after the pick. Nor is a value
+      // an edit put over it: Chromium fires a change for that one too.
+      /** @type {{ history: any[], cuts: string, text: string } | null} */
+      let typedFor = null;
+      const picks = () => ({ history: session.state.undoStack, cuts: [ui.glyph(), ...ids()].join(' ') });
+      const changeTyped = (/** @type {string} */ name, /** @type {HTMLInputElement} */ field, /** @type {() => string} */ shown) => {
+        const at = typedFor, now = picks();
+        typedFor = null;
+        if (!at || (at.text === field.value && at.history === now.history && at.cuts === now.cuts)) change(name, field.value);
+        field.value = shown(); // what holds, after a refused value or one that was not written too
+      };
       const settle = (reject) => run(() => {
         const p = preview();
         if (p) session.act('commit', { proposal: p.proposal, ...(reject ? { reject: true } : {}) });
@@ -242,11 +255,15 @@ export default {
             ${Head(() => `${preview() ? 'Preview of' : 'Values of'} ${model().picked.join(', ')}`)}
             <table class="cut-params small">
               <tbody>
-                <For each=${() => model().params} keyed=${(p) => p.name}>${(p) => tpl`
+                <For each=${() => model().params} keyed=${(p) => p.name}>${(p) => {
+                  const shown = fieldValue(() => p().value, () => Object.values(picks()));
+                  // Memos too: a template sets every live attribute of an element again when one of them changes.
+                  const name = createMemo(() => p().name), about = createMemo(() => p().description), hint = createMemo(() => (p().mixed ? 'mixed' : p().inherited || 'auto'));
+                  return tpl`
                   <tr>
                     <th scope="row">${() => p().name}<span class="visually-hidden">${() => (p().description ? `: ${p().description}` : '')}</span></th>
                     <td>
-                      <Show when=${() => p().choices} fallback=${tpl`<input type="text" aria-label=${() => p().name} title=${() => p().description} value=${() => p().value} placeholder=${() => (p().mixed ? 'mixed' : p().inherited || 'auto')} onChange=${(e) => change(p().name, e.currentTarget.value, e.currentTarget, p().value)} />`}>
+                      <Show when=${() => p().choices} fallback=${tpl`<input type="text" aria-label=${name} title=${about} value=${shown} placeholder=${hint} onInput=${(e) => { typedFor = { ...picks(), text: e.currentTarget.value }; }} onChange=${(e) => changeTyped(p().name, e.currentTarget, shown)} />`}>
                         <select aria-label=${() => p().name} title=${() => p().description} onChange=${(e) => change(p().name, e.currentTarget.value, e.currentTarget, p().value)}>
                           <Show when=${() => p().mixed}><option value="" selected disabled>mixed</option></Show>
                           <For each=${() => p().choices}>${(c) => tpl`<option value=${c} selected=${() => c === p().value}>${c}</option>`}</For>
@@ -255,7 +272,8 @@ export default {
                     </td>
                     <td class="muted" title=${() => (p().explicit === 'all' ? 'Set on this cut' : p().explicit === 'some' ? 'Set on some of the picked cuts' : 'From the font default')}>${() => (p().explicit === 'all' ? 'set' : p().explicit === 'some' ? 'some' : 'default')}</td>
                     <td><Show when=${() => p().explicit !== 'none'}><button type="button" class="link-btn" title="Stop overriding; use the font default" onClick=${() => change(p().name, null)}>Reset</button></Show></td>
-                  </tr>`}</For>
+                  </tr>`;
+                }}</For>
               </tbody>
             </table>
             ${Head('In each master')}

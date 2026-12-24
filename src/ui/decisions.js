@@ -14,7 +14,7 @@
 //   t.view(id);          what to draw: { status, size, why, ..., canUndo }
 //
 // Card status: open, decided, partial (some glyphs left out), stale (nothing
-// applied: the glyphs changed), rejected, exported, closed (another project
+// applied: the glyphs were changed or deleted), rejected, exported, closed (another project
 // was opened). A decided card whose undo step was undone reads undone, and
 // decided again after a redo.
 
@@ -126,7 +126,7 @@ export function createDecisionTracker(session) {
       case 'open': return `Decision: ${c.why}`;
       case 'decided': return `Decided: ${c.why}`;
       case 'partial': return `Decided for ${glyphs(c.accepted)}: ${c.why} (${glyphs(c.left)} left out)`;
-      case 'stale': return `Not applied: ${c.why} (the glyphs changed since)`;
+      case 'stale': return `Not applied: ${c.why} (its glyphs were changed or deleted since)`;
       case 'rejected': return `Rejected: ${c.why}`;
       case 'exported': return `Exported${c.file ? ` ${c.file}` : ''}: ${c.why}`;
       case 'saved': return `${c.action === 'delete' ? 'Deleted' : 'Saved'} skill ${c.name}: ${c.why}`;
@@ -184,6 +184,6 @@ export function decisionReply(p, action, result = null, error = null) {
   if (p.kind === 'export') return `I accepted ${what}: exported ${result?.exported ?? 'the file'}.`;
   const verb = p.confirm ? 'confirmed' : 'accepted';
   const done = result?.accepted?.length ? `: applied to ${result.accepted.join(', ')}` : (result?.fields?.length || result?.kerningChanged || result?.changed?.length) ? ': applied' : ': nothing applied';
-  const stale = result?.stale?.length ? `; left out ${result.stale.join(', ')}, which changed after the proposal` : '';
+  const stale = result?.stale?.length ? `; left out ${result.stale.join(', ')}: changed or deleted since the proposal` : '';
   return `I ${verb} ${what}${done}${stale}.`;
 }

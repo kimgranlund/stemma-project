@@ -10,7 +10,7 @@ import { newId, makePath, normalizeStart, componentClosure, componentPaths, segI
 import { valueFor } from './shape.js';
 import { resolveLayerBindings } from '../core/bindings.js';
 import { isSmart } from '../core/smart.js';
-import { componentsAt } from '../core/interpolate.js';
+import { componentsToEdit } from '../core/interpolate.js';
 import { glyphNameProblem } from '../core/unicode.js';
 import { mustGlyph, perMasterNumber } from './util.js';
 import { parseUnicodes, warnTaken } from './glyph.js';
@@ -88,7 +88,7 @@ export function register(registry) {
       if (live && args.useWidth) comp.bind = { ...(comp.bind ?? { mode: 'live' }), width: true };
       (layer.components ??= []).push(comp);
       // On an intermediate layer, the base's width there (its own drawing, or blended there).
-      if (args.useWidth) layer.width = componentsAt(font, ctx.env.target, layer).font.glyphs[args.base].layers[/** @type {string} */ (layer.masterId)].width;
+      if (args.useWidth) layer.width = componentsToEdit(font, ctx.env.target, { components: [comp] }, ctx.fail).glyphs[args.base].layers[/** @type {string} */ (layer.masterId)].width;
       if (comp.bind?.anchor) {
         // Place it now, even when it is not live: a one-time placement by anchor.
         const probe = { ...layer, components: layer.components.map((c) => (c === comp ? { ...c, bind: { mode: 'live', anchor: comp.bind.anchor } } : c)) };
@@ -196,11 +196,12 @@ export function register(registry) {
       const chosen = all.filter((c) => !ids || ids.includes(c.id));
       if (!chosen.length) { ctx.warn('noComponents', 'this layer has no components to decompose'); return { created: [] }; }
       const created = [];
+      // On an intermediate layer the bases are flattened as the font draws them there, as the canvas shows them.
+      const bases = componentsToEdit(font, ctx.env.target, { components: chosen }, ctx.fail);
       for (const comp of chosen) {
         // A mirrored path (an odd number of mirroring transforms, nested ones included)
         // runs the other way; turn it back.
-        // On an intermediate layer the bases are flattened as the font draws them there, as the canvas shows them.
-        for (const path of componentPaths({ ...layer, components: [comp] }, componentsAt(font, ctx.env.target, layer).font)) {
+        for (const path of componentPaths({ ...layer, components: [comp] }, bases)) {
           let pts = path.points.map((p) => [p.x, p.y, p.kind === 'handle' ? 'o' : p.nodeType ?? 'corner']);
           if (path.mirrored) pts = path.closed ? [pts[0], ...pts.slice(1).reverse()] : pts.reverse();
           const spec = { closed: path.closed, points: pts };

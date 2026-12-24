@@ -7,7 +7,8 @@
 
 import { selectionBounds, resizeSteps, PIVOT_NAMES } from './selectionActions.js';
 import { editingInView } from '../core/scenes.js';
-import { sourceTargets } from '../core/model.js';
+import { findPoint, layerInView, sourceTargets } from '../core/model.js';
+import { glyphIdOf, glyphNameOf } from '../core/ids.js';
 
 const fmt = (n) => String(Math.round(n * 10) / 10);
 const LABELS = { center: 'Center', bottomLeft: 'Bottom left', bottom: 'Bottom', bottomRight: 'Bottom right', left: 'Left', right: 'Right', topLeft: 'Top left', top: 'Top', topRight: 'Top right' };
@@ -26,20 +27,35 @@ export function mountBoundsControl({ session, root, onStatus, signal }) {
   const pivot = /** @type {HTMLSelectElement} */ (root.querySelector('select'));
 
   let cancelled = false;
+  // What was in view when each field was last filled or typed in: its value is for those points, in that glyph, master and
+  // font, though others are selected by the time the field is left (#951).
+  /** @type {Record<string, { text: string, history: any[], glyphId: string | null, master: string, ids: string[] }>} */
+  const from = {};
+  const spanOf = (/** @type {any} */ b, /** @type {string} */ axis) => fmt(axis === 'width' ? b.points.xMax - b.points.xMin : b.points.yMax - b.points.yMin);
+  /** @param {string} axis @param {any} b the selection's boxes */
+  const keep = (axis, b) => {
+    const s = session.state;
+    from[axis] = { text: spanOf(b, axis), history: s.undoStack, glyphId: glyphIdOf(session.font, s.glyph), master: s.master, ids: [...s.selection].filter((id) => findPoint(session.layer, id)) };
+  };
   function resize(axis) {
     const el = axis === 'width' ? w : h;
-    if (cancelled || el.value.trim() === '') { cancelled = false; update(); return; }
-    const v = Number(el.value);
-    const b = selectionBounds(session.layer, session.state.selection);
-    const span = b ? (axis === 'width' ? b.points.xMax - b.points.xMin : b.points.yMax - b.points.yMin) : null;
-    if (span != null && fmt(span) === fmt(v)) return; // the shown value: nothing to do
-    const s = session.state;
+    const v = Number(el.value), at = from[axis], s = session.state;
+    // Escape or a blank: nothing to do.
+    if (cancelled || !at || el.value.trim() === '') { cancelled = false; update(); return; }
+    const name = at.history === s.undoStack ? glyphNameOf(session.font, at.glyphId) : null;
+    const glyph = name ? session.font.glyphs[name] : null, layer = layerInView(glyph, at.master);
+    if (!name || !layer || !at.ids.every((id) => findPoint(layer, id))) { update(); return; } // gone: written nowhere
+    const b = selectionBounds(layer, new Set(at.ids));
+    if (!b || fmt(v) === spanOf(b, axis)) { update(); return; } // the size they have
     // All masters means every source of the glyph, its intermediate layers too, the layer in view first (#251).
-    const masters = s.allMasters ? [s.master, ...sourceTargets(session.glyph).filter((id) => id !== s.master)] : [s.master];
-    const r = resizeSteps(session.font, session.glyph, s.selection, { [axis]: v, pivot: pivot.value }, masters);
+    const masters = s.allMasters ? [at.master, ...sourceTargets(glyph).filter((id) => id !== at.master)] : [at.master];
+    const r = resizeSteps(session.font, glyph, new Set(at.ids), { [axis]: v, pivot: pivot.value }, masters);
     if ('error' in r) { onStatus?.({ error: `Resize: ${r.error}` }); update(); return; }
     try {
-      const done = session.canvas.commitSteps(r.steps, axis === 'width' ? 'Set width of selection' : 'Set height of selection');
+      const label = `Set ${axis} of selection`;
+      // A gesture runs on the glyph in view; once the view has left, the steps name their own through edit.
+      const done = name === s.glyph && at.master === s.master ? session.canvas.commitSteps(r.steps, label)
+        : session.act('edit', { steps: r.steps.map(({ op, args, master }) => ({ op, args, master, glyph: name })), why: `${label}${s.allMasters ? ' (all masters)' : ''}` });
       onStatus?.({ warnings: done.warnings });
     } catch (err) { onStatus?.({ error: `Resize: ${err.message.split('\n')[0]}` }); update(); }
   }
@@ -49,6 +65,7 @@ export function mountBoundsControl({ session, root, onStatus, signal }) {
       if (e.key === 'Enter') { e.preventDefault(); el.blur(); }
       else if (e.key === 'Escape') { e.stopPropagation(); cancelled = true; el.blur(); }
     }, { signal });
+    el.addEventListener('input', () => { const b = selectionBounds(session.layer, session.state.selection); if (b) keep(axis, b); }, { signal });
     el.addEventListener('blur', () => resize(axis), { signal });
   }
 
@@ -57,9 +74,11 @@ export function mountBoundsControl({ session, root, onStatus, signal }) {
     const b = editingInView(s) ? selectionBounds(session.layer, s.selection) : null;
     if (!b) { root.hidden = true; return; }
     root.hidden = false;
-    const P = b.points;
-    if (document.activeElement !== w) w.value = fmt(P.xMax - P.xMin);
-    if (document.activeElement !== h) h.value = fmt(P.yMax - P.yMin);
+    for (const [el, axis] of /** @type {[HTMLInputElement, string][]} */ ([[w, 'width'], [h, 'height']])) {
+      if (document.activeElement === el && el.value !== from[axis]?.text) continue; // being typed in
+      keep(axis, b);
+      el.value = from[axis].text;
+    }
     ink.textContent = b.ink ? `Ink ${fmt(b.ink.xMax - b.ink.xMin)} × ${fmt(b.ink.yMax - b.ink.yMin)} · Points` : 'Points';
   }
   return { update };

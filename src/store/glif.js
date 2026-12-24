@@ -23,7 +23,7 @@
 // (glyphSourceMaster). The UFO reader takes them off that layer (dropGlyphOwned); every other
 // layer (another master, a smart or intermediate layer) keeps its own and writes it back.
 
-import { parseXML, elements, firstElement, sourceOf, textOf, attrString, formatNumber, escapeText, escapeAttr } from '../formats/xml.js';
+import { parseXML, elements, firstElement, sourceOf, textOf, attrString, formatNumber, numberOfText, escapeText, escapeAttr } from '../formats/xml.js';
 import { LABEL_COLORS, labelOfColor } from '../core/glyphProperties.js';
 import { checkedPlacement } from '../core/backgroundImage.js';
 import { fromElement, toPlistLines } from '../formats/plist.js';
@@ -84,7 +84,7 @@ export function readGlif(text, masterId) {
   const unreadable = [];
   /** @param {string | undefined} raw @param {number} used @param {typeof unreadable[number]['say']} say */
   const number = (raw, used, say) => {
-    const v = raw?.trim() === '' ? NaN : Number(raw); // Number('') is 0
+    const v = numberOfText(raw);
     if (Number.isFinite(v)) return v;
     unreadable.push({ say, value: raw ?? 'missing', was: raw, used });
     return used;

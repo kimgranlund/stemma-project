@@ -14,9 +14,9 @@ import { backgroundImageHashes, attachmentCandidates } from '../core/backgroundI
 
 /**
  * The open and project-list tools over a file service's store, session, save state and samples.
- * @param {{ store: any, session: any, now: () => number, newSessionId: () => string, attachments: any, hooks: { beforeSave: Array<(extra: any) => Promise<void>>, beforeOpen: Array<(opening: object) => void>, openEnded: Array<(opening: object) => void>, afterOpen: Array<(out: any, opened: any) => Promise<void>> }, saved: ReturnType<typeof import('./fileSave.js').saveState>, proof: ReturnType<typeof import('./proofSamples.js').proofSamples>, projectId: () => string | null }} parts
+ * @param {{ store: any, session: any, now: () => number, newSessionId: () => string, attachments: any, tell: (message: string) => void, hooks: { beforeSave: Array<(extra: any) => Promise<void>>, beforeOpen: Array<(opening: object) => void>, openEnded: Array<(opening: object) => void>, afterOpen: Array<(out: any, opened: any) => Promise<void>> }, saved: ReturnType<typeof import('./fileSave.js').saveState>, proof: ReturnType<typeof import('./proofSamples.js').proofSamples>, projectId: () => string | null }} parts
  */
-export function openingTools({ store, session, now, newSessionId, attachments, hooks, saved, proof, projectId }) {
+export function openingTools({ store, session, now, newSessionId, attachments, hooks, saved, proof, projectId, tell }) {
   const { dirty, pendingHistory } = saved;
   let requested = 0;
   function requireLatest(ticket) {
@@ -67,12 +67,14 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
       // Images not yet on disk go with the copy: those sent while this project was open, and those its layers trace over.
       Object.assign(extra.extraFiles, attachments?.pending(backgroundImageHashes(font)) ?? {});
       const words = session.words;
-      const r = await store.save({ font, history: [...pending.map((x) => x.line), { why: `Save as ${name}`, glyphs: [], masters: [], fields: ['familyName'], outcome: 'applied' }], sessionId: newSessionId(), now: now(), ...extra, ...(words ? { unknownWords: words.toJSON(), unknownWordsBase: words.base() } : {}) });
+      const r = await store.save({ font, history: [...pending.map((x) => x.line), { why: `Save as ${name}`, glyphs: [], masters: [], fields: ['familyName'], outcome: 'applied' }], sessionId: newSessionId(), now: now(), ...extra, ...(words ? { unknownWords: words.toJSON(), unknownWordsBase: words.base() } : {}), ...saved.openForOriginals(/** @type {any} */ (extra).unread) });
+      const notice = saved.copyNotice(r.originals);
       copy = null; // durable now, never trash a completed copy if a later open supersedes it
       const loaded = await store.load({ projectId: r.projectId });
       requireLatest(ticket);
       const out = await opened(loaded, from ? `a copy of ${session.font.familyName}` : 'a new project');
-      return { ...out, saved: r.root, copiedFrom: from, familyName: name, note: from ? 'The copy is open now; the original is unchanged.' : 'Saved as a new project.' };
+      if (notice) tell(notice);
+      return { ...out, saved: r.root, copiedFrom: from, familyName: name, note: from ? 'The copy is open now; the original is unchanged.' : 'Saved as a new project.', ...(notice ? { notice, kept: r.originals.files } : {}) };
     } catch (err) {
       const id = copy?.projectId;
       if (id) {
@@ -159,6 +161,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
       saved.finishOpen(linkedTo);
       const notes = [];
       if (report.recovered) notes.push(`an interrupted save was ${report.recovered}`);
+      if (report.cameBack) notes.push(`${report.cameBack === 1 ? '1 file' : `${report.cameBack} files`} in originals/ came back from the trash, with a copy of this project that had been deleted`);
       if (report.assignedIds) notes.push(`${report.assignedIds} point ids assigned`);
       if (report.readOnly) notes.push('read-only');
       if (report.migratedFrom) notes.push(`saved in format ${report.migratedFrom}; the next save upgrades it, and an older Stemma then opens it read-only`);
@@ -194,6 +197,20 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
   }
 
   /**
+   * Load what an import gave, then have the store write the import's record (originals.js): after all that the open reads, and
+   * not waited for. The project is there also when another open has overtaken this one, or loading it failed, so its record is too.
+   * @param {number} ticket @param {any} r @param {string} how @param {Parameters<typeof opened>[2]} [opts]
+   */
+  async function broughtIn(ticket, r, how, opts) {
+    try {
+      requireLatest(ticket);
+      return await opened(r, how, opts);
+    } finally {
+      store.recordImport?.({ projectId: r.projectId }).catch(() => {}); // the next save tries again
+    }
+  }
+
+  /**
    * Open a project saved in this browser, by id or name.
    * @param {{ project?: string, discard?: boolean }} [options]
    */
@@ -217,10 +234,9 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     refuseUnsaved(discard, 'open');
     const isProject = !!handle && files.some(([p]) => p === 'stemma.json');
     const ticket = ++requested;
-    const r = await store.importFiles({ files, linked: isProject });
-    requireLatest(ticket);
+    const r = await store.importFiles({ files, linked: isProject, name: name ?? handle?.name ?? null });
     const linkedTo = isProject ? { handle, name: name ?? handle.name } : null;
-    return opened(r, `${name ?? 'a folder'}${linkedTo ? ' (linked)' : ' (copied into a new project)'}`, { linkedTo, keepHandles, closedProposals });
+    return broughtIn(ticket, r, `${name ?? 'a folder'}${linkedTo ? ' (linked)' : ' (copied into a new project)'}`, { linkedTo, keepHandles, closedProposals });
   }
 
   /** A Glyphs 2 or 3 .glyphs file, converted into a new project. A .glyphspackage comes in as a folder (openFiles) or a zip (openZip). */
@@ -228,8 +244,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     refuseUnsaved(discard, 'open');
     const ticket = ++requested;
     const imported = await store.importGlyphs({ bytes, fileName: name });
-    requireLatest(ticket);
-    return opened(imported, name);
+    return broughtIn(ticket, imported, name);
   }
 
   /** A compiled font (.otf), read into a new project (docs/design/opening-compiled-fonts.md). */
@@ -237,16 +252,14 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     refuseUnsaved(discard, 'open');
     const ticket = ++requested;
     const imported = await store.importFont({ bytes, fileName: name });
-    requireLatest(ticket);
-    return opened(imported, name);
+    return broughtIn(ticket, imported, name);
   }
 
   async function openZip({ bytes, name = 'a zip', discard = false }) {
     refuseUnsaved(discard, 'open');
     const ticket = ++requested;
     const imported = await store.importZip({ bytes });
-    requireLatest(ticket);
-    return opened(imported, name);
+    return broughtIn(ticket, imported, name);
   }
 
   /**

@@ -4,7 +4,7 @@
 
 import { settingsOf, defaultMasterOf, brokenComponents, componentClosure, targetLabel } from '../core/model.js';
 import { isSmart } from '../core/smart.js';
-import { exportTargets, selectTargets, fileNameClashes, skipExportGlyphs } from '../export/sources.js';
+import { exportTargets, selectTargets, leftOutOf, fileNameClashes, skipExportGlyphs } from '../export/sources.js';
 import { plannedFiles, clashMessage } from '../export/compile.js';
 import { derivedTargets } from '../export/derive.js';
 import { EXPORT_FORMATS } from '../export/formats.js';
@@ -22,8 +22,8 @@ function fontNames(font, { only = null, masters = false }) {
 
 /** @param {any} font @param {{ only?: string | null, masters?: boolean }} options */
 function chosenTargets(font, { only = null, masters = false }) {
-  const { targets: own } = exportTargets(font);
-  return selectTargets([...own, ...derivedTargets(font, own).targets], { only, masters });
+  const { targets: own, leftOut } = exportTargets(font);
+  return selectTargets([...own, ...derivedTargets(font, own).targets], { only, masters, leftOut });
 }
 
 /**
@@ -36,6 +36,16 @@ export function plannedExportFiles(font, format, options = {}) {
   const clashes = fileNameClashes(planned.filter((p) => p.fileName));
   const refused = planned.filter((p) => p.problem).map((p) => `${p.target.styleName}: ${p.problem}`);
   return { files: planned.filter((p) => p.fileName).map((p) => p.fileName), clashes, refused };
+}
+
+/** Why each instance with no place is not in the fonts an export builds; --only picks a whole font of a variable export. @param {any} font @param {string} format @param {{ only?: string | null, masters?: boolean }} options */
+const leftOutBy = (font, format, options) => (EXPORT_FORMATS[format]?.variable ? exportTargets(font).leftOut : EXPORT_FORMATS[format]?.fonts ? leftOutOf(exportTargets(font).leftOut, options) : []).map((t) => t.problem);
+
+/** Why each instance Stemma keeps only as written is not in what an export builds, a Glyphs file too. @param {any} font @param {string} format @param {{ only?: string | null, masters?: boolean }} options */
+function unreadBy(font, format, options) {
+  if (format === 'zip' || format === 'ufo') return []; // copies of the files, which have it
+  const { unread } = exportTargets(font);
+  return (EXPORT_FORMATS[format]?.fonts ? leftOutOf(unread, options) : unread).map((t) => t.problem);
 }
 
 /** How many broken placements one export note names before it only counts the rest. */
@@ -69,10 +79,10 @@ export function brokenPlacementNotes(font) {
 /**
  * export and accept over a file service's store and session. download(bytes, fileName) hands a file
  * to the person.
- * @param {{ store: any, session: any, download: (bytes: Uint8Array, fileName: string) => unknown, now: () => number, saved: ReturnType<typeof import('./fileSave.js').saveState>, proof: ReturnType<typeof import('./proofSamples.js').proofSamples>, projectId: () => string | null }} parts
+ * @param {{ store: any, session: any, tell: (message: string) => void, download: (bytes: Uint8Array, fileName: string) => unknown, now: () => number, saved: ReturnType<typeof import('./fileSave.js').saveState>, proof: ReturnType<typeof import('./proofSamples.js').proofSamples>, projectId: () => string | null }} parts
  */
-export function exportTools({ store, session, download, now, saved, proof, projectId }) {
-  const { dirty, save } = saved;
+export function exportTools({ store, session, download, now, saved, proof, projectId, tell }) {
+  const { unstored: dirty, save } = saved; // an export builds from the browser's copy, so a linked folder that is behind does not stop it
 
   const formats = { ...EXPORT_FORMATS };
 
@@ -103,6 +113,7 @@ export function exportTools({ store, session, download, now, saved, proof, proje
       if (options.keepOverlaps) out.keepOverlaps = true;
       if (options.autohint) { out.autohint = true; out.notes.push('Each font gets CFF stem hints from Stemma\'s autohinter (no hint replacement yet); a font that cannot be hinted is not built, and the reason says why.'); }
     }
+    out.notes.push(...leftOutBy(font, format, options));
     if (f.variable) {
       if (font.masters.length < 2) throw new Error('export variable: a variable font needs at least two masters; this font has one. Export otf or ttf instead.');
       const plan = variableFontPlan(font);
@@ -142,7 +153,8 @@ export function exportTools({ store, session, download, now, saved, proof, proje
    * after, so no build receipt goes into proof/, and the result carries each font's digest straight
    * from the build. For that caller an export that built only some of its fonts is a failure, and
    * nothing is handed over: a CI run has nobody to read "Not built" in a result, and half the fonts in
-   * its artifact would pass for all of them. Any other caller gets the fonts that were built, with the
+   * its artifact would pass for all of them. So is one that leaves out an instance, or is built from a file
+   * with a number that is none (refuseBadNumbers in unreadable.js). Any other caller gets the fonts that were built, with the
    * ones that were not in `failed`, as before.
    * @param {string} format @param {Record<string, any>} [options]
    * @param {{ keep?: boolean, onSave?: (r: any, before: boolean) => void }} [opts]
@@ -150,12 +162,19 @@ export function exportTools({ store, session, download, now, saved, proof, proje
   async function writeExport(format, options = {}, { keep = true, onSave = () => {} } = {}) {
     if (keep && (!projectId() || dirty())) onSave(await save({ quiet: true }), true);
     else if (!keep && (!projectId() || dirty())) throw new Error('export: CI builds from the project as it is saved, and this session has none saved to build from. Run it on a .stemma folder: stemma Font.stemma --ci -e "export otf".');
-    const { bytes, fileName, files, notes, fonts, failed, builds } = await store.exportFile({ projectId: projectId(), format, options });
+    const leftOut = keep ? [] : leftOutBy(session.font, format, options);
+    const unread = keep ? [] : unreadBy(session.font, format, options);
+    if (leftOut.length || unread.length) {
+      const why = [...(leftOut.length ? [...leftOut, 'Set the place in Stemma, or with the stemma binary without --ci, and commit the result.'] : []), ...(unread.length ? [...unread, 'Give it a place Stemma reads, an xvalue or a uservalue for each axis, in the designspace file, and commit the result.'] : [])];
+      throw new Error(`export ${format}: CI fails an export that is not whole, so nothing was written. ${why.join(' ')}`);
+    }
+    const { bytes, fileName, files, notes, fonts, failed, builds } = await store.exportFile({ projectId: projectId(), format, options, ...(keep ? {} : { strict: true }) });
     if (!keep && failed?.length) {
       const built = fonts?.length ?? 0;
       throw new Error(`export ${format}: ${failed.length} of ${built + failed.length} fonts ${failed.length === 1 ? 'was' : 'were'} not built, and CI fails an export that is not whole, so nothing was written. ${failed.map((/** @type {{ font: string, reason: string }} */ f) => `${f.font}: ${f.reason}`).join(' ')} Fix ${failed.length === 1 ? 'it' : 'them'} in Stemma, or with the stemma binary without --ci, and commit the result.`);
     }
     await download(bytes, fileName);
+    if (format === 'zip' && notes?.length) tell(notes.join(' ')); // it holds originals (zipProject)
     session.record({ tool: 'export', format, fileName });
     let receipts = null;
     if (builds?.length && !keep) receipts = builds;

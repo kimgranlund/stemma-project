@@ -13,7 +13,7 @@ const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
 
 test('the tool list comes from the session tools and the registry', () => {
   const defs = tools.definitions();
-  assert.deepEqual(defs.map((d) => d.name), ['context', 'metrics', 'uses', 'find', 'inspect', 'measure', 'anatomy', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe', 'project', 'skill', 'writeSkill', 'ask', 'cuts', 'tune', 'interpolate', 'recipes', 'sample', 'kerning', 'spacing', 'landmarks', 'derive', 'reference', 'view', 'words', 'ticket', 'lookupReference']);
+  assert.deepEqual(defs.map((d) => d.name), ['context', 'metrics', 'uses', 'find', 'inspect', 'measure', 'anatomy', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe', 'project', 'skill', 'writeSkill', 'ask', 'cuts', 'tune', 'interpolate', 'recipes', 'sample', 'kerning', 'spacing', 'landmarks', 'derive', 'reference', 'view', 'words', 'ticket', 'lookupReference', 'command']);
   const s = fresh();
   for (const d of defs) {
     assert.ok(typeof s.tools[d.name] === 'function', `${d.name} is a session tool`);
@@ -23,8 +23,8 @@ test('the tool list comes from the session tools and the registry', () => {
     assert.match(d.description, /Effect: (read-only|edits|changes the font|changes the view|proposes a project change|sends nothing)\.$/);
   }
   const edit = defs.find((d) => d.name === 'edit');
-  // An op marked agent: false stays out of the model's list until a keyed run adds it (rule X10).
-  const hidden = registry.names().filter((n) => registry.get(n)?.agent === false);
+  // An op marked agent: 'line' stays out of the model's list; its agent runs it in a command line.
+  const hidden = registry.names().filter((n) => registry.get(n)?.agent);
   assert.deepEqual([...hidden].sort(), ['setSkeleton', 'setSystem']);
   assert.deepEqual(edit.input_schema.properties.steps.items.properties.op.enum, registry.names().filter((n) => !hidden.includes(n)));
   // A fixed order and fixed text keep the prompt-cache prefix stable.
@@ -182,7 +182,7 @@ test('describe() lists every operation in well under the result cap; describe(op
   assert.ok(r.content.length <= MAX_RESULT_CHARS * 0.85, `describe() is ${r.content.length} characters; keep it under ${MAX_RESULT_CHARS * 0.85}`);
   const all = JSON.parse(r.content);
   const listed = Object.values(all.operations).flat().map((line) => line.split(':')[0]);
-  assert.deepEqual(listed.sort(), registry.list().map((o) => o.name).filter((n) => registry.get(n)?.agent !== false).sort(), 'every operation the model may run is listed once');
+  assert.deepEqual(listed.sort(), registry.list().map((o) => o.name).filter((n) => !registry.get(n)?.agent).sort(), 'every operation the model may run is listed once');
   // The list gives the first sentence; describe(<operation>) still gives the whole summary.
   const op = registry.list().find((o) => o.name === 'insertNode');
   assert.equal(all.operations.node.find((l) => l.startsWith('insertNode:')), 'insertNode: Insert a node on a segment without changing its shape.');

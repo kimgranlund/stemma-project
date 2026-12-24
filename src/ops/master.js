@@ -6,12 +6,13 @@
 // treatment deep-copied, so point ids still match across masters), empty
 // layers in every glyph slot, or the blend of the masters at its location
 // (the blend interpolate and export draw; issue #196). A metric or zone edit moves reference lines only,
-// never artwork. Every operation checks the final designspace
-// (src/core/designspace.js) and fails with no change when it is invalid.
+// never artwork. Every operation compares the designspace after it with the one
+// before (src/core/designspace.js) and fails with no change when it makes a new
+// fault; a fault the font already had does not stop it, so each can be mended apart.
 
 import { clone, makeLayer, defaultMasterOf } from '../core/model.js';
-import { axesOf, designspaceProblems, designToUser, freeId, designAxesOf, nameSources } from '../core/designspace.js';
-import { mastersAt, blendLayers, weightedSources } from '../core/interpolate.js';
+import { axesOf, newDesignspaceFaults, designToUser, freeId, designAxesOf, nameSources } from '../core/designspace.js';
+import { mastersAt, blendLayers, meetings, sourcesAt } from '../core/interpolate.js';
 import { kerningMembership, isGroupKey } from '../core/kerning.js';
 import { applyFields } from '../core/projectFields.js';
 /** @import { Registry } from '../core/registry.js' */
@@ -39,10 +40,14 @@ export function mustMaster(font, ref, ctx) {
   return m;
 }
 
-/** Fail with every problem of the final designspace. */
-export function mustBeValid(font, ctx) {
-  const problems = designspaceProblems(font);
-  if (problems.length) return ctx.fail(`the designspace would be invalid: ${problems.join('; ')}`);
+/**
+ * Fail with the faults of the designspace that an operation made (#930).
+ * @param {any} font the font after it @param {any} ctx
+ * @param {any} was the font before it: `{ ...font }`, taken before any field is assigned
+ */
+export function mustBeValid(font, ctx, was) {
+  const made = new Set(newDesignspaceFaults(was, font).map((f) => f.text));
+  if (made.size) return ctx.fail(`the designspace would be invalid: ${[...made].join('; ')}`);
 }
 
 /** The designspace record with every axis described (new objects; the input is not changed). */
@@ -134,11 +139,13 @@ function blendAt(font, location, from, id, ctx) {
   const notBlended = [], treatmentsDiffer = [], anchorsDropped = [];
   for (const [name, g] of Object.entries(font.glyphs)) {
     // A glyph with intermediate layers blends through them, as export draws it here (src/core/interpolate.js).
-    const here = weightedSources(font, g, at, axes, used);
+    const { src: here = [], problem } = sourcesAt(font, g, at, axes, used);
+    // Layers of the glyph at one place leave it nothing to blend, so it starts as the donor's drawing and is named; for any other cause nothing is made (#934).
+    if (problem && !meetings(font, name, axes).length) return ctx.fail(problem);
     const src = here.map((x) => x.layer);
     const gws = here.map((x) => x.w);
     const base = g.layers[donor.id];
-    const r = src.some((l) => !l) ? { reason: 'missing in a master the location needs' } : blendLayers(src, gws, name);
+    const r = problem ? { reason: problem } : src.some((l) => !l) ? { reason: 'missing in a master the location needs' } : blendLayers(src, gws, name);
     if (r.reason || !r.layer) {
       notBlended.push(`${name} (${r.reason}${base ? `; it has ${donor.name}'s drawing` : '; it is empty'})`);
       glyphs[name] = { status: base ? 'donor' : 'empty' };
@@ -232,6 +239,7 @@ export function register(registry) {
     masters: 'all',
     example: { name: 'Condensed', location: { wdth: 25 }, from: 'Regular', copy: 'outlines' },
     run(font, args, ctx) {
+      const was = { ...font };
       const copy = args.copy ?? 'outlines';
       if (font.masters.some((m) => m.name === args.name)) return ctx.fail(`a master is already called ${args.name}; give the new one another name`);
       const id = args.id ?? (font.masters.some((m) => m.id === slug(args.name)) ? freeId(font.masters.map((m) => m.id), `${slug(args.name)}-`) : slug(args.name));
@@ -285,7 +293,7 @@ export function register(registry) {
       const sys = /** @type {any} */ (font.settings?.font?.system);
       if (sys?.masters?.[donor.id]) Object.assign(font, applyFields(font, { system: { ...sys, masters: { ...sys.masters, [id]: structuredClone(sys.masters[donor.id]) } } }));
       font.designspace = withAxes(font);
-      mustBeValid(font, ctx);
+      mustBeValid(font, ctx, was);
       const list = (/** @type {string[]} */ xs) => `${xs.slice(0, 20).join(', ')}${xs.length > 20 ? `, and ${xs.length - 20} more` : ''}`;
       if (missing.length) ctx.warn('incompleteCoverage', `${missing.length} glyph${missing.length === 1 ? ' has' : 's have'} no ${donor.name} layer, so ${missing.length === 1 ? 'it gets' : 'they get'} an empty one in ${args.name}: ${list(missing)}`);
       if (blend?.notBlended.length) ctx.warn('notBlended', `not blended in ${args.name}: ${list(blend.notBlended)}`);
@@ -312,6 +320,7 @@ export function register(registry) {
     masters: 'all',
     example: { master: 'Condensed' },
     run(font, { master }, ctx) {
+      const was = { ...font };
       const m = mustMaster(font, master, ctx);
       if (font.masters.length === 1) return ctx.fail('a font keeps at least one master');
       if (defaultMasterOf(font).id === m.id) return ctx.fail(`${m.name} is the default master; make another master the default first (setDefaultMaster)`);
@@ -347,7 +356,7 @@ export function register(registry) {
         if (!Object.keys(kept).length) delete next.masters;
         Object.assign(font, applyFields(font, { system: Object.keys(next).length ? next : undefined }));
       }
-      mustBeValid(font, ctx);
+      mustBeValid(font, ctx, was);
       return { deleted: [], master: { id: m.id, name: m.name } };
     },
   });
@@ -367,6 +376,7 @@ export function register(registry) {
     masters: 'all',
     example: { master: 'Condensed', metrics: { xHeight: 520 }, zones: { xHeight: 12 } },
     run(font, args, ctx) {
+      const was = { ...font };
       const m = mustMaster(font, args.master, ctx);
       if (args.name != null && args.name !== m.name && font.masters.some((x) => x.name === args.name)) return ctx.fail(`a master is already called ${args.name}`);
       if (args.location) checkTags(font, args.location, ctx, 'setMaster');
@@ -381,7 +391,7 @@ export function register(registry) {
       }
       font.masters = font.masters.map((x) => (x.id === m.id ? next : x));
       if (args.location && defaultMasterOf(font).id === m.id) followOrigin(font);
-      mustBeValid(font, ctx);
+      mustBeValid(font, ctx, was);
       const changed = ['name', 'location', 'metrics', 'zones'].filter((k) => args[k] !== undefined);
       return { master: { id: m.id, name: next.name, location: next.location, metrics: next.metrics, zones: next.zones ?? null }, changed };
     },
@@ -397,10 +407,11 @@ export function register(registry) {
     masters: 'all',
     example: { master: 'Condensed' },
     run(font, { master }, ctx) {
+      const was = { ...font };
       const m = mustMaster(font, master, ctx);
       font.defaultMaster = m.id;
       followOrigin(font);
-      mustBeValid(font, ctx);
+      mustBeValid(font, ctx, was);
       return { defaultMaster: m.id, axes: Object.fromEntries((font.designspace?.axes ?? []).map((/** @type {any} */ a) => [a.tag, a.default])) };
     },
   });
@@ -423,6 +434,7 @@ export function register(registry) {
     masters: 'all',
     example: { masters: { Regular: { wdth: 25 }, Condensed: { wdth: 100 } }, defaultMaster: 'Condensed' },
     run(font, args, ctx) {
+      const was = { ...font };
       const byId = new Map();
       for (const [ref, loc] of Object.entries(args.masters)) {
         const m = mustMaster(font, ref, ctx);
@@ -432,7 +444,7 @@ export function register(registry) {
       font.masters = font.masters.map((m) => (byId.has(m.id) ? { ...m, location: { ...(m.location ?? {}), ...byId.get(m.id) } } : m));
       if (args.defaultMaster != null) font.defaultMaster = mustMaster(font, args.defaultMaster, ctx).id;
       if (args.defaultMaster != null || byId.has(defaultMasterOf(font).id)) followOrigin(font);
-      mustBeValid(font, ctx);
+      mustBeValid(font, ctx, was);
       return { moved: Object.fromEntries(font.masters.filter((m) => byId.has(m.id)).map((m) => [m.id, m.location])), defaultMaster: defaultMasterOf(font).id };
     },
   });

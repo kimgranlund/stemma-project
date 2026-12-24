@@ -23,7 +23,7 @@ import { flattenKerning } from '../core/kerning.js';
 
 export { flattenKerning };
 
-/** Every font an export can build: the masters, then the instances. */
+/** Every font an export can build: the masters, then the instances. leftOut: the instances with no place; unread: those Stemma keeps only as written. */
 export function exportTargets(font) {
   const axes = designAxes(font);
   const masters = font.masters.map((m) => ({
@@ -33,8 +33,12 @@ export function exportTargets(font) {
     location: { ...Object.fromEntries(axes.map((a) => [a.tag, a.default])), ...(m.location ?? {}) },
     userLocation: Object.fromEntries(axes.map((a) => [a.tag, mapToUser(a, m.location?.[a.tag] ?? a.default)])),
   }));
-  const { instances, problems } = readInstances(font, axes);
-  return { axes, targets: [...masters, ...instances], problems };
+  const read = readInstances(font, axes);
+  let { problems } = read;
+  // An instance whose place is no number is nowhere to draw. One of Infinity was also said to be drawn at the axis's end, which it is not.
+  const leftOut = read.instances.filter((t) => t.noPlace).map((t) => ({ ...t, problem: `Instance ${t.styleName} has a place on ${t.noPlace.on} that is not a number, so it is not exported.` }));
+  if (leftOut.length) problems = [...problems.filter((p) => !leftOut.some((t) => t.noPlace.said === p)), ...leftOut.map((t) => t.problem)];
+  return { axes, targets: [...masters, ...read.instances.filter((t) => !t.noPlace)], problems, leftOut, unread: read.unread };
 }
 
 // ---------------------------------------------------------------- kerning
@@ -173,6 +177,27 @@ export function skippedTreatments(label, skipped, { omitSkipped = false } = {}) 
   throw new Error(`${label}: ${skipped.length} live treatment${skipped.length === 1 ? '' : 's'} cannot be drawn because ${lead}: ${list.slice(0, 5).join(', ')}${list.length > 5 ? ' ...' : ''}. Undo the edit that changed it, attach it again, move or remove the treatment, or export with --omit-skipped to build without it. The project can still be saved.`);
 }
 
+/** These glyphs and every glyph they place, in any layer and at any depth. @param {any} font @param {Iterable<string>} names @returns {Set<string>} */
+export function withBases(font, names) {
+  const all = new Set(names);
+  for (const name of all) { // a set also hands out what is added while it is read
+    const g = font.glyphs[name];
+    for (const l of [...Object.values(g?.layers ?? {}), ...Object.values(g?.intermediates ?? {})]) for (const c of l.components ?? []) all.add(c.base);
+  }
+  return all;
+}
+
+/**
+ * Refuse a resolved target by name when a glyph it needs could not be placed there (kind noModel, src/core/interpolate.js).
+ * names: the glyphs needed; every glyph when left out.
+ * @param {{ problems: { glyph: string, problem: string, kind?: string }[] }} resolved @param {string} label @param {Iterable<string>} [names]
+ */
+export function refuseUnplaced(resolved, label, names) {
+  const needed = names && new Set(names);
+  const bad = resolved.problems.filter((p) => p.kind === 'noModel' && (!needed || needed.has(p.glyph)));
+  if (bad.length) throw new Error(`${label}: ${bad.length === 1 ? 'a glyph' : `${bad.length} glyphs`} cannot be drawn between the masters: ${[...new Set(bad.slice(0, 5).map((p) => p.problem))].join('. ')}${bad.length > 5 ? ' ...' : ''}`);
+}
+
 /** Below this many square units a blended contour has collapsed (a point or a line). */
 const COLLAPSED = 1;
 
@@ -263,7 +288,7 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
   for (const name of Object.keys(font.glyphs)) {
     const sources = [];
     const r = glyphAt(font, name, target.location, { axes, used, draw: (l, mid, at) => { const d = drawn(font, l, at ?? mid, skipped, name); sources.push(d); return d; } });
-    if (r.problem) { problems.push({ glyph: name, problem: r.problem }); continue; }
+    if (r.problem) { problems.push({ glyph: name, problem: r.problem, ...(r.kind ? { kind: r.kind } : {}) }); continue; }
     const collapsed = collapsedContours(sources, r.layer, r.sources.map((x) => x.w), hints, name);
     if (collapsed.length) problems.push({ glyph: name, problem: collapsed.join('; '), collapse: true });
     else layers[name] = r.layer;
@@ -377,9 +402,9 @@ function describeTarget(t) {
  * The targets an otf or ttf export builds. `only` picks one by id, or by style
  * name (any case) when exactly one target has it; a style name that two targets
  * share is refused with their ids, so the wrong font is never built. `masters`
- * keeps the masters only.
+ * keeps the masters only. leftOut: the instances with no place (exportTargets), so that naming one says why it is not there.
  */
-export function selectTargets(targets, { only = null, masters = false } = {}) {
+export function selectTargets(targets, { only = null, masters = false, leftOut = /** @type {any[]} */ ([]) } = {}) {
   if (masters && !only) return targets.filter((t) => t.kind === 'master' || t.source?.kind === 'master');
   if (!only) { const twins = instanceTwins(targets); return targets.filter((t) => !twins.has(t.id)); }
   const byId = targets.filter((t) => t.id === String(only));
@@ -388,9 +413,14 @@ export function selectTargets(targets, { only = null, masters = false } = {}) {
   if (byName.length > 1) {
     throw new Error(`export: "${only}" names ${byName.length} fonts: ${byName.map(describeTarget).join('; ')}. Choose one by id, as in --only ${byName[0].id}.`);
   }
+  const [lost] = byName.length ? [] : leftOutOf(leftOut, { only });
+  if (lost) throw new Error(`export: ${lost.problem}`);
   if (!byName.length) throw new Error(`export: no master or instance named "${only}". Fonts: ${targets.map(describeTarget).join('; ')}`);
   return byName;
 }
+
+/** Which of the left out instances an export with these options would have built. @template {{ id?: string, styleName: string }} T @param {T[]} leftOut @param {{ only?: string | null, masters?: boolean }} options */
+export const leftOutOf = (leftOut, { only = null, masters = false }) => leftOut.filter((t) => (only ? t.id === String(only) || t.styleName.toLowerCase() === String(only).toLowerCase() : !masters));
 
 /**
  * Masters whose font an instance would overwrite: the same file name (family and style, or PostScript

@@ -47,8 +47,10 @@ import { escapeAttr, escapeText, formatNumber } from '../../formats/xml.js';
 import { LABEL_COLORS, labelOfGlyphsColor, markColorOfRgba } from '../../core/glyphProperties.js';
 import { glyphFileName } from '../glif.js';
 import { soundEntries, textOfNumber } from '../unreadable.js';
+import { inGlyph } from '../fileFaults.js';
 import { safeName } from '../../formats/filePaths.js';
-import { MASTER_ID_KEY, SMART_LAYER } from '../ufo.js';
+import { MASTER_ID_KEY } from '../ufo.js';
+import { SMART_LAYER } from '../ufoLayers.js';
 
 const METRIC_KEYS = { ascender: 'ascender', 'cap height': 'capHeight', 'x-height': 'xHeight', descender: 'descender' };
 const NODE_TYPES = { l: 'line', c: 'curve', q: 'qcurve', o: null };
@@ -529,7 +531,7 @@ function layerGlif(name, unicodes, layer, withNote, skip, parts, unread, master)
       continue;
     }
     if (!s.nodes) { skip('shapes that are neither paths nor components'); continue; }
-    outline.push(contour(s, ids));
+    outline.push(inGlyph(name, () => contour(s, ids)));
   }
   if (outline.length) out.push('\t<outline>', ...outline, '\t</outline>');
   if (Object.keys(ids.nodeTypes).length) glyphLib = { ...glyphLib, 'com.stemma.nodeTypes': ids.nodeTypes };

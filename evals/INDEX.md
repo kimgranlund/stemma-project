@@ -9,6 +9,7 @@ Eval cases. `geometric.json` holds requests with reference calls and assertions 
 | `agent-hard.json` | Multi-step plain-language requests, built to separate effort levels: each needs several edits, a reading of one glyph or master before writing another, or a second turn that … |
 | `agent-run.mjs` | Score the live chat agent on plain-language requests (evals/agent.json). |
 | `agent.json` | Plain-language requests that score the live chat agent. |
+| `commandCalls.mjs` | How the chat used its command tool in recorded live runs: the counts the merge is held to (docs/design/chat-commands.md, "What stops the merge"). |
 | `geometric.json` | Geometric eval set for the Stemma prototype. |
 | `grade-runs.mjs` | Grade recorded live agent runs (evals/runs/*.json) independently of the session that recorded them (rule X10, docs/design/agent-evals.md, decision of 13 December 2026). |
 | `live-ci.mjs` | Record the agent runs a change claims, again, live, by hand with a key (rule X10, docs/design/agent-evals.md). |

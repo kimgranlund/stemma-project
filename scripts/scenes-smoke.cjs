@@ -9,12 +9,16 @@
 // and a selected point shows a linked mark in the other master; the proof
 // draws what is typed and names what the font lacks; a double-click in Grid
 // and Enter in Table open the glyph in Letter; Grid's Copy names, refused and
-// allowed (the fallback text, its focus and clearing, the message); each canvas scene keeps its own
+// allowed (the fallback text, its focus and clearing, the message); Copy and Paste of an outline say so over the
+// canvas in Proof, Grid and Table, and on the status line alone beside a letter canvas; each canvas scene keeps its own
 // zoom; Split puts a proof, grid or table beside the canvas, a click focuses a
 // half and the buttons change that half; the split half as a second editing
 // canvas (Masters beside Letter): both stages draw the glyph, the bar moves to
 // the half you work in, a drag there moves the point in both and is one undo
-// step, a key acts once, each half zooms on its own, and a two-stage drag frame
+// step, a key acts once, a key that edits the outline does nothing where no
+// letter canvas shows (a plain one is the page's; Backspace and one with Cmd, Ctrl
+// or Alt are kept from the browser, so an unsaved edit stays), a drag whose canvas
+// goes or moves ends where it was, whatever comes back, each half zooms on its own, and a two-stage drag frame
 // fits the 4 ms budget; the scene and split are kept across a reload; every visible piece of text in each
 // scene has 4.5:1 contrast; no page errors.
 
@@ -169,6 +173,37 @@ async function run(browser, scheme) {
   } else ok(`${scheme}: Grid's Copy names counts the glyphs; refused, its text shows selected and goes with an edit or a new format; copied, the focus stays on Copy`);
   await scene('letter');
 
+  // Copy and Paste of the outline (#920): over the canvas where no scene in view has the status line, else on that line
+  // alone. Neither is said twice.
+  const told = [];
+  for (const [main, split] of [['proof', null], ['grid', null], ['table', null], ['proof', 'table'], ['letter', null], ['letter', 'proof'], ['proof', 'letter']]) {
+    await page.evaluate(([m, s]) => {
+      const { canvas } = stemma.session;
+      canvas.setGlyph('n'); canvas.setSplit(null); canvas.setScene(m);
+      if (s) canvas.setSplit(s);
+      canvas.setSelection(stemma.session.layer.paths.flatMap((p) => p.points.map((q) => q.id)));
+    }, [main, split]);
+    await page.waitForTimeout(120);
+    const line = main === 'letter' || split === 'letter', seen = [];
+    for (const [key, want] of [['c', 'Copied 1 run from n'], ['v', 'Pasted 1 path into n']]) {
+      await page.keyboard.press(`ControlOrMeta+${key}`);
+      await page.waitForTimeout(120);
+      const r = await page.evaluate(() => {
+        const note = document.querySelector('.canvas-note'), status = document.getElementById('status'), b = note.getBoundingClientRect();
+        return { note: note.hidden ? null : note.querySelector('[data-text]').textContent, onTop: note.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)), status: status.checkVisibility() ? status.textContent : null };
+      });
+      if (line ? r.note !== null || !r.status?.startsWith(want) : !r.note?.startsWith(want) || !r.onTop || r.status !== null) seen.push({ want, ...r });
+    }
+    const paths = await page.evaluate(() => stemma.session.layer.paths.length);
+    if (seen.length || paths !== 2) told.push({ main, split, paths, seen });
+    if (!line) { await contrast(); await shot(`paste-${main}${split ? `-${split}` : ''}`); await page.click('.canvas-note button', { timeout: 1000 }).catch(() => {}); }
+    await page.evaluate(() => stemma.session.tools.history('undo'));
+  }
+  if (told.length) fail(`${scheme}: Copy and Paste of an outline ${JSON.stringify(told)}`);
+  else ok(`${scheme}: Copy and Paste of an outline say so over the canvas in Proof, Grid and Table, and on the status line alone beside a letter canvas`);
+  await page.evaluate(() => { stemma.session.canvas.setSplit(null); stemma.session.canvas.setGlyph('o'); });
+  await scene('letter');
+
   // Each canvas scene keeps its zoom while the glyph stays.
   await page.evaluate(() => { stemma.view.zoomAt(2, 300, 300); });
   const zoomed = (await st()).zoom;
@@ -288,6 +323,184 @@ async function run(browser, scheme) {
   await page.waitForTimeout(150);
   const back = await page.evaluate(() => document.querySelector('.axis-bar').parentElement.id);
   if (back !== 'canvas-wrap') fail(`${scheme}: the bar stayed in ${back} after the split closed`);
+
+  // The keys that edit the outline (#950): with no letter canvas on screen they change nothing, and the page gets the
+  // plain ones but Backspace; beside one, in either half, they act.
+  await page.evaluate(() => { window.addEventListener('keydown', (e) => { window.lastKey = e; }, { capture: true }); });
+  const wrong = [], pressed = ['Backspace', 'ArrowRight', 'Enter', 'ControlOrMeta+Shift+KeyR', 'ControlOrMeta+Shift+KeyT', 'ControlOrMeta+Shift+KeyO', 'Control+Alt+Digit1', 'pen Enter'];
+  for (const [main, split] of [['proof', null], ['grid', null], ['table', null], ['proof', 'table'], ['letter', 'proof'], ['grid', 'letter']]) {
+    for (const k of pressed) {
+      await page.evaluate(([m, s, key]) => {
+        const { session } = stemma, { canvas } = session;
+        canvas.setSplit(null); canvas.setGlyph('n'); canvas.setScene('letter');
+        window.depth = session.state.undoStack.length;
+        // Something for the key to do: a turned path, a node to spare on a line, a bar across the n.
+        if (/KeyR/.test(key)) canvas.commitSteps([{ op: 'reversePath', args: { path: session.layer.paths[0].id } }], 'smoke');
+        if (/KeyT/.test(key)) canvas.commitSteps([{ op: 'insertNode', args: { segment: 's3', at: { arc: 0.5 } } }], 'smoke');
+        if (/KeyO/.test(key)) canvas.commitSteps([{ op: 'addRectangle', args: { x: 60, y: 200, width: 200, height: 60 } }], 'smoke');
+        canvas.setSelection(/KeyO/.test(key) ? session.layer.paths.flatMap((p) => p.points.map((q) => q.id)) : /Digit/.test(key) ? ['h5'] : ['n10']);
+        if (s === 'letter') { canvas.setScene(m); canvas.setSplit(s); }
+      }, [main, split, k]);
+      if (k === 'pen Enter') {
+        await page.click('[data-tool="pen"]');
+        const box = await page.locator(split === 'letter' ? '#stage-split' : '#stage').boundingBox();
+        for (const [x, y] of [[60, 60], [120, 100], [80, 180]]) await page.mouse.click(box.x + x, box.y + y);
+      }
+      await page.evaluate(([m, s]) => { const { canvas, font } = stemma.session; canvas.setScene(m); canvas.setSplit(s); window.fontWas = font; window.proposalsWere = stemma.session.state.proposals.size; }, [main, split]);
+      await page.keyboard.press(k.replace('pen ', ''));
+      const r = await page.evaluate(() => ({ edited: stemma.session.font !== window.fontWas || stemma.session.state.proposals.size > window.proposalsWere, taken: window.lastKey.defaultPrevented }));
+      const acts = main === 'letter' || split === 'letter';
+      if (r.edited !== acts || r.taken !== (acts || k.includes('+') || k === 'Backspace')) wrong.push({ main, split, k, ...r });
+      await page.evaluate(() => {
+        const { session } = stemma;
+        /** @type {HTMLElement} */ (document.querySelector('[data-tool="select"]')).click(); // the bar is hidden in these scenes
+        for (const id of [...session.state.proposals.keys()]) session.tools.commit(id, { reject: true });
+        while (session.state.undoStack.length > window.depth) session.tools.history('undo');
+      });
+    }
+  }
+  if (wrong.length) fail(`${scheme}: keys that edit the outline ${JSON.stringify(wrong)}`);
+  else ok(`${scheme}: ${pressed.length} keys that edit the outline do nothing in Proof, Grid and Table, where the plain ones but Backspace are the page's, and act beside a letter canvas`);
+  // In Table with an edit not saved, the keys that reload the page or go back in a browser (Backspace in WebKit). A
+  // scripted key makes Chromium do neither, so what this shows is that the event is prevented; the page and the edit are checked as well.
+  await page.evaluate(() => {
+    const { canvas } = stemma.session;
+    canvas.setSplit(null); canvas.setScene('letter'); canvas.setGlyph('n'); canvas.setSelection(['n16']);
+    canvas.commitSteps([{ op: 'nudgeNodes', args: { ids: ['n16'], dx: 7, dy: 0 } }], 'smoke');
+    canvas.setScene('table');
+    window.samePage = true; window.fontWas = stemma.session.font;
+  });
+  const lost = [];
+  for (const k of ['ControlOrMeta+Shift+KeyR', 'ControlOrMeta+ArrowLeft', 'Alt+ArrowLeft', 'Backspace', 'Shift+Backspace']) {
+    await page.evaluate(() => { window.lastKey = null; });
+    await page.keyboard.press(k);
+    await page.waitForTimeout(150);
+    const r = await page.evaluate(() => ({ samePage: window.samePage === true, edit: window.stemma?.session?.font === window.fontWas, prevented: window.lastKey?.defaultPrevented === true }));
+    if (!r.samePage || !r.edit || !r.prevented) lost.push({ k, ...r });
+  }
+  if (lost.length) fail(`${scheme}: in Table with an edit not saved ${JSON.stringify(lost)}`);
+  else ok(`${scheme}: in Table with an edit not saved, Cmd-Shift-R, Cmd-Left, Alt-Left and Backspace are kept from the browser, and the page and the edit stay`);
+  // A text field there keeps them: the event is not prevented.
+  await scene('proof');
+  await page.focus('#scene-view [data-proof-text]');
+  const field = [];
+  for (const k of ['Backspace', 'Alt+ArrowLeft', 'ControlOrMeta+ArrowLeft']) { await page.keyboard.press(k); field.push(await page.evaluate(() => window.lastKey.defaultPrevented)); }
+  if (field.some(Boolean)) fail(`${scheme}: the Proof text lost Backspace, Alt-Left or Cmd-Left ${field}`);
+  else ok(`${scheme}: the Proof text keeps Backspace, Alt-Left and Cmd-Left`);
+  await page.evaluate(() => { stemma.session.tools.history('undo'); const { canvas } = stemma.session; canvas.setSplit(null); canvas.setSelection([]); });
+
+  // A drag whose canvas goes off the screen or moves under it (issue #958): 20 px, the change, 20 px more, let go.
+  const midDrag = [];
+  for (const [change, back] of [['none'], ['proof'], ['proof', 'back'], ['proof', 'back at once'], ['line'], ['split'], ['split', 'back at once'], ['narrow']]) {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const from = await page.evaluate(() => {
+      const { canvas } = stemma.session;
+      canvas.setSplit(null); canvas.setScene('letter'); canvas.setGlyph('n'); canvas.setSelection([]); canvas.requestUi({ tool: 'select' });
+      return new Promise((done) => setTimeout(() => {
+        canvas.requestUi({ zoom: 'fit' });
+        const q = stemma.session.layer.paths[0].points.find((z) => z.id === 'n16'), { svg, view } = stemma.halves.main, r = svg.getBoundingClientRect(), at = view.toScreen(q.x, q.y);
+        done({ x: r.left + at.x, y: r.top + at.y, unit: 20 / view.zoom, px: q.x, py: q.y, undo: stemma.session.state.undoStack.length });
+      }, 400)); // past a double click's time since the last press
+    });
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 20, from.y, { steps: 4 });
+    if (change === 'narrow') await page.setViewportSize({ width: 1000, height: 800 });
+    else await page.evaluate((c) => { const { canvas } = stemma.session; if (c === 'split') canvas.setSplit('letter'); else if (c !== 'none') canvas.setScene(c); }, change);
+    await page.waitForTimeout(150);
+    if (back === 'back at once') { await page.evaluate(() => { const { canvas } = stemma.session; canvas.setSplit(null); canvas.setScene('letter'); }); await page.waitForTimeout(150); }
+    await page.mouse.move(from.x + 40, from.y, { steps: 4 });
+    if (back === 'back') { await page.evaluate(() => stemma.session.canvas.setScene('letter')); await page.waitForTimeout(150); await page.mouse.move(from.x + 40, from.y + 1); await page.mouse.move(from.x + 40, from.y); }
+    await page.mouse.up();
+    const got = await page.evaluate(() => { const q = stemma.session.layer.paths[0].points.find((z) => z.id === 'n16'); return { x: q.x, y: q.y, undo: stemma.session.state.undoStack.length }; });
+    const want = { x: Math.round(from.px + from.unit * (change === 'none' ? 2 : 1)), y: from.py, undo: from.undo + 1 };
+    if (JSON.stringify(got) !== JSON.stringify(want)) midDrag.push({ change, back, got, want });
+    await page.evaluate(() => stemma.session.tools.history('undo'));
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // A press on empty canvas let go in another scene is no click on what stands there now.
+  const beside = await page.evaluate(() => new Promise((done) => {
+    stemma.session.canvas.setScene('letter');
+    setTimeout(() => { stemma.session.canvas.requestUi({ zoom: 'fit' }); const { svg, view } = stemma.halves.main, r = svg.getBoundingClientRect(), at = view.toScreen(760, 250); done({ x: r.left + at.x, y: r.top + at.y }); }, 400);
+  }));
+  await page.mouse.move(beside.x, beside.y);
+  await page.mouse.down();
+  const editing = await page.evaluate(() => { const s = stemma.session; const at = `${s.state.glyph} ${s.state.master}`; s.canvas.setScene('masters'); return at; });
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+  const thenOn = await page.evaluate(() => `${stemma.session.state.glyph} ${stemma.session.state.master}`);
+  if (thenOn !== editing) midDrag.push({ change: 'a press on empty canvas, then Masters', got: thenOn, want: editing });
+  await page.evaluate(() => { const { canvas } = stemma.session; canvas.setSplit(null); canvas.setScene('letter'); canvas.setSelection([]); });
+  if (midDrag.length) fail(`${scheme}: a drag whose canvas went or moved ${JSON.stringify(midDrag)}`);
+  else ok(`${scheme}: a drag whose canvas goes (Proof), changes (Line, Split) or moves (a narrower window) ends where it was, as one undo step, and does not go on when it is back`);
+
+  // A drag of n2 of n in Light with another glyph or master brought into view (issue #963): 20 px, the change, 20 px more, let go.
+  const elsewhere = [];
+  for (const [to, back] of [['Bold'], ['v'], ['v', 'back at once']]) {
+    const from = await page.evaluate(() => {
+      const { canvas } = stemma.session;
+      canvas.setGlyph('n'); canvas.setMaster('m-light'); canvas.setSelection([]);
+      return new Promise((done) => setTimeout(() => {
+        canvas.requestUi({ zoom: 'fit' });
+        const q = stemma.session.layer.paths[0].points.find((z) => z.id === 'n2'), { svg, view } = stemma.halves.main, r = svg.getBoundingClientRect(), at = view.toScreen(q.x, q.y);
+        done({ x: r.left + at.x, y: r.top + at.y, unit: 20 / view.zoom, undo: stemma.session.state.undoStack.length });
+      }, 400)); // past a double click's time since the last press
+    });
+    const n2 = () => page.evaluate(() => { const g = stemma.session.font.glyphs, x = (glyph, master) => g[glyph].layers[master].paths[0].points.find((z) => z.id === 'n2').x; return { Light: x('n', 'm-light'), Bold: x('n', 'm-bold'), v: x('v', 'm-light') }; });
+    const was = await n2();
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 20, from.y, { steps: 4 });
+    const drawn = await page.evaluate(([to, back]) => {
+      const { canvas, state } = stemma.session;
+      if (to === 'Bold') canvas.setMaster('m-bold'); else canvas.setGlyph(to);
+      const still = !!state.preview;
+      if (back) canvas.setGlyph('n');
+      return still;
+    }, [to, back]);
+    await page.waitForTimeout(100);
+    await page.mouse.move(from.x + 40, from.y, { steps: 4 });
+    await page.mouse.up();
+    const got = { ...await n2(), drawn, undo: await page.evaluate(() => stemma.session.state.undoStack.length) - from.undo };
+    const want = { ...was, Light: Math.round(was.Light + from.unit), drawn: false, undo: 1 };
+    if (JSON.stringify(got) !== JSON.stringify(want)) elsewhere.push({ to, back, got, want });
+    await page.evaluate(() => stemma.session.tools.history('undo'));
+  }
+  await page.evaluate(() => { const { canvas } = stemma.session; canvas.setGlyph('n'); canvas.setMaster('m-light'); canvas.setSelection([]); });
+  if (elsewhere.length) fail(`${scheme}: a drag with another glyph or master brought into view ${JSON.stringify(elsewhere)}`);
+  else ok(`${scheme}: a drag with another glyph or master brought into view keeps what it had, where it began, and is not drawn in the other`);
+
+  // The view turned in the middle of a drag of n16 (issue #968): by the agent's zoom or a rename's fit the drag ends; by the person's own zoom keys it goes on.
+  const turned = [];
+  for (const by of ['the agent\'s zoom', 'a rename', 'the zoom key', 'the fit key']) {
+    const from = await page.evaluate(() => {
+      const { canvas } = stemma.session;
+      canvas.setGlyph('n'); canvas.setSelection([]);
+      return new Promise((done) => setTimeout(() => {
+        canvas.requestUi({ zoom: 'fit' });
+        const { svg, view } = stemma.halves.main, r = svg.getBoundingClientRect();
+        view.zoomAt(1.5, r.width / 2, r.height / 2);
+        const q = stemma.session.layer.paths[0].points.find((z) => z.id === 'n16'), at = view.toScreen(q.x, q.y);
+        done({ x: r.left + at.x, y: r.top + at.y, want: [Math.round(q.x + 20 / view.zoom), q.y], undo: stemma.session.state.undoStack.length });
+      }, 400)); // past a double click's time since the last press
+    });
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 20, from.y, { steps: 4 });
+    if (by.endsWith('key')) await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+${by === 'the fit key' ? '0' : '='}`);
+    else await page.evaluate((rename) => { const { canvas, tools } = stemma.session; if (rename) tools.edit([{ op: 'renameGlyph', args: { glyph: 'n', to: 'n.alt' } }], { why: 'Rename' }); else canvas.requestUi({ zoom: 1 }); }, by === 'a rename');
+    await page.waitForTimeout(150);
+    await page.mouse.move(from.x + 40, from.y, { steps: 4 });
+    const under = await page.evaluate(([x, y]) => { const { svg, view } = stemma.halves.main, r = svg.getBoundingClientRect(), q = view.toModel(x - r.left, y - r.top); return [Math.round(q.x), Math.round(q.y)]; }, [from.x + 40, from.y]);
+    await page.mouse.up();
+    const got = await page.evaluate(() => { const q = stemma.session.layer.paths[0].points.find((z) => z.id === 'n16'); return [q.x, q.y]; });
+    const want = by.endsWith('key') ? under : from.want;
+    if (`${got}` !== `${want}`) turned.push({ by, got, want });
+    await page.evaluate((undo) => { while (stemma.session.state.undoStack.length > undo) stemma.session.tools.history('undo'); }, from.undo);
+  }
+  await page.evaluate(() => { const { canvas } = stemma.session; canvas.setGlyph('n'); canvas.setSelection([]); canvas.requestUi({ zoom: 'fit' }); });
+  if (turned.length) fail(`${scheme}: a drag with the view turned under it ${JSON.stringify(turned)}`);
+  else ok(`${scheme}: a drag ends where it was when the agent's zoom or a rename's fit turns the view, and goes on through the person's own zoom keys`);
 
   // The scene survives a reload.
   await scene('table');

@@ -8,16 +8,21 @@
 import { runStepsOnGlyph } from '../core/compose.js';
 import { findPoint, segmentsOf, segmentById, segmentCubic, segIdFor, layerInView, targetSpelling, sourceTargets, targetLabel } from '../core/model.js';
 import { handleOwner } from '../ops/util.js';
+import { editPlace, samePlace, commitAt, onStepBack } from './editPlace.js';
 import { hitTest, pointsInRect, pointsInPolygon, hitTreatment, hitAnchor, hitComponent } from './hittest.js';
 import { runsAsSteps } from '../core/runs.js';
+import { editingInView } from '../core/scenes.js';
 import { selectedClosedPaths, cornerAction, nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from './selectionActions.js';
 import { canvasKey, yieldsToControl, inPageText, onKeyboardControl, ALT_NAME } from './keymap.js';
 
+/** How long a message over the canvas stays when it need not wait for the person, as the problem notice does. */
+const TOLD_MS = 6000;
 
 /**
- * shown: false while the half shows Proof, Grid or Table, where Select all is for their text;
+ * shown: false while the half shows Proof, Grid or Table, where Select all is for their text and no key edits the outline;
  * held: a pointer pressed on this stage is still down;
  * keepsText: true while a press only moves the view (Hand, Zoom), so text selected elsewhere stays selected;
+ * tell: a message over the canvas, for a scene that shows no status line;
  * clipboard: what Cmd-C copied, one for both halves of a split;
  * isActive: false while another tool (Pen, Measure) has the pointer; panning,
  * zooming and undo work whatever the tool. hasKeys: false while this stage's
@@ -26,13 +31,15 @@ import { canvasKey, yieldsToControl, inPageText, onKeyboardControl, ALT_NAME } f
  * (Shift-V) is in hand, so a drag on empty canvas draws a free-form outline. onZoom:
  * a zoom key (in, out, fit, actual) for the half this tool's stage is in.
  */
-export function createSelectTool({ session, view, input, requestRender, onStatus, onEmptyClick, isActive = () => true, hasKeys = () => true, shown = () => true, held = () => false, keepsText = () => false, clipboard = { copied: null }, lasso = () => false, onZoom = (/** @type {string} */ _to) => {} }) {
+export function createSelectTool({ session, view, input, requestRender, onStatus, tell = (/** @type {string} */ _text, /** @type {{ ms: number }} */ _o) => {}, onEmptyClick, isActive = () => true, hasKeys = () => true, shown = () => true, held = () => false, keepsText = () => false, clipboard = { copied: null }, lasso = () => false, onZoom = (/** @type {string} */ _to) => {} }) {
   const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
   const { signal } = ac;
   let drag = null; // { kind, start, startGlyph, hit, step, moved, ... }
   let spaceDown = false;
   let lastClick = { time: 0, id: null };
   const ui = { marquee: null, triangle: null };
+  /** What was being edited when the last press began. The drag writes there or nowhere. */
+  let at = editPlace(session);
 
   const layer = () => session.layer;
   const sel = () => session.state.selection;
@@ -101,8 +108,37 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   const dropPageText = () => window.getSelection?.()?.removeAllRanges();
   const pageText = () => String(window.getSelection?.() ?? '');
 
+  /**
+   * Once another glyph, master or font is in view, the drag has ended for good (issue #963): it keeps the steps it had,
+   * for the release to write where it began, and only there are they shown. A marquee has none.
+   */
+  function follow() {
+    if (!drag || drag.kind === 'pan') return;
+    const away = !samePlace(at, editPlace(session));
+    // Only when that changes: meanwhile the preview may be another half's, for a second finger there.
+    if (away === !!drag.away) return;
+    drag.away = away;
+    drag.left = true;
+    ui.marquee = null;
+    ui.triangle = null;
+    if (drag.shown) session.canvas.preview(away ? null : drag.shown);
+  }
+
+  /** Drop the drag, for good and with nothing written: Escape, an undo or a redo. A pan goes on. Whether there was one. */
+  function dropDrag() {
+    if (!drag || drag.kind === 'pan') return false;
+    drag = null;
+    ui.marquee = null;
+    ui.triangle = null;
+    session.canvas.preview(null);
+    return true;
+  }
+
   function onPointerDown(e) {
     input.setPointerCapture(e.pointerId);
+    // One drag at a time: a second finger's press ends the first one's, and what it showed goes with it.
+    if (drag) { drag = null; ui.marquee = null; ui.triangle = null; if (session.state.preview) session.canvas.preview(null); }
+    at = editPlace(session);
     const p = modelPoint(e);
     if (spaceDown || e.button === 1) { drag = { kind: 'pan', last: { x: e.clientX, y: e.clientY } }; return; }
     if (!keepsText()) dropPageText();
@@ -195,7 +231,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   function onPointerMove(e) {
     const p = modelPoint(e);
     onStatus?.({ pointer: p });
-    if (!drag) return;
+    if (!drag || drag.left) return;
     if (drag.kind === 'pan') {
       view.pan(e.clientX - drag.last.x, e.clientY - drag.last.y);
       drag.last = { x: e.clientX, y: e.clientY };
@@ -226,6 +262,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (!drag.steps.length) return;
     try {
       const r = runStepsOnGlyph(session.registry, drag.startGlyph, session.state.master, drag.steps, { allMasters: session.state.allMasters || undefined, env: { font: session.font } });
+      drag.shown = r.glyph;
       session.canvas.preview(r.glyph);
       if (drag.kind === 'handle' && drag.segId) {
         const s = segmentById(layerInView(r.glyph, session.state.master), drag.segId);
@@ -236,7 +273,10 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     }
   }
 
+  /** The drag ends: let go, cancelled, or its release was lost (a pointercancel from holdPresses, stageHalf.js). The last two are no click. */
   function onPointerUp(e) {
+    const cancelled = e.type === 'pointercancel';
+    if (cancelled) lastClick = { time: 0, id: null };
     if (!drag) return;
     const d = drag;
     drag = null;
@@ -244,15 +284,16 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     ui.triangle = null;
     // A click on empty canvas (a marquee that never grew) may land on another glyph of the scene:
     // the Line and Masters scenes make that glyph or master the one being edited.
-    if (d.kind === 'marquee' && onEmptyClick && !e.shiftKey) {
+    if (d.kind === 'marquee' && onEmptyClick && !e.shiftKey && !cancelled) {
       const p = modelPoint(e);
-      if (Math.hypot(p.x - d.start.x, p.y - d.start.y) < view.units(3)) onEmptyClick(d.start);
+      // Let go in another scene is no click: the point would be looked up among what stands there now.
+      if (!view.holding && Math.hypot(p.x - d.start.x, p.y - d.start.y) < view.units(3)) onEmptyClick(d.start);
     }
     if (d.kind === 'pan' || d.kind === 'marquee') { requestRender(); return; }
     if (d.moved && d.steps?.length) {
       try {
-        const r = session.canvas.commitSteps(d.steps, labelFor(d.steps));
-        onStatus?.({ warnings: r.warnings });
+        const r = commitAt(session, at, d.steps, labelFor(d.steps));
+        if (r) onStatus?.({ warnings: r.warnings });
       } catch (err) { session.canvas.preview(null); onStatus?.({ error: err.message }); }
     } else {
       session.canvas.preview(null);
@@ -328,12 +369,14 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       if (onControl ? t.dataset?.focusBy !== 'pointer' : document.documentElement.dataset.pointerIn !== 'canvas') return;
     }
     if (!hasKeys()) return;
-    const k = canvasKey(e);
+    // The keys go to a half with a letter canvas where there is one (workHalf, src/app.js), so none shown here is none in view.
+    const k = canvasKey(e, { inView: shown() });
     if (!k) return;
     // A control reached by the keyboard keeps Enter, Delete and the arrows (keymap.js, yieldsToControl; issue #396).
     if (onKeyboardControl(e.target) && yieldsToControl(k, e)) return;
+    if (k.refused) { e.preventDefault(); return; } // whatever the tool: no scene without a letter canvas shows which is in hand
     // Undo and the master in view work whatever the tool.
-    if (k.cmd === 'undo' || k.cmd === 'redo') { e.preventDefault(); session.recorded(k.cmd, () => session.tools.history(k.cmd)); return; }
+    if (k.cmd === 'undo' || k.cmd === 'redo') { e.preventDefault(); dropDrag(); session.recorded(k.cmd, () => session.tools.history(k.cmd)); return; }
     // Zooming, like panning, works whatever the tool.
     if (k.cmd === 'zoom') { e.preventDefault(); onZoom(k.to); return; }
     if (k.cmd === 'master') {
@@ -367,7 +410,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
         return;
       case 'escape':
         if (cutMode) { session.canvas.setCutMode(false); requestRender(); return; }
-        if (drag && drag.kind !== 'pan') { drag = null; ui.marquee = null; ui.triangle = null; session.canvas.preview(null); return; }
+        if (dropDrag()) return;
         session.canvas.setSelection([]);
         session.canvas.clearHighlight();
         return;
@@ -408,8 +451,9 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     const components = selectedComponents();
     if (components.length) {
       try {
-        session.canvas.commitSteps(components.map((id) => ({ op: 'deleteComponent', args: { id } })), components.length > 1 ? 'Delete components' : 'Delete component');
-        if (selectedPoints().length) onStatus?.({ error: 'Deleted the selected components; the selected points were kept. Delete again removes them.' });
+        const { warnings } = session.canvas.commitSteps(components.map((id) => ({ op: 'deleteComponent', args: { id } })), components.length > 1 ? 'Delete components' : 'Delete component');
+        const kept = 'Deleted the selected components; the selected points were kept. Delete again removes them.';
+        onStatus?.({ warnings, error: selectedPoints().length ? [kept, ...warnings.map((/** @type {{ message: string }} */ w) => w.message)].join(' · ') : undefined });
       } catch (err) { onStatus?.({ error: err.message }); }
       return;
     }
@@ -420,24 +464,37 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     else if (nodes.length) session.canvas.commitSteps([{ op: 'deleteNodes', args: { ids: nodes } }], 'Delete nodes');
   }
 
+  /**
+   * What Copy and Paste say: on the status line, or over the canvas where Proof, Grid and Table leave that line out (#920).
+   * Over the canvas it names the glyph, which those scenes need not show.
+   * @param {{ warnings?: any[], error?: string }} status @param {string} [text] over the canvas, when it says more
+   */
+  function say(status, text = status.error ?? '') {
+    if (editingInView(session.state)) onStatus?.(status); else tell(text, { ms: TOLD_MS });
+  }
+
   /** Cmd-C: the selected runs, read in every master, as addPath steps. Nothing changes. */
   function copy() {
     const r = runsAsSteps(session.font, session.glyph, sel());
-    if ('error' in r) { onStatus?.({ error: `Copy: ${r.error}` }); return; }
+    if ('error' in r) { say({ error: `Copy: ${r.error}` }, `Copy from ${session.state.glyph}: ${r.error}`); return; }
     clipboard.copied = { steps: r.steps, from: session.state.glyph };
     const closed = r.steps.filter((st) => st.args.closed).length;
-    onStatus?.({ error: `Copied ${r.steps.length} ${r.steps.length > 1 ? 'runs' : 'run'} from ${session.state.glyph} (${closed} closed, ${r.steps.length - closed} open)` });
+    say({ error: `Copied ${r.steps.length} ${r.steps.length > 1 ? 'runs' : 'run'} from ${session.state.glyph} (${closed} closed, ${r.steps.length - closed} open)` });
   }
 
   /** Cmd-V: the copied runs as new paths with fresh ids, in every master, as one undo step; the paste is selected. */
   function paste() {
     const before = new Set(layer().paths.map((p) => p.id));
+    // Counted in every master: one added since the copy gets no path, though the others do.
+    const counts = () => Object.values(session.glyph.layers).map((/** @type {any} */ l) => l.paths.length), had = counts();
     try {
       const r = session.canvas.commitSteps(clipboard.copied.steps, `Paste from ${clipboard.copied.from}`);
       const added = layer().paths.filter((p) => !before.has(p.id));
       session.canvas.setSelection(added.flatMap((p) => p.points.map((q) => q.id)));
-      onStatus?.({ warnings: r.warnings, error: r.warnings?.length ? undefined : `Pasted ${added.length} ${added.length > 1 ? 'paths' : 'path'} into ${session.state.glyph}` });
-    } catch (err) { onStatus?.({ error: `Paste: ${err.message}` }); }
+      const n = Math.max(added.length, ...counts().map((c, i) => c - had[i]));
+      const done = `Pasted ${n} ${n > 1 ? 'paths' : 'path'} into ${session.state.glyph}`, warnings = r.warnings ?? [];
+      say(warnings.length ? { warnings } : { error: done }, [done, ...warnings.map((/** @type {any} */ w) => w.message)].join(' · '));
+    } catch (err) { say({ error: `Paste: ${err.message}` }, `Paste into ${session.state.glyph}: ${err.message.split('\n')[0]}`); }
   }
 
   /**
@@ -498,6 +555,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     requestRender();
   }
 
+  onStepBack(session, dropDrag, signal);
+  signal.addEventListener('abort', session.subscribe(follow), { once: true });
   input.addEventListener('pointerdown', onPointerDown, { signal });
   input.addEventListener('pointermove', onPointerMove, { signal });
   input.addEventListener('pointerup', onPointerUp, { signal });

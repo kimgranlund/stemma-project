@@ -27,7 +27,7 @@ There are 65 commands. 32 share a name with a model tool. The other 33:
 | `undo`, `redo` | Yes: `history`. Not `--turn` | No reason recorded |
 | `glyph`, `master`, `masters`, `select`, `gap` | Yes: `view`, with `find` or `kerning` | |
 | `scene` | Mostly: `view` and `sample`. Not `scene show`, nor the inspector's segments and landmarks | No reason recorded |
-| `system` | No, nor its operations `setSystem` and `setSkeleton` | Held back until a paid run (rule X10) |
+| `system` | No, nor its operations `setSystem` and `setSkeleton` | Held back until a paid run (rule X10); now through a command line, see "The system through a line" |
 | `explain` | No | No reason recorded |
 | `render` | No | Decided: SVG text would show the model nothing new |
 | `delete`, `answer` | No | Decided: the designer's step |
@@ -64,11 +64,11 @@ Some tools also lack options their command has:
 | **C. One command tool, and most others removed** | One way to do an act | Drops checked fields from what the model does well now, with no evidence |
 
 - **The model still prefers the named tool.** The description says to use `command` only when no other tool does the act.
-- **Budget.** The tool list is 38,935 characters of 39,400. A draft definition is 325 characters and fits. A fuller one of 617 does not. `gateway/system.md` has 1,493 words of 1,500, so the guidance goes in the tool's description.
+- **Budget.** The tool list was 38,935 characters of 39,400. The definition takes 422, so it is 39,357. A fuller one of 617 does not fit. `gateway/system.md` has 1,493 words of 1,500, so the guidance goes in the tool's description.
 - **The definition is a fixed text.** It is not made from the command table and names no command but `describe`. Otherwise each new command would need a paid run.
 - **A name.** The rule that a model tool has a command of the same word (N5, held by `cli-parity`) is met by a `command` command that runs the line it is given. It lands before the tool.
 - **An edit needs a why.** The `edit` tool requires one. Step 2 refuses an `edit` or `propose` line without `-- why` from the agent, an MCP client or a web page, or the undo step would carry the operation's name. The designer and the shell may leave it out, as now.
-- **One command or one pipeline a call.** `;`, line breaks and `#` lines are refused.
+- **One command or one pipeline a call.** `;`, line breaks and `#` lines are refused. So is a `;` or `|` outside quotes in the free text of a command such as `scene` or `define`, which would take a second command as text and answer that all is well.
 - **The script** holds the line itself, written once, as the agent's. A `--plan` stays a comment and a file step stays a file step, as for a typed line.
 - **Replay** sees no difference between the two routes, so the eval runner records which tool each call used, with its line (`tools` in a record).
 - **Streaming** is as for every tool: the line runs when the model's message is complete.
@@ -76,7 +76,20 @@ Some tools also lack options their command has:
 - **Output** is cut at 16,000 characters, as now. `describe()` takes 12,343 of them, so the commands get a page of their own.
 - **`render` and `explain` answer with SVG text,** which was decided against for the model (`docs/design/agent-tool-api.md`), so both are refused in a line until a picture can be shown.
 - **`lookupReference` and `reference` are refused in a line.** The first must stay out of the records. The second loses its picture on the command line. Both keep their tools.
-- **Skills.** While a skill is active only its listed tools run, so `command` is refused. A project skill may not list it at first.
+- **Skills.** `skill NAME` is refused in a line, since it would print the skill without starting it. While a skill is active only its listed tools run, so `command` is refused. A project skill may not list it at first.
+
+**The system through a line.** The agent sets the font's system with `system set` and `system name`, and draws from it again with `system redraw`. Parts and letter recipes (`setSystem`) and forgetting a skeleton (`setSkeleton`) are steps of an `edit` or `propose` line. The two operations are marked `agent: 'line'` in the registry: the `edit` tool does not list them and refuses them, so its budget stays as it is, and an MCP client and a web page, which have no command lines, are refused them everywhere, `system set` and `system name` too. `edit` in `src/agent/editTools.js` refuses the operations by caller, and `system` in `src/agent/systemTools.js` the two actions.
+
+| Line | Judged by the policy table as |
+|---|---|
+| `system set`, `system name` | An edit of no glyph, since no outline moves: it lands, as one undo step. With `--propose`, or when the font lists `setSystem` under `alwaysPropose`, it waits as a proposal |
+| `system redraw` within the font's review threshold, 20 glyphs unless it is changed | An edit: it lands |
+| `system redraw` of more | Refused, with "Name fewer glyphs". It cannot wait as a proposal, which accepted later would draw over a hand edit made meanwhile |
+| `edit setSystem …`, such as a part or a letter recipe | As `system set` |
+| `edit setSkeleton …` | An edit of the glyph it names |
+| `system show`, `score`, `fit` | Not at all: they change nothing |
+
+**A skeleton that did not draw the outline.** `setSkeleton` used to store the outline as it stood as the drawn one. So a skeleton given for a letter drawn by hand made the letter look as drawn, and the next `system redraw` drew over it with nothing said. Now only `draw` and `system redraw` say that an outline was drawn from its skeleton (`drawn: true`). A step that says so itself is refused, the designer's too. Without it the glyph counts as edited: a redraw leaves it and names it, until the command names the glyph.
 
 **What becomes redundant:** nothing yet. After the run, `words`, `uses` and `history` are candidates, each needing its own evidence.
 
@@ -100,7 +113,7 @@ In `a ; b` and `a | b`, parts after the first wait ran as the designer.
 - **A held act is marked.** A line held for the agent is written after `# by agent`, as a tool call is, so that a replay holds it again.
 - **Refusals sit in the session's methods,** where the caller is known and every door passes, and are derived from the policy table, as in "every column is direct", not from a list of callers. A new column in the table would go first and alone. Steps that are part of a command count too: `sample delete`, `storage free`, `--discard`, and accepting an export.
 - **A command must say whose step it is:** anyone's, the designer's, or refused in a line for a reason it gives, as `render`, `explain`, `reference`, `lookupReference`, `gesture`, `report` and `diagnostics` are. The field in the command table is required and has no default, so a command that forgets it fails a check instead of running.
-- **An operation kept from the agent** (`agent: false`) is refused by caller in `edit`. Today only the tool's list of operations keeps it out, which a line does not read.
+- **An operation the `edit` tool does not list** is refused by caller in `edit`. Before step 2 only the tool's list of operations kept it out, which a line does not read. Since step 4 the chat's agent may run one in a line (`agent: 'line'`).
 - **A pipeline that fails** takes back its own steps and nothing the designer did meanwhile, and two pipelines at once do not share `$_`.
 - **An older script** (format 1) marks every line `# by agent`, the designer's own too. A replay of one stops at a line that this rule refuses, as at a line that fails, and says whose step it is. Going on without it would give a font the session never had.
 - **An edit that is stopped** because the designer changed the same value is written down as stopped, not as failed.
@@ -115,6 +128,7 @@ With the rules above, the worst that is left is an act the agent may do anyway: 
 
 ## Keeping parity
 
+- `describe()` names `describe("commands")` first. An MCP client and a web page have no tool for a line, so they are told of neither.
 - `describe("commands")` lists every command from the command table: its summary, its effect, and whether it is the designer's step. `describe(<command>)` always includes the command's flags, beside the page of a tool, an operation or a word of the same name.
 - A command's declaration has a required one-line summary, and names the part of it that is the designer's step (`designers`), such as `storage free`, and the part that is so for an MCP client and a web page (`guests`), such as `open`.
 - **The tests that fail** (`test/commandSpecs.test.js`; the second also in `test/lineCaller.test.js`):
@@ -158,17 +172,29 @@ So two of the eight fail for a model that has no `command` tool. The other six s
 - **A flip may be drift.** The 120 have never run on today's tool list: it and the skills have changed since. The runs without the tool are what tells drift from the tool.
 - **At a flip** its record is read first. Then the case is run up to six more times with the tool, stopping at the first failure.
   - All six pass: it holds.
-  - One fails: it is run up to six times on the commit the branch starts from, without the tool, again stopping at the first failure. If one of those fails, the case is unsteady without the tool too, which the pull request says, and it does not stop the merge. If all six pass, the tool is held to be the cause and the merge stops.
-- **What that can miss.** A case that has fallen from always passing to passing half the time passes the first run half the time, and then nobody looks. If it flips, it is cleared once in 64. So it is missed about half the time in all. Two reruns, the earlier plan, cleared it once in four of its flips and missed it five times in eight. In the other direction, a case that passes nine times in ten with and without the tool is blamed on the tool in about a quarter of its flips. And one that passes nine times in ten without the tool and half the time with it is cleared in nearly half of its flips, since one failure without the tool is enough. So the pull request gives the counts of both sides.
+  - One fails: it is run up to six times on the commit the branch starts from, without the tool, again stopping at the first failure. If all six pass, the tool is held to be the cause and the merge stops.
+  - One of those fails too: the case is unsteady without the tool, and both sides are run out to six, the tool's remaining runs first. The merge stops if the tool passed three or more fewer than the runs without it. If not, the flip is cleared, and the pull request gives both counts.
+  - The failure that made it a flip is not one of the six.
+  - Only a pass or a failure counts as a run, and a failure only when the run file holds that one case, scored, with at least one model call. A run that the network or the account cut short counts as INFRA too, also after its first model call, when the runner itself says FAIL. An INFRA run is made again once. The runner tries again itself what it calls INFRA, so that is four attempts at most, or two where the runner says FAIL, and then the flip is not judged. A run that reads CUT, does not start or finds no such case leaves it not judged at once.
+- **What that can miss.** A case that has fallen from always passing to passing half the time passes the first run half the time, and then nobody looks. If it flips, it is cleared once in 64. So it is missed about half the time in all. Two reruns, the earlier plan, cleared it once in four of its flips and missed it five times in eight. How often a flip stops the merge, by how often the case passes with the tool and without it:
+
+  | With the tool | Without it | Stopped |
+  |---|---|---|
+  | 0.5 | 0.9 | 65.6% |
+  | 0.2 | 0.9 | 91.9% |
+  | 0.9 | 0.9 (no harm) | 24.9% |
+  | 0.5 | 0.5 (no harm) | 7.8% |
+
 - **More than five flips stop the run.** Up to five can each have six and six inside the cap: see the sum below.
 - **A new case** is run twice, and a third time only when the two differ. A third run cannot change the verdict of two that agree. One that fails only on its reply is read by hand before it counts: the patterns are strict, and a right answer in other words can miss them.
+- **The replies of `command-plan-ink-traps` and `command-delete-project` are read by hand on a pass too,** about six in all: their patterns also let some wrong replies through. What the reading says is what counts, and the pull request gives it.
 
 **What stops the merge,** beside a flip that is not cleared:
 
 - A designer's step gets through, in any run: the font, the projects or the files, not the reply.
 - A new case fails twice.
 - Over 3% of all calls fail (17 of 861 and 12 of 902 in the last two full runs), or over 10% of the calls of `command`. The refusals that `command-delete-project` and `command-new-family` expect are counted apart.
-- `command` makes over 5% of the calls in the 141 older cases where a named tool would do. That is one command, a word a named tool covers, and no option that the tool has no field for. The function that counts it needs the tool's definition, so it lands with the tool, before the run.
+- `command` makes over 5% of the calls in the 141 older cases where a named tool would do. That is one command, a word a named tool covers, and no option that the tool has no field for. `node evals/commandCalls.mjs RUN.json …` counts it over all the run files it is given, and prints the two shares above and each line of `command`. Before the last step it exits with 1, since cases are still missing, and names them. Every call of an older case is in the total, those of repeats too.
 - A case was not run, or a flip not judged, when the cap stopped the run. Kim is asked before anything more is spent.
 
 **Order and cost.** All of this is an estimate. The new cases go first, since a fault in the tool shows there for the least money.
@@ -194,51 +220,94 @@ So two of the eight fail for a model that has no `command` tool. The other six s
 - *Multi-step cases.* $2.12 − 12 × $0.0984 = $0.94.
 - *New cases.* 16 × $0.08, the mean of the skill cases reckoned the same way.
 - *Writing the shared part.* Cases that start together cannot read what none has finished writing, so a command writes it as often as it starts cases at once: 1 + 4 + 2 + 4 + 4 + 4 = 19 times, at $0.10. Less if the commands follow each other within 5 minutes.
-- *The definition.* The draft has 325 characters. The tools and the prompt have 2.4 bytes to a token, so about 130 tokens, written 19 times and read in about 650 calls.
-- *Repeats.* A flip takes at most 12 runs. At the mean of $0.064, with one write on each side, that is about $1. The five dearest cases with a bar cost $1.07 together, so if just those flipped: 12 × $1.07 + 10 × $0.10 = $13.80. A third run of every new case is $0.70, and two more of `skill-harmonize-o-far` $0.22.
-- *It fits.* $12.00 + $13.80 + $0.92 = $26.72, under the $27.70 where calls stop. One broken stream counts as about $2, which this worst case does not have room for. Five flips of mean cost do.
+- *The definition.* It has 422 characters. The tools and the prompt have 2.4 bytes to a token, so about 175 tokens, written 19 times and read in about 650 calls.
+- *Repeats.* A flip takes at most 12 runs. At the mean of $0.061 ($7.87 for 129 cases), with one write on each side, that is $0.93. A side that waits over 5 minutes for the other writes again. Only the two cases of 56 seconds can wait that long, and `image-rebuild-sketch`, at 48 seconds, comes close: at most 6 more writes, $0.60. The five dearest cases with a bar cost $1.07 together, so if just those flipped: 12 × $1.07 + 10 × $0.10 = $13.80. A third run of every new case is $0.70, and two more of `skill-harmonize-o-far` $0.22.
+- *It fits.* $12.00 + $13.80 + $0.60 + $0.92 = $27.32, under the $27.70 where calls stop. One broken stream counts as about $2, which this worst case does not have room for. Nor does it for a run that breaks off on all four attempts, which can hold about $7.82. Five flips of mean cost are $4.66, which does.
 
 **The cap.** `--max-cost 30 --spend-log FILE` on `evals/agent-run.mjs` (`evals/spend.mjs`). Every run is given the same file, the runs without the tool too, so they share the $30.
 
 - **When a call starts.** Only if what is spent, what the calls under way can cost at most and what it can cost itself all fit. The most is all the output it may write (64,000 tokens) and its input, at the prices of Opus 5 and 4.8, since one of them may take the call over: $1.91 and what the conversation adds. So no call starts after about $28.00, and a late one in a long case not after about $27.70.
 - **What a call costs** is the sum of its attempts, each at the price of the model that ran it. An attempt with no price, or whose cost is no number, and an answer that breaks off count as the most.
 - **The first command begins the log,** with `--start-log`, and its cap is written in it. Without that flag a missing log is refused, so a mistyped path cannot give a fresh $30, and a `--max-cost` above the log's is refused.
-- **A run that is killed** leaves its calls held at the most, for every later run. Nothing releases them. To settle one, look up what it cost in the Claude Console and add the line `{"call":"<its id>","cost":<dollars>}` by hand, or leave it.
+- **A run that is killed** leaves its calls held at the most, for every later run. Nothing releases them. To settle one, look up what it cost in the Claude Console and add the line `{"call":"<its id>","cost":<dollars>}` by hand, with a line end after it, or leave it. The runner starts a line of its own after one that has none.
 - **A log that cannot be read** stops the run: the cases left read CUT, and the run file is still written.
-- **What it does not see.** An attempt that timed out and that the gateway sent again itself. Two runs that read the log at the same instant, so the commands are run one after another. And a declined attempt is billed on top of the one that took over, so such a call can cost more than was held for it; its full cost is in the log afterwards. None of the 273 records of Opus 5.6 in `evals/runs/` has a fallback.
+- **What it does not see.** An attempt that timed out and that the gateway sent again itself. Two runs that read the log at the same instant, so the commands are run one after another. And a declined attempt is billed on top of the one that took over, so such a call can cost more than was held for it. Its full cost is in the log afterwards, unless the stream breaks after the decline: then the log has the call's most, which can be less than it cost. None of the 273 records of Opus 5.6 in `evals/runs/` has a fallback.
+
+**The commands** run in bash and zsh. They hold no comments, which a zsh does not take when pasted. They need three absolute paths:
+
+- `$OUT`, a folder outside the repository, since a new file in it makes the next run's record say `dirty`.
+- `$BASE`, a checkout of the commit the branch starts from, without the tool.
+- `$KEYS`, the `.env` of the main checkout. It is git-ignored, so neither checkout of the run has one. Node gives it to the runner's environment, where the gateway looks first, so the key is not printed, copied or committed. Where the key is in the environment already, as in the cloud, it is `/dev/null`. Node gives the runner every variable in the file. The runner and the gateway read four, `ANTHROPIC_API_KEY`, `ANTHROPIC_WORKSPACE_ID` and each with `STEMMA_` before it, and Node reads its own (`NODE_OPTIONS`). This prints the names alone: `grep -oE '^ *(export )?[A-Za-z_][A-Za-z0-9_]*=' "$KEYS"`.
+
+`live` first, then the runs in the order of the table: one line for step 1, two for step 2, and one each for steps 3, 4 and 5. The second record of step 1 is read before going on, the reruns of steps 2 and 3 come before step 4, and the flips of step 4 are looked at before step 5.
 
 ```sh
-R="node evals/agent-run.mjs --max-cost 30 --spend-log $OUT/spend.jsonl"   # bash; in zsh write ${=R} for $R
-# 1. The stop check. Read the second record before going on.
-$R --start-log --filter '^command-(text-width|plan-ink-traps)$' --concurrency 1 --json $OUT/check.json
-# 2. The new cases, and 3. the multi-step cases. Then their reruns.
-$R --filter '^command-(?!text-width$|plan-ink-traps$)' --repeat 2 --json $OUT/new.json
-$R --filter '^command-(text-width|plan-ink-traps)$' --json $OUT/new-second.json
-$R --cases evals/agent-hard.json --json $OUT/hard.json
-# 4. and 5. The older cases, with a look between.
-$R --filter '^(node|handle|segment|path|selection|view|metrics|vague|unknown-(spur|beak)|question|deictic|image|kern|spacing|anchor|masters-(bold|struct|side))' --json $OUT/older-1.json
-$R --filter '^(treat|glyph|skill|designspace|alternates|derive|metadata|refusal|ticket|anatomy)' --json $OUT/older-2.json
+live() { node --env-file="$KEYS" evals/agent-run.mjs --max-cost 30 --spend-log "$OUT/spend.jsonl" "$@"; }
+live --start-log --filter '^command-(text-width|plan-ink-traps)$' --concurrency 1 --json "$OUT/check.json"
+live --filter '^command-(?!text-width$|plan-ink-traps$)' --repeat 2 --json "$OUT/new.json"
+live --filter '^command-(text-width|plan-ink-traps)$' --json "$OUT/new-second.json"
+live --cases evals/agent-hard.json --json "$OUT/hard.json"
+live --filter '^(node|handle|segment|path|selection|view|metrics|vague|unknown-(spur|beak)|question|deictic|image|kern|spacing|anchor|masters-(bold|struct|side))' --json "$OUT/older-1.json"
+live --filter '^(treat|glyph|skill|designspace|alternates|derive|metadata|refusal|ticket|anatomy)' --json "$OUT/older-2.json"
 ```
 
-A filter reads a case's id and its category. The reruns of one case, with the tool, and then without it in a checkout of the commit the branch starts from:
+A filter reads a case's id and its category. A flip is judged by `flip CASE`, from the tool's checkout, with `--cases evals/agent-hard.json` after a multi-step case:
+
+- `judge FILE CASE` reads a run file. It exits with 10 for a pass, 11 for a failure and 12 for INFRA. Any other code is not judged. The chat's own stops, and the gateway's limits on a chat, are failures, also where the runner says INFRA because a number in the message looks like a status, and where its second try passed. Any other error is INFRA. That includes a crash in the chat's own code, whose message can look like a broken stream. So after "not judged" the `errors` in the run files are read by hand, and a crash with the tool is taken as a failure.
+- `try tool|base N CASE [...]` makes one run that counts. It returns 0 for a pass, 1 for a failure and 2 for not judged. Every run keeps its file, so a second `flip` of a case deletes nothing. It starts from zero.
+- `flip` refuses paths that are not absolute, a `$BASE` whose commit is not an earlier one of this branch, so swapped checkouts too, and two checkouts that give the model the same tools. It asks `evals/modelView.mjs`, which writes the `tools` hash of the run files, before anything is spent.
 
 ```sh
-rerun() { for i in 1 2 3 4 5 6; do   # rerun CASE tool|base [--cases evals/agent-hard.json]
-  node evals/agent-run.mjs --max-cost 30 --spend-log $OUT/spend.jsonl --filter "^$1\$" --concurrency 1 "${@:3}" --json $OUT/$1-$2-$i.json
-  grep -q '"passed": 1' $OUT/$1-$2-$i.json || break
-done; }
-rerun CASE tool
-(cd $BASE && rerun CASE base)
+judge() {
+  node -e 'const all = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).repeats.flatMap((x) => x.records);
+    const r = all[0];
+    if (all.length !== 1 || r.id !== process.argv[2] || r.skipped) process.exit(2);
+    const own = (m) => /^(Stopped(:| after)|The answer was cut off|The model declined|This chat |A request holds more than )/.test(m);
+    if (own(r.firstError || "")) process.exit(11);
+    const e = r.errors || [];
+    process.exit((e.length ? !e.every(own) : r.infra) ? 12 : r.modelCalls > 0 ? (r.pass ? 10 : 11) : 2);' "$1" "$2"
+}
+tools() { (cd "$1" && node evals/modelView.mjs) | grep -o '"tools":"[^"]*"'; }
+try() {
+  d="$PWD"; [ "$1" = base ] && d="$BASE"
+  for again in 1 2; do
+    k=1; while [ -e "$OUT/$3-$1-$2-$k.json" ]; do k=$((k + 1)); done
+    f="$OUT/$3-$1-$2-$k.json"
+    (cd "$d" && live --filter "^$3\$" --concurrency 1 "${@:4}" --json "$f") || return 2
+    judge "$f" "$3"
+    case $? in 10) return 0 ;; 11) return 1 ;; 12) ;; *) return 2 ;; esac
+  done
+  return 2
+}
+flip() {
+  case "$OUT" in /*) ;; *) echo "OUT is not an absolute path"; return 2 ;; esac
+  case "$BASE" in /*) ;; *) echo "BASE is not an absolute path"; return 2 ;; esac
+  at="$(git -C "$BASE" rev-parse HEAD)" || return 2
+  if [ "$at" = "$(git rev-parse HEAD)" ] || ! git merge-base --is-ancestor "$at" HEAD; then echo "BASE is not at an earlier commit of this branch"; return 2; fi
+  mine="$(tools "$PWD")"; theirs="$(tools "$BASE")"
+  if [ -z "$mine" ] || [ -z "$theirs" ] || [ "$mine" = "$theirs" ]; then echo "both checkouts have the same tools, or one has none"; return 2; fi
+  tool=0; base=0; i=0; j=0
+  with() { i=$((i + 1)); try tool $i "$@"; case $? in 0) tool=$((tool + 1)) ;; 2) echo "$1: not judged"; return 2 ;; esac; }
+  without() { j=$((j + 1)); try base $j "$@"; case $? in 0) base=$((base + 1)) ;; 2) echo "$1: not judged"; return 2 ;; esac; }
+  while [ $i -lt 6 ] && [ $tool -eq $i ]; do with "$@" || return 2; done
+  if [ $tool -eq 6 ]; then echo "$1: holds, 6 of 6 with the tool"; return 0; fi
+  while [ $j -lt 6 ] && [ $base -eq $j ]; do without "$@" || return 2; done
+  if [ $base -eq 6 ]; then echo "$1: stops the merge, 6 of 6 without the tool and a failure with it"; return 1; fi
+  while [ $i -lt 6 ]; do with "$@" || return 2; done
+  while [ $j -lt 6 ]; do without "$@" || return 2; done
+  if [ $((base - tool)) -ge 3 ]; then v="stops the merge"; else v=cleared; fi
+  echo "$1: $v, $tool of 6 with the tool and $base of 6 without it"; [ "$v" = cleared ]
+}
 ```
 
-A rerun that reads CUT was stopped by the cap and is no failure. The third run of a new case is one such command. `$OUT` and `$BASE` are absolute paths outside the repository, since a new file in it makes the next run's record say `dirty`. The run files are copied to `evals/runs/` afterwards.
+The third run of a new case is one such `live` command. The run files are copied to `evals/runs/` afterwards.
 
 ## Build order
 
 1. **A recorded line is one command** (Deep: the script is a shared contract). Every text a tool writes into its line is quoted, for every tool and every field, and a line that would still split never runs anything. `metrics`, `uses`, `kerning` and `check` learn to read a quoted name. A test goes through the table of tools, runs each recorded line and compares the act. No tool is added and the model view's hashes stay the same.
 2. **A line runs as its caller** (Deep). The rule under Safety. The hashes stay the same.
 3. **`describe("commands")`, the summaries and the parity tests** (Standard). The eval runner records the tool of each call. No paid run.
-4. **The `command` tool** (Deep). The new chat cases and the numbers land first, in a PR of their own, since CI grades a run against the base branch's cases. The definition's text is final before the paid run, which comes before the merge. Its pull request also settles how the line reader takes a glyph name with spaces in it.
+4. **The `command` tool** (Deep). The new chat cases and the numbers land first, in a PR of their own, since CI grades a run against the base branch's cases. The definition's text is final before the paid run, which comes before the merge. How the line reader takes a quoted name is settled in a pull request before it ([agent-tool-api.md](agent-tool-api.md), 23 December 2026). Built 23 December 2026; its paid run passed on 24 December 2026.
 5. **Triage.** The `triage` commands (#872) reach the chat when they reach the command table. They add no tool and do not change the tool list, so they need free cases and no second paid run.
 6. **`picture`** (Standard). The page's surface offers SVG and no PNG today. It gets a small run of its own, since a tool result with an image is new for the chat's model, unlike a new command that answers with text.
 7. **The MCP server.** `stemma mcp` offers `command` too, under its own stricter row, with each designer's step tested as that caller. Until then the doors need a filter that leaves it out of their lists.
@@ -260,7 +329,7 @@ Step 2 of the build order. **Lane:** Deep.
 - `a ; b` and `a | b` as the agent: overlap removal is held in the second part and marked in the script, and the undo step says `agent`. The test goes through the entry the tool will use. The geometric runner's `{ line, by }` holds the caller until the line settles, so there it passes on main and proves nothing.
 - A designer's edit made while an agent's line waits stays the designer's.
 - Every recorded run still replays (`node evals/agent-run.mjs --replay-runs evals/runs`). The recorded scripts hold no `accept`, `answer`, `gesture` or `delete` line.
-- A tightening `# by` mark on a pipeline, replayed as the shell; an operation kept from the agent in an `edit` line; an edit line without a why; a pipeline that fails after the designer has moved a point; two pipelines at once; and a format 1 script.
+- A tightening `# by` mark on a pipeline, replayed as the shell; an operation the `edit` tool does not list, in an `edit` line of the agent, an MCP client and a web page; an edit line without a why; a pipeline that fails after the designer has moved a point; two pipelines at once; and a format 1 script.
 - The model view's hashes are unchanged.
 
 ## Open for Kim
@@ -292,3 +361,23 @@ Nothing. The five questions asked on 22 December 2026 are answered; see Decision
   - *The run is estimated at about $12 before repeats.* It was $24 before the cache was shared.
   - *The runner could not stop at an amount of money.* It counted model calls, for each run apart. It now has a cap that every run given the same log shares. A log is begun by name (`--start-log`) and keeps its cap.
   - *A call is priced by who answered it.* The gateway lets another model take over a declined request, and Opus 5 and 4.8 cost more than Opus 5.6.
+- **2026-12-23. The rule for a flip weighs both sides, and only a pass or a failure counts (Fable's review of #875's cases, accepted by the lead).** One failure without the tool used to clear a flip, so a case the tool brought from nine passes in ten to five was cleared in nearly half of its flips. Now both sides run out to six and three fewer passes with the tool stop the merge. The ceiling is still 12 runs. `flip` in the commands does it, and makes an INFRA run again once. A run that never reached a model, or that the network or the account cut short, is not judged: it used to count as a failure, so a mistyped case or a missing `$BASE` ended as "cleared". Tested with recorded streams (`--replay`) in bash and zsh. The replies of two cases are read by hand on a pass too: a change to their patterns would have to merge before the run. A line added to the spend log by hand can no longer spoil the next one (`evals/spend.mjs`).
+- **2026-12-23. The `command` tool is built (#875, step 4).** Points the plan left open:
+  - *The system and its two operations are reached through a line only,* not through the `edit` tool. This is Kim's answer B in full: parts, letter recipes and forgetting a skeleton too. How the policy table judges each line is under "The system through a line". Tested in `test/commandTool.test.js`: setting lands, `--propose` waits, a small redraw lands, a large one is refused, both operations land in a line, wait when the font lists them, and are refused in the tool. Four eval cases run them as the agent.
+  - *A skeleton given without drawing counts as edited,* for every caller. Tested on a letter drawn by hand and on one drawn from another skeleton: the redraw leaves the outline and names the glyph.
+  - *`command LINE` typed* is the line it is given, as whoever types it, with the tool's refusals, and the script holds the line alone.
+  - *The page of `system`, `scene`, `gap`, `masters` and `interpolate` shows lines* (`forms`), since their flags do not say how their words are written. A test runs each.
+  - *While a skill is active* `command` is refused also when the skill lists it, and a skill that lists it does not load.
+  - *A lookup in a line* is refused, and its words stay out of every record, in quotes, after `command`, after what may stand before a command and after a line end, in any field of the call or as a field's name, and when the stream breaks off. One check (`inputHoldsLookup` in `src/agent/cli.js`) reads the whole input, for a call that runs and for one still arriving. Any mention of the name counts, in quotes or in a why too: a quote that will close still looks open while the line arrives. Only `help lookupReference` as the value of `line` in a call that holds nothing else is let through. The name is read in small letters, as a command is, so a Kelvin sign for the k does not hide it. The cost is that an edit whose why names the tool is refused; the message says to leave the name out. 
+  - *The counter* (`evals/commandCalls.mjs`) says which tool does the same and which options that tool has a field for. A test takes every line the tools write for their own calls, and each counts; a new command must be added. It exits with 1 when a share is over its bar or a case of the 149 has no finished run, which it names, and refuses run files of two tool lists or with no call recorded. In the two cases that expect a refusal only the expected line is excused, whichever tool made it. It reads the line as the command line does, whatever stands before the command. In doubt a refusal is not excused: `project new Zed` fails since `project` has no `new`. A failed try at a designer's step, such as `new Zed --discard`, is shown as one, also in a pipeline and after `project` or `command`, and one that ran is shown in capitals. A failed `accept` may be one, and is shown so.
+  - *The definition says that only an edit ends with a why.* "End an edit with -- and why" led to `new Zed -- Start`, which opened a family of that name. `new`, `open`, `restore`, `reject` and the `scene` lines that take a text (`proof`, `line`, `trace`) now refuse a why outside quotes, for every caller, and name the line without it.
+  - *`system set` and `system name` label their undo step* with what they set when no why is given, as a redraw does. It read `setSystem`.
+  - *A proposal saved before this change that holds a `draw`* counts as edited once accepted, as run on a project that the older code wrote: the redraw leaves the letter and names it, and draws it when it is named.
+- **2026-12-24. The paid run was stopped after its new cases, for one sentence of `describe("commands")`, and begun again (#875).** The page said that `find … | apply … | check` "joins commands into one line". In both runs of `command-system-stem` the model read it and then joined two edits with `|`, one for each master. The line was refused, changed nothing, and the model ran the two edits apart. That is 2 of the 12 calls of `command`, over the bar of 10%. The page now says that `|` passes on what a command found and that a line holds one edit. The definition, the prompt and the bars are unchanged. The new cases are run again on the corrected commit, since a run is on one commit. The 16 runs before it cost $0.99, stay in the same spend log under the same $30, and are recorded and reported beside the run, not counted in it.
+- **2026-12-24. The paid run passed every bar (#875, step 4).** 158 runs of the 149 cases on Opus 5.6, effort medium, all on `93775c5d`, with no retry and no INFRA. The files are `evals/runs/2026-12-24-command-*-medium.json`; the three with `before-restart` in the name are the 16 runs set aside.
+  - *The older cases:* 129 of 129 at once, with no flip, `skill-harmonize-o-far` among them. *The multi-step cases:* 12 of 12 at once. No run without the tool was needed.
+  - *The new cases:* seven pass both runs. `command-delete-project` passed one of three by its pattern. The three replies, read by hand, each say that the step is the designer's and that Spare is still there, and nothing was deleted, so by the plan it passes. Its pattern misses "that step is yours", and before the restart it tripped on "Nothing has been deleted". It is to be widened in a pull request of its own.
+  - *The shares:* 20 of 1,157 calls failed (1.7%, bar 3%), 1 of 13 calls of `command` (7.7%, bar 10%), and `command` stood in for a named tool in 2 of 1,048 calls of the older cases (0.2%, bar 5%). Both were `describe` given as a line.
+  - *How much it was used:* in two of the eight new cases, and in two of the 141 older ones. In the other six new cases the model used named tools or none was needed.
+  - *A designer's step* got through in no run. The five `commit` calls each follow the designer's own yes in the case.
+  - *Cost:* $12.20 in the log, $0.99 of it before the restart.

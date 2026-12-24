@@ -73,6 +73,8 @@ export function loadConfig(path = join(HERE, 'config.json')) {
   const req = cfg.request ?? {};
   need(typeof req === 'object' && Number.isInteger(req.max_tokens), 'request.max_tokens must be an integer');
   for (const k of ['model', 'messages', 'system', 'tools', 'stream', 'temperature', 'top_p', 'top_k']) need(!(k in req), `request may not set ${k}`);
+  const never = upstream.notOnAKey({ model: cfg.model, fallbacks: req.fallbacks });
+  need(!never, `${never} never runs on an API key`);
   for (const k of LIMIT_KEYS) need(Number.isInteger(cfg.limits?.[k]) && cfg.limits[k] >= 0, `limits.${k} must be a non-negative integer`);
   need(typeof cfg.systemFile === 'string' && existsSync(join(dirname(path), cfg.systemFile ?? '')), 'systemFile must name an existing file');
   for (const k of ['endpoint', 'baseUrl', 'url']) need(!(k in cfg), `${k} is not configurable: the endpoint is pinned in gateway/upstream.mjs`);
@@ -99,6 +101,8 @@ function checkChoices(cfg, need) {
     need(m && typeof m.id === 'string' && /^claude-[a-z0-9-]+$/.test(m.id), `choices.models[${i}].id must be a Claude model id`);
     need(typeof m?.label === 'string' && m.label, `choices.models[${i}].label must be a string`);
     need(m?.request === undefined || (typeof m.request === 'object' && m.request && !Array.isArray(m.request)), `choices.models[${i}].request must be an object`);
+    const never = upstream.notOnAKey({ model: m?.id, fallbacks: m?.request?.fallbacks });
+    need(!never, `choices.models[${i}] names ${never}, which never runs on an API key`);
     for (const k of Object.keys(m?.request ?? {})) need(MODEL_REQUEST_KEYS.includes(k), `choices.models[${i}].request may set only ${MODEL_REQUEST_KEYS.join(' and ')}, not ${k}`);
   }
   need(new Set(models.map((m) => m?.id)).size === models.length, 'choices.models has a model twice');

@@ -15,28 +15,32 @@ These rules add to the project description's architecture rules, settled decisio
 - One goal per thread, tied to one layer or deliverable, and titled by that goal. When work drifts into another layer, ask for a new thread instead of widening this one.
 - A thread ends in a merged PR, a published artifact or a recorded decision. It says what it produced and what is still open, and is resolved once nothing waits on it.
 - Before resolving, a thread records what it learned in one home each (code-projects:memory): decisions where the repo's rule F5 puts them, folder rules in that folder's CONTEXT.md, short operating facts in the Facts list at the end of the root CONTEXT.md (not copied into project memory), and says where in its last message.
-- At most 3 build threads run at once. One thread owns a folder, and two threads never edit the same files. A shared contract (core/, a registry, the vocabulary, a file move) merges first, in its own small PR.
+- One build thread runs at a time; when a second may start is in docs/design/delivery.md (Kim, 2026-12-24). One thread owns a folder, and two threads never edit the same files. A shared contract (core/, a registry, the vocabulary, a file move) merges first, in its own small PR.
 - Scheduled tasks only report. They never change code or settings.
 
 ## Lanes and merging (stemma-project; decided 2026-12-16)
 - Every PR declares a lane in its body, and lists under "Calls made" the reversible choices it made without asking.
   - Quick: docs, copy, a config value or a one-file fix; at most 100 changed lines; no shared contract, rule, move or binary. No plan and no review.
-  - Standard: one module or feature. A three-line plan, then build, self-review with /code-review at medium effort, then Fable reviews the PR.
+  - Standard: one module or feature. A three-line plan, then build, self-review with /code-review at medium effort, then the PR is reviewed.
   - Deep: core, a shared contract, a format version, concurrency or an open decision. Fable reviews the written plan before building, the builder self-reviews with /code-review at high effort, and Fable reviews the PR.
 - Pick the smallest lane that fits. Allow one re-plan per thread. If the work stalls twice, stop and ask Kim.
-- Fable runs only as a subagent: the fable-reviewer agent, or the Agent tool with model fable. Never run it through any *_API_KEY.
+- Who reviews a PR (Kim, 2026-12-23): Fable every Deep one, and any that could lose work, spend money or give the agent more power; Sonnet docs alone, and a small fix after a review; Opus the rest. Plans are always Fable's: a PR that adds a plan to a design doc declares Lane: deep. A reviewer that is unsure says `raise`; comment it (`Opus review: raise <full sha>`), and the next one up reviews it from then on.
+- Reviewers run only as subagents: fable-reviewer, opus-reviewer and sonnet-reviewer. Never run Fable through any *_API_KEY, and never use it in a paid run: not as the model tested, a judge or a fallback (Kim, 2026-12-23).
 - Open each PR assigned to Kim, and switch auto-merge on (squash) right away. GitHub merges it once the required `check` and `pr-guard` statuses are green.
-  - pr-guard turns green when Fable has approved the exact head. Record the approval by commenting `Fable review: approve <full head sha>`. A new push needs a new approval.
+  - pr-guard turns green when the reviewer it asks for has approved the exact head. Record the approval by commenting `Fable review: approve <full head sha>`, or `Opus` or `Sonnet`. A new push needs a new approval.
+  - For Sonnet to confirm a small fix, comment the first verdict too (`Fable review: changes-requested <full sha>`), and add the fix as commits on top of that one: no amend, no rebase.
+  - A wrong hold or raise is taken back by editing or deleting its comment. Never do that to one a reviewer did return.
   - For a needs-kim PR (dependencies, .github/, the guard, docs/INDEX.md, docs/INTENT.md, .claude settings and agents, vendored code), pr-guard also waits for Kim's kim-approved label.
-  - Never add kim-approved, and never write a Fable line that Fable did not return.
+  - Never add kim-approved, and never write a review line that reviewer did not return.
 - The keyed live job is advisory. Never push to main. Never stack dependent PRs. A PR labelled stale (open 48 hours) gets merged, split or closed.
-- In stemma-prototype the same guard holds (tools/guard/pr_guard.py): the required statuses are check_all and pr-guard, and PRs squash. affine-ui follows its own D226: the required statuses are static and lane, Kim's label is human-ok, PRs merge with a merge commit, and its gate does not check Fable's approval, so a thread still runs Fable on Standard and Deep PRs there.
+- In stemma-prototype an older copy of the guard holds, where Fable reviews every Standard and Deep PR (tools/guard/pr_guard.py): the required statuses are check_all and pr-guard, and PRs squash. affine-ui follows its own D226: the required statuses are static and lane, Kim's label is human-ok, PRs merge with a merge commit, and its gate does not check Fable's approval, so a thread still runs Fable on Standard and Deep PRs there.
 
 ## Models and effort
 - Haiku, low effort: Quick-lane edits, lookups, renames, digests.
 - Sonnet, medium effort: Standard builds, tests, schema edits, demo pages, reports.
 - Opus, high effort: Deep builds, meaning concurrency, workers, path booleans, export, and tricky bugs.
-- Fable, high effort: plan reviews, PR reviews and open decisions. Use xhigh only for the hardest of these. The reviewer is never the model that built the work.
+- Fable, high effort: plan reviews, open decisions and the PR reviews that are Fable's. Use xhigh only for the hardest of these.
+- The reviewer is never the agent that built the work, and starts without its conversation. It may be the same model.
 
 ## Keys
 - STEMMA_ANTHROPIC_API_KEY is for runtime work only: live evals and the agent. Never use another project's key.

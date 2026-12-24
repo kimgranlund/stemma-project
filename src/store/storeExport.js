@@ -4,6 +4,8 @@
 
 import { createMemoryFS } from './fs.js';
 import { loadProject, exportTree, findProjectRoot } from './project.js';
+import { refuseBadNumbers } from './unreadable.js';
+import { originalsNotes, isOriginals } from './originals.js';
 import { zipTree } from './zip.js';
 import { join, dirname, toText } from '../formats/filePaths.js';
 import { drawOutSmart } from '../core/smart.js';
@@ -25,14 +27,14 @@ async function buildsOf(fonts, format) {
 }
 
 /**
- * The project as a .stemma.zip (cache/ left out).
+ * The project as a .stemma.zip (cache/ left out). notes says what its originals/ lets whoever gets it read.
  * @param {any} fs the project's folder in the store
  * @param {string} projectId
  */
 export async function zipProject(fs, projectId) {
   const tree = await exportTree(fs);
   const root = findProjectRoot([...tree.keys()]);
-  return { bytes: await zipTree(tree), fileName: `${root ?? projectId}.zip` };
+  return { bytes: await zipTree(tree), fileName: `${root ?? projectId}.zip`, notes: originalsNotes(tree) };
 }
 
 /**
@@ -42,11 +44,13 @@ export async function zipProject(fs, projectId) {
  *   glyphs         a Glyphs 3 .glyphs file (src/store/glyphsApp/writeGlyphs.js)
  *   glyphspackage  the same as a Glyphs 3 package folder, Name.glyphspackage, in a zip
  * Returns { bytes, fileName, files }.
+ * strict: for a CI run, refuse what is built from a font whose files hold a number that is none. A zip, and a UFO that is
+ * not drawn on, are the files' own text, so they still have it as it was written.
  * @param {any} fs the project's folder in the store
  * @param {string} projectId
- * @param {{ format?: string, options?: { only?: string, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean } }} req
+ * @param {{ format?: string, options?: { only?: string, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean }, strict?: boolean }} req
  */
-export async function buildExportFile(fs, projectId, { format = 'zip', options = {} }) {
+export async function buildExportFile(fs, projectId, { format = 'zip', options = {}, strict = false }) {
   if (format === 'zip') { const r = await zipProject(fs, projectId); return { ...r, files: null }; }
   const tree = await exportTree(fs);
   // The model is read from the same bytes, not from the file system a second time (issue #190).
@@ -56,11 +60,15 @@ export async function buildExportFile(fs, projectId, { format = 'zip', options =
   const dsPath = join(root, manifest.sources.designspace);
   const srcDir = dirname(dsPath);
   const name = (root ?? projectId).replace(/\.stemma$/, '');
+  const read = async () => {
+    const { font, report } = await loadProject(saved);
+    return { font, check: () => { if (strict) refuseBadNumbers(format, report.problems, { some: format !== 'variable' && !!(options.only || options.masters) }); } };
+  };
   if (format === 'ufo') {
     const out = new Map();
-    for (const [p, d] of tree) if (p.startsWith(srcDir + '/')) out.set(join(`${name}-ufo`, p.slice(srcDir.length + 1)), d);
+    for (const [p, d] of tree) if (p.startsWith(srcDir + '/') && !isOriginals(p)) out.set(join(`${name}-ufo`, p.slice(srcDir.length + 1)), d);
     // Smart placements are drawn out, as glyphsLib does, because no other UFO tool reads Stemma's smart keys.
-    const { font } = await loadProject(saved);
+    const { font, check } = await read();
     let drawnOut = 0;
     for (const m of font.masters) for (const g of Object.values(font.glyphs)) {
       const layer = g.layers[m.id];
@@ -69,18 +77,21 @@ export async function buildExportFile(fs, projectId, { format = 'zip', options =
       out.set(join(`${name}-ufo`, m.ufo.dir, 'glyphs', m.ufo.contents[g.name]), writeGlif(g, flat, { isDefault: m.id === glyphSourceMaster(g, font.defaultMaster, font.masters.map((x) => x.id)) }));
       drawnOut++;
     }
+    if (drawnOut) check(); // those files are written from the font
     const notes = drawnOut ? [`${drawnOut} glyph layer${drawnOut === 1 ? ' has' : 's have'} smart components drawn out into outlines, so fontmake and other UFO tools draw what Stemma shows.`] : [];
     return { bytes: await zipTree(out), fileName: `${name}-ufo.zip`, files: out.size, notes };
   }
   if (format === 'glyphs' || format === 'glyphspackage') {
-    const { font } = await loadProject(saved);
+    const { font, check } = await read();
+    check();
     const { text, doc, notes } = writeGlyphs(font, tree, srcDir, { omitSkipped: !!options.omitSkipped, label: `export ${format}` });
     if (format === 'glyphs') return { bytes: new TextEncoder().encode(text), fileName: `${name}.glyphs`, files: null, notes };
     const out = new Map([...writePackage(doc)].map(([p, t]) => [join(`${name}.glyphspackage`, p), t]));
     return { bytes: await zipTree(out), fileName: `${name}.glyphspackage.zip`, files: out.size, notes };
   }
   if (format === 'otf' || format === 'ttf') {
-    const { font } = await loadProject(saved);
+    const { font, check } = await read();
+    check();
     const r = await compileFonts(font, { format, tree, srcDir, only: options.only ?? null, masters: !!options.masters, keepOverlaps: !!options.keepOverlaps, omitSkipped: !!options.omitSkipped, autohint: !!options.autohint });
     if (!r.fonts.length) throw new Error(`export: no font was built. ${r.failed.map((f) => `${f.font}: ${f.reason}`).join(' ')}`);
     const notes = [...r.failed.map((f) => `Not built: ${f.font}: ${f.reason}`), ...r.notes];
@@ -91,7 +102,8 @@ export async function buildExportFile(fs, projectId, { format = 'zip', options =
     return { bytes: await zipTree(out), fileName: `${name}-${format}.zip`, files: out.size, fonts, builds, failed: r.failed, notes };
   }
   if (format === 'variable') {
-    const { font } = await loadProject(saved);
+    const { font, check } = await read();
+    check();
     const plan = variableFontPlan(font);
     if (!plan.single) {
       // The designspace describes its variable fonts (<variable-fonts>, or one per discrete value): each is built (issue #236).

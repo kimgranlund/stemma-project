@@ -19,6 +19,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `build-registries.mjs` | Builds the generated registry modules (rule R1, R2): each list of things that code looks up is read from where its items are declared, so no hand-typed second list can fall out of … |
 | `build-skills.mjs` | Builds the built-in skills registry: reads src/skills/builtin/*.md, checks each strictly (tags are vocabulary concept ids, tools and ops exist, names don't clash with commands or … |
 | `build-tokens.mjs` | Writes src/tokens.css from three tables: the UI's lengths in src/ui/uiGeometry.js (docs/design/ui-geometry.md), its colour tokens, the roles named in src/ui/uiColors.js … |
+| `canvas-note-smoke.cjs` | The message over the canvas (src/ui/canvasNote.js; docs/design/originals.md, "What is told"), in the browser at 1280 px: what the first save kept in originals/ and that a zip … |
 | `capture-font-digit.mjs` | Offline single-digit capture (#792). |
 | `chat-composer-smoke.cjs` | The chat composer's buttons, in the browser (docs/design/screen-layout.md, "The composer"). |
 | `chat-images-smoke.cjs` | Images in the chat, in the browser (docs/design/chat-images.md). |
@@ -38,6 +39,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `inspector-smoke.cjs` | Masters scene inspector smoke test (GitHub issue #65, docs/design/masters-and-axes.md). |
 | `intermediates-smoke.cjs` | Intermediate layers on the canvas smoke test (GitHub issue #251, docs/design/masters-and-axes.md). |
 | `kb-coverage.mjs` | Which of our operations link to an operation concept in the prototype's sourced ontology (kimgranlund/stemma-prototype), and which prototype operations nothing here implements yet. |
+| `land.mjs` | From a finished branch to a merged pull request, one push each (docs/design/delivery.md). |
 | `layout-smoke.cjs` | Screen layout smoke test (docs/design/screen-layout.md). |
 | `lettering-fit.mjs` | Run `system fit` on Kim's lettering pieces (#386, docs/design/lettering-seeds.md): the Create capitals and the Happy lowercase, drawn from the recipe set in … |
 | `lettering-strokes.mjs` | Run `reference strokes` on Kim's five lettering pieces (#339, docs/design/glyph-creation.md) and count what `check` finds in the outline addStroke draws: zero handles, handles … |
@@ -62,7 +64,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `masters-smoke.cjs` | Masters pane smoke test (docs/design/masters-and-axes.md). |
 | `panels-smoke.cjs` | Rail panels smoke test for the panes drawn as Solid components from a pure model: Kerning, Recipes, Italic and Samples (docs/design/code-rubric.md, section P), and the Layers … |
 | `perf-smoke.cjs` | Open and export time budget in the browser (GitHub issue #190, docs/design/stemma-project-folder.md). |
-| `pr-guard.mjs` | The pull request guard: decides whether a pull request may merge, from its lane, its changed files, Fable's review and Kim's label, and posts that as the commit status `pr-guard` … |
+| `pr-guard.mjs` | The pull request guard: decides whether a pull request may merge, from its lane, its changed files, its review and Kim's label, and posts that as the commit status `pr-guard` on … |
 | `presence-smoke.cjs` | Presence marks in the browser (src/ui/presence.js; docs/design/ui-components.md, decision of 21 December 2026). |
 | `preview-smoke.cjs` | Check a built static preview in Chromium, served from a sub-path the way GitHub Pages serves it. |
 | `problems-smoke.cjs` | Problems and diagnostics smoke test (docs/design/problems-and-diagnostics.md). |

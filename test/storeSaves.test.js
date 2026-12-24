@@ -583,7 +583,7 @@ test('a save that fails does not stop or fail the saves queued behind it', async
  * Every store method, by whether it runs under its project folder's lock. A method that reads or
  * writes a project folder, the remembered state or the token is LOCKED; the rest say why not.
  */
-const LOCKED = ['save', 'load', 'readFiles', 'remove', 'copy', 'exportZip', 'syncLinked', 'importZip', 'importFiles'];
+const LOCKED = ['save', 'load', 'readFiles', 'remove', 'copy', 'exportZip', 'syncLinked', 'importZip', 'importFiles', 'recordImport'];
 const UNLOCKED = {
   removeCollection: 'holds the package digest lock outside projects/',
   readCollection: 'holds the package digest lock outside projects/',
@@ -637,6 +637,14 @@ test('every store method that reads or writes a project folder or what the store
     importFiles: async () => {
       const r = await store.importFiles({ files, linked: true });
       assert.equal(r.report.recovered, 'finished');
+      return r.projectId;
+    },
+    recordImport: async () => {
+      const ufo = files.filter(([p]) => p.includes('/sources/')).map(([p, d]) => [p, LIGHT_N.test(p) ? new TextEncoder().encode(new TextDecoder().decode(d).replace('<outline>', '<!-- mine --><outline>')) : d]);
+      const r = await store.importFiles({ files: ufo });
+      locks.names.length = 0;
+      await store.recordImport({ projectId: r.projectId });
+      assert.ok((await root.list(`projects/${r.projectId}`)).some((p) => /originals\/[0-9A-Z]{26}\.json$/.test(p)));
       return r.projectId;
     },
   };
@@ -837,9 +845,13 @@ const TOKEN = {
   copy: 'a new folder under a new id, with no token',
 };
 const FORGETS = {
-  syncLinked: 'writes cache/linked.json, which no save reads or lists for',
+  syncLinked: 'writes cache/linked.json, which no save reads or lists for, and what only the folder had in originals/: a tab that does not see those keeps the same bytes under the same name',
   retryCopy: 'writes a failed import copy again; request forgets that project',
   settle: 'awaits the import copy, whose files are the ones the import saved and remembers',
+};
+/** It writes to the folder, leaves the token alone and forgets nothing. */
+const ADDS = {
+  recordImport: 'writes only an import\'s record in originals/, which the store that ran it adds to its listing (test/originalsImport.test.js); another tab that does not see it loses nothing',
 };
 const WRITES_NONE = {
   removeCollection: 'removes only a package under collections/',
@@ -849,9 +861,9 @@ const WRITES_NONE = {
   compareSample: 'reads', ensureGlyphIds: 'memory', request: 'runs the others',
 };
 
-test('every store method that writes a project folder changes its token or makes the store forget it', async () => {
+test('every store method that writes a project folder changes its token, makes the store forget it, or adds what it wrote to the listing', async () => {
   const methods = Object.keys(createProjectStore(createMemoryFS(), { locks: null })).filter((k) => typeof createProjectStore(createMemoryFS(), { locks: null })[k] === 'function');
-  assert.deepEqual(methods.filter((m) => !(m in TOKEN) && !(m in FORGETS) && !(m in WRITES_NONE)), [], 'each method is classified');
+  assert.deepEqual(methods.filter((m) => !(m in TOKEN) && !(m in FORGETS) && !(m in ADDS) && !(m in WRITES_NONE)), [], 'each method is classified');
   /** A store holding a saved project, whose next save would trust its memory; and that save. */
   const holder = async () => {
     const root = createMemoryFS();

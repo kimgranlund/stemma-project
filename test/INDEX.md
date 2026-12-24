@@ -10,12 +10,14 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `alternates.test.js` | Contextual alternates (calt): the rule on the glyphs, the editor's evaluator and trace, and the GSUB that export writes, shaped live by HarfBuzz (harfbuzzjs, … |
 | `anatomy.test.js` | The counter and stem detectors (src/measure/anatomy.js) against the prototype's geom.counters and geom.stems, through test/fixtures/prototype/detectors.json: the prototype's test … |
 | `anchors.test.js` | Anchors: named attachment points per layer (src/ops/anchor.js), read from and written to .glif (src/store/glif.js), moved with the outline by the left sidebearing … |
+| `askBeforeLeaving.test.js` | The question before the page goes away with unsaved work (src/ui/askBeforeLeaving.js), over a real session and file service: a page is asked as the browser asks it, with a … |
 | `backgroundImage.test.js` | Tracing over an image (docs/design/chat-images.md): the image ops, the placement in the glyph's lib, the bytes in the project's attachments/ folder, and the stage's markup. |
 | `benchInkOutline.test.js` | The ink-outline bench's backend flags (scripts/bench-ink-outline.mjs): --backend loads a backend from a module, and --compare fails a backend whose outlines differ from the JS … |
 | `budget.test.js` | W6: interactive work on the glyph in view fits the 4 ms frame budget. |
 | `buildIndexes.test.js` | The entry-file builder's checks on a fixture repo (scripts/build-indexes.mjs): AGENTS.md's rule route table, generated from the rules' `paths:` front matter (issue #418), fails … |
 | `caller.test.js` | The caller kind goes with each call (issue #300): the agent's call holds its caller only while it starts, so a line the person types while an agent's tool waits is the person's, … |
 | `canvas.test.js` | Tests `src/canvas/hittest.js`, `src/canvas/view.js`, `src/core/svgpath.js`. |
+| `canvasNote.test.js` | The message over the canvas (src/ui/canvasNote.js) and what Copy and Paste say there when no scene in view has the status line (src/canvas/selectTool.js; … |
 | `cffWrite.test.js` | The CFF writer of the .otf export (src/export/cffWrite.js, issue #487). |
 | `characterSets.test.js` | Full character inventory (#834). |
 | `chat.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |
@@ -25,7 +27,9 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `collapse.test.js` | Export guard for contours that collapse between masters (fixture G3, #58): the masters start a contour at different points, so it blends to nothing; static and variable export … |
 | `collection.test.js` | Numeral collections (#790): build from a synthetic specimen and a compiled test face, verify independent pins, then attack the byte budgets, approvals and computed counts. |
 | `collectionHosts.test.js` | #830 through the binary, the Node file service and the same approval provider the editor uses. |
+| `commandCalls.test.js` | The counts of the command tool that a merge is held to (evals/commandCalls.mjs, #875). |
 | `commandSpecs.test.js` | The command table's declarations (src/agent/commandSpecs.js) and the strict selector errors: every command is declared, an unknown flag is refused before anything runs, and a … |
+| `commandTool.test.js` | The chat's command tool through its real entry, dispatch (docs/design/chat-commands.md, "The tool", #875). |
 | `companion.test.js` | Exercise the real chat dispatcher, including the turn that hands off to review. |
 | `componentCanvas.test.js` | Components on the canvas and in selectors (docs/design/smart-components.md, part 2): the selectors component[smart] and component[base=…], hit testing on the drawn outline, and … |
 | `components.test.js` | Tests `src/core/model.js`, `src/core/checks.js`, `src/store/glif.js`. |
@@ -37,8 +41,10 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `cutSave.test.js` | A save stopped at any of its steps, and the project opened again (src/store/project.js, loadProject and recoverJournal, #879): the open works from the folder as the recovery left … |
 | `cuts.test.js` | Live cuts on the canvas (#83): pick a treatment target, change one param, see every master. |
 | `decisions.test.js` | The decision cards' state (src/ui/decisions.js) and the layout helpers (src/ui/layout.js), against a real session: no DOM. |
+| `defaultLayer.test.js` | The drawing of a UFO is the layer in its folder glyphs, whatever that layer is called and wherever layercontents.plist lists it (#965, src/store/ufoLayers.js). |
 | `derive.test.js` | A derived italic sibling, sheared at export from the same source (issue #85). |
 | `designspace.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/tools/modelTools.js`. |
+| `designspaceNumbers.test.js` | What stands in for a number of a designspace that is none, and what is kept (src/store/designspaceNumbers.js, #917). |
 | `diagnostics.test.js` | Problems and diagnostics (docs/design/problems-and-diagnostics.md): the buffer, redaction, the report and its schema, the GitHub link, the capture hooks and the worker pool's … |
 | `doors.test.js` | The outside doors: the stemma binary and its Node host on a .stemma folder, the MCP handler, and WebMCP registration (src/doors/, bin/). |
 | `draw.test.js` | Tests `src/core/expr.js`, `src/draw/measure.js`, `src/measure/ink.js`. |
@@ -82,6 +88,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `icons.test.js` | Icons are Phosphor SVGs vendored in src/vendor/phosphor/ (Kim's choice, 2026-12-15). |
 | `ids.test.js` | Stable glyph ids: references made before a rename still point at the same glyph after it. |
 | `images.test.js` | Images in the chat (docs/design/chat-images.md): the pure helpers, the chat's image blocks and script lines, the gateway's checks, the save to attachments/ and the problem report. |
+| `inPlaceWrites.test.js` | A save killed while it writes a file in place, in a folder that takes no new file or no new name (#943, docs/design/stemma-project-folder.md, decision of 23 December 2026). |
 | `inlineThrough.test.js` | The inline run through its stroke ends (#519). |
 | `inspection.test.js` | The Masters scene's inspector (GitHub issue #65): the read-only report, its CLI spelling, the guides the stage draws, and the pane's text. |
 | `intermediates.test.js` | Intermediate layers (Glyphs brace layers, designspace sparse layer sources), issue #234: the model and store round trip, blending through them, static instances, deleting their … |
@@ -90,11 +97,13 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `kerningTidy.test.js` | tidyKerning (Glyphs' Clean Up and Compress) and transformKerning from (Glyphs' copy and paste between masters). |
 | `keyed.test.js` | Tests `src/canvas/keyed.js`. |
 | `keymap.test.js` | The canvas keyboard map (src/canvas/keymap.js) against Glyphs' shortcuts, as compared in the Keyboard shortcuts section of docs/design/bezier-editor-spec.md: no DOM, a key event's … |
+| `land.test.js` | scripts/land.mjs: what stops a push that GitHub's guard would hold, or that nobody checked or reviewed. |
 | `layout.test.js` | The pane fit and the saved widths (src/ui/layout.js; docs/design/screen-layout.md, 21 December 2026): a window holds the panes full, slim or floating, a width the person dragged … |
 | `letterRecipeSet.test.js` | A lettering system written wholly as recipes (src/core/letterRecipes.js): the Create capitals (E F H I L T A D R O) and the Happy lowercase (m n h u o a p), in the spec the fit … |
 | `letterRecipes.test.js` | Letter recipes (src/core/letterRecipes.js, docs/design/lettering-seeds.md "Letters as a system"): a letter as parts at named positions and as a relation to another letter, so one … |
 | `letteringPieces.test.js` | The lettering pieces fixture (test/fixtures/lettering/pieces.json, #386) holds what scripts/lettering-fit.mjs needs: each image's hash and size, a pen with its source, and copies … |
 | `lineCaller.test.js` | A command line runs as its caller (#875; docs/design/chat-commands.md, "A line runs as its caller"): the caller decides what a line may do, never the word, in every part and … |
+| `lineNames.test.js` | A quoted name in a command line is that name, whatever it holds: the command's own options, a lone --, =, \| or ; (#875; docs/design/agent-tool-api.md, 23 December 2026). |
 | `linkRoute.test.js` | A show link (src/ui/linkRoute.js): the hash opens glyphs in the Line scene and a master, as Glyphs' URL scheme adds a tab of glyphs; a project the session cannot open is said in … |
 | `lint.test.js` | The lint checks' helpers that have logic of their own: proseStrings, the string reader behind the glossary check (N1). |
 | `liveCi.test.js` | The live re-run of a change's recorded runs (evals/live-ci.mjs, rule X10): which cases they claim, and the bar they are run against. |
@@ -115,8 +124,12 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `numeralRegistry.test.js` | Offline collection lifecycle (#794) through real session, save, open, label and extraction paths. |
 | `numerals.test.js` | Labelled numeral extraction (#791), from measured pages to revision-bound observations. |
 | `observation.test.js` | Observation contract (#789): real page and font pins, synthetic readings and corruptions. |
+| `onePlace.test.js` | Layers of a glyph that sit at one place (#934; docs/design/masters-and-axes.md): the glyph blends nowhere, and so does no composite that places it. |
 | `openFont.test.js` | Opening a compiled font (docs/design/opening-compiled-fonts.md, slice 1: a static CFF .otf). |
 | `ops.test.js` | Tests `src/kernel/index.js`, `src/core/model.js`, `src/core/geometry.js`. |
+| `originals.test.js` | What a save would lose of the files on disk is kept in originals/ (src/store/originals.js, docs/design/originals.md): which files, byte for byte, by which record, in which order, … |
+| `originalsFolders.test.js` | originals/ in a project's copies (src/store/originalsJoin.js, docs/design/originals.md, "The folder"): what a sync reads and gives each side, a folder that lost it, and a file … |
+| `originalsImport.test.js` | The record of an import (src/store/originals.js, importRecord; docs/design/originals.md, "The folder" and step 5): what a UFO, a Glyphs file and a compiled font each leave in … |
 | `ownNames.test.js` | Names every JavaScript object has (constructor, toString): asking for a glyph or treatment by one is refused as any unknown name is, and no glyph may be given one (#701). |
 | `panels.test.js` | The panel host (src/ui/panels/): every panel is a well-formed module, the saved layout accepts panel ids, and the Layers panel's markup is pure. |
 | `parts.test.js` | Named parts in skeletons (src/core/parts.js, docs/design/glyph-creation.md "Parts"): a skeleton refers to a stem, a bar with its spur, an arch, a bowl, a diagonal leg, a diagonal, … |
@@ -125,8 +138,9 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `phraseSuite.test.js` | Sealed numeral phrases (#819). |
 | `pipeline.test.js` | Pipes, sequences and set algebra on the command line (src/agent/pipeline.js, docs/design/cli-ideas.md section 2). |
 | `plan.test.js` | --plan and the diff format (docs/design/cli-ideas.md, section 3): a plan runs the line, prints what it would change by stable id and keeps nothing: no $p number, no undo step, no … |
+| `plistTypes.test.js` | A UFO's plist that holds another type than the format has (#935, src/store/plistTypes.js): the open says so and takes nothing from it, and the first save keeps the file. |
 | `policy.test.js` | The caller policy table (src/core/policy.js): what each kind of caller gets for each kind of act. |
-| `prGuard.test.js` | The pull request guard's decision (scripts/pr-guard.mjs): which lane a pull request is in, when Kim merges it, and when Fable must approve its head first. |
+| `prGuard.test.js` | The pull request guard's decision (scripts/pr-guard.mjs): which lane a pull request is in, when Kim merges it, and who must approve its head first. |
 | `presence.test.js` | Presence marks (src/ui/presence.js; docs/design/ui-components.md, decision of 21 December 2026): the glyphs the chat's last answer changed, by id, from the session's undo state. |
 | `preview.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/preview.js`. |
 | `problemIds.test.js` | The id of a problem's place: its maker, the form a person sees, and its parser (docs/design/triage.md, step 1 of #872). |
@@ -188,10 +202,12 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `systemFitPieces.test.js` | system fit (src/agent/systemFit.js) on synthetic lettering pieces with known true values (docs/design/lettering-seeds.md, Decisions, "system fit on synthetic pieces"): what the … |
 | `systemNames.test.js` | Named values in the system spec (src/core/parts.js namesProblem, src/draw/index.js variables, system name and show): heights and widths letters share by name, so one change moves … |
 | `systemScore.test.js` | system score (src/agent/systemTools.js, src/reference/pool.js): every copy of each letter in a piece pooled by structure and median, and the drawing scored against the pool facet … |
+| `tensionControl.test.js` | The tension slider's drag (src/canvas/tensionControl.js): it writes in the glyph and master it began in, with the value it had when the slider, its curve or its glyph went (issue … |
 | `theme.test.js` | The theme chosen in the File menu (src/ui/theme.js; docs/design/ui-colors.md, decision of 21 December 2026). |
 | `tickets.test.js` | Tickets the agent drafts (tools.ticket) and the ticket kinds they follow (src/diag/ticketKinds.json): a draft is checked against its kind, kept in the session, offered to the page … |
 | `toolFamilies.test.js` | The session's tools come from one file per family (src/agent/*Tools.js), and every tool has a CLI spelling, so a chat transcript replays as a script. |
 | `treatments.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/core/checks.js`. |
+| `triage.test.js` | stemma triage FONT (bin/triage.mjs, docs/design/triage.md step 4): every file that keeps a font from opening is named in one run, putting exactly those back opens the font, what … |
 | `trimHolds.test.js` | The tests a trimmed stroke plan must pass (src/core/trimHolds.js). |
 | `uiColors.test.js` | The UI's colours (docs/design/ui-colors.md): APCA and OKLab are computed as their references give them, every app token names a role the generated system has in every mode, every … |
 | `uiContext.test.js` | What the chat agent sees of the screen: the UI manifest (src/ui/uiManifest.js), context.view, describe("ui") and the view note the chat sends when the view changed … |

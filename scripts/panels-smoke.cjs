@@ -17,6 +17,9 @@
 // keeps the draft; Layers' shape list disables a move at each end, keeps the focus on the
 // same row after a click, a Shift-click and a move by the keyboard, and a Shift-click takes a
 // selected path out with its handles; Cuts' Bake and Remove keep focus in the section; a closed pane leaves nothing behind; there are no page errors;
+// a coordinate typed in Selection and not entered is written to what it was typed for, and nowhere once that is gone;
+// and so are Info's fields, the width of the selected points, a pair's kerning and a cut's parameter,
+// where a value put back, reset or typed over leaves nothing behind for the next, and a blank in Selection or Info writes nothing; a slider held while its component leaves the view writes nothing;
 // Spacing's fields take every key they name and dim a field that is off; Kerning says which record wins in words, and in
 // forced colours underlines the sorted header; hidden words below the fold never make the page itself scroll;
 // and all visible text in each pane keeps 4.5:1 contrast.
@@ -30,6 +33,249 @@ let failed = 0;
 const fail = (msg) => { failed++; console.error(`FAIL ${msg}`); };
 const ok = (msg) => console.log(`ok ${msg}`);
 const check = (cond, msg, detail = '') => (cond ? ok(msg) : fail(`${msg}${detail ? ` (${detail})` : ''}`));
+
+/**
+ * A value typed in Selection and not entered goes to what it was typed for, whatever takes its place (#926): a click
+ * on another node, for a node and for a component, another glyph or master in view, and the node deleted meanwhile.
+ * Each case leaves by removing the field, so the change is fired from inside the redraw, and undoes what it wrote.
+ */
+async function typedAndLeft(page, scheme, nodeId) {
+  const X = '#inspector input[data-axis="x"]';
+  const places = () => page.evaluate(() => {
+    const s = window.stemma.session, at = {};
+    for (const [g, glyph] of Object.entries(s.font.glyphs)) for (const [m, layer] of Object.entries(glyph.layers)) {
+      for (const q of layer.paths.flatMap((path) => path.points)) at[`${g}/${m}/${q.id}`] = q.x;
+      for (const c of layer.components ?? []) at[`${g}/${m}/${c.id}`] = c.transform[4];
+    }
+    return { at, undo: s.state.undoStack.length, selection: [...s.state.selection].join(), glyph: s.state.glyph, master: s.state.master };
+  });
+  const typed = async (id, leave) => {
+    await page.evaluate((i) => window.stemma.session.canvas.setSelection([i]), id);
+    await page.waitForFunction((i) => document.querySelector('#inspector h3')?.textContent.endsWith(` ${i}`), id);
+    const before = await places();
+    const x = before.at[`${before.glyph}/${before.master}/${id}`] + 37;
+    await page.fill(X, String(x));
+    await leave();
+    await page.waitForTimeout(100);
+    const after = await places();
+    // Nodes and components only: a node's handles follow it, as in a drag.
+    const moved = Object.keys(after.at).filter((k) => !/\/h[^/]*$/.test(k) && after.at[k] !== before.at[k]);
+    return { moved, want: `${before.glyph}/${before.master}/${id}`, right: after.at[`${before.glyph}/${before.master}/${id}`] === x, steps: after.undo - before.undo, selection: after.selection, glyph: after.glyph, master: after.master };
+  };
+  const undoLast = (n = 1) => page.evaluate((k) => { for (let i = 0; i < k; i++) window.stemma.session.tools.history('undo'); }, n);
+  const isRight = (r) => r.right && r.moved.join() === r.want && r.steps === 1;
+  // Two of them, since a second click on one node so soon is a double click, which changes its type.
+  const [otherId, thirdId] = await page.evaluate((id) => { const n = window.stemma.session.layer.paths[0].points.filter((q) => q.kind === 'node'), i = n.findIndex((q) => q.id === id); return [3, 5].map((k) => n[(i + k) % n.length].id); }, nodeId);
+  const clickOn = (target) => async () => {
+    const [px, py] = await page.evaluate((id) => { const w = window.stemma, q = w.session.layer.paths[0].points.find((r) => r.id === id), c = w.view.toScreen(q.x, q.y), r = document.getElementById('stage').getBoundingClientRect(); return [r.x + c.x, r.y + c.y]; }, target);
+    await page.mouse.click(px, py);
+  };
+  const clicked = await typed(nodeId, clickOn(otherId));
+  check(isRight(clicked) && clicked.selection === otherId, `${scheme}: an x typed for one node goes to it when another is clicked, as one undo step, and the clicked node stays selected`, JSON.stringify(clicked));
+  if (clicked.steps) await undoLast(clicked.steps);
+  await page.evaluate(() => window.stemma.session.canvas.commitSteps([{ op: 'addComponent', args: { base: 'o', transform: [1, 0, 0, 1, 900, 0] } }], 'Place o'));
+  const placed = await page.evaluate(() => window.stemma.session.layer.components.at(-1).id);
+  const fromComponent = await typed(placed, clickOn(thirdId));
+  check(isRight(fromComponent) && fromComponent.selection === thirdId, `${scheme}: an x typed for a component goes to it when a node is clicked`, JSON.stringify(fromComponent));
+  // A second placement: the same field, left for a thing of its own kind.
+  await page.evaluate(() => window.stemma.session.canvas.commitSteps([{ op: 'addComponent', args: { base: 'o', transform: [1, 0, 0, 1, 1500, 0] } }], 'Place o'));
+  const second = await page.evaluate(() => window.stemma.session.layer.components.at(-1).id);
+  const toComponent = await typed(placed, () => page.evaluate((id) => window.stemma.session.canvas.setSelection([id]), second));
+  check(isRight(toComponent) && toComponent.selection === second, `${scheme}: and when another component is selected`, JSON.stringify(toComponent));
+  await undoLast(2 + fromComponent.steps + toComponent.steps);
+  // Another glyph with the same id selected at once, and another master: the write names the glyph and master it left.
+  const home = await page.evaluate(() => window.stemma.session.state.master);
+  const shared = await page.evaluate(() => { const s = window.stemma.session, ids = new Set(s.font.glyphs.o.layers[s.state.master].paths.flatMap((p) => p.points).map((q) => q.id)); return s.layer.paths[0].points.find((q) => q.kind === 'node' && ids.has(q.id)).id; });
+  const toGlyph = await typed(shared, () => page.evaluate((id) => { const c = window.stemma.session.canvas; c.setGlyph('o'); c.setSelection([id]); }, shared));
+  check(isRight(toGlyph) && toGlyph.glyph === 'o' && toGlyph.selection === shared, `${scheme}: an x typed in n is written in n when o comes into view with the same id selected`, JSON.stringify(toGlyph));
+  if (toGlyph.steps) await undoLast(toGlyph.steps);
+  await page.evaluate(() => window.stemma.session.canvas.setGlyph('n'));
+  const toMaster = await typed(nodeId, () => page.evaluate(() => { const s = window.stemma.session; s.canvas.setMaster(s.font.masters.find((m) => m.id !== s.state.master).id); }));
+  check(isRight(toMaster) && toMaster.master !== home, `${scheme}: an x typed in one master is written there when another comes into view`, JSON.stringify(toMaster));
+  if (toMaster.steps) await undoLast(toMaster.steps);
+  await page.evaluate((m) => window.stemma.session.canvas.setMaster(m), home);
+  // The node deleted while its value waits: nothing is written, and no error is thrown (errors, below).
+  const deleted = await typed(otherId, () => page.evaluate((id) => { window.stemma.session.tools.edit([{ op: 'deleteNodes', args: { ids: [id] } }], { why: 'Delete a node' }); }, otherId));
+  check(!deleted.moved.length && deleted.steps === 1, // the delete itself
+    `${scheme}: an x typed for a node deleted meanwhile is written nowhere`, JSON.stringify(deleted));
+  await undoLast();
+  // A rename keeps the field. A value typed before a font is opened is not written into it; one typed after is, also
+  // where the same node is selected again at once.
+  await page.evaluate((id) => window.stemma.session.canvas.setSelection([id]), nodeId);
+  await page.focus(X);
+  await page.evaluate(([glyph, name]) => window.stemma.session.tools.edit([{ op: 'renameGlyph', args: { glyph, to: name } }], { why: 'Rename' }), ['n', 'n.kept']);
+  await page.waitForTimeout(50);
+  check(await page.evaluate((sel) => document.activeElement === document.querySelector(sel), X), `${scheme}: a rename of the glyph leaves the focus in the field`);
+  await undoLast();
+  const reopen = (ids) => page.evaluate((i) => { const s = window.stemma.session; s.loadFont({ ...s.font }, { glyph: 'n' }); s.canvas.setSelection(i); }, ids);
+  const opened = await typed(nodeId, () => reopen([]));
+  if (opened.moved.length) await undoLast();
+  await page.evaluate((id) => window.stemma.session.canvas.setSelection([id]), nodeId);
+  await page.waitForSelector(X);
+  await reopen([nodeId]);
+  const next = await typed(nodeId, () => page.press(X, 'Enter'));
+  check(!opened.moved.length && isRight(next), `${scheme}: an x typed before a font is opened is not written into it, and one typed after is`, JSON.stringify({ opened, next }));
+  if (next.steps) await undoLast(next.steps);
+  await page.evaluate((id) => window.stemma.session.canvas.setSelection([id]), nodeId);
+  await page.waitForFunction((i) => document.querySelector('#inspector h3')?.textContent.endsWith(` ${i}`), nodeId);
+}
+
+/**
+ * The same for the other fields a value waits in (#951): Info's x, the width of the selected points, a pair's kerning and
+ * a cut's parameter. Each types a value, changes what is current without leaving the field, and names what may change.
+ */
+async function typedElsewhere(browser) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  /** Node positions, kerning and open proposals, by name. */
+  const now = () => page.evaluate(() => {
+    const s = window.stemma.session, at = {};
+    for (const [g, glyph] of Object.entries(s.font.glyphs)) for (const [m, layer] of Object.entries(glyph.layers)) for (const q of layer.paths.flatMap((p) => p.points)) if (q.kind === 'node') at[`${g}/${m}/${q.id}`] = Math.round(q.x);
+    for (const m of s.font.masters) for (const [a, seconds] of Object.entries(m.kerning ?? {})) for (const [b, v] of Object.entries(seconds)) at[`${m.id} ${a} ${b}`] = v;
+    for (const p of s.state.proposals.values()) at[p.id] = p.why;
+    return { at, undo: s.state.undoStack.length };
+  });
+  const X = '#info [data-info-selection] input[data-axis="x"]', W = '#bounds-control [data-axis="width"]', K = 'tr[data-kern-pair="n o"] input';
+  const A = '[data-subpane="treatments"] input[aria-label="angle"]';
+  const point = (s) => s.canvas.setSelection(['n2']), two = (s) => s.canvas.setSelection(['n2', 'n7']);
+  const pair = (s) => s.tools.edit([{ op: 'setKerningPair', args: { first: 'n', second: 'o', value: -10, masters: ['m-light'] } }], { why: 'Kern' });
+  const fills = async (s) => {
+    s.tools.edit([{ op: 'addPath', args: { points: [[900, 0], [1200, 0], [1200, 500], [900, 500]] } }], { why: 'A second shape' });
+    const ids = s.layer.paths.map((p) => p.id);
+    await s.tools.apply('fillLines', [ids[0]], { pattern: 'hatch', angle: 0, step: 60 });
+    await s.tools.apply('fillLines', [ids.at(-1)], { pattern: 'flow' });
+    const t = s.layer.treatments[0];
+    s.canvas.pickCut({ hit: { target: t.target, x: 0, y: 0, distance: 0, treatment: t.id, type: t.type } });
+  };
+  const other = (s) => s.canvas.setSelection(['n3', 'n4']), bold = (s) => { const ids = [...s.state.selection]; s.canvas.setMaster('m-bold'); s.canvas.setSelection(ids); };
+  const glyph = (s) => { const ids = [...s.state.selection]; s.canvas.setGlyph('o'); s.canvas.setSelection(ids); };
+  const font = (s) => { const ids = [...s.state.selection]; s.loadFont({ ...s.font }, { glyph: 'n' }); s.canvas.setSelection(ids); };
+  const gone = (s) => s.tools.edit([{ op: 'deleteNodes', args: { ids: ['n2'] } }], { why: 'Delete' }), unkern = (s) => s.tools.edit([{ op: 'deleteKerningPair', args: { first: 'n', second: 'o', masters: ['m-light'] } }], { why: 'Delete' });
+  const nextCut = (s) => { const t = s.layer.treatments[1]; s.canvas.pickCut({ hit: { target: t.target, x: 0, y: 0, distance: 0, treatment: t.id, type: t.type } }); };
+  const move = (s) => s.tools.edit([{ op: 'moveNodes', args: { ids: ['n2'], dx: 5, dy: 0 } }], { why: 'Move' });
+  const undo = (s) => s.tools.history('undo');
+  const x = { 'n/m-light/n2': 777 }, wide = { 'n/m-light/n2': 14, 'n/m-light/n7': 347 }, none = {};
+  /** @type {[string, string | null, Function, string, string, Function, Record<string, unknown>, Function?][]} */
+  const cases = [
+    ['Info, another node', null, point, X, '777', other, x], ['Info, another glyph', null, point, X, '777', glyph, x], ['Info, another master', null, point, X, '777', bold, x],
+    ['Info, another font', null, point, X, '777', font, none], ['Info, an undo', null, point, X, '777', undo, { 'n/m-light/n2': 80 }, move], ['Info, the node deleted', null, point, X, '777', gone, none],
+    ['width, other points', null, two, W, '333', other, wide], ['width, another glyph', null, two, W, '333', glyph, wide], ['width, another master', null, two, W, '333', bold, wide],
+    ['width, another font', null, two, W, '333', font, none], ['width, an undo', null, two, W, '333', undo, wide, move], ['width, a point deleted', null, two, W, '333', gone, none],
+    ['kerning, another master', 'kerning', pair, K, '-77', bold, { 'm-light n o': -77 }], ['kerning, another font', 'kerning', pair, K, '-77', font, none], ['kerning, the pair deleted', 'kerning', pair, K, '-77', unkern, none],
+    ['cut, another cut', 'treatments', fills, A, '33', nextCut, none],
+  ];
+  for (const [what, pane, prepare, field, value, leave, want, first] of cases) {
+    await page.goto(url);
+    await page.waitForFunction(() => window.stemma?.session);
+    if (pane) await openPane(page, pane);
+    const act = (fn) => page.evaluate(`(async () => { await (${fn})(window.stemma.session); })()`);
+    if (first) await act(first);
+    await act(prepare);
+    await page.locator(field).click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type(value);
+    const before = await now();
+    await act(leave);
+    await page.waitForTimeout(60);
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.waitForTimeout(60);
+    const after = await now();
+    const changed = Object.fromEntries(Object.entries(after.at).filter(([k, v]) => before.at[k] !== v));
+    const own = { [String(undo)]: -1, [String(gone)]: 1, [String(unkern)]: 1 }[String(leave)] ?? 0; // the undo steps leaving took itself
+    const wrote = leave === font ? after.undo : after.undo - before.undo - own;
+    const wanted = Object.keys(want).length && !what.startsWith('Info, an undo') ? 1 : 0;
+    check(JSON.stringify(changed) === JSON.stringify(want) && wrote === wanted && !errors.length, `a value typed and left: ${what}`, JSON.stringify({ changed, want, wrote, errors }));
+    errors.length = 0;
+  }
+  // A value put back, reset or typed over is over: what is typed next is for what is in view then. A step is a text to
+  // type, a key in brackets, or what changes meanwhile; the sliders are held while it does.
+  const P = '[data-subpane="kerning"] tr[data-kern-pair="n v"] input', S = '#info input[data-smart-axis="Tall"]';
+  const kern = (s) => s.tools.edit([['o', -10, 'm-light'], ['o', -20, 'm-bold'], ['v', -40, 'm-bold']].map(([second, value, m]) => ({ op: 'setKerningPair', args: { first: 'n', second, value, masters: [m] } })), { why: 'Kern' });
+  const lone = (s) => s.tools.edit([{ op: 'setKerningPair', args: { first: 'n', second: 'o', value: -10, masters: ['m-light'] } }, { op: 'setKerningPair', args: { first: 'n', second: 'v', value: -40, masters: ['m-bold'] } }], { why: 'Kern' });
+  const wider = (s) => { s.tools.edit([{ op: 'moveNodes', args: { ids: ['n7'], dx: 50, dy: 0 } }], { why: 'Wider' }); s.canvas.setSelection(['n2', 'n7']); };
+  const away = (s) => s.tools.edit([{ op: 'moveNodes', args: { ids: ['n4'], dx: 5, dy: 0 } }], { why: 'The agent moves another node' });
+  const smart = (s) => {
+    s.tools.edit([{ op: 'addGlyphAxis', args: { glyph: 'o', name: 'Tall', min: 0, max: 100 } }], { why: 'Axis' });
+    s.tools.edit([{ op: 'addSmartLayer', args: { glyph: 'o', location: { Tall: 0 } } }], { why: 'Smart layer' });
+    for (const glyph of ['n', 'v']) s.tools.edit([{ op: 'addComponent', args: { base: 'o', transform: [1, 0, 0, 1, 900, 0] } }], { glyph, allMasters: true, why: 'Place o' });
+    s.canvas.setSelection([]);
+  };
+  const toV = (s) => s.canvas.setGlyph('v'), unplace = (s) => s.tools.edit([{ op: 'deleteComponent', args: { id: s.layer.components[0].id } }], { why: 'Delete', allMasters: true });
+  const angle = (s) => s.tools.edit([{ op: 'setTreatmentParams', args: { id: s.layer.treatments[0].id, set: { angle: 10 } } }], { why: 'The agent turns the hatch' });
+  const all = (s) => s.canvas.setAllMasters(true);
+  const placed = (s) => { s.tools.edit([{ op: 'addComponent', args: { base: 'o', transform: [1, 0, 0, 1, 900, 0] } }], { why: 'Place o' }); s.canvas.setSelection([s.layer.components.at(-1).id]); };
+  /** Sets kerning in Light: o for the pair n o, v for o v and n for v n. */
+  const kernAs = (to) => `(s) => s.tools.edit(${JSON.stringify(Object.entries(to).map(([k, value]) => ({ op: 'setKerningPair', args: { first: { o: 'n', v: 'o', n: 'v' }[k], second: k, value, masters: ['m-light'] } })))}, { why: 'The agent kerns' })`;
+  const trio = (s) => s.tools.edit([['n', 'o', -10], ['o', 'v', -40], ['v', 'n', 20]].map(([first, second, value]) => ({ op: 'setKerningPair', args: { first, second, value, masters: ['m-light'] } })), { why: 'Kern' });
+  const byValue = async (s) => { trio(s); await new Promise((r) => setTimeout(r, 60)); document.querySelector('[data-sort="value"]').click(); };
+  const even = (s) => s.tools.edit([{ op: 'setKerningPair', args: { first: 'n', second: 'o', value: -10, masters: ['m-light', 'm-bold'] } }], { why: 'Kern' });
+  const inV = (s) => s.tools.edit([{ op: 'moveNodes', args: { ids: ['n2'], dx: 5, dy: 0 } }], { glyph: 'v', why: 'The agent moves a node of v' });
+  const otherCut = (s) => s.tools.edit([{ op: 'setTreatmentParams', args: { id: s.layer.treatments[1].id, set: { weight: 9 } } }], { why: 'The agent changes the other cut' });
+  const stay = () => {}, next = (s) => s.canvas.setSelection(['n4']);
+  /** @type {[string, string | null, Function, string, (string | Function)[], Record<string, unknown>, string?][]} */
+  const again = [
+    ['kerning put back, then another master', 'kerning', kern, K, ['-77', '-10', '[blur]', bold, '-50', '[Enter]'], { 'm-bold n o': -50 }],
+    ['kerning reset by another master', 'kerning', kern, K, ['-77', bold, '-50', '[Enter]'], { 'm-bold n o': -50 }],
+    ['kerning reset by another master, then left', 'kerning', kern, K, ['-77', bold, '[Tab]'], {}],
+    ['kerning put back, then another font', 'kerning', kern, K, ['-77', '-10', '[blur]', font, '-50', '[Enter]'], { 'm-light n o': -50 }],
+    ['kerning of a row that went, then another pair', 'kerning', lone, K, ['-77', bold, '-33', '[Enter]'], { 'm-light n o': -77, 'm-bold n v': -33 }, P],
+    ['Info put back, then another node', null, point, X, ['777', '80', '[blur]', next, '555', '[Enter]'], { 'n/m-light/n4': 555 }],
+    ['width put back, then another master', null, two, W, ['333', '200', '[blur]', bold, '300', '[Enter]'], { 'n/m-bold/n2': 'moved', 'n/m-bold/n7': 'moved' }],
+    ['width typed over in another master', null, two, W, ['333', bold, '300', '[Enter]'], { 'n/m-bold/n2': 'moved', 'n/m-bold/n7': 'moved' }],
+    ['width as it was before an undo', null, wider, W, ['300', undo, '250', '[Enter]'], { 'n/m-light/n2': 'moved', 'n/m-light/n7': 'moved' }],
+    // Selection and Info agree (#954, #955): an edit elsewhere keeps the value waiting, a blank or a lone minus is no value.
+    ...[['Info', null, X], ['Selection', 'selection', X.replace('#info [data-info-selection]', '#inspector')]].flatMap(([w, pane, field]) => [
+      [`${w}, another node moved meanwhile`, pane, point, field, ['777', away, '[blur]'], { 'n/m-light/n2': 777, 'n/m-light/n4': 'moved' }],
+      [`${w}, the same coordinate moved meanwhile`, pane, point, field, ['777', move, '[Tab]'], { 'n/m-light/n2': 85 }],
+      [`${w}, All masters turned on meanwhile`, pane, point, field, ['777', all, '[Tab]'], { 'n/m-light/n2': 777, 'n/m-bold/n2': 'moved' }],
+      ...['', '-'].flatMap((text) => [[`${w}, "${text}" writes nothing`, pane, point, field, [text, '[Tab]'], {}], [`${w}, "${text}" brings the value back`, pane, point, field, [text, '[Tab]'], { shows: '80' }]]),
+      [`${w}, a component's x left blank`, pane, placed, field, ['', '[Tab]'], { shows: '900' }],
+    ]),
+    // Kerning and the cuts keep a waiting value too (#961), its row, text and focus with their pair wherever the sort puts it.
+    ...[['a node', away, { 'n/m-light/n4': 'moved' }], ['another glyph', inV, { 'v/m-light/n2': 'moved' }], ['another pair', kernAs({ v: -5 }), { 'm-light o v': -5 }]].flatMap(([w, edit, also]) => [
+      [`kerning, ${w} edited meanwhile`, 'kerning', trio, K, ['33', edit, '[Tab]'], { 'm-light n o': 33, ...also }],
+      [`cut, ${w} edited meanwhile`, 'treatments', async (s) => { await fills(s); trio(s); }, A, ['33', edit, '[Tab]'], { proposal: 1 }],
+    ]),
+    ['cut, the other cut edited meanwhile', 'treatments', fills, A, ['33', otherCut, '[Tab]'], { proposal: 1 }],
+    ...[['down', { v: 50 }], ['up', { n: -50 }], ['both ways', { v: 50, n: -50 }]].map(([w, to]) => [`kerning by value, other pairs moved ${w}`, 'kerning', byValue, K, ['33', kernAs(to), '[4]', '[Enter]'], { 'm-light n o': 334, ...(to.v && { 'm-light o v': to.v }), ...(to.n && { 'm-light v n': to.n }) }]),
+    ['kerning, the same pair edited meanwhile', 'kerning', trio, K, ['33', kernAs({ o: -15 }), '[Tab]'], { 'm-light n o': -15 }],
+    ['kerning, a master with the same value', 'kerning', even, K, ['33', bold, '[Tab]'], {}],
+    ['kerning, a master with the same value shows it', 'kerning', even, K, ['33', bold], { shows: '-10' }],
+    ['kerning, another font shows its value', 'kerning', trio, K, ['33', font], { shows: '-10' }],
+    ['cut, its parameter edited meanwhile', 'treatments', fills, A, ['33', angle, '[Tab]'], { proposal: 0 }],
+    ...[['Info', null, point, X, '80.4', '80'], ['Info', null, point, X, '79.6', '80'], ['kerning', 'kerning', kern, K, '-10.0', '-10'], ['width', null, two, W, '200.4', '200'], ['cut', 'treatments', fills, A, '999', '0']]
+      .map(([w, pane, first, field, text, shows]) => [`${w}, ${text} entered shows what holds`, pane, first, field, [text, '[Enter]'], { shows }]),
+    ['cut put back, then another cut', 'treatments', fills, A, ['33', '0', '[blur]', nextCut, '8', '[Enter]'], { proposal: 1 }, A.replace('angle', 'weight')],
+    ...[['let go', stay, 1], ['another glyph', toV, 0], ['another master', bold, 0], ['another font', font, 0], ['the component deleted', unplace, 0]].map(([w, leave, n]) => [`slider, ${w}`, null, smart, S, ['[down]', leave, '[up]'], { sliders: n }]),
+  ];
+  for (const [what, pane, prepare, field, steps, want, then] of again) {
+    await page.goto(url);
+    await page.waitForFunction(() => window.stemma?.session);
+    if (pane) await openPane(page, pane);
+    const helpers = `const trio = ${trio}, fills = ${fills};`, act = (fn) => page.evaluate(`(async () => { ${helpers} await (${fn})(window.stemma.session); })()`);
+    await act(prepare);
+    await page.waitForTimeout(60);
+    const before = await now(), sets = () => page.evaluate(() => window.stemma.session.state.undoStack.filter((e) => e.label.startsWith('Set Tall')).length);
+    let into = field;
+    for (const step of steps) {
+      if (typeof step === 'function' || step.startsWith('(s)')) { await act(step); if (then) into = then; }
+      else if (step === '[blur]') await page.evaluate(() => document.activeElement?.blur());
+      else if (/^\[(Enter|Tab|\d)\]$/.test(step)) await page.keyboard.press(step.slice(1, -1));
+      else if (step === '[up]') await page.mouse.up();
+      else if (step === '[down]') { const b = await page.locator(field).boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.mouse.move(b.x + b.width / 4, b.y + b.height / 2, { steps: 3 }); }
+      else { await page.locator(into).click(); await page.keyboard.press('ControlOrMeta+a'); await (step ? page.keyboard.type(step) : page.keyboard.press('Backspace')); }
+      await page.waitForTimeout(60);
+    }
+    const after = await now();
+    const keys = Object.keys(after.at).filter((k) => before.at[k] !== after.at[k]);
+    const got = 'shows' in want ? { shows: await page.locator(field).inputValue() } : 'sliders' in want ? { sliders: await sets() } : 'proposal' in want ? { proposal: keys.filter((k) => typeof after.at[k] === 'string').length } : Object.fromEntries(keys.map((k) => [k, want[k] === 'moved' ? 'moved' : after.at[k]]));
+    const same = (o) => JSON.stringify(Object.entries(o).sort());
+    check(same(got) === same(want) && !errors.length, `a value typed again: ${what}`, JSON.stringify({ got, want, errors }));
+    errors.length = 0;
+  }
+  await page.close();
+}
 
 async function run(browser, scheme) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
@@ -552,6 +798,7 @@ async function run(browser, scheme) {
   const tabbed = await page.waitForFunction(() => document.activeElement?.matches?.('#inspector input[data-axis="y"]'), null, { timeout: 2000 }).then(() => true, () => false);
   check(tabbed, `${scheme}: Tab from x after a commit lands in y, not on the canvas`);
   await page.evaluate(() => document.activeElement?.blur());
+  await typedAndLeft(page, scheme, nodeId);
   await page.click('#inspector [data-node-type="smooth"]');
   // Smooth between a line and a curve is stored as tangent, and shows as Smooth.
   await page.waitForFunction((id) => /smooth|tangent/.test(window.stemma.session.layer.paths[0].points.find((q) => q.id === id).nodeType), nodeId, { timeout: 2000 }).catch(() => {});
@@ -780,7 +1027,7 @@ async function keyLabels(browser, platform, cmd) {
 
 (async () => {
   const browser = await chromium.launch();
-  try { for (const scheme of ['light', 'dark']) await run(browser, scheme); await keyLabels(browser, 'MacIntel', true); await keyLabels(browser, 'Win32', false); } finally { await browser.close(); }
+  try { for (const scheme of ['light', 'dark']) await run(browser, scheme); await typedElsewhere(browser); await keyLabels(browser, 'MacIntel', true); await keyLabels(browser, 'Win32', false); } finally { await browser.close(); }
   if (failed) { console.error(`${failed} failure(s)`); process.exit(1); }
   console.log('panels smoke passed');
 })();

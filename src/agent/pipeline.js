@@ -16,49 +16,28 @@
 // `$_` and the sets algebra makes live for the line only, so two lines at once never read each other's; a
 // find stage keeps its own $c handle, so its highlight stays. `|` and `;` separate stages only with a space on each side.
 //
-// Splitting happens only outside quotes and brackets and before the first lone -- (the why), so whys,
+// Splitting happens only outside quotes and brackets and before the first lone -- outside quotes (the why), so whys,
 // proof text and JSON keep their pipes and semicolons.
 
 import { commandSpec, COMMAND_SPECS } from './commandSpecs.js';
 import { ALGEBRA } from '../tools/modelTools.js';
-import { LINE_END } from '../core/words.js';
+import { LINE_END, hideQuoted } from '../core/words.js';
 import { callerLabel } from '../core/policy.js';
 import { asksDesigner } from './commitTools.js';
 
-/**
- * Walk a line outside quotes and brackets, calling visit(i, depth) at each other character until it
- * returns true; the index it stopped at, or the line's length. A quote opens only at the start of a
- * word (Kim's is a word); a quote with no partner is an ordinary character. quoted(open, close) is
- * told of each quoted run it steps over.
- * @param {string} text @param {(i: number, depth: number) => boolean | void} visit
- */
-function walk(text, visit, quoted = (/** @type {number} */ open, /** @type {number} */ close) => {}) {
-  let depth = 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if ((c === '"' || c === "'") && (i === 0 || /[\s=(,[{]/.test(text[i - 1]))) {
-      const end = text.indexOf(c, i + 1);
-      if (end > 0) { quoted(i, end); i = end; continue; }
-    }
-    if (c === '[' || c === '{' || c === '(') depth++;
-    else if ((c === ']' || c === '}' || c === ')') && depth > 0) depth--;
-    else if (visit(i, depth)) return i;
-  }
-  return text.length;
-}
-
-/** Whether a lone -- (the why) starts at i. @param {string} text @param {number} i */
-const whyAt = (text, i) => text.startsWith('--', i) && /\s/.test(text[i - 1] ?? ' ') && /^--(\s|$)/.test(text.slice(i));
+/** Where the first lone -- outside quotes starts, or -1. @param {string} hidden the line as hideQuoted fills it in */
+const whyAt = (hidden) => { const m = /(^|\s)--(?=\s|$)/.exec(hidden); return m ? m.index + m[1].length : -1; };
 
 /**
- * The words before the first lone `--` outside quotes and brackets, and the why after it ('' when there is none).
+ * The words before the first lone `--` outside quotes, and the why after it ('' when there is none). Every reader of
+ * a line splits it here. A bracket hides nothing: a( -- why :) has a why.
  * @param {string} text
  * @returns {{ body: string, why: string, has: boolean }}
  */
 export function splitWhy(text) {
-  const at = walk(text, (i, depth) => depth === 0 && whyAt(text, i));
-  if (at >= text.length) return { body: text, why: '', has: false };
-  return { body: text.slice(0, at).replace(/\s+$/, ''), why: text.slice(at + 2).trim(), has: true };
+  const at = whyAt(hideQuoted(text));
+  if (at < 0) return { body: text, why: '', has: false };
+  return { body: text.slice(0, at).trimEnd(), why: text.slice(at + 2).trim(), has: true };
 }
 
 /**
@@ -68,17 +47,21 @@ export function splitWhy(text) {
  * @returns {string[]}
  */
 export function splitTop(text, ch) {
+  const hidden = hideQuoted(text), why = whyAt(hidden);
   const parts = [];
-  let start = 0;
-  walk(text, (i, depth) => {
-    if (depth !== 0) return false;
-    if (whyAt(text, i)) return true;
-    if (text[i] === ch && /\s/.test(text[i - 1] ?? '') && /\s/.test(text[i + 1] ?? '')) { parts.push(text.slice(start, i).trim()); start = i + 1; }
-    return false;
-  });
+  let start = 0, depth = 0;
+  for (let i = 0; i < (why < 0 ? text.length : why); i++) {
+    const c = hidden[i];
+    if (c === '[' || c === '{' || c === '(') depth++;
+    else if ((c === ']' || c === '}' || c === ')') && depth > 0) depth--;
+    else if (depth === 0 && c === ch && /\s/.test(text[i - 1] ?? '') && /\s/.test(text[i + 1] ?? '')) { parts.push(text.slice(start, i).trim()); start = i + 1; }
+  }
   parts.push(text.slice(start).trim());
   return parts;
 }
+
+/** The quoted runs of a line that hideQuoted filled in; split on it, every other piece is one. */
+const QUOTED = /("x*"|'x*')/;
 
 /**
  * Replace each set expression in a command's words ($a & $b, $a + $b, $a - $b, read left to right) with a
@@ -91,13 +74,12 @@ export function splitTop(text, ch) {
 export function expandSetAlgebra(sets, rest, nextName) {
   const { body } = splitWhy(rest);
   const made = [];
-  // Only outside quoted runs, found as walk finds them: a quoted word is a value as typed.
-  const pieces = [];
-  let from = 0;
-  walk(body, () => false, (open, close) => { pieces.push(body.slice(from, open), body.slice(open, close + 1)); from = close + 1; });
-  pieces.push(body.slice(from));
-  for (let k = 0; k < pieces.length; k += 2) {
-    pieces[k] = pieces[k].replace(new RegExp(ALGEBRA, 'g'), (expr) => {
+  // Only outside quotes: a quoted word is a value as typed.
+  const out = hideQuoted(body).split(QUOTED);
+  for (let k = 0, at = 0; k < out.length; k++) {
+    const piece = body.slice(at, at + out[k].length);
+    at += piece.length;
+    out[k] = k % 2 ? piece : piece.replace(new RegExp(ALGEBRA, 'g'), (expr) => {
       const words = expr.trim().split(/\s+/);
       const get = (/** @type {string} */ h) => {
         const set = sets.get(h);
@@ -117,7 +99,7 @@ export function expandSetAlgebra(sets, rest, nextName) {
     });
   }
   if (!made.length) return { rest, made };
-  return { rest: pieces.join('') + rest.slice(body.length), made };
+  return { rest: out.join('') + rest.slice(body.length), made };
 }
 
 /** Put flags before the why of a stage's words. @param {string} rest @param {string} flags */
@@ -148,9 +130,7 @@ export function commandParts(text, ch) {
 export function runsAsOne(line) {
   if (LINE_END.test(line) || line.trimStart().startsWith('#') || commandParts(line, ';') || commandParts(line, '|')) return false;
   const { body } = splitWhy(line);
-  let bare = '', from = 0;
-  walk(body, () => false, (open, close) => { bare += `${body.slice(from, open)} '' `; from = close + 1; });
-  return !ALGEBRA.test(bare + body.slice(from));
+  return !hideQuoted(body).split(QUOTED).some((piece, k) => k % 2 === 0 && ALGEBRA.test(piece));
 }
 
 /** Whether words name a set handle ($_ or any other), outside quotes and the why. @param {string} rest */
@@ -204,7 +184,7 @@ export async function runPipeline(session, stages, run, { by = 'person', changed
   });
   const editAt = parsed.findIndex((p) => p.spec.effect === 'edit');
   const edits = parsed.filter((p) => p.spec.effect === 'edit');
-  if (edits.length > 1) throw new Error(`One edit per pipeline: this one has ${edits.map((p) => p.cmd).join(' and ')}. Run each edit on its own line, or join the lines with ;.`);
+  if (edits.length > 1) throw new Error(`One edit per pipeline: this one has ${edits.map((p) => p.cmd).join(' and ')}. ${asksDesigner(by) ? 'Run each edit in a call of its own' : 'Run each edit on its own line, or join the lines with ;'}.`);
   const checkAt = parsed.findIndex((p, i) => p.cmd === 'check' && editAt >= 0 && i > editAt);
   // Checked before anything runs, so a refused stage never leaves an earlier one done.
   // Whether a set flows into each stage: only a find makes one; an edit passes on what it read.

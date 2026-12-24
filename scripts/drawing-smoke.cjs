@@ -9,7 +9,7 @@
 // at the pointer; Cmd-C and Cmd-V paste a whole path into another glyph in every
 // master; Cmd-Shift-O proposes a union of the selected paths only (Cmd-Option-Shift-O the same, as in Glyphs; ⌘K's Union in this master only for one master); the tension
 // slider previews, commits once and Escape restores; an anchor drags and
-// nudges with moveAnchor; the Glyphs keys (Cmd-1 and Cmd-2 pick a master, Delete
+// nudges with moveAnchor, and a drag whose release is never reported ends once, where it was; the Glyphs keys (Cmd-1 and Cmd-2 pick a master, Delete
 // retracts selected handles, Option and Space during a Pen drag) do what Glyphs
 // does. No page errors.
 
@@ -74,6 +74,8 @@ const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
   await page.keyboard.press('Enter');
   const cont = await page.evaluate((id) => { const q = window.stemma.session.layer.paths.find((r) => r.id === id); return q && { closed: q.closed, n: q.points.length }; }, open.id);
   check(cont && cont.n === 3 && !cont.closed, 'clicking an open end continues that path');
+  const frames = () => page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); }));
+  await frames(); // the outline is drawn in the frame after the key
   const fill = await page.evaluate((id) => {
     const f = document.querySelectorAll('#outline .outline-fill');
     const d = f[0]?.getAttribute('d') ?? '';
@@ -172,6 +174,30 @@ const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
   await page.keyboard.press('v');
   void d2;
 
+  // A drag of the slider that something takes away keeps its value, for its own curve in its own master (issue #968).
+  for (const [name, away] of Object.entries({
+    'Bold with the same handle selected': (h) => { const { canvas, font } = window.stemma.session; canvas.setMaster(font.masters[1].id); canvas.setSelection([h]); },
+    Proof: () => window.stemma.session.canvas.setScene('proof'),
+    Split: () => window.stemma.session.canvas.setSplit('letter'),
+  })) {
+    const was = await page.evaluate((h) => { const s = window.stemma.session; s.canvas.setSelection([h]); return { glyph: s.state.glyph, master: s.state.master, undo: s.state.undoStack.length, others: JSON.stringify(s.font.glyphs[s.state.glyph].layers[s.font.masters[1].id]) }; }, h);
+    await page.waitForTimeout(150);
+    const slider = await page.locator('#tension-control input').boundingBox(), y = slider.y + slider.height / 2;
+    await page.mouse.move(slider.x + slider.width * 0.5, y); await page.mouse.down(); await page.mouse.move(slider.x + slider.width * 0.6, y, { steps: 3 });
+    const shown = await page.evaluate(() => { const { state } = window.stemma.session; return JSON.stringify(state.preview.data.layers[state.master].paths.map((p) => p.points.map((q) => [Math.round(q.x), Math.round(q.y)]))); });
+    await page.evaluate(([f, h]) => (0, eval)(f)(h), [`(${away})`, h]);
+    await page.waitForTimeout(150);
+    await page.mouse.move(slider.x + slider.width * 0.9, y, { steps: 3 }); await page.mouse.up();
+    await page.waitForTimeout(100);
+    const got = await page.evaluate((was) => {
+      const s = window.stemma.session, { layers } = s.font.glyphs[was.glyph];
+      return { mine: JSON.stringify(layers[was.master].paths.map((p) => p.points.map((q) => [q.x, q.y]))), others: JSON.stringify(layers[s.font.masters[1].id]), undo: s.state.undoStack.length - was.undo };
+    }, was);
+    check(got.mine === shown && got.others === was.others && got.undo === 1, `a slider's drag with ${name} brought up ends with the value it had, where it began`);
+    await page.evaluate((was) => { const s = window.stemma.session; while (s.state.undoStack.length > was.undo) s.tools.history('undo'); s.canvas.setSplit(null); s.canvas.setScene('letter'); s.canvas.setMaster(was.master); }, was);
+    await page.waitForTimeout(150);
+  }
+
   // ---- Drag an anchor with the pointer: one moveAnchor step in this master
   await page.evaluate(() => { const s = window.stemma.session; s.canvas.setGlyph('n'); s.tools.edit([{ op: 'addAnchor', args: { name: 'top', x: 250, y: 760 } }], { why: 'anchor' }); s.canvas.setSelection([]); });
   await page.waitForTimeout(100);
@@ -182,6 +208,41 @@ const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
   check(anc.x === 270 && anc.sel && await undoDepth() === d3 + 1, `dragging an anchor moves it as one undo step and keeps it selected (x ${anc.x})`);
   await page.keyboard.press('ArrowRight');
   check(await page.evaluate(() => Math.round(window.stemma.session.layer.anchors.find((x) => x.name === 'top').x)) === 271, 'an arrow nudges the selected anchor');
+
+  // ---- A release the browser never reports (issue #754): the mouse goes on with no button down, and no pointerup came
+  await page.waitForTimeout(400); // past a double click's time since the last press
+  const cdp = await page.context().newCDPSession(page);
+  const mouse = (type, x, y, buttons) => cdp.send('Input.dispatchMouseEvent', { type, x, y, buttons, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 });
+  const top = () => page.evaluate(() => { const { layer, state } = window.stemma.session; return `${Math.round(layer.anchors.find((x) => x.name === 'top').x)}, preview ${!!state.preview}`; });
+  const d3b = await undoDepth(), a0 = await screen(271, 760), a1 = await screen(291, 760);
+  const pane = await page.evaluate(() => { const x = document.getElementById('stage').getBoundingClientRect().left - 60; return { x, off: !document.elementFromPoint(x, 400).closest('.stage') }; });
+  await mouse('mouseMoved', a0.x, a0.y, 0); await mouse('mousePressed', a0.x, a0.y, 1); await mouse('mouseMoved', a1.x, a1.y, 1);
+  const during = await top();
+  await mouse('mouseMoved', a1.x + 50, a1.y, 0);
+  const lostAt = `${await top()}, ${await undoDepth() - d3b} step`;
+  await mouse('mouseMoved', pane.x, 400, 0); await mouse('mousePressed', pane.x, 400, 1); await mouse('mouseMoved', a1.x + 80, a1.y, 1); await mouse('mouseReleased', a1.x + 80, a1.y, 0);
+  const later = `${await top()}, ${await undoDepth() - d3b} step`;
+  check(pane.off && during === '291, preview true' && lostAt === '291, preview false, 1 step' && later === lostAt, `a drag whose release is never reported ends once, where it was, and a press on a pane let go over the canvas adds nothing (${during}; ${lostAt}; ${later})`);
+  await page.evaluate(() => window.stemma.session.tools.history('undo'));
+  await page.waitForTimeout(400);
+  // A second button pressed and let go in the middle of a drag: Chromium drops the capture then, with the first still down.
+  const d3c = await undoDepth();
+  await page.mouse.move(a0.x, a0.y); await page.mouse.down(); await page.mouse.move((a0.x + a1.x) / 2, a0.y);
+  await page.mouse.down({ button: 'middle' }); await page.mouse.up({ button: 'middle' }); await page.mouse.move(a1.x, a1.y); await page.mouse.up();
+  const both = `${await top()}, ${await undoDepth() - d3c} step`;
+  check(both === '291, preview false, 1 step', `a second button that comes and goes leaves a drag going (${both})`);
+  // Cmd-Z in a drag, held or lost, takes back the step before it, and that step can be redone.
+  for (const buttons of [1, 0]) {
+    await page.waitForTimeout(400);
+    await mouse('mouseMoved', a1.x, a1.y, 0); await mouse('mousePressed', a1.x, a1.y, 1); await mouse('mouseMoved', a1.x + 30, a1.y, 1);
+    await page.keyboard.press(`${mod}+z`);
+    await mouse('mouseMoved', a1.x + 60, a1.y, buttons); await mouse('mouseReleased', a1.x + 60, a1.y, 0);
+    const undone = await top();
+    await page.keyboard.press(`${mod}+Shift+z`);
+    const redone = await top();
+    check(undone === '271, preview false' && redone === '291, preview false', `Cmd-Z in a drag ${buttons ? 'still held' : 'whose release was lost'} drops it, and redo brings back what it took (${undone}; ${redone})`);
+  }
+  await page.evaluate(() => window.stemma.session.tools.history('undo'));
 
   // ---- Bounds and resize: the drawn square from the Pen, 200 wide, to 100 around its left edge
   await page.evaluate(() => { const s = window.stemma.session; const q = s.layer.paths.find((p) => p.closed && p.points.length === 4 && p.points.every((r) => r.y >= 600)); s.canvas.setSelection(q.points.map((r) => r.id)); });

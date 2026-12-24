@@ -848,3 +848,169 @@ test('what a CI run may still change lives in its session only: a saved sample, 
   await assert.rejects(host.run('save'), /CI may not save the project/);
   assert.deepEqual(await snapshot(folder), files);
 });
+
+test('an instance with no place fails a CI export, which writes nothing and names it; a proposal names it too (#928)', async () => {
+  const repo = await tempDir('stemma-ci-no-place-');
+  const font = createSampleFont();
+  const at = (/** @type {string} */ styleName, /** @type {number} */ user) => ({ id: styleName, styleName, attrs: {}, extra: [], location: { wght: { user } } });
+  font.designspace = { axes: [{ id: 'axis1', tag: 'wght', name: 'Weight', minimum: 300, default: 300, maximum: 700, inner: '' }], instances: [at('Mid', 500), at('Wide', NaN)], extra: [], extraSources: [] };
+  await saveProject(createNodeFS(repo), font);
+  const folder = join(repo, 'StemmaTest.stemma'), why = 'Instance Wide has a place on Weight (wght) that is not a number, so it is not exported.';
+  for (const line of ['export otf', 'export variable', 'export ttf --only Wide']) {
+    const ci = spawnSync(process.execPath, [BIN, folder, '--ci', '--json', '--out', join(repo, 'dist-ci'), '-e', line], { encoding: 'utf8' });
+    assert.equal(ci.status, 1, ci.stdout);
+    assert.ok(JSON.parse(ci.stdout.trim()).error.includes(why), ci.stdout);
+    assert.ok(!existsSync(join(repo, 'dist-ci')), 'no font is written');
+  }
+  // A font it is not part of is whole without it.
+  const host = await openHost({ folder, caller: 'ci', out: join(repo, 'dist-ci') });
+  for (const line of ['export otf --only Mid', 'export otf --masters']) await host.run(line);
+  assert.equal(host.exported.length, 2);
+  // Anyone else gets the others, and a proposal says it before anything is built.
+  const shell = await openHost({ folder, caller: 'shell', out: join(repo, 'dist') });
+  for (const line of ['export otf --propose', 'export variable --propose']) assert.ok(JSON.stringify(await shell.run(line)).includes(why), line);
+  await shell.run('export otf');
+  assert.equal(shell.exported.length, 1);
+});
+
+/** The date stands still, so two builds of one font are the same bytes. */
+const SAME_DATE = ['--import', 'data:text/javascript,Date.now=()=>17e11'];
+
+/**
+ * A repository whose font has one of its files changed by hand, and its lines run by the binary.
+ * @param {(text: string) => string} change of the designspace @param {{ font?: any, glyph?: (text: string) => string }} [more] glyph: a change of Bold's n
+ */
+async function handChanged(change, { font = createSampleFont(), glyph } = {}) {
+  const repo = await tempDir('stemma-ci-hand-');
+  await saveProject(createNodeFS(repo), font);
+  const folder = join(repo, 'StemmaTest.stemma'), sources = join(folder, 'sources');
+  const files = /** @type {[string, (text: string) => string][]} */ ([[join(sources, 'StemmaTest.designspace'), change], ...(glyph ? [[join(sources, 'StemmaTest-Bold.ufo', 'glyphs', 'n.glif'), glyph]] : [])]);
+  for (const [file, edit] of files) await writeFile(file, edit(await readFile(file, 'utf8')));
+  /** @param {string} out @param {string[]} args */
+  const run = (out, ...args) => {
+    const r = spawnSync(process.execPath, [...SAME_DATE, BIN, folder, '--json', '--out', join(repo, out), ...args], { encoding: 'utf8' });
+    return { status: r.status, stderr: r.stderr, said: r.stdout.trim().split('\n').map((l) => JSON.parse(l)).at(-1), wrote: existsSync(join(repo, out)) };
+  };
+  /** A CI run of one line that must fail, say each of these and write nothing. @param {string} line @param {...string} why */
+  const fails = (line, ...why) => {
+    const r = run('dist-fails', '--ci', '-e', line);
+    assert.equal(r.status, 1, `${line}: ${JSON.stringify(r.said)}`);
+    for (const w of why) assert.ok(r.said.error.includes(w), `${line}: ${r.said.error}`);
+    assert.ok(!r.wrote, `${line} writes nothing`);
+  };
+  /** A line that passes, for CI and for the shell alike, with the same bytes from both. @param {string} line */
+  const passes = async (line) => {
+    const name = line.replace(/\W+/g, '-'), ci = run(`ci${name}`, '--ci', '-e', line), shell = run(`shell${name}`, '-e', line);
+    assert.deepEqual([ci.status, shell.status], [0, 0], `${line}: ${JSON.stringify([ci.said, shell.said])}`);
+    assert.ok(ci.wrote);
+    assert.deepEqual(await snapshot(join(repo, `ci${name}`)), await snapshot(join(repo, `shell${name}`)), line);
+  };
+  return { repo, folder, run, fails, passes };
+}
+/** @param {string} xml */
+const intoDesignspace = (xml) => (/** @type {string} */ t) => t.replace('</designspace>', `${xml}</designspace>`);
+/** Mid at 500 and Wide as given. @param {string} attrs @param {string} location */
+const midAndWide = (attrs, location) => intoDesignspace(`<instances><instance name="Mid" stylename="Mid"><location><dimension name="Weight" uservalue="500"/></location></instance><instance name="Wide" stylename="Wide"${attrs}>${location}</instance></instances>`);
+const minimumOf = (/** @type {string} */ v) => (/** @type {string} */ t) => t.replace(/ minimum="[^"]*"/, v === '-' ? '' : ` minimum="${v}"`);
+const NOT_READ = 'something in the font\'s files cannot be read, and CI fails an export of such a font, so nothing was written.';
+
+test('an instance Stemma keeps only as written fails a CI export that would have it, and is named (#937)', async () => {
+  for (const [i, [attrs, location, why]] of [
+    [' location="Text"', '', 'placed by the location label Text'],
+    ['', '<location><dimension name="Weight" xvalue="500" yvalue="400"/></location>', 'a yvalue (anisotropic location)'],
+    ['', '<location><dimension name="Gone" xvalue="500"/></location>', 'a dimension Gone that names no axis'],
+  ].entries()) {
+    const { run, fails, passes } = await handChanged(midAndWide(attrs, location));
+    const line = `Instance Wide uses ${why}, which Stemma does not read yet, so it is not exported.`;
+    for (const format of i ? ['otf'] : ['otf', 'variable', 'glyphs']) fails(`export ${format}`, `export ${format}: CI fails an export that is not whole, so nothing was written. ${line} Give it a place`);
+    if (i) continue;
+    // The fonts it is not among are whole, and the copies of the files have it.
+    for (const asked of ['export otf --only Mid', 'export otf --masters', 'export ufo', 'export zip']) await passes(asked);
+    // Anyone else is told once, in a note.
+    const shell = run('shell', '-e', 'export otf');
+    assert.equal(shell.status, 0);
+    assert.deepEqual([...shell.said.result.notes, ...shell.said.result.written].filter((n) => n.includes('Wide')), [line]);
+  }
+});
+
+test('a number the opening could not read fails a CI export of what is built from it, with the opening\'s own line (#937)', async () => {
+  const axis = 'the Weight axis: its minimum';
+  for (const [value, why] of [['NaN', `${axis} was NaN, which is not a number a font can hold, and is now 300`], ['3OO', `${axis} was 3OO`], ['', `${axis} was empty`], ['-', `${axis} has no value in the file, so it is now 300`]]) {
+    const { run, fails, passes } = await handChanged(minimumOf(value));
+    for (const line of value === '3OO' ? ['export otf', 'export ttf --only Bold', 'export otf --masters', 'export variable', 'export glyphs', 'export glyphspackage'] : ['export otf']) fails(line, NOT_READ, why);
+    if (value !== '3OO') continue;
+    assert.ok(run('said', '--ci', '-e', 'check all').stderr.includes(why), 'the opening says the same');
+    for (const line of ['export ufo', 'export zip']) await passes(line); // the file's own text, 3OO and all
+    assert.equal(run('shell', '-e', 'export otf').status, 0);
+  }
+  // A number of a glyph counts too, and one kept as written with nothing in its place.
+  const glyph = await handChanged((t) => t, { glyph: (t) => t.replace(/ x="\d+"/, ' x="1e999"') });
+  glyph.fails('export otf', NOT_READ, 'was 1e999 and is now 0');
+  const rule = await handChanged(intoDesignspace('<rules><rule name="R"><condition name="Weight" maximum="6OO"/><sub name="n" with="o"/></rule></rules>'));
+  // Only an instance's place is excepted where the fonts are asked for by name.
+  for (const line of ['export otf', 'export otf --only Bold']) rule.fails(line, NOT_READ, 'the maximum of its condition on Weight was 6OO');
+  // A plist of the wrong type is as good as lost (#935).
+  const list = await handChanged((t) => t);
+  await writeFile(join(list.folder, 'sources', 'StemmaTest-Bold.ufo', 'kerning.plist'), '<?xml version="1.0"?><plist version="1.0"><array><string>n</string></array></plist>');
+  list.fails('export otf', NOT_READ, 'kerning.plist holds a list, not a dictionary');
+  // Two are both named.
+  const two = await handChanged((t) => minimumOf('3OO')(t).replace(/ maximum="700"/, ' maximum="7OO"'));
+  two.fails('export otf', 'its minimum was 3OO', 'its maximum was 7OO', 'Mend them');
+});
+
+test('a UFO export that draws smart components out writes from the font, so a number that cannot be read fails it (#937)', async () => {
+  const repo = await tempDir('stemma-ci-smart-'), folder = join(repo, 'Smart.stemma'), glyphs = new URL('./fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url).pathname;
+  const run = (/** @type {string[]} */ ...args) => spawnSync(process.execPath, [BIN, folder, '--json', '--out', join(repo, 'dist'), ...args], { encoding: 'utf8' });
+  assert.equal(run('--from', glyphs).status, 0);
+  assert.equal(run('--ci', '-e', 'export ufo').status, 0);
+  await rm(join(repo, 'dist'), { recursive: true });
+  const sources = join(folder, 'sources'), ufo = (await readdir(sources)).find((f) => f.endsWith('.ufo')) ?? '', part = join(sources, ufo, 'glyphs', '_part.stem.glif');
+  await writeFile(part, (await readFile(part, 'utf8')).replace(/ x="-?\d+"/, ' x="1e999"'));
+  const bad = run('--ci', '-e', 'export ufo');
+  assert.equal(bad.status, 1, bad.stdout);
+  assert.ok(JSON.parse(bad.stdout).error.includes(NOT_READ), bad.stdout);
+  assert.ok(!existsSync(join(repo, 'dist')));
+});
+
+test('an instance with no readable place is judged as an instance; one that follows a master, as a number (#937)', async () => {
+  const bad = '<location><dimension name="Weight" xvalue="5OO"/></location>';
+  const alone = await handChanged(midAndWide('', bad));
+  alone.fails('export otf', 'Instance Wide has a place on Weight (wght) that is not a number');
+  alone.fails('export glyphs', NOT_READ, 'the instance Wide: its place on Weight was 5OO');
+  for (const line of ['export otf --only Mid', 'export otf --masters']) await alone.passes(line);
+  // The second of two dimensions for one axis gives the place, so nothing stands in for the first.
+  const twice = await handChanged(midAndWide('', bad.replace('</location>', '<dimension name="Weight" xvalue="600"/></location>')));
+  twice.fails('export otf', NOT_READ);
+  await twice.passes('export otf --only Wide');
+  const links = '<lib><dict><key>com.stemma.designspace</key><dict><key>links</key><dict><key>inst2</key><string>m-bold</string></dict></dict></dict></lib>';
+  const follows = await handChanged((t) => intoDesignspace(links)(midAndWide('', bad)(t)));
+  for (const line of ['export otf', 'export otf --only Mid']) follows.fails(line, NOT_READ, 'it has the place of Bold, the master it follows');
+});
+
+test('a sound font passes a CI export with the shell\'s bytes, and so does one whose default master is misnamed (#937)', async () => {
+  const sound = await handChanged(midAndWide('', '<location><dimension name="Weight" uservalue="600"/></location>'));
+  for (const line of ['export otf', 'export variable', 'export glyphs']) await sound.passes(line);
+  // Said on opening too, but no number of it is none.
+  const named = await handChanged(intoDesignspace('<lib><dict><key>com.stemma.designspace</key><dict><key>defaultMaster</key><string>m-gone</string></dict></dict></lib>'));
+  assert.match(named.run('said', '--ci', '-e', 'check all').stderr, /named m-gone/);
+  await named.passes('export otf');
+});
+
+test('a number that was mended and saved no longer fails an export as ci, in that session or in the next (#937)', async () => {
+  for (const [change, mend] of /** @type {[(text: string) => string, string][]} */ ([
+    [minimumOf('3OO'), 'edit setAxis axis=wght minimum=300 -- Mend'],
+    // Kept as written by a save until it is mended, so the opening's own list would still have it.
+    [(t) => t.replace(/<axis ([^>]*)\/>/, '<axis $1><map input="300" output="300"/><map input="5OO" output="500"/><map input="700" output="700"/></axis>'), 'edit setAxis axis=wght map=[[300,300],[500,500],[700,700]] -- Mend'],
+  ])) {
+    const { run, fails, passes } = await handChanged(change);
+    fails('export otf', NOT_READ);
+    const asCi = ['-e', '# by ci', '-e', 'export otf'];
+    const before = run('before', ...asCi);
+    assert.equal(before.status, 1, 'the mark runs the line as ci');
+    assert.ok(before.said.error.includes(NOT_READ) && !before.wrote);
+    const after = run('after', '-e', mend, '-e', 'save', ...asCi);
+    assert.equal(after.status, 0, JSON.stringify(after.said));
+    assert.ok(after.wrote);
+    await passes('export otf');
+  }
+});

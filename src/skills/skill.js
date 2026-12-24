@@ -176,11 +176,12 @@ function checkSkill({ meta, body }, { path = 'skill.md', strict = true, vocab = 
   if (triggers.length > LIMITS.triggers) say(`triggers has ${triggers.length} phrases; the limit is ${LIMITS.triggers}`, 'triggers');
   for (const t of triggers) if (t.length > LIMITS.trigger) say(`trigger "${t.slice(0, 30)}..." is longer than ${LIMITS.trigger} characters`, 'triggers', t);
 
-  const toolNames = modelTools.names();
+  const toolNames = modelTools.names().filter((n) => n !== 'command');
   const tools = list('tools');
   if (!tools.length) say(`tools needs at least one tool: ${toolNames.filter((n) => n !== 'skill').join(', ')}`, 'tools');
   for (const t of tools) {
     if (t === 'skill') say('tools: skill is always allowed; leave it out', 'tools', t);
+    else if (t === 'command') say('tools: a skill may not list command, which would run any command; list the tools its steps use', 'tools', t);
     else if (!toolNames.includes(t)) say(`tools: "${t}" is not a tool; tools are ${toolNames.filter((n) => n !== 'skill').join(', ')}`, 'tools', t);
   }
   const ops = list('ops');

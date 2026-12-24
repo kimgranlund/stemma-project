@@ -50,9 +50,9 @@ export function webAnnotationsOf(effect, writes = false) {
 }
 
 /**
- * Register every model tool on the page's manager. Returns the names registered; throws when the manager
+ * Register every model tool on the page's manager but the chat's own. Returns the names registered; throws when the manager
  * has no registerTool, so the page can say WebMCP is not available.
- * @param {{ manager: any, session: any, tools: { names: () => string[], definitions: (o?: { eagerInputStreaming?: boolean }) => { name: string, description: string, input_schema: object }[], effect: (n: string) => string | undefined, writes: (n: string) => boolean, dispatch: (session: any, name: string, input: any, o?: { by?: string }) => Promise<{ isError: boolean, content: unknown, cli: string | null }> }, signal?: AbortSignal }} options
+ * @param {{ manager: any, session: any, tools: { names: () => string[], definitions: (o?: { eagerInputStreaming?: boolean }) => { name: string, description: string, input_schema: object }[], effect: (n: string) => string | undefined, writes: (n: string) => boolean, chatOnly: (n: string) => boolean, dispatch: (session: any, name: string, input: any, o?: { by?: string }) => Promise<{ isError: boolean, content: unknown, cli: string | null }> }, signal?: AbortSignal }} options
  * @returns {Promise<string[]>}
  */
 export async function registerWebMcp({ manager, session, tools, signal }) {
@@ -67,6 +67,7 @@ export async function registerWebMcp({ manager, session, tools, signal }) {
   // The 14 December 2026 draft nests the words under naturalLanguageProperties; Chrome's model context takes them flat.
   const names = [];
   for (const d of tools.definitions({ eagerInputStreaming: false })) {
+    if (tools.chatOnly(d.name)) continue;
     const annotations = webAnnotationsOf(tools.effect(d.name), tools.writes(d.name));
     const words = { title: d.name, description: d.description, inputSchema: d.input_schema, outputSchema: WEBMCP_OUTPUT, annotations };
     const execute = (/** @type {any} */ input) => run(d.name, input);

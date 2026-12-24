@@ -21,8 +21,12 @@ import { setup } from './support/files.js';
 import { KINDS, LIGHT, listing } from './support/problemKinds.js';
 
 const BIN = new URL('../bin/stemma.mjs', import.meta.url).pathname;
-const ONE = '1 thing changed or left out on opening is now saved that way.';
-const TWO = '2 things changed or left out on opening are now saved that way.';
+const kept = (/** @type {number} */ n) => `${n === 1 ? '1 file is kept as it was' : `${n} files are kept as they were`} in originals/. Git ignores that folder; a cloud folder or an upload does not.`;
+const THING = '1 thing changed or left out on opening is now saved that way.';
+const ONE = `${THING} ${kept(1)}`;
+/** A font brought in: its own files are untouched, so nothing is kept. */
+const BROUGHT_IN = '2 things changed or left out on opening are now saved that way.';
+const TWO = `2 things changed or left out on opening are now saved that way. ${kept(1)}`;
 const WIDEN = 'edit setWidth width=640 -- Wider';
 const SKILL = '---\nname: slab-serifs\ndescription: Put slab serifs on the stems.\ntags: [serifPart]\ntriggers: ["slab serifs"]\ntools: [find]\n---\n1. Find the stems with find.\n';
 const CONTENTS = 'sources/StemmaTest-Light.ufo/glyphs/contents.plist';
@@ -87,7 +91,11 @@ for (const [what, counted, edits] of KINDS) {
     await run('new Other --discard');
     assert.equal((await run(`open ${id} --discard`)).problems.length, 1);
     await run('edit setWidth width=655 --all-masters -- Wider');
-    assert.equal((await run('save')).notice, counted ? ONE : undefined);
+    const { notice } = await run('save');
+    const originals = (await rootFS.list(base)).filter((p) => /\/originals\/[0-9a-f]{64}\./.test(p)).length;
+    // A curve that ends with one handle is written another way: lost, though what the open says of it is no loss.
+    assert.equal(originals > 0, counted || what === 'masters whose nodes differ', 'every counted one is a loss');
+    assert.equal(notice, counted ? `${THING} ${kept(originals)}` : originals ? `This save left out parts of 1 file that Stemma does not keep, such as comments. ${kept(1)}` : undefined);
     const [path] = Object.keys(put);
     const now = await rootFS.read(base + path);
     if (counted) assert.notEqual(now && new TextDecoder().decode(now), put[path], 'the file no longer says what it did');
@@ -100,7 +108,7 @@ for (const [what, counted, edits] of KINDS) {
   });
 }
 
-test('one in a file outside the UFOs is said by the first save that writes a source, though a save before it wrote that file', async () => {
+test('one in a file outside the UFOs is said by the save that writes that file and keeps the old one', async () => {
   for (const [file, bad] of [['settings/treatments.json', '{"treatment:ink-trap":{"depth":4},"inkTrap":{"depth":2}}'], ['proof/samples.json', '{bad']]) {
     const { run, rootFS, files } = setup();
     await run('save');
@@ -109,10 +117,10 @@ test('one in a file outside the UFOs is said by the first save that writes a sou
     await rootFS.write(path, bad);
     await run('new Other --discard');
     await run(`open ${id} --discard`);
-    assert.equal((await run('save')).notice, undefined, file);
+    assert.equal((await run('save')).notice, ONE, file);
     assert.notEqual(new TextDecoder().decode(await rootFS.read(path)), bad, `${file} was written`);
     await run(WIDEN);
-    assert.equal((await run('save')).notice, ONE, file);
+    assert.equal((await run('save')).notice, undefined, file);
   }
 });
 
@@ -156,11 +164,11 @@ test('a failed save says nothing and leaves it to the first that works', async (
 test('a save that writes none of the sources says nothing and leaves it to the first that does', async () => {
   const { run, store } = await openedWith(['lost0', 'lost1']);
   const { save } = store;
-  store.save = async (/** @type {any} */ args) => ({ ...(await save(args)), written: ['StemmaTest.stemma/cache/view.json'], removed: [] });
+  store.save = async (/** @type {any} */ args) => ({ ...(await save(args)), written: ['StemmaTest.stemma/cache/view.json'], removed: [], originals: null });
   assert.equal((await run('save')).notice, undefined);
   store.save = save;
   await run(WIDEN);
-  assert.equal((await run('save')).notice, TWO);
+  assert.equal((await run('save')).notice, BROUGHT_IN);
 });
 
 test('another project opened in the session has its own count, and the one before is not carried over', async () => {
@@ -177,10 +185,10 @@ test('another project opened in the session has its own count, and the one befor
   assert.equal((await run('save')).notice, TWO);
 });
 
-test('a copy says nothing: the source it was made from is as it was, and still says it when it is saved', async () => {
+test('a copy says it of its own files, and the source it was made from still says it when it is saved', async () => {
   const { run, id } = await openedWith(['lost0', 'lost1']);
   const copy = await run('save --as "A Copy"');
-  assert.equal(copy.notice, undefined);
+  assert.equal(copy.notice, TWO);
   assert.equal((await run('save')).notice, undefined);
   assert.equal((await run(`open ${id}`)).problems.length, 2);
   assert.equal((await run('save')).notice, TWO);
@@ -203,7 +211,7 @@ test('a checkpoint, an export and an accepted skill do not say it, and the next 
 test('it stands before the browser\'s own notice', async () => {
   const { run, store } = await openedWith(['lost0']);
   store.persisted = async () => false;
-  assert.match((await run('save')).notice, /^1 thing changed or left out on opening is now saved that way\. The browser has not agreed/);
+  assert.match((await run('save')).notice, /^1 thing changed or left out on opening is now saved that way\. 1 file is kept .* does not\. The browser has not agreed/);
 });
 
 test('with a linked folder it waits for the save that writes the folder', async () => {
@@ -243,7 +251,7 @@ test('a font brought in with --from: the folder is made without a word, and the 
   const { dir, folder } = await folderWith(t, ['lost0', 'lost1']);
   const r = spawnSync(process.execPath, [BIN, join(dir, 'Made.stemma'), '--from', join(folder, 'sources'), '--json', '-e', 'save'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(JSON.parse(r.stdout).result.notice, TWO);
+  assert.equal(JSON.parse(r.stdout).result.notice, BROUGHT_IN);
 });
 
 test('a save that reads a changed folder again says what the open before it found; the new open has its own count', async (t) => {
@@ -318,7 +326,7 @@ test('from a Glyphs file, what is not brought in and a number no font can hold a
   const opened = await files.openGlyphs({ bytes: new TextEncoder().encode(bad), name: 'Test.glyphs' });
   assert.deepEqual(kindsOf(opened).map(([, counted]) => counted), [false, true, true], JSON.stringify(opened.problems));
   await run('edit setWidth width=640 -- Wider');
-  assert.equal((await run('save')).notice, TWO);
+  assert.equal((await run('save')).notice, BROUGHT_IN);
 });
 
 test('from a compiled font, tables not read and glyphs it renames are counted, and the line about hints is not', async () => {
@@ -368,4 +376,21 @@ test('the new-family form says which family the line is about, also when the new
   const clean = await openedWith([]);
   await clean.run(WIDEN);
   assert.doesNotMatch(await newFamilyForm(clean.session, 'Fresh').saveThenCreate() ?? '', /Stemma Test/);
+});
+
+test('a number the designspace never had is said on opening, and is no loss to a save', async () => {
+  const s = setup();
+  await s.run('save');
+  const id = /** @type {string} */ (s.files.projectId), path = (await s.rootFS.list()).find((/** @type {string} */ p) => p.includes(id) && p.endsWith('.designspace'));
+  const text = new TextDecoder().decode(await s.rootFS.read(path)), bare = text.replace(' xvalue="700"', '');
+  assert.notEqual(bare, text);
+  await s.rootFS.write(path, new TextEncoder().encode(bare));
+  await s.run('new Other --discard');
+  const { problems } = await s.run(`open ${id} --discard`);
+  assert.deepEqual(problems.map((/** @type {any} */ p) => p.problem), ['Bold: its place on Weight has no value in the file, so it is now 300, and the next save writes that. Set it again in the Masters pane']);
+  await s.run(WIDEN);
+  const { notice } = await s.run('save');
+  assert.equal(notice, undefined);
+  assert.match(new TextDecoder().decode(await s.rootFS.read(path)), /stylename="Bold">\s*<location>\s*<dimension name="Weight" xvalue="300"/);
+  assert.ok(!(await s.rootFS.list()).some((/** @type {string} */ p) => p.includes('originals/')));
 });

@@ -11,7 +11,9 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `client.js` | The page's handle on the project store. |
 | `collectionFiles.js` | Local immutable packages alongside projects. |
 | `derivedStyles.js` | The derive tool, split from files.js; the file service exposes it as derive. |
+| `designspaceNumbers.js` | The numbers of a designspace that are none, such as 7OO, NaN or no text at all: found as the file is read, and said on opening with their places … |
 | `fileExport.js` | Export in the files service: what an export would write (exportSummary), the export tool, which holds a proposal when the caller policy says so (src/core/policy.js) or the caller … |
+| `fileFaults.js` | A file an open cannot read. |
 | `fileOpen.js` | Opening in the files service: the projects saved in this browser (list, open, delete, storage), picked folders, .glyphs files and zips, a new family, save as, and loading an … |
 | `fileSave.js` | The save state of the files service: which undo steps are already in history/index.jsonl, the session id, the revision last saved, the linked folder, and save itself. |
 | `files.js` | The files service: save, open and export, shared by the header, the CLI and the agent. |
@@ -23,7 +25,10 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `lostItems.js` | What a save would lose of a file: what the file on disk holds and the one Stemma writes for the font as it was read, with no edit, does not (docs/design/originals.md, "What counts … |
 | `module.json` | The folder's manifest: tier io, may import core, vocab, export, formats, vendor; runs in page, worker, node. |
 | `openingReport.js` | What an open found, in words: the line for one problem, and the app's whole message. |
+| `originals.js` | What a save would lose of the files on disk, kept in the project's originals/ folder (docs/design/originals.md). |
+| `originalsJoin.js` | Two or more copies of a project's originals/ folder made one (docs/design/originals.md, "The folder"): the store's and the linked folder's at each sync (storeLinked.js), and an … |
 | `places.js` | The places of the problems an open found (src/core/problemIds.js), from the reader that made each to the open font. |
+| `plistTypes.js` | What a UFO's plists hold where the format has another type: a list for a dictionary, a text for a number. |
 | `project.js` | The .stemma project folder: save and load a font with its settings and history, on any adapter from fs.js. |
 | `proofSamples.js` | Saved proof samples and the receipts of built fonts, in the files service: the sample book (samples.js) of the open project, the bytes of the last build kept in memory, the sample … |
 | `reopenCache.js` | The reopen cache of a large project: the files under its sources folder, end to end in a few part files, so an open reads those instead of every .glif … |
@@ -38,6 +43,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `storeWorker.js` | The store worker: the only code that writes to OPFS. |
 | `storedIds.js` | Vocabulary names in saved fonts: the model and the code use code names (inkTrap, serifPart), and files store the concept's id (treatment:ink-trap, anatomy:serif-part). |
 | `ufo.js` | UFO 3 masters and the designspace <-> the Stemma font model. |
+| `ufoLayers.js` | Which of a UFO's layers is the drawing, and the order its list of them is written in (#965, docs/design/stemma-project-folder.md, 23 December 2026). |
 | `unreadable.js` | Numbers a file holds that a font cannot: 1e999 (JavaScript reads it as Infinity), "nan" or any text that is no number. |
 | `zip.js` | .stemma.zip: the project tree as one file, for sharing and for saving in browsers that cannot write a folder (Firefox, Safari). |
 

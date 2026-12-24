@@ -8,8 +8,10 @@
 // finished path. A change of glyph or master while drawing drops the draft.
 
 import { findPoint } from '../core/model.js';
+import { editingInView } from '../core/scenes.js';
 import { startDraft, addNode, dragNode, closeTarget, lastNode, toStep, previewRows } from './penDraft.js';
 import { cmdKey, onKeyboardControl } from './keymap.js';
+import { onStepBack } from './editPlace.js';
 
 /** Open-path end nodes, for resuming: [{ id, x, y, other }]. */
 function openEnds(layer) {
@@ -21,6 +23,8 @@ function openEnds(layer) {
   }
   return out;
 }
+
+const DROPPED = 'The glyph, the master or the path being continued changed: the draft was dropped';
 
 const near = (a, b, r) => Math.hypot(a.x - b.x, a.y - b.y) <= r;
 
@@ -69,7 +73,7 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
 
   function onPointerDown(e) {
     if (!isActive() || e.button !== 0) return;
-    if (stale()) cancel('The glyph, the master or the path being continued changed: the draft was dropped');
+    if (stale()) cancel(DROPPED);
     const p = view.eventToModel(e, input);
     const r = view.units(6);
     if (!draft) {
@@ -108,8 +112,11 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
   }
 
   function onPointerUp() {
-    if (!isActive() || !draft || !press) return;
+    // Let go is let go, even when the work has moved to the other half since: a press left behind pulls the handle after a free pointer.
+    if (!draft || !press) return;
     press = null;
+    // The glyph or master changed since the last frame, where overlay() drops the draft: it closes no path there (issue #963).
+    if (stale()) { cancel(DROPPED); return; }
     if (draft.closing) finish(true);
   }
 
@@ -119,21 +126,25 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
 
   function onKeyDown(e) {
     if (!isActive() || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return;
-    if (stale()) cancel('The glyph, the master or the path being continued changed: the draft was dropped');
+    if (stale()) cancel(DROPPED);
     if (!draft) return;
     // The Pen answers first: Enter and Escape mean something else to the Select tool.
     // An open popover (the Proof bar's Samples) or modal dialog (the shortcuts sheet, ⌘K) takes this Escape for itself
     // (src/ui/samplesPopover.js, src/ui/shortcuts.js); the draft stays.
     if (e.key === 'Escape' && input.ownerDocument.querySelector(':popover-open, dialog[open]')) return;
     if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); cancel('Pen: draft cancelled'); }
-    // Enter on a control reached by the keyboard presses the control (issue #396); the draft waits.
-    else if (e.key === 'Enter' && !onKeyboardControl(e.target)) { e.stopImmediatePropagation(); e.preventDefault(); finish(false); }
+    // Enter on a control reached by the keyboard presses the control (issue #396), and with no letter canvas in view it
+    // draws nothing (canvasKey, issue #950; the Select tool keeps a refused one from the browser); the draft waits.
+    else if (e.key === 'Enter' && !onKeyboardControl(e.target) && editingInView(s())) { e.stopImmediatePropagation(); e.preventDefault(); finish(false); }
   }
 
+  // An undo or a redo ends the press as Select's drag does, so a path it was closing is not written over what can be redone. The draft stays.
+  onStepBack(session, () => { press = null; if (draft?.closing) { draft.closing = false; draft.closeIn = null; } }, signal);
   input.addEventListener('pointerdown', onPointerDown, { signal });
   input.addEventListener('pointermove', onPointerMove, { signal });
   input.addEventListener('pointerup', onPointerUp, { signal });
-  input.addEventListener('pointercancel', () => cancel('Pen: draft cancelled'), { signal });
+  // The nodes placed before are not the pointer's to take: a cancelled press, or one whose release was lost, ends as if let go (issue #754).
+  input.addEventListener('pointercancel', onPointerUp, { signal });
   window.addEventListener('keydown', onKeyDown, { capture: true, signal });
   window.addEventListener('keydown', onSpace, { signal });
   window.addEventListener('keyup', onSpace, { signal });

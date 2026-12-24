@@ -59,7 +59,11 @@ export function createSpend({ cap, log, start = false, price, most }) {
   const total = () => {
     try { return readSpend(readFileSync(log, 'utf8')); } catch (err) { throw new SpendStop(`${SPEND_STOP} the spend log ${log} cannot be read: ${/** @type {Error} */ (err).message}`); }
   };
-  const write = (/** @type {object} */ e) => appendFileSync(log, JSON.stringify(e) + '\n');
+  // On a line of its own, also after one added by hand with no line end.
+  const write = (/** @type {object} */ e) => {
+    const text = existsSync(log) ? readFileSync(log, 'utf8') : '';
+    appendFileSync(log, `${text && !text.endsWith('\n') ? '\n' : ''}${JSON.stringify(e)}\n`);
+  };
   if (start) {
     if (existsSync(log)) throw new Error(`--start-log: ${log} exists already. Leave the flag out to go on with it.`);
     mkdirSync(dirname(log), { recursive: true });

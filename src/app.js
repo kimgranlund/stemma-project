@@ -19,11 +19,13 @@ import { mountTensionControl } from './canvas/tensionControl.js';
 import { mountBoundsControl } from './canvas/boundsControl.js';
 import { IS_MAC } from './canvas/keymap.js';
 import { masterById, layerInView, masterOfTarget, targetLabel, targetSpelling } from './core/model.js';
-import { componentsAt } from './core/interpolate.js';
+import { componentsAt, standIns } from './core/interpolate.js';
 import { imageHash } from './core/backgroundImage.js';
 import { measureLayer } from './measure/index.js';
 import { treatmentTargets } from './treatments/targets.js';
+import { mountCanvasNote } from './ui/canvasNote.js';
 import { mountFileControls } from './ui/fileMenu.js';
+import { mountAskBeforeLeaving } from './ui/askBeforeLeaving.js';
 import { mountTheme } from './ui/theme.js';
 import { mountLinkRoute } from './ui/linkRoute.js';
 import { replayTransport } from './agent/chat.js';
@@ -107,7 +109,7 @@ let activeTool = 'select';
 // the split half session.state.split, each on its own stage with its own zoom and tools. Both read and
 // edit the one session, so they share the font, the history, the glyph, the master and the selection.
 const editingScene = (id) => (sceneById(id)?.canvas ? sceneById(id).id : null);
-const halfOptions = { session, tool: () => activeTool, clipboard: { copied: null }, requestRender, onStatus, onEmptyClick: switchInScene, onFit: (half) => fit(half), onRelease: released };
+const halfOptions = { session, tool: () => activeTool, clipboard: { copied: null }, requestRender, onStatus, tell: (text, o) => canvasNote.show(text, o), onEmptyClick: switchInScene, onFit: (half) => fit(half), onRelease: released };
 const halves = {
   main: createStageHalf({ ...halfOptions, name: 'main', svg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('stage'))), scene: () => editingScene(session.state.scene), focused: () => workHalf() === halves.main }),
   split: createStageHalf({ ...halfOptions, name: 'split', svg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('stage-split'))), scene: () => editingScene(session.state.split), focused: () => workHalf() === halves.split }),
@@ -622,8 +624,8 @@ ui.effect(() => [ui.font(), ui.master()], () => { if (layout.state.rail === 'fin
 ui.effect(() => [ui.font(), ui.glyph(), ui.master()], () => {
   const s = session.state;
   const layer = layerInView(s.font.glyphs[s.glyph], s.master);
-  const blend = componentsAt(s.font, s.master, layer).problems;
-  const notes = [s.viewNote, blend.length ? `${blend.join('; ')}.` : null].filter(Boolean);
+  const blend = standIns(componentsAt(s.font, s.master, layer).problems);
+  const notes = [s.viewNote, blend ? `${blend}.` : null].filter(Boolean);
   if (notes.length) { statusMsg = notes.join(' '); s.viewNote = null; updateStatus(); }
 });
 // Turning the inspector on, or picking another comparison source, adds or moves the midpoint: fit it in view.
@@ -704,6 +706,7 @@ function recordFailedFileAction(failure) {
 // onChange keeps the menu's rows in step when the theme changes elsewhere (another tab, forced colours).
 let showTheme = () => {};
 const theme = mountTheme({ onChange: () => showTheme() });
+const canvasNote = mountCanvasNote();
 const files = mountFileControls({
   session, el: $('file-controls'), storageScope: preview?.scope ?? null, attachments: chatImages.shelf, theme,
   // Resolved on click: the Problems UI is mounted after the menu.
@@ -714,8 +717,10 @@ const files = mountFileControls({
   onStatus(msg) { statusMsg = msg; updateStatus(); },
   onOpened() { decisions.seed(); requestAnimationFrame(() => fitAll()); },
   onFailed: recordFailedFileAction,
+  tell: canvasNote.show,
 });
 showTheme = files.showTheme;
+mountAskBeforeLeaving({ session, dirty: files.files.dirty });
 
 setupCli(); // the panels draw from their effects above
 // A show link (#show?project=ID&glyphs=n,o,v&master=Bold) opens its project and glyphs, now and on each hash change.

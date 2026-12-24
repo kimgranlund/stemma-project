@@ -15,7 +15,7 @@
 // font on the system could draw it.
 
 import { textToGlyphs, textCharacters } from '../core/text.js';
-import { resolveExportTarget, skipExportGlyphs } from './sources.js';
+import { resolveExportTarget, refuseUnplaced, skipExportGlyphs } from './sources.js';
 import { swapLayers } from './derive.js';
 
 let vendored = null;
@@ -150,6 +150,8 @@ export async function compareSample({ font, tree = null, srcDir = '', target, te
   let bin;
   try { bin = readBinary(opentype, bytes); } catch (err) { throw new Error(`compare: these bytes are not a font Stemma can read (${err.message})`); }
   let resolved = resolveExportTarget(font, target.kind === 'derived' ? target.source : target, { tree, srcDir });
+  // A glyph that could not be placed has no advance to compare; only a text that uses it is refused.
+  refuseUnplaced(resolved, `compare ${target.styleName}`, [...characters(font, text).map((c) => c.run.glyph), ...(target.recipe?.swaps ?? []).flat()]);
   // A derived italic's advances are its upright's after the swaps; the slant keeps every width.
   if (target.kind === 'derived') resolved = { ...resolved, layers: swapLayers(font, resolved.layers, target.recipe.swaps, { skip: skipExportGlyphs(font), styleName: target.styleName }) };
   const result = compareRuns(sourceRuns(font, resolved, text), binaryRuns(bin, text, font), { active, named: bin.named });

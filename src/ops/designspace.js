@@ -6,8 +6,8 @@
 // user coordinates; a map turns user into design coordinates. An instance keeps
 // each coordinate in the space it was given in, so a mapped value is never
 // mapped twice, and it follows a master only when linked to it explicitly.
-// Every operation checks the final designspace and fails with no change when it
-// is invalid (src/core/designspace.js). Coordinates follow the designspace
+// Every operation but deleteInstance, which can make none, fails with no change
+// when it makes a new fault in the designspace (mustBeValid in master.js). Coordinates follow the designspace
 // format 5 spec (fontTools designspaceLib xml.rst, read 12 December 2026).
 
 import {
@@ -15,6 +15,7 @@ import {
   instanceLocation, tagAdvice, rangeAdvice, REGISTERED_AXES,
 } from '../core/designspace.js';
 import { mustMaster, mustBeValid, withAxes } from './master.js';
+import { xmlText, xmlAttr } from './util.js';
 /** @import { Registry } from '../core/registry.js' */
 
 const axisRef = { type: 'string', description: 'An axis, by id (axis1) or tag (wdth)' };
@@ -40,6 +41,34 @@ function mustInstance(font, ref, ctx) {
   if (!inst) return ctx.fail(`no instance ${ref}. Instances: ${list.map((i) => `${i.styleName} (${i.id})`).join(', ') || 'none'}`);
   if (inst.unsupported) return ctx.fail(`instance ${inst.styleName} uses ${inst.unsupported}, which Stemma keeps as written and does not edit`);
   return inst;
+}
+
+/**
+ * The axes a name in the designspace's text reads as, for each element that has one: a rule's condition the first with
+ * that name, or else with that tag (readRules); a place the first with either (readInstance); a variable font every axis with that name (variableFontPlan).
+ * @type {Record<string, (axes: any[], name: string) => any[]>}
+ */
+const READ_AS = {
+  condition: (axes, name) => [axes.find((x) => x.name === name) ?? axes.find((x) => x.tag === name)],
+  dimension: (axes, name) => [axes.find((x) => x.name === name || x.tag === name)],
+  'axis-subset': (axes, name) => axes.filter((x) => x.name === name),
+};
+
+/**
+ * The designspace's text that names an axis, with its name now, also where it had the tag: a rule's conditions, a
+ * variable font's axes, and the places of labels, sources and instances Stemma keeps as written. A name is rewritten
+ * only where it reads as this axis alone before and after: two axes may share one, and a name that reads as none is a
+ * problem the export lists, where another axis's is not.
+ * @param {any} a the axis before @param {any} next the axis after @param {any[]} axes every axis before
+ * @returns {(xml: string) => string}
+ */
+function axisRenamer(a, next, axes) {
+  const after = axes.map((x) => (x.id === a.id ? next : x));
+  return (xml) => xml.replace(/<(condition|axis-subset|dimension)\b[^>]*>/g, (el, /** @type {string} */ kind) => {
+    const reads = (/** @type {any[]} */ list, /** @type {string} */ name) => { const as = READ_AS[kind](list, name); return as.length === 1 && as[0]?.id === a.id; };
+    const attr = (/** @type {string} */ _, /** @type {string} */ open, /** @type {string} */ raw) => open + (reads(axes, xmlText(raw)) && reads(after, next.name) ? xmlAttr(next.name) : raw);
+    return el.replace(/(\sname\s*=\s*")([^"]*)/, attr).replace(/(\sname\s*=\s*')([^']*)/, attr);
+  });
 }
 
 function checkMap(pairs, ctx) {
@@ -95,6 +124,7 @@ export function register(registry) {
     masters: 'all',
     example: { tag: 'wdth', minimum: 50, default: 100, maximum: 100, map: [[50, 25], [100, 100]] },
     run(font, args, ctx) {
+      const was = { ...font };
       const axes = axesOf(font);
       if (axes.some((a) => a.tag === args.tag)) return ctx.fail(`there is already a ${args.tag} axis`);
       if (args.map) checkMap(args.map, ctx);
@@ -106,7 +136,7 @@ export function register(registry) {
       const at = userToDesign(axis, axis.default);
       font.designspace = { ...withAxes(font), axes: [...axes, axis] };
       font.masters = font.masters.map((m) => ({ ...m, location: { ...(m.location ?? {}), [axis.tag]: at } }));
-      mustBeValid(font, ctx);
+      mustBeValid(font, ctx, was);
       for (const advice of [tagAdvice(axis.tag), rangeAdvice(axis)]) if (advice) ctx.warn('axisRegistry', advice);
       return { axis: { id: axis.id, tag: axis.tag, name: axis.name, designDefault: at } };
     },
@@ -131,6 +161,7 @@ export function register(registry) {
     masters: 'all',
     example: { axis: 'wdth', map: [[50, 25], [100, 100]] },
     run(font, args, ctx) {
+      const was = { ...font };
       const a = mustAxis(font, args.axis, ctx);
       const axes = axesOf(font);
       const tag = args.tag ?? a.tag;
@@ -143,10 +174,17 @@ export function register(registry) {
       };
       if (args.hidden === true) next.hidden = true;
       if (args.hidden === false) delete next.hidden;
-      font.designspace = { ...withAxes(font), axes: axes.map((x) => (x.id === a.id ? next : x)) };
+      const ds = /** @type {any} */ ({ ...withAxes(font), axes: axes.map((x) => (x.id === a.id ? next : x)) });
+      font.designspace = ds;
       if (tag !== a.tag) {
         const retag = (loc) => { if (!loc || !(a.tag in loc)) return loc; const { [a.tag]: v, ...rest } = loc; return { ...rest, [tag]: v }; };
         font.masters = font.masters.map((m) => ({ ...m, location: retag(m.location) }));
+        if (ds.intermediates) ds.intermediates = ds.intermediates.map((/** @type {any} */ im) => ({ ...im, location: retag(im.location) }));
+      }
+      if (tag !== a.tag || next.name !== a.name) {
+        const renamed = axisRenamer(a, next, axes);
+        for (const k of ['extra', 'extraSources']) if (ds[k]) ds[k] = ds[k].map(renamed);
+        if (ds.instances) ds.instances = ds.instances.map((/** @type {any} */ i) => (i.unsupported && i.src ? { ...i, src: renamed(i.src) } : i));
       }
       // Instances are written again: a retag or a rename changes the axis name their locations use.
       if (font.designspace?.instances?.length) {
@@ -157,7 +195,7 @@ export function register(registry) {
           return dropSource({ ...i, location: c ? { ...rest, [tag]: c } : rest });
         });
       }
-      mustBeValid(font, ctx);
+      mustBeValid(font, ctx, was);
       if (tag !== a.tag) for (const advice of [tagAdvice(tag)]) if (advice) ctx.warn('axisRegistry', advice);
       const r = rangeAdvice(next);
       if (r) ctx.warn('axisRegistry', r);
@@ -180,15 +218,18 @@ export function register(registry) {
     masters: 'all',
     example: { axis: 'HGHT' },
     run(font, args, ctx) {
+      const was = { ...font };
       const a = mustAxis(font, args.axis, ctx);
       const at = userToDesign(a, a.default);
       const off = font.masters.filter((m) => m.location?.[a.tag] != null && Math.abs(m.location[a.tag] - at) > 1e-9);
       if (off.length) return ctx.fail(`${off.map((m) => m.name).join(', ')} ${off.length === 1 ? 'sits' : 'sit'} away from the ${a.tag} default (${at}); move ${off.length === 1 ? 'it' : 'them'} there or delete ${off.length === 1 ? 'it' : 'them'} first`);
       const strip = (loc) => { const { [a.tag]: _v, ...rest } = loc ?? {}; return rest; };
-      font.designspace = { ...withAxes(font), axes: axesOf(font).filter((x) => x.id !== a.id) };
+      const ds = /** @type {any} */ ({ ...withAxes(font), axes: axesOf(font).filter((x) => x.id !== a.id) });
+      font.designspace = ds;
       font.masters = font.masters.map((m) => ({ ...m, location: strip(m.location) }));
+      if (ds.intermediates) ds.intermediates = ds.intermediates.map((/** @type {any} */ im) => ({ ...im, location: strip(im.location) }));
       if (font.designspace?.instances?.length) font.designspace.instances = font.designspace.instances.map((i) => (i.unsupported ? i : dropSource({ ...i, location: strip(i.location) })));
-      mustBeValid(font, ctx);
+      mustBeValid(font, ctx, was);
       return { deleted: [], axis: { id: a.id, tag: a.tag } };
     },
   });
@@ -212,6 +253,7 @@ export function register(registry) {
     masters: 'all',
     example: { styleName: 'Condensed', location: { wdth: 50 } },
     run(font, args, ctx) {
+      const was = { ...font };
       const list = font.designspace?.instances ?? [];
       if (list.some((i) => i.styleName === args.styleName && (i.familyName ?? null) === (args.familyName ?? null))) ctx.warn('sameStyleName', `another instance is already called ${args.styleName}; both are kept, told apart by id`);
       if (!args.location && !args.linkedMaster) return ctx.fail('give a location (such as { "wdth": 50 }) or a linkedMaster to follow');
@@ -222,7 +264,7 @@ export function register(registry) {
         ...(args.linkedMaster ? { linkedMaster: mustMaster(font, args.linkedMaster, ctx).id } : {}),
       };
       font.designspace = { ...withAxes(font), instances: [...list, inst] };
-      mustBeValid(font, ctx);
+      mustBeValid(font, ctx, was);
       return { instance: describeInstance(font, inst) };
     },
   });
@@ -245,6 +287,7 @@ export function register(registry) {
     masters: 'all',
     example: { instance: 'Condensed', location: { wdth: 50 } },
     run(font, args, ctx) {
+      const was = { ...font };
       const inst = mustInstance(font, args.instance, ctx);
       const next = dropSource({ ...inst });
       if (args.styleName != null) next.styleName = args.styleName;
@@ -260,7 +303,7 @@ export function register(registry) {
         next.location = { ...(next.location ?? {}), ...toCoords(font, args.location, args.space ?? 'user', ctx, 'setInstance') };
       }
       font.designspace = { ...withAxes(font), instances: (font.designspace?.instances ?? []).map((/** @type {any} */ i) => (i.id === inst.id ? next : i)) };
-      mustBeValid(font, ctx);
+      mustBeValid(font, ctx, was);
       return { instance: describeInstance(font, next) };
     },
   });

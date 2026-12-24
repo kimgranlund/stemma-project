@@ -29,6 +29,7 @@ import { ulid } from '../core/ids.js';
 import { createImporter } from './storeImport.js';
 import { zipProject, buildExportFile, compareSavedSample } from './storeExport.js';
 import { syncToLinked } from './storeLinked.js';
+import { importRecord, isOriginals, openedState, writeImportRecord } from './originals.js';
 
 /**
  * Requests the store worker runs while a failed import copy still fails to write (retryCopy): the
@@ -44,8 +45,9 @@ export const RUNS_WHILE_COPY_FAILS = new Set(['list', 'storage', 'remove', 'free
  * estimate: navigator.storage.estimate, for the usage and quota storage() reports.
  * remember: keep the last opened, imported or saved project (its font, a base token and its
  * savedState), so a save can send only changed glyphs (save's delta) and digest() can run here.
+ * onSlowKeep: called when a save has compared what it would lose (originals.js) for a second.
  */
-export function createProjectStore(rootFS, { deferCopy = false, locks = globalThis.navigator?.locks ?? null, lockPrefix = 'stemma-store', estimate = null, remember = false } = {}) {
+export function createProjectStore(rootFS, { deferCopy = false, locks = globalThis.navigator?.locks ?? null, lockPrefix = 'stemma-store', estimate = null, remember = false, onSlowKeep = undefined } = {}) {
   const projectFS = (id) => subFS(rootFS, `projects/${id}`);
 
   /** @type {{ id: string, base: string, font: any, known: ReturnType<typeof savedState> } | null} the project this store holds (remember) */
@@ -57,8 +59,19 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
    * @type {Map<string, { opening: string | undefined, dirs: Record<string, Record<string, string>> }>}
    */
   const ufoDirs = new Map();
-  /** @param {any} font */
-  const markOpening = (font) => { font.project.opening = ulid(); };
+  /**
+   * What is known of each project's files since the last open of it here, for keeping what a save would lose (originals.js,
+   * openedState): the font as read until a save lands, with or without remember. A save of a project this store did not
+   * open (Save as, a worker started again) reads the font again from the files.
+   * @type {Map<string, ReturnType<typeof openedState>>}
+   */
+  const opens = new Map();
+  /** @param {string} id @param {any} font @param {string | null} [token] the one on disk when it was read */
+  const markOpening = (id, font, token = null) => {
+    font.project.opening = ulid();
+    for (const o of opens.values()) o.font = null; // one font as read is enough in memory; a late save of another project reads its own again
+    opens.set(id, openedState(font, token));
+  };
   /** Hold a project's font as the page now holds it; returns the new base token, or undefined without remember. */
   function keep(id, font, known) {
     if (!remember) return undefined;
@@ -74,7 +87,30 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
    * again whole and forgotten (request), so what the import save wrote is what is on disk.
    */
   /** @param {any} r */
-  const imported = ({ known = null, ...r }) => (markOpening(r.font), { ...r, base: keep(r.projectId, r.font, known ?? savedState()) });
+  const imported = ({ known = null, brought = null, ...r }) => {
+    markOpening(r.projectId, r.font);
+    if (brought) toRecord.set(r.projectId, { brought, root: r.font.project.dir, writing: null });
+    return { ...r, base: keep(r.projectId, r.font, known ?? savedState()) };
+  };
+  /**
+   * What an import has read, until its record is written (originals.js, importRecord): the open does not wait for it.
+   * @type {Map<string, { brought: import('./originals.js').Brought, root: string, record?: { name: string, text: string } | null, writing: Promise<void> | null }>}
+   */
+  const toRecord = new Map();
+  /** Write a project's import record, when it is still to be written; one that fails is tried again by the next save. @param {string} id @returns {Promise<void>} */
+  async function recordImport(id) {
+    const waiting = toRecord.get(id);
+    if (!waiting) return;
+    waiting.writing ??= (async () => {
+      // Made once: a write that fails is tried again with the same file, so it leaves no second one behind.
+      if (waiting.record === undefined) waiting.record = await importRecord(waiting.brought);
+      const record = waiting.record;
+      const paths = record ? await holding(id, () => (toRecord.has(id) ? writeImportRecord(projectFS(id), waiting.root, record) : [])) : [];
+      if (held?.id === id) for (const p of paths) held.known.listing?.add(p); // no other save has made these, so the listing stays true
+      toRecord.delete(id);
+    })().finally(() => { waiting.writing = null; });
+    return waiting.writing;
+  }
   const lockName = (id) => `${lockPrefix}:${id}`;
 
   /** Run fn holding the lock on a project folder (or on 'trash'). The locks are not re-entrant: never nest the same name. */
@@ -97,12 +133,12 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
 
   const importer = createImporter({ rootFS, projectFS, deferCopy, holding, hold, exists, trash });
 
-  /** Move a project to trash/, its stemma.json last, so one that fails part way stays in the list to be deleted again. The trash is kept until freeStorage() empties it. */
-  async function trash(id) {
+  /** Move a project to trash/, its stemma.json last, so one that fails part way stays in the list to be deleted again. The trash is kept until freeStorage() empties it. then runs before another tab can. @param {string} id @param {() => Promise<void>} [then] */
+  async function trash(id, then = async () => {}) {
     const files = await rootFS.list(`projects/${id}`);
     const dest = `trash/${id}-${Date.now()}`;
     const move = (/** @type {boolean} */ manifest) => eachFile(files.filter((p) => (basename(p) === 'stemma.json') === manifest), (p) => rootFS.rename(p, dest + p.slice(`projects/${id}`.length)));
-    await holding('trash', async () => { await move(false); await move(true); });
+    await holding('trash', async () => { await move(false); await move(true); await then(); });
     await rootFS.removeTree(`projects/${id}`);
   }
 
@@ -205,12 +241,14 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
      * records that are not the ones of the font held as base (by object, on the page); every other
      * glyph is the held one. Answers { stale: true } when this store does not hold that base.
      * full: compare every file on disk, whatever this store remembers of them.
+     * places, refused: of what the open found, for the originals a save keeps (saveProject, opts.originals).
      * Returns { projectId, root, written, removed, unchanged, manifest, glyphIds, unknownWords,
-     * compared, full, listed, ufoDirs, base }: compared, full, listed and ufoDirs as saveProject says; base names the font as saved.
+     * compared, full, listed, ufoDirs, base, originals }: compared, full, listed and ufoDirs as saveProject says; base names the font as saved;
+     * originals counts the files kept in originals/ by this save, or by one before it that landed and then failed, or is null.
      * An error carries landed: true when what this save was writing is on disk, or will be once the project is
      * next opened or saved: it stopped after its journal was ready, or after the last file (#886).
      */
-    async save({ font, delta = null, full = false, history = [], sessionId = null, now = Date.now(), extraFiles, removeFiles, unknownWords = null, unknownWordsBase = null }) {
+    async save({ font, delta = null, full = false, history = [], sessionId = null, now = Date.now(), extraFiles, removeFiles, unknownWords = null, unknownWordsBase = null, places = [], refused = [] }) {
       if (delta) {
         const id = font.project?.manifest?.id;
         if (!held || held.id !== id || held.base !== delta.base) return { stale: true };
@@ -227,6 +265,8 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
         id = ulid();
         font = { ...font, project: { ...(font.project ?? {}), dir: null, manifest: { ...(font.project?.manifest ?? {}), id } } };
       }
+      // An import's record comes before its first save, so that a linked folder gets it with that one. A save does not fail for it.
+      await recordImport(id).catch(() => {});
       const known = remember ? (held?.id === id ? held.known : savedState()) : null;
       if (full && known) { known.disk = null; known.listing = null; }
       // The masters' folders by the saves this store has made of the project, one that failed late or has not been
@@ -236,12 +276,14 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
         const said = font.project?.ufoDirs ?? {};
         font = { ...font, project: { ...font.project, ufoDirs: { ...said, ...Object.fromEntries(Object.entries(kept.dirs).map(([m, dirs]) => [m, { ...said[m], ...dirs }])) } } };
       }
+      let opened = opens.get(id);
+      if (!opened) opens.set(id, opened = openedState(null, null));
       /** @type {{ landed: boolean, ufoDirs?: Record<string, Record<string, string>> }} */
       const batch = { landed: false };
       let r, base;
       try {
         // Held while saving: a safe write replaces stemma.json by a rename, so for a moment it is not there.
-        r = await holding(id, () => saveProject(projectFS(id), font, { history, sessionId, now, extraFiles, removeFiles, unknownWords, unknownWordsBase, known, batch }));
+        r = await holding(id, () => saveProject(projectFS(id), font, { history, sessionId, now, extraFiles, removeFiles, unknownWords, unknownWordsBase, known, batch, originals: { opened, places, refused, slow: onSlowKeep } }));
         ufoDirs.set(id, { opening, dirs: r.ufoDirs });
         base = keep(id, font, known);
       } catch (err) {
@@ -249,7 +291,9 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
         if (batch.landed) throw Object.assign(err instanceof Error ? err : new Error(String(err)), { landed: true });
         throw err;
       }
-      return { projectId: id, root: r.root, written: r.written, removed: r.removed, unchanged: r.unchanged, manifest: r.manifest, glyphIds: r.glyphIds, unknownWords: r.unknownWords, compared: r.compared, full: r.full, listed: r.listed, ufoDirs: r.ufoDirs, base };
+      const originals = opened.untold;
+      opened.untold = null;
+      return { projectId: id, root: r.root, written: r.written, removed: r.removed, unchanged: r.unchanged, manifest: r.manifest, glyphIds: r.glyphIds, unknownWords: r.unknownWords, compared: r.compared, full: r.full, listed: r.listed, ufoDirs: r.ufoDirs, base, originals };
     },
 
     /**
@@ -262,11 +306,11 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       const fs = projectFS(projectId);
       const known = savedState();
       const r = await holding(projectId, async () => {
-        if (!remember) return loadProject(fs);
         // The token is read before the files and again after: where there are no Web Locks, a save
         // that ran in between changed it, and then nothing read is remembered.
         const tokenAt = async (dir) => (dir == null ? null : toText(await fs.read(join(dir, SAVE_TOKEN))));
         const before = await tokenAt(await shallowRoot(fs));
+        if (!remember) { known.token = before; return loadProject(fs); }
         const seen = new Map(), listed = new Set();
         const loaded = await loadProject(fs, { seen, listed });
         const after = await tokenAt(loaded.font.project.dir);
@@ -276,7 +320,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
         known.token = after;
         return loaded;
       });
-      markOpening(r.font);
+      markOpening(projectId, r.font, known.token);
       return { projectId, ...r, base: keep(projectId, r.font, known) };
     },
 
@@ -318,6 +362,8 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       if (!/^[0-9A-Z]{26}$/.test(String(projectId))) throw new Error(`remove: ${projectId} is not a project id`);
       importer.dropUnwritten(projectId);
       if (held?.id === projectId) held = null;
+      opens.delete(projectId);
+      toRecord.delete(projectId);
       if (permanently) {
         await holding(projectId, () => rootFS.removeTree(`projects/${projectId}`));
         return { removed: projectId };
@@ -330,7 +376,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     /**
      * A copy of a saved project as a new project with its own id, name and folder (#88: a Height
      * experiment made from a Width family). Sources, settings, skills and samples come along; history,
-     * checkpoint objects and open proposals stay with the original. The original is only read: a
+     * checkpoint objects, open proposals and the originals a save kept stay with the original. The original is only read: a
      * copy that fails part way is removed again and the original is untouched.
      * Returns { projectId, root, manifest }.
      */
@@ -356,8 +402,8 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
             const q = parent && parent !== '.' ? (p.startsWith(parent + '/') ? p.slice(parent.length + 1) : p) : p;
             const inRoot = q.startsWith(basename(root) + '/');
             const rel = inRoot ? q.slice(basename(root).length + 1) : null;
-            // History, session scripts, checkpoint objects, saved proposals and build receipts stay with the original.
-            if (rel != null && (/^(history|objects|proposals|vocab\/scripts)\//.test(rel) || rel === 'stemma.json' || rel === 'proof/builds.json')) continue;
+            // History, session scripts, checkpoint objects, saved proposals, build receipts and kept originals stay with the original.
+            if (rel != null && (isOriginals(rel) || /^(history|objects|proposals|vocab\/scripts)\//.test(rel) || rel === 'stemma.json' || rel === 'proof/builds.json')) continue;
             await fs.write(rel != null ? join(newRoot, rel) : q, d);
           }
           await fs.write(join(newRoot, 'stemma.json'), new TextEncoder().encode(JSON.stringify(next, null, 2) + '\n'));
@@ -386,12 +432,15 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     },
 
     /** A file to hand to the person, built from the saved project (storeExport.js, buildExportFile). */
-    async exportFile({ projectId, format = 'zip', options = {} }) { return buildExportFile(projectFS(projectId), projectId, { format, options }); },
+    async exportFile({ projectId, format = 'zip', options = {}, strict = false }) { return buildExportFile(projectFS(projectId), projectId, { format, options, strict }); },
 
     /** A sample text in the saved source against the exact bytes of a build (storeExport.js, compareSavedSample). */
     async compareSample({ projectId, text, bytes, targetId = null, active = null }) { return compareSavedSample(projectFS(projectId), { text, bytes, targetId, active }); },
 
     async importFiles(req) { return imported(await importer.importFiles(req)); },
+
+    /** Write the record of an import into its originals/ (originals.js), asked once its font is open; nothing for any other open. @param {{ projectId: string }} req */
+    async recordImport({ projectId }) { await recordImport(projectId); },
 
     /** Sync the project to its linked folder on disk (storeLinked.js, syncToLinked); the next save then compares every file. */
     async syncLinked({ projectId, linkedFS }) {

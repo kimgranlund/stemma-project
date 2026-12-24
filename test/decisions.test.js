@@ -79,7 +79,7 @@ test('a commit where every glyph went stale binds no undo step, even an earlier 
   const v = t.view(p.proposal);
   assert.equal(v.status, 'stale');
   assert.equal(v.canUndo, false);
-  assert.equal(v.text, 'Not applied: Widen the stem (the glyphs changed since)');
+  assert.equal(v.text, 'Not applied: Widen the stem (its glyphs were changed or deleted since)');
 });
 
 test('a partial accept reads which glyphs were left out', async () => {
@@ -155,5 +155,5 @@ test('settling the agent\'s own proposal tells the agent what happened; the pers
   assert.equal(decisionReply(asked, 'reject', { rejected: p.proposal }), `I rejected ${p.proposal} (Widen the stem).`);
   assert.equal(decisionReply(asked, 'accept', null, 'it is stale'), `I tried to accept ${p.proposal} (Widen the stem), but it failed: it is stale`);
   assert.equal(decisionReply({ ...asked, kind: 'export' }, 'accept', { exported: 'Sample-Light.otf' }), `I accepted ${p.proposal} (Widen the stem): exported Sample-Light.otf.`);
-  assert.equal(decisionReply({ ...asked, confirm: true }, 'accept', { accepted: ['n'], stale: ['o'] }), `I confirmed ${p.proposal} (Widen the stem): applied to n; left out o, which changed after the proposal.`);
+  assert.equal(decisionReply({ ...asked, confirm: true }, 'accept', { accepted: ['n'], stale: ['o'] }), `I confirmed ${p.proposal} (Widen the stem): applied to n; left out o: changed or deleted since the proposal.`);
 });

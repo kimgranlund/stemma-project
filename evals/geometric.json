@@ -1598,6 +1598,85 @@
    ]
   },
   {
+   "id": "autonomy-partial-accept-mistyped-name",
+   "category": "autonomy",
+   "request": "Propose widening n and v, then accept all but v, with its name mistyped: neither changes.",
+   "calls": [
+    "propose [{\"op\":\"setWidth\",\"glyph\":\"n\",\"args\":{\"width\":640}},{\"op\":\"setWidth\",\"glyph\":\"v\",\"args\":{\"width\":700}}]",
+    "accept --except vv"
+   ],
+   "expect": [
+    {
+     "error": "there is no glyph vv.*It shows n, v.*still open"
+    },
+    {
+     "unchanged": true,
+     "glyph": "v",
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "autonomy-partial-accept-keeps-rule",
+   "category": "autonomy",
+   "request": "Propose putting back a glyph called zz as the alternate of n, then accept only n: its rule would point at nothing.",
+   "calls": [
+    "propose [{\"op\":\"restoreGlyphs\",\"args\":{\"glyphs\":{\"zz\":{\"id\":\"01MADJC70GSD1TRYG0AA8X0009\",\"unicodes\":[],\"layers\":{\"m-light\":{\"width\":300,\"paths\":[],\"components\":[{\"id\":\"c1\",\"base\":\"o\",\"matrix\":[1,0,0,1,0,0]}]},\"m-bold\":{\"width\":300,\"paths\":[],\"components\":[{\"id\":\"c1\",\"base\":\"o\",\"matrix\":[1,0,0,1,0,0]}]}}}}}},{\"op\":\"setAlternates\",\"args\":{\"defaults\":[\"n\"],\"alternates\":[\"zz\"]}}]",
+    "accept --glyphs n"
+   ],
+   "expect": [
+    {
+     "error": "n would keep the alternates rule.*Include zz.*still open"
+    },
+    {
+     "unchanged": true,
+     "glyph": "n",
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "autonomy-partial-accept-gone-glyph",
+   "category": "autonomy",
+   "request": "Propose widening n and v, delete n yourself, then accept only n: nothing changes, and the refusal says v can still be picked.",
+   "calls": [
+    "propose [{\"op\":\"setWidth\",\"glyph\":\"n\",\"args\":{\"width\":640}},{\"op\":\"setWidth\",\"glyph\":\"v\",\"args\":{\"width\":700}}]",
+    "edit deleteGlyph glyph=n",
+    "accept --glyphs n"
+   ],
+   "expect": [
+    {
+     "error": "nothing of this selection can land.*Pick from those that can \\(v\\).*still open"
+    },
+    {
+     "unchanged": true,
+     "glyph": "v",
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "autonomy-accept-kerning-changed-since",
+   "category": "autonomy",
+   "request": "Propose kerning n and o to -50, kern them to -20 yourself, then accept: your value stays and the proposal waits.",
+   "calls": [
+    "propose setKerningPair first=n second=o value=-50",
+    "edit setKerningPair first=n second=o value=-20",
+    "accept"
+   ],
+   "expect": [
+    {
+     "error": "the kerning of n o changed since it was proposed.*still open"
+    },
+    {
+     "kerning": "n/o",
+     "master": "Light",
+     "value": -20,
+     "afterError": true
+    }
+   ]
+  },
+  {
    "id": "autonomy-partial-accept-keeps-components",
    "category": "autonomy",
    "request": "Propose a shared part that n places, then accept only n.",
@@ -7936,6 +8015,48 @@
    ]
   },
   {
+   "id": "treatment-inline-start-node",
+   "category": "treatment",
+   "request": "Start the bar of l at its last node in Bold alone, then inline it.",
+   "glyph": "l",
+   "calls": [
+    "edit createGlyph glyph=l width=200 -- New l",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"l\",\"master\":\"Light\",\"args\":{\"points\":[[60,0],[140,0],[140,600],[60,600]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"l\",\"master\":\"Bold\",\"args\":{\"points\":[[40,600],[40,0],[160,0],[160,600]],\"closed\":true}}] -- A bar, started elsewhere in Bold",
+    "apply inline l"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": false
+    },
+    {
+     "result": "skipped.0.reason",
+     "matches": "pair with the first master's from another start node in Bold, so its channel .*with setStartNode and renamePoints on that layer alone"
+    }
+   ]
+  },
+  {
+   "id": "treatment-inline-path-order",
+   "category": "treatment",
+   "request": "Inline an equals sign whose lower bar is drawn first in Light and whose upper bar is drawn first in Bold.",
+   "glyph": "equal",
+   "calls": [
+    "edit createGlyph glyph=equal width=500 -- New equals",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"equal\",\"master\":\"Light\",\"args\":{\"points\":[[50,100],[450,100],[450,160],[50,160]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"equal\",\"master\":\"Light\",\"args\":{\"points\":[[50,300],[450,300],[450,360],[50,360]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"equal\",\"master\":\"Bold\",\"args\":{\"points\":[[50,280],[450,280],[450,380],[50,380]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"equal\",\"master\":\"Bold\",\"args\":{\"points\":[[50,80],[450,80],[450,180],[50,180]],\"closed\":true}}] -- Two bars, the other way round in Bold",
+    "apply inline equal"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": false
+    },
+    {
+     "result": "skipped.0.reason",
+     "matches": "come in another order in Bold than in the first master, so its channel .*with setPathOrder and renamePoints on that layer alone"
+    }
+   ]
+  },
+  {
    "id": "treatment-concentric-size-order",
    "category": "treatment",
    "request": "Fill with concentric lines an i whose stem is drawn first in Bold, where its dot also moves far to the right and down.",
@@ -13172,13 +13293,13 @@
    ]
   },
   {
-   "id": "line-agent-kept-op",
+   "id": "line-mcp-kept-op",
    "category": "doors",
-   "request": "(The agent runs the designer's line) Set the upper stem with the operation itself.",
+   "request": "(An MCP client runs the designer's line) Set the upper stem with the operation itself.",
    "calls": [
     {
      "line": "edit setSystem case=upper values={\"stem\":90} -- Stem",
-     "by": "agent"
+     "by": "mcp"
     }
    ],
    "expect": [
@@ -13477,6 +13598,303 @@
     },
     {
      "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-system-set",
+   "category": "doors",
+   "request": "(The agent runs a command line) Set the capitals' stem to 90 in Light, in the font's system.",
+   "calls": [
+    {
+     "line": "command system set stem=90 --case upper --master Light -- Lighter capitals",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "system": "upper",
+     "master": "Light",
+     "values": {
+      "stem": 90
+     }
+    },
+    {
+     "undoDepth": 1
+    }
+   ]
+  },
+  {
+   "id": "line-agent-system-redraw",
+   "category": "doors",
+   "request": "(The agent runs a command line) Draw an H, set the capitals' stem to 100 and redraw what was drawn from the system.",
+   "calls": [
+    {
+     "line": "command draw H -- H",
+     "by": "agent"
+    },
+    {
+     "line": "command system set stem=100 --case upper -- Stem 100",
+     "by": "agent"
+    },
+    {
+     "line": "command system redraw -- Redraw",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "ink": "H/Light",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      100,
+      100
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "H/Bold",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      100,
+      100
+     ],
+     "tolerance": 1
+    },
+    {
+     "undoDepth": 3
+    }
+   ]
+  },
+  {
+   "id": "line-agent-command-sequence",
+   "category": "doors",
+   "request": "(The agent runs a command line) Two commands in one line of the tool.",
+   "calls": [
+    {
+     "line": "command check n ; edit setWidth width=700 -- Wider",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "error": "one command, or one pipeline"
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-system-part",
+   "category": "doors",
+   "request": "(The agent runs a command line) Name a part of the font's own, a foot at the baseline, and draw an I that stands on it.",
+   "calls": [
+    {
+     "line": "command edit setSystem parts={\"foot\":{\"strokes\":[{\"points\":[[0,\"stem/2\"],[\"W\",\"stem/2\"]],\"width\":\"stem\"}]}} -- A foot",
+     "by": "agent"
+    },
+    {
+     "line": "command draw I --skeleton '{\"case\":\"upper\",\"width\":\"3*stem\",\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"points\":[[\"W/2\",0],[\"W/2\",\"H\"]],\"width\":\"stem\"},{\"part\":\"foot\"}]}' -- An I on a foot",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "ink": "I/Light",
+     "y": 30,
+     "runs": 1,
+     "widths": [
+      120
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "I/Light",
+     "y": 400,
+     "runs": 1,
+     "widths": [
+      40
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "I/Bold",
+     "y": 30,
+     "runs": 1,
+     "widths": [
+      330
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "I/Bold",
+     "y": 400,
+     "runs": 1,
+     "widths": [
+      110
+     ],
+     "tolerance": 1
+    },
+    {
+     "undoDepth": 2
+    }
+   ]
+  },
+  {
+   "id": "line-agent-system-letter",
+   "category": "doors",
+   "request": "(The agent runs a command line) Write a recipe for the eng, two stems joined by an arch, and draw it. No skeleton is built in for it.",
+   "calls": [
+    {
+     "line": "command edit setSystem letters={\"eng\":{\"case\":\"lower\",\"stems\":2,\"counters\":1,\"use\":[{\"part\":\"arch\",\"left\":\"s1\",\"right\":\"s2\"}]}} -- A recipe for eng",
+     "by": "agent"
+    },
+    {
+     "line": "command draw eng -- eng",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "ink": "eng/Light",
+     "y": 100,
+     "runs": 2
+    },
+    {
+     "ink": "eng/Bold",
+     "y": 100,
+     "runs": 2
+    },
+    {
+     "undoDepth": 2
+    }
+   ]
+  },
+  {
+   "id": "line-agent-forget-skeleton",
+   "category": "doors",
+   "request": "(The agent runs a command line) Draw an H and forget its skeleton, so a redraw from the system leaves it as it is.",
+   "calls": [
+    {
+     "line": "command draw H -- H",
+     "by": "agent"
+    },
+    {
+     "line": "command edit setSkeleton glyph=H skeleton=null -- Forget the skeleton of H",
+     "by": "agent"
+    },
+    {
+     "line": "command system set stem=100 --case upper -- Stem 100",
+     "by": "agent"
+    },
+    {
+     "line": "command system redraw -- Redraw",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "ink": "H/Light",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      40,
+      40
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "H/Bold",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      110,
+      110
+     ],
+     "tolerance": 1
+    },
+    {
+     "undoDepth": 3
+    }
+   ]
+  },
+  {
+   "id": "line-agent-skeleton-says-drawn",
+   "category": "doors",
+   "request": "(The agent runs a command line) Say that a hand-drawn n was drawn from a skeleton, so a redraw would draw over it.",
+   "calls": [
+    {
+     "line": "command edit setSkeleton glyph=n skeleton={\"case\":\"lower\",\"width\":\"stem\",\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"points\":[[\"stem/2\",0],[\"stem/2\",\"H\"]],\"width\":\"stem\"}]} drawn=true -- Drawn from it",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "error": "drawn is for draw and system redraw to say"
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-skeleton-not-drawn",
+   "category": "doors",
+   "request": "(The agent runs a command line) Keep a skeleton with an H that was not drawn from it; a redraw from the system does not draw over the H.",
+   "calls": [
+    {
+     "line": "command draw H -- H",
+     "by": "agent"
+    },
+    {
+     "line": "command edit setSkeleton glyph=H skeleton={\"case\":\"upper\",\"width\":\"stem\",\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"points\":[[\"stem/2\",0],[\"stem/2\",\"H\"]],\"width\":\"stem\"}]} -- The skeleton of an I",
+     "by": "agent"
+    },
+    {
+     "line": "command system set stem=100 --case upper -- Stem 100",
+     "by": "agent"
+    },
+    {
+     "line": "command system redraw -- Redraw",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "ink": "H/Light",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      40,
+      40
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "H/Bold",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      110,
+      110
+     ],
+     "tolerance": 1
+    },
+    {
+     "undoDepth": 3
     }
    ]
   }

@@ -184,6 +184,7 @@ export function viewHelpers(s, { masterName }) {
   /**
    * What a layer draws: its live outline plus its components, flattened (ids prefixed c3:...). On an
    * intermediate layer the components draw their bases as the font draws them there (componentsAt).
+   * problems names the bases that could not be blended there and are drawn as in their master, so a view can say so (standIns).
    * font: the font whose glyphs the components and the treatments read, the session's by default; a
    * proposal's before or after state is the session's font with the proposal's glyphs in place.
    */
@@ -194,7 +195,8 @@ export function viewHelpers(s, { masterName }) {
     // and the canvas's keyed strokes are not written again while nothing changed (W6).
     const hit = drawnInk.get(layer);
     if (hit && hit.font === font && hit.masterId === masterId && hit.live === live.layer) return hit.out;
-    const out = { ...live, layer: { ...live.layer, paths: [...live.layer.paths, ...componentPaths(layer, componentsAt(font, masterId, layer).font)] } };
+    const at = componentsAt(font, masterId, layer);
+    const out = { ...live, problems: at.problems, layer: { ...live.layer, paths: [...live.layer.paths, ...componentPaths(layer, at.font)] } };
     drawnInk.set(layer, { font, masterId, live: live.layer, out });
     return out;
   }

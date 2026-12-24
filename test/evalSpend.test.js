@@ -118,6 +118,22 @@ test('a log is begun once and by name, keeps its cap, and stops the calls when i
   for (const text of ['', '{"call":"x","most":3}\n', '{"cap":30}\n{"call":"x","cost":null}\n']) { writeFileSync(log, text); assert.throws(() => open({}), SpendStop, text); }
 }));
 
+test('a line added by hand with no line end settles its call and leaves the log readable', () => within(async (dir) => {
+  const log = join(dir, 'spend.jsonl');
+  const run = createSpend({ cap: 30, log, start: true, price, most });
+  writeFileSync(log, '{"call":"x","most":3}\n{"call":"x","cost":0.5}', { flag: 'a' });
+  await drain(run.guard(async function* () { yield* answer(); }, 'a')([]));
+  assert.deepEqual(run.total(), { cap: 30, spent: 1.5, held: 0 });
+}));
+
+test('a call whose cost cannot be written stops the run at once', () => within(async (dir) => {
+  const log = join(dir, 'spend.jsonl');
+  const run = createSpend({ cap: 30, log, start: true, price, most });
+  // A folder in the log's place: nothing can be added to it.
+  await drain(run.guard(async function* () { yield* answer(); rmSync(log); mkdirSync(log); }, 'a')([]));
+  assert.equal(run.stopped, true);
+}));
+
 test('the runner stops at the cap and a second run on the log makes no call', () => within(async (dir) => {
   const log = join(dir, 'spend.jsonl');
   // From recorded streams: no key is read and nothing is sent.

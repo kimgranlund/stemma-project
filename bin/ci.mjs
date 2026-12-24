@@ -417,7 +417,7 @@ async function baseUnreadable(against, err) {
   }[/** @type {string} */ (err.code)];
   if (why) return new Error(`proof: --against ${against} ${why}`, { cause: err });
   if (err.message.startsWith(`${against}: `)) return err; // openHost's own words: not a .stemma folder
-  // The parser does not say which file it read, so the manifest is named only when it is the broken one.
+  // The error names its file as the project in memory has it; the manifest is named here where it is the broken one.
   const manifest = await readFile(join(resolve(against), 'stemma.json'), 'utf8').catch(() => null);
   let broken = false;
   if (manifest != null) try { JSON.parse(manifest); } catch { broken = true; } // the error in hand says why

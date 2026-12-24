@@ -9,7 +9,7 @@
 // minimum, default and maximum are user coordinates. Master locations in the
 // model are design coordinates (src/store/ufo.js).
 
-import { parseXML, elements, firstElement, sourceOf } from './xml.js';
+import { parseXML, elements, firstElement, sourceOf, numberOfText, writableNumber } from './xml.js';
 
 /** A user-space axis value in design coordinates, through the axis's <map> elements (piecewise linear). */
 export function mapToDesign(axis, value) {
@@ -35,7 +35,7 @@ export function mapToUser(axis, value) {
   return maps[maps.length - 1][1];
 }
 
-/** Whether fvar can hold a user value: a Fixed, 32 bits with 16 of fraction (OpenType 1.9.1, fvar and "Data types", read 22 December 2026). @param {number} v */
+/** Whether fvar can hold a user value, head a font revision and post an italic angle: a Fixed, 32 bits with 16 of fraction (OpenType 1.9.1, fvar and "Data types", read 22 December 2026). @param {number} v */
 export const fitsAxis = (v) => { const n = Math.round(v * 65536); return n >= -(2 ** 31) && n < 2 ** 31; };
 
 /** Axes in design coordinates: [{ tag, name, min, default, max, inner, discrete? }]. */
@@ -57,14 +57,21 @@ export function designAxes(font) {
 /**
  * The designspace's instances as export targets, from the instance records (each coordinate in
  * the space it was written in, or following a linked master). An instance Stemma keeps only as
- * written (a location label, a yvalue) is reported and not exported.
+ * written (a location label, a yvalue) is reported and not exported: unread has its name and that line.
  */
 export function readInstances(font, axes = designAxes(font)) {
   const out = [];
   const problems = [];
+  /** @type {{ styleName: string, problem: string }[]} */
+  const unread = [];
   for (const inst of instancesOf(font, axes)) {
     const styleName = inst.styleName ?? inst.name ?? 'Instance';
-    if (inst.unsupported) { problems.push(`Instance ${styleName} uses ${inst.unsupported}, which Stemma does not read yet, so it is not exported.`); continue; }
+    if (inst.unsupported) {
+      const problem = `Instance ${styleName} uses ${inst.unsupported}, which Stemma does not read yet, so it is not exported.`;
+      problems.push(problem);
+      unread.push({ styleName, problem });
+      continue;
+    }
     const linked = inst.linkedMaster ? font.masters.find((m) => m.id === inst.linkedMaster) : null;
     const loc = Object.fromEntries(axes.map((a) => {
       if (linked) return [a.tag, linked.location?.[a.tag] ?? a.default];
@@ -85,9 +92,10 @@ export function readInstances(font, axes = designAxes(font)) {
       const [ulo, uhi] = [mapToUser(a, a.min), mapToUser(a, a.max)];
       return [`${a.tag} ${+u.toFixed(2)}${c.design != null ? ` (design ${+v.toFixed(2)})` : ''} is outside the axis (${+ulo.toFixed(2)} to ${+uhi.toFixed(2)})`];
     });
-    if (outside.length) {
-      problems.push(`Instance ${styleName} sits outside its axes (${outside.join('; ')}): it is drawn at the axis end.`);
-    }
+    const said = outside.length ? `Instance ${styleName} sits outside its axes (${outside.join('; ')}): it is drawn at the axis end.` : null;
+    if (said) problems.push(said);
+    // A place that is text or missing its number (uservalue="wide", 1e999). A map gives it the axis's end, so what is written is looked at.
+    const lost = linked ? undefined : axes.find((a) => { const c = inst.location?.[a.tag]; return c != null && !Number.isFinite(c.design ?? c.user); });
     const attrs = inst.attrs ?? {};
     // Two instances with one style name still get ids of their own, so either can be chosen.
     let id = `instance:${styleName}`;
@@ -99,10 +107,11 @@ export function readInstances(font, axes = designAxes(font)) {
       postscriptFontName: attrs.postscriptfontname,
       ...(attrs.filename != null ? { fileName: attrs.filename } : {}),
       location: loc, userLocation: Object.fromEntries(axes.map((a) => [a.tag, mapToUser(a, loc[a.tag])])),
+      ...(lost ? { noPlace: { on: `${lost.name} (${lost.tag})`, said } } : {}),
       ...(outside.length ? { outside: `${outside.join('; ')}; drawn at the axis end` } : {}),
     });
   }
-  return { instances: out, problems };
+  return { instances: out, problems, unread };
 }
 
 /**
@@ -163,7 +172,8 @@ function instancesOf(font, axes) {
 /**
  * One <instance> as a record. Each coordinate stays in the space it was written in
  * (xvalue design, uservalue user). An instance placed by a location label, or with a
- * yvalue, is kept as written and marked unsupported: it is never edited or retagged.
+ * yvalue, is kept as written and marked unsupported: it is never edited, but for the name of an axis that is renamed.
+ * One that is no number (wide, 1e999, no text) is NaN with its text, so that a save after an edit still has it.
  */
 export function readInstance(text, el, axes, id, links) {
   const src = sourceOf(text, el);
@@ -177,8 +187,10 @@ export function readInstance(text, el, axes, id, links) {
   for (const d of dims) {
     const axis = axes.find((a) => a.name === d.attrs.name || a.tag === d.attrs.name);
     if (!axis) return { ...base, unsupported: `a dimension ${d.attrs.name} that names no axis` };
-    if (d.attrs.xvalue != null) location[axis.tag] = { design: Number(d.attrs.xvalue) };
-    else if (d.attrs.uservalue != null) location[axis.tag] = { user: Number(d.attrs.uservalue) };
+    const key = d.attrs.xvalue != null ? 'xvalue' : 'uservalue', text = d.attrs[key];
+    if (text == null) continue;
+    const v = writableNumber(text);
+    location[axis.tag] = { [key === 'xvalue' ? 'design' : 'user']: v, ...(Number.isNaN(v) ? { text } : {}) };
   }
   const extra = elements(el).filter((c) => c.name !== 'location').map((c) => sourceOf(text, c));
   return { ...base, location, extra, ...(links[id] ? { linkedMaster: links[id] } : {}) };
@@ -217,8 +229,8 @@ export function readRules(font, axes = designAxes(font)) {
         for (const c of elements(/** @type {any} */ (cs), 'condition')) {
           const axis = axes.find((a) => a.name === c.attrs.name) ?? axes.find((a) => a.tag === c.attrs.name);
           if (!axis) { bad = `a condition on ${c.attrs.name}, which is not an axis here`; continue; }
-          const min = c.attrs.minimum == null ? null : Number(c.attrs.minimum);
-          const max = c.attrs.maximum == null ? null : Number(c.attrs.maximum);
+          const min = c.attrs.minimum == null ? null : numberOfText(c.attrs.minimum);
+          const max = c.attrs.maximum == null ? null : numberOfText(c.attrs.maximum);
           if (min == null && max == null) { bad = `a condition on ${c.attrs.name} with neither minimum nor maximum`; continue; }
           set.push({ tag: axis.tag, min, max });
         }

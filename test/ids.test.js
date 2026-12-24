@@ -267,7 +267,7 @@ const NAMES_GLYPHS = {
   'restoreGlyphs.order': ['n'], 'setKerningGroup.glyphs': ['n'], 'setAlternates.defaults': ['n'], 'setAlternates.alternates': ['n'], 'setMetricsKey.key': { glyph: 'n' },
   'setDerivedStyle.recipe': { angle: 9, swaps: [['n', 'n']] }, 'attachTreatment.params': { source: 'n' }, 'setTreatmentParams.set': { source: 'n' },
 };
-// An accept gives a restore's records their new names another way (followSteps), takes a new glyph's name as it is, and leaves the names in a system spec or a checkpoint's masters (undo-authors.md, Left).
+// An accept gives a restore's records their new names another way (followSteps), and those a checkpoint's masters and derived styles hold (mapProjectNames); it takes a new glyph's name as it is, and leaves the names in a system spec (undo-authors.md, Left).
 const NOT_FOLLOWED = ['restoreGlyphs.glyphs', 'convertPathsToComponent.name', 'setSystem.letters', 'restoreProject.masters', 'restoreProject.derivedStyles', 'restoreProject.system'];
 
 test('every argument that may hold a glyph name says whether it does, so an accept follows it (#731)', () => {

@@ -2,12 +2,12 @@ import { test } from 'node:test';
 import { glyphsJSON } from './helpers.js';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAppServer, servable } from '../scripts/serve.mjs';
 import { loadConfig, checkMessages, createGateway } from '../gateway/gateway.mjs';
-import { readKey, open, recordedModel } from '../gateway/upstream.mjs';
+import { readKey, open, recordedModel, notOnAKey } from '../gateway/upstream.mjs';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { createChat, httpTransport } from '../src/agent/chat.js';
@@ -64,6 +64,39 @@ test('the config is checked and the endpoint can not be configured', (t) => {
   assert.throws(() => loadConfig(join(dir, 'config.json')), /endpoint is not configurable.*|request may not set model/);
 });
 
+test('Fable never runs on an API key: not picked, not configured, and not to take a request over', async (t) => {
+  const fable = 'claude-fable-5-2', cfg = loadConfig(), { system: _s, ...file } = cfg;
+  const api = fakeApi([]);
+  for (const body of [{ model: fable }, { model: 'claude-opus-5-6', fallbacks: [{ model: 'claude-opus-5-5' }, { model: fable }] }, { model: 'claude-opus-5-6', fallbacks: [fable] }, { model: 'Claude-Fable-6' },
+    { model: 'claude-opus-5-6', tools: [{ type: 'advisor', name: 'advisor', model: fable }] }, { model: new String(fable) }, { model: 'claude-opus-5-6', fallbacks: fable }]) {
+    await assert.rejects(open(body, KEY, { version: 'v', fetchImpl: api.fetchImpl }), /never runs on an API key.*Nothing was sent/, JSON.stringify(body));
+  }
+  assert.equal(api.seen.length, 0, 'the key went nowhere');
+  assert.equal(notOnAKey({ model: 'claude-opus-5-6', fallbacks: 'default', messages: [{ role: 'user', content: 'Which model is claude-fable-5-2?' }], system: 'Not fable', tools: [{ name: 'draw', description: 'A fable', input_schema: { properties: { model: { type: 'string', description: 'fable' } } } }] }), null, 'what is only said is not a model');
+  assert.equal(notOnAKey(createGateway(cfg, { key: KEY }).body(hi)), null);
+  const dir = mkdtempSync(join(tmpdir(), 'gw-')), at = join(dir, 'config.json');
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'system.md'), 'x');
+  const models = [...file.choices.models, { id: fable, label: 'Fable' }];
+  for (const change of [{ choices: { ...file.choices, models } }, { model: fable, choices: { ...file.choices, models } }, { request: { ...file.request, fallbacks: [{ model: fable }] } },
+    { choices: { ...file.choices, models: file.choices.models.map((m) => ({ ...m, request: { fallbacks: [{ model: fable }] } })) } }]) {
+    writeFileSync(at, JSON.stringify({ ...file, ...change }));
+    assert.throws(() => loadConfig(at), /never runs on an API key/);
+  }
+  writeFileSync(at, JSON.stringify({ ...file, model: fable }));
+  assert.throws(() => loadConfig(at), /: claude-fable-5-2 never runs on an API key/, 'as the default alone');
+  writeFileSync(at, JSON.stringify(file));
+  assert.equal(loadConfig(at).model, file.model, 'the same file without it is read');
+});
+
+test('no other program of the repo names the Messages API or its libraries, so a paid run goes through the check above', () => {
+  const root = new URL('../', import.meta.url), callers = [];
+  for (const dir of ['bin', 'design-system', 'evals', 'gateway', 'scripts', 'src', '.github']) for (const f of /** @type {string[]} */ (readdirSync(new URL(dir, root), { recursive: true }))) {
+    if (/\.(m?js|cjs|json|ya?ml|py|sh)$/.test(f) && !f.includes('node_modules') && !f.startsWith('vendor/') && /api\.anthropic\.com|['"]x-api-key['"]\s*:|@anthropic-ai\/|(import|from) anthropic\b/.test(readFileSync(new URL(`${dir}/${f}`, root), 'utf8'))) callers.push(`${dir}/${f}`);
+  }
+  assert.deepEqual(callers, ['gateway/upstream.mjs']);
+});
+
 test('the body sent upstream comes from the gateway, not the page', () => {
   const gw = createGateway(loadConfig(), { key: KEY });
   const b = gw.body(hi);
@@ -71,7 +104,7 @@ test('the body sent upstream comes from the gateway, not the page', () => {
   assert.equal(b.stream, true);
   assert.deepEqual(b.tool_choice, { type: 'auto' });
   assert.ok(b.system[0].text.includes('Stemma'));
-  assert.deepEqual(b.tools.map((t) => t.name), ['context', 'metrics', 'uses', 'find', 'inspect', 'measure', 'anatomy', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe', 'project', 'skill', 'writeSkill', 'ask', 'cuts', 'tune', 'interpolate', 'recipes', 'sample', 'kerning', 'spacing', 'landmarks', 'derive', 'reference', 'view', 'words', 'ticket', 'lookupReference']);
+  assert.deepEqual(b.tools.map((t) => t.name), ['context', 'metrics', 'uses', 'find', 'inspect', 'measure', 'anatomy', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe', 'project', 'skill', 'writeSkill', 'ask', 'cuts', 'tune', 'interpolate', 'recipes', 'sample', 'kerning', 'spacing', 'landmarks', 'derive', 'reference', 'view', 'words', 'ticket', 'lookupReference', 'command']);
   assert.deepEqual(b.messages, hi);
 });
 

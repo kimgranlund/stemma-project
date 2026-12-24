@@ -57,6 +57,7 @@ import { viewTools } from './viewTools.js';
 import { lookupTools } from './lookupTools.js';
 import { referenceTools } from './referenceTools.js';
 import { systemTools } from './systemTools.js';
+import { lineTools } from './lineTools.js';
 import { canvasSide } from './canvasSide.js';
 import { changeHelpers } from './changes.js';
 import { createState } from './sessionState.js';
@@ -104,10 +105,6 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   function finish(before, after) {
     const { rounding } = settingsOf(s.font).font;
     return rounding.enabled ? roundChangedLayers(before, after, rounding.grid) : after;
-  }
-
-  function replaceGlyph(name, data) {
-    s.font = { ...s.font, glyphs: { ...s.font.glyphs, [name]: data }, rev: (s.font.rev ?? 0) + 1 };
   }
 
   /** Expand a $set handle or an id list into local ids for one glyph and master. */
@@ -178,7 +175,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   };
   // What the tool families and the canvas side share. tools and api are set below.
   const shared = {
-    whileCurrent, occurrenceInView, notingMasters, applyGlyphChanges, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, viewIdEpoch, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, staleReads, fieldRecord, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
+    whileCurrent, occurrenceInView, notingMasters, applyGlyphChanges, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, viewIdEpoch, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, staleReads, fieldRecord, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, resolveIds, s, stepMasters, summarizeWarnings,
     screenNow, screenManifest, screenNote,
     script,
     // The caller whose call is running now (sessionApi asCaller), else the person. A value that is no
@@ -192,9 +189,11 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     stepAuthor: (by, { acceptedBy = null, turn = null } = {}) => ({ by, ...(acceptedBy ? { acceptedBy } : {}), ...(turn != null ? { turn } : {}) }),
     // What the chat's agent has not been told of the changes others made (unseen.js).
     unseen: { ...unseen, moved: stepMoved },
+    // A session to try something in (explain), made here so that the command line never imports this file.
+    scratch: (/** @type {any} */ opts) => createSession(opts),
     nextId, dropId, resetIds, tools: null, api: null, toolRefusal: /** @type {any} */ (null), toolNeeds: /** @type {Record<string, string[]>} */ ({}),
   };
-  const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...ticketTools(shared), ...viewTools(shared), ...referenceTools(shared), ...lookupTools(shared), ...systemTools(shared) };
+  const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...ticketTools(shared), ...viewTools(shared), ...referenceTools(shared), ...lookupTools(shared), ...systemTools(shared), ...lineTools(shared) };
   // A tool that declares needs asks the surface each time it is called, whoever calls it (a command line
   // under any spelling, a pane, the agent, a replay), and is refused before it runs (src/surfaces/).
   // toolRefusal(names) asks the same question up front, so an act that runs several tools (a pipeline,
@@ -228,7 +227,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       return fn(...args);
     };
   };
-  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe', 'view', 'words', 'reference', 'ticket', 'system', 'lookupReference'].map((name) => [name, gated(name, families[name])]));
+  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe', 'view', 'words', 'reference', 'ticket', 'system', 'lookupReference', 'command'].map((name) => [name, gated(name, families[name])]));
   shared.tools = tools;
   shared.toolRefusal = toolRefusal;
   shared.toolNeeds = toolNeeds;

@@ -10,8 +10,10 @@ import { replayScript } from '../src/agent/scriptFile.js';
 import { COMMAND_SPECS } from '../src/agent/commandSpecs.js';
 import { registry } from '../src/kernel/index.js';
 import { asksDesigner } from '../src/agent/commitTools.js';
+import { createModelTools } from '../src/tools/modelTools.js';
 import { setup } from './support/files.js';
 
+const tools = createModelTools(registry);
 const GUESTS = /** @type {const} */ (['agent', 'mcp', 'web']);
 const SKILL = JSON.stringify({ action: 'create', why: 'Traps', text: '---\nname: zz-traps\ndescription: Does a thing.\ntags: [treatment:ink-trap]\ntools: [find]\n---\nStep one.\n' });
 const DRAG = '[{"op":"moveNodes","args":{"ids":["n2"],"dx":0,"dy":8}}]';
@@ -44,7 +46,6 @@ const STEPS = {
   'confirm tags': { before: ['anatomy n --tag -- Endings'], line: 'accept $p1', eval: 'confirm-tags', part: true, ci: /CI may not accept a proposal/ },
   'delete a sample': { before: ['sample save EVE EVE'], line: 'sample delete EVE', eval: 'sample-delete', part: true, ci: null },
   'a canvas drag': { before: [], line: `gesture ${DRAG} -- Drag`, eval: 'gesture', ci: /CI may not run a canvas gesture/ },
-  'an operation kept from the agent': { before: [], line: 'edit setSystem case=upper values={"stem":90} -- Stem', eval: 'kept-op', act: true, ci: /CI may not edit the font/ },
   'an edit without a why': { before: [], line: 'edit setWidth width=640', eval: 'edit-no-why', act: true, ci: /CI may not edit the font/ },
   'a proposal without a why': { before: [], line: 'propose setWidth width=640', eval: 'edit-no-why', act: true, ci: /CI may not edit the font/ },
 };
@@ -71,6 +72,10 @@ test('the designer\'s steps are refused to the agent, an MCP client and a web pa
     // As the tool runs a line, and as a replay does, which knows no tool.
     assert.ok(await errorOf(() => runToolLine(session, line, { by })), `${name}, ${by}: refused in the tool's line`);
     assert.equal(seen(), was, `${name}, ${by}: nothing changed`);
+    if (by === 'agent') {
+      assert.equal((await tools.dispatch(session, 'command', { line }, { by })).isError, true, `${name}: refused in the chat's own call`);
+      assert.equal(seen(), was, `${name}: nothing changed by that call`);
+    }
     const said = await errorOf(() => heldAs(session, by, line));
     assert.ok(said, `${name}, ${by}: refused in a replay`);
     assert.equal(seen(), was, `${name}, ${by}: nothing changed in a replay`);
@@ -174,9 +179,9 @@ test('the command table says what is the designer\'s step for an MCP client and 
   /** Lines of every command that is anyone's; true: only an MCP client and a web page are refused it. @type {[string[], string, boolean?][]} */
   const LINES = [
     [[], 'status'], [[], 'find n / all >> corner'], [[], 'select --ids n4'], [[], 'inspect n4'], [[], 'measure x n4'], [[], 'uses n'], [[], 'metrics n'], [[], 'kerning n'],
-    [[], 'spacing refresh'], [[], 'interpolate n'], [[], 'landmarks n'], [[], 'anatomy n'], [[], EDIT], [[], 'glyph o'], [[], 'master Bold'], [[], 'masters all'],
+    [[], 'spacing refresh'], [[], 'interpolate n'], [[], 'landmarks n'], [[], 'anatomy n'], [[], EDIT], [[], 'edit setSystem case=upper values={"stem":90} -- s', true], [[], 'edit setSkeleton glyph=n skeleton=null -- f', true], [[], 'glyph o'], [[], 'master Bold'], [[], 'masters all'],
     [[WIDER], 'accept $p1', true], [[WIDER], 'reject $p1', true], [[`# by guest`, WIDER], 'reject $p1'], [[EDIT], 'undo', true], [[], 'history'], [[], 'check n'], [[], 'help'], [[], 'define stem'],
-    [[], TREATED], [[], 'cuts n'], [[TREATED], 'tune t1 --depth 30 -- u'], [[], 'recipes n=ntilde --build -- r'], [[], 'draw K -- k'], [[], 'system set stem=90 --case upper -- s'],
+    [[], TREATED], [[], 'cuts n'], [[TREATED], 'tune t1 --depth 30 -- u'], [[], 'recipes n=ntilde --build -- r'], [[], 'draw K -- k'], [[], 'system set stem=90 --case upper -- s', true], [[], 'system name wide=2*stem --case upper -- s', true], [[], 'system show'],
     [[], 'project list'], [[], 'project save'], [['save'], 'project copy Spare', true], [TWO, 'project open @first', true], [[], 'save'], [[], 'save --as Spare', true], [[], 'projects'], [[], 'new Zed', true], [TWO, 'open @first', true],
     [[], 'storage'], [[], 'checkpoint A'], [[], 'checkpoints'], [['checkpoint A', EDIT], 'restore A'], [[], 'export otf'], [[], 'words'], [[], 'skill ink-traps'], [[], 'skills'],
     [[], `writeSkill ${SKILL}`], [[], 'ask {"question":"Which?","choices":["a","b"]}'], [[WIDER, 'propose setWidth width=650 -- v'], 'ask {"question":"Which?","variants":["$p1","$p2"]}', true], [[], 'sample save EVE EVE'], [[], 'derive set Light --angle 9'], [[], 'gap off'],
@@ -192,7 +197,7 @@ test('the command table says what is the designer\'s step for an MCP client and 
       if (own) for (const l of before.slice(1)) await runCommand(session, l, { by });
       const said = await errorOf(() => runCommand(session, spelt, { by }));
       if (by === 'web' && line.startsWith('export')) assert.match(String(said), /a web page may not write a font file/); // the policy's row, which the page's note names
-      else if (refused && by !== 'agent') assert.match(String(said), /designer|may reject only its own|offer only your own as variants/, `${by}: ${line}`);
+      else if (refused && by !== 'agent') assert.match(String(said), /designer|may reject only its own|offer only your own as variants|as a step of its own/, `${by}: ${line}`);
       else assert.equal(said, null, `${by}: ${line}`);
     }
   }
@@ -282,8 +287,8 @@ test('a script of the agent\'s lines replays as the shell to the same font, with
   assert.equal(again.downloads.length, 0);
 });
 
-test('an operation kept from the agent: refused as a step, and still there for the tools that use it', async () => {
-  for (const op of registry.names().filter((/** @type {string} */ n) => registry.get(n).agent === false)) {
+test('an operation for a line only: refused as a step of the edit tool and to an MCP client and a web page, and there for the tools that use it', async () => {
+  for (const op of registry.names().filter((/** @type {string} */ n) => registry.get(n).agent)) {
     for (const by of GUESTS) {
       const s = fresh();
       assert.throws(() => s.asCaller(by, () => s.tools.edit([{ op, args: {} }], { why: 'w' })), new RegExp(`edit: .* may not run ${op} as a step`), `${op}, ${by}`);
@@ -293,14 +298,19 @@ test('an operation kept from the agent: refused as a step, and still there for t
   assert.equal((await runToolLine(s, 'draw K -- A K', { by: 'agent' })).applied, true);
   assert.equal((await runToolLine(s, 'system set stem=90 --case upper -- Stem', { by: 'agent' })).applied, true);
   assert.equal((await runToolLine(s, 'system name join=stem/2 --case upper -- Join', { by: 'agent' })).applied, true);
-  assert.match(String(await errorOf(() => runToolLine(s, 'edit setSystem case=upper values={"stem":90} -- Stem'))), /The command system set does it/);
+  for (const cmd of ['edit', 'propose']) for (const line of [`${cmd} setSystem case=upper values={"stem":90} -- Stem`, `${cmd} [{"op":"setSkeleton","args":{"glyph":"K","skeleton":null}}] -- Forget`]) {
+    const one = fresh();
+    await runToolLine(one, 'draw K -- A K', { by: 'agent' });
+    assert.equal(!!(await runToolLine(one, line, { by: 'agent' })).applied, cmd === 'edit', line);
+    for (const by of /** @type {const} */ (['mcp', 'web'])) assert.match(String(await errorOf(() => runToolLine(fresh(), line, { by }))), /as a step of its own/, `${line}, ${by}`);
+  }
   // One an MCP client proposed and the project kept opens again as the client's, held.
   const kept = setup();
-  await runToolLine(kept.session, 'system set stem=90 --case upper -- Stem', { by: 'mcp' });
+  await runToolLine(kept.session, 'draw K -- A K', { by: 'mcp' });
   await kept.run('save');
   const [{ name }] = await kept.run('projects');
   const opened = await kept.run(`open ${JSON.stringify(name)}`);
-  assert.deepEqual([...kept.session.state.proposals.values()].map((p) => [p.why, p.by]), [['Stem', 'mcp']], JSON.stringify(opened));
+  assert.deepEqual([...kept.session.state.proposals.values()].map((p) => [p.why, p.by]), [['A K', 'mcp']], JSON.stringify(opened));
 });
 
 test('both spellings of a why count, and a plan needs none', async () => {
@@ -318,9 +328,10 @@ test('a --why after words that open with a bracket, after JSON with no quotes, a
   assert.equal((await run('edit {"op":"setWidth","args":{"width":650}} --why "Wider yet"')).undoLabel, 'Wider yet');
   const { font } = session;
   for (const line of ['edit setWidth width=660 --why "x" -- y', 'edit [{"op":"setWidth","args":{"width":660}}] --why "x" -- y']) await assert.rejects(run(line), /edit: give one why/);
-  await assert.rejects(run('edit setWidth width=660 --why "a -- b"'), /edit: a why cannot hold " -- ", which starts one/);
-  await assert.rejects(run('edit [{"op":"setWidth","args":{"width":660}}] --why "a -- b"'), /edit: a why cannot hold " -- "/);
+  for (const line of ['edit setWidth width=660 --why "a -- b', 'edit [{"op":"setWidth","args":{"width":660}}] --why "a -- b']) await assert.rejects(run(line), /edit: close the quote of the why after --why/);
   assert.equal(session.font, font);
+  assert.equal((await run('edit setWidth width=660 --why "a -- b"')).undoLabel, 'a -- b');
+  assert.equal((await run('edit [{"op":"setWidth","args":{"width":670}}] --why "a -- b"')).undoLabel, 'a -- b');
   // The words --why inside a name or a JSON string start no why, so an open quote after them is text, as before.
   assert.ok(await run(`checkpoint "use --why 'it" -- Because`));
   assert.equal((await run(`edit [{"op":"addAnchor","args":{"name":"see --why 'it","x":1,"y":2}}] -- Anchor`)).undoLabel, 'Anchor');
@@ -421,11 +432,11 @@ test('a tool\'s line is one command or one pipeline, and not a command whose ans
     assert.match(String(await errorOf(() => runToolLine(s, line, { by: 'agent' }))), /^Give /, JSON.stringify(line));
   }
   const refused = Object.entries(COMMAND_SPECS).filter(([, spec]) => typeof spec.whose === 'object').map(([cmd]) => cmd);
-  assert.deepEqual(refused.sort(), ['diagnostics', 'explain', 'gesture', 'lookupreference', 'reference', 'render', 'report']);
+  assert.deepEqual(refused.sort(), ['command', 'diagnostics', 'explain', 'gesture', 'lookupreference', 'reference', 'render', 'report']);
   for (const cmd of refused) for (const line of [cmd, cmd.toUpperCase(), `/${cmd} x`, `> ${cmd} x`, `stemma ${cmd} {"action":"compare"}`, `find n / all >> corner | ${cmd}`, `find n / all >> corner | ${cmd.toUpperCase()} $_`]) {
-    assert.match(String(await errorOf(() => runToolLine(s, line, { by: 'agent' }))), new RegExp(`^${cmd} does not run in this tool: `), line);
+    assert.match(String(await errorOf(() => runToolLine(s, line, { by: 'agent' }))), new RegExp(`^${cmd} does not run in this tool: `, 'i'), line);
   }
-  assert.match(String(await errorOf(() => runToolLine(s, 'explain lookupReference {"q":"secret"}', { by: 'agent' }))), /^lookupreference does not run/);
+  assert.match(String(await errorOf(() => runToolLine(s, 'explain lookupReference {"q":"secret"}', { by: 'agent' }))), /^lookupReference does not run/);
   assert.equal(s.scriptText(), script, 'a refused line ran nothing and writes nothing');
   assert.equal(s.takeHeld(), null, 'no # line got through');
   // Only the tool's line: a recorded reference line replays as the agent, as it did.

@@ -12,7 +12,10 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createProjectStore } from '../src/store/store.js';
 import { createMemoryFS } from '../src/store/fs.js';
+import { saveProject } from '../src/store/project.js';
+import { modelFont } from './fixtures/modelFont.js';
 import { componentPaths, findPoint, makeLayer } from '../src/core/model.js';
+import { componentsAt } from '../src/core/interpolate.js';
 import { inline } from '../src/treatments/inline.js';
 import { checkCompatibility } from '../src/core/checks.js';
 
@@ -314,6 +317,30 @@ test('a frame of a later master whose inline is read again to follow the first, 
   }
 });
 
+test('a frame of a later master whose path starts elsewhere under an inline (#727) takes a few times one in step', (t) => {
+  // Read twice, so held to a frame in step, taken in turn, and not to a time, which hangs on the machine. Two uprights through two bars: eight arms, four crossings and a counter.
+  const sign = (/** @type {number} */ w) => {
+    const [a, b, c, d] = [200 - w / 2, 200 + w / 2, 400 - w / 2, 400 + w / 2];
+    return [[[a, 0], [b, 0], [b, a], [c, a], [c, 0], [d, 0], [d, a], [600, a], [600, b], [d, b], [d, c], [600, c], [600, d], [d, d], [d, 600], [c, 600], [c, d], [b, d], [b, 600], [a, 600], [a, d], [0, d], [0, c], [a, c], [a, b], [0, b], [0, a], [a, a]], [[b, b], [b, c], [c, c], [c, b]]];
+  };
+  const ring = (/** @type {number} */ w) => [1, -1].map((way) => Array.from({ length: 500 }, (_, i) => [Math.cos(i * Math.PI / 250), way * Math.sin(i * Math.PI / 250)].map((v) => 400 + v * (300 + way * w / 2))));
+  const layer = (/** @type {string} */ id, /** @type {number[][][]} */ loops, k = 0) => makeLayer('g', id, 600, loops.map((points, i) => ({ closed: true, points: i ? points : [...points.slice(k), ...points.slice(0, k)] })));
+  // Ten runs on a loaded Mac, 23 December 2026: 1.86 to 2.03 times for the sign, 1.67 to 1.86 for the ring, 13 when every start was tried in full.
+  for (const [what, loops, k] of /** @type {[string, typeof sign, number][]} */ ([['a number sign', sign, 1], ['a ring of 500 nodes a side', ring, 250]])) {
+    const Light = layer('Light', loops(50)), took = /** @type {number[][]} */ ([[], []]);
+    for (let i = 0; i < 60; i++) for (const way of [0, 1]) {
+      const Bold = layer('Bold', loops(80), way && k), env = { unitsPerEm: 1000, glyphs: { g: { name: 'g', layers: { Light, Bold } } }, master: { id: 'Bold', name: 'Bold' } };
+      Bold.paths[0].points[0].x += (i + 1) / 100;
+      const t0 = performance.now(), { reason } = inline.plan(Bold, 'shape:*', { width: 12 }, env);
+      took[way].push(performance.now() - t0);
+      assert.match(reason ?? 'draws', way ? /from another start node in Bold/ : /^draws$/);
+    }
+    const [step, moved] = took.map((times) => median(times.slice(20)));
+    t.diagnostic(`an inline on ${what} that starts elsewhere took ${moved.toFixed(2)} ms a frame, ${(moved / step).toFixed(2)} times one in step, held to 3 times`);
+    assert.ok(moved < 3 * step, `${what} that starts elsewhere took ${(moved / step).toFixed(2)} times a frame in step, over 3`);
+  }
+});
+
 test('a frame of a width scrub under a live inline (#700), in the first master and the second, redraws inside the budget', async (t) => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   for (const end of ['stop', 'through']) {
@@ -396,5 +423,93 @@ test('checking that masters of 3,000 corners pair up (#525) fits the budget: fou
   for (const [name, layers, found] of /** @type {const} */ ([['four in step', inStep, 0], ['one from another start', moved, 1]])) {
     const ms = medianFrame(() => layers, (l) => assert.equal(checkCompatibility(l).length, found));
     inside(t, `checking masters of 3,000 corners, ${name},`, ms);
+  }
+});
+
+// docs/design/originals.md, "What the first save costs": 3,000 glyphs in two masters with 48 points each. The limits are
+// several times what this Mac takes, for a busy CI machine; they stop only a comparison that grows with the square of the font.
+test('the first save of 3,000 glyphs finds what it would lose inside its budget, for files by Stemma and by another tool, and an import records it after the open', async (t) => {
+  const font = modelFont(3000);
+  for (const g of Object.values(font.glyphs)) for (const l of Object.values(g.layers)) {
+    let k = 9000;
+    l.paths = Array.from({ length: 2 }, (_, c) => ({ id: `p${++k}`, closed: true, points: Array.from({ length: 24 }, (_, i) => ({ id: `${i % 3 ? 'h' : 'n'}${++k}`, x: 10 * i + c, y: (i * 37) % 700, kind: i % 3 ? 'handle' : 'node', ...(i % 3 ? {} : { nodeType: 'corner' }) })) }));
+    l.seq = k;
+  }
+  const fs = createMemoryFS();
+  await saveProject(fs, font);
+  const own = [...fs.files].filter(([p]) => !p.includes('/cache/'));
+  const others = (/** @type {string} */ mine) => own.map(([p, d]) => [p, p.endsWith('.glif') ? new TextDecoder().decode(d).replace(/ identifier="[^"]*"/g, '').replace(/<key>com\.stemma\.glyphId<\/key>\s*<string>[^<]*<\/string>/, '').replace(/\t/g, '  ').replace('<outline>', `${mine}<outline>`) : d]);
+  // An import's record is made after the open, so neither the open nor its reads take the time that the comparison does.
+  const theirs = others('<!-- mine -->').filter(([p]) => p.includes('/sources/')), browser = createMemoryFS([], { copies: false }), of = createProjectStore(browser, { remember: true, locks: null });
+  const timed = async (/** @type {string} */ what, /** @type {number} */ budget, /** @type {() => Promise<any>} */ run) => {
+    const start = performance.now(), r = await run(), ms = Math.round(performance.now() - start);
+    t.diagnostic(`${what} took ${ms} ms, held to ${budget} ms`);
+    assert.ok(ms < budget, `${what} took ${ms} ms, over the ${budget} ms budget`);
+    return r;
+  };
+  const inOriginals = () => [...browser.files.keys()].filter((p) => p.includes('/originals/'));
+  const { projectId: brought } = await timed('bringing in the UFOs of another tool, a comment in every glyph,', 8000, () => of.importFiles({ files: theirs }));
+  await timed('reading those files', 1000, () => of.readFiles({ projectId: brought, prefix: 'sources/' }));
+  assert.deepEqual(inOriginals(), [], 'nothing is compared by then');
+  await timed('the record of that import', 5000, () => of.recordImport({ projectId: brought }));
+  const record = inOriginals().find((p) => p.endsWith('.json')) ?? '';
+  assert.deepEqual([inOriginals().length, JSON.parse(new TextDecoder().decode(browser.files.get(record))).files.length], [2, 6000]);
+  for (const [who, files, keeps, budget] of /** @type {[string, any[], number, number][]} */ ([['Stemma', own, 0, 1500], ['another tool', others(''), 0, 4000], ['another tool, a comment in every glyph', others('<!-- mine -->'), 6000, 5000]])) {
+    const store = createProjectStore(createMemoryFS([], { copies: false }), { remember: true, locks: null });
+    const { font: read, projectId } = await store.importFiles({ files });
+    const { font: opened } = await store.load({ projectId });
+    const name = Object.keys(read.glyphs)[5], g = opened.glyphs[name], id = opened.masters[0].id;
+    const start = performance.now();
+    const r = await store.save({ font: { ...opened, glyphs: { ...opened.glyphs, [name]: { ...g, layers: { ...g.layers, [id]: { ...g.layers[id], width: 777 } } } } } });
+    const ms = performance.now() - start;
+    assert.equal(r.originals?.files ?? 0, keeps, who);
+    t.diagnostic(`the first save over files by ${who} took ${Math.round(ms)} ms, held to ${budget} ms`);
+    assert.ok(ms < budget, `the first save over files by ${who} took ${Math.round(ms)} ms, over the ${budget} ms budget`);
+  }
+});
+
+test('a composite whose base has two layers at one place draws inside the budget, its cause found again each frame (#934)', (t) => {
+  const font = modelFont(3000), [light, bold] = font.masters.map((m) => m.id), [base, host] = Object.keys(font.glyphs);
+  const location = Object.fromEntries(Object.keys({ ...font.masters[0].location, ...font.masters[1].location }).map((tag) => [tag, ((font.masters[0].location?.[tag] ?? 0) + (font.masters[1].location?.[tag] ?? 0)) / 2]));
+  font.designspace = { ...font.designspace, intermediates: ['i1', 'i2'].map((id, k) => ({ id, name: `{mid} ${k}`, master: [light, bold][k], location })) };
+  const own = structuredClone(font.glyphs[base].layers[light]);
+  font.glyphs[base] = { ...font.glyphs[base], intermediates: { i1: own, i2: { ...own, masterId: bold } } };
+  const layer = { ...structuredClone(font.glyphs[host].layers[light]), paths: [], components: [{ id: 'c1', base, transform: [1, 0, 0, 1, 0, 0] }] };
+  // A new font object each time, as after an edit: nothing is answered from what the last frame kept.
+  const ms = medianFrame(() => ({ ...font }), (f) => assert.equal(componentsAt(f, `${light}~i1`, layer).problems[0].kind, 'noModel'));
+  inside(t, 'a composite with a base that cannot be placed', ms);
+});
+
+/**
+ * A font of 6 glyphs and `families` times 3: a U and two accented letters bound to it. The first U has `users` of them.
+ * @param {number} families @param {number} users
+ */
+function accentedFont(families, users) {
+  const font = profileFont(), [light, bold] = font.masters.map((m) => m.id);
+  const box = { closed: true, points: [[0, 0], [100, 0], [100, 100], [0, 100]] };
+  const add = (/** @type {string} */ name, /** @type {any} */ parts) => {
+    font.glyphs[name] = { name, unicodes: [], layers: Object.fromEntries([light, bold].map((m) => [m, { ...makeLayer(name, m, 400, parts.paths ?? []), anchors: structuredClone(parts.anchors ?? []), components: structuredClone(parts.components ?? []) }])) };
+  };
+  add('mark', { paths: [box], anchors: [{ id: 'a1', name: '_top', x: 50, y: 0 }] });
+  add('alone', { paths: [box], anchors: [{ id: 'a1', name: 'top', x: 50, y: 100 }] });
+  for (let i = 0; i < families; i++) {
+    add(`U${i}`, { paths: [box], anchors: [{ id: 'a1', name: 'top', x: 50, y: 100 }] });
+    for (let k = 0; k < (i ? 2 : users); k++) add(`U${i}.accent${k}`, { components: [{ id: 'c1', base: `U${i}`, transform: [1, 0, 0, 1, 0, 0] }, { id: 'c2', base: 'mark', transform: [1, 0, 0, 1, 0, 100], bind: { mode: 'live', anchor: 'top' } }] });
+  }
+  return font;
+}
+
+// 2026-12-24 (#991, which stays open): in 3,000 glyphs a gesture costs more than a frame, and `edit` as much. 10 accents take 15 to 21 ms on a
+// quiet Mac and 29 to 52 on a busy one; with none, 2 to 7. CI can be six times slower,
+// so those two are held to 250 and 60, which stops a large growth only.
+test('a nudge of an anchor lands inside its limit with the accents bound to it (#970)', (t) => {
+  for (const [families, glyph, users, limit] of /** @type {[number, string, number, number][]} */ ([[100, 'U0', 2, BUDGET_MS], [100, 'alone', 0, BUDGET_MS], [1000, 'U0', 10, 250], [1000, 'alone', 0, 60]])) {
+    const s = createSession({ font: accentedFont(families, users || 2), glyph });
+    const at = () => s.font.glyphs['U0.accent0'].layers[s.state.master].components[1].transform[4];
+    const before = at();
+    const ms = medianFrame((i) => [{ op: 'moveAnchor', args: { id: 'a1', dx: i % 2 ? -1 : 1, dy: 0 } }], (steps) => s.canvas.commitSteps(steps, 'Nudge'));
+    s.canvas.commitSteps([{ op: 'moveAnchor', args: { id: 'a1', dx: 7, dy: 0 } }], 'Nudge');
+    assert.equal(at() - before, users ? 7 : 0, 'the accent follows its own base only');
+    inside(t, `a nudge of ${glyph} with ${users} accents in ${Object.keys(s.font.glyphs).length} glyphs`, ms, limit);
   }
 });

@@ -94,7 +94,7 @@
 /** @typedef {{ ids: Array<string>, type: "corner" | "smooth" | "g2" | "toggle", keepShape?: boolean }} SetNodeTypeArgs */
 /** @typedef {{ order: Array<string> }} SetPathOrderArgs */
 /** @typedef {{ left?: number, right?: number }} SetSidebearingsArgs */
-/** @typedef {{ glyph: string, skeleton: Record<string, any> | null, values?: Record<string, any> }} SetSkeletonArgs */
+/** @typedef {{ glyph: string, skeleton: Record<string, any> | null, values?: Record<string, any>, drawn?: boolean }} SetSkeletonArgs */
 /** @typedef {{ glyph: string, id: string, location: Record<string, any> }} SetSmartLayerLocationArgs */
 /** @typedef {{ id: string }} SetStartNodeArgs */
 /** @typedef {{ case?: "upper" | "lower" | "both", master?: string, values?: { stem?: number | null, thin?: number | null, roundStem?: number | null, diag?: number | null, os?: number | null, factor?: number | null, sbStraight?: number | null, sbRound?: number | null, sbDiagonal?: number | null, spur?: number | null, counter?: number | null }, curve?: number | null, terminal?: "round" | "butt" | "square" | null, names?: Record<string, any>, parts?: Record<string, any>, letters?: Record<string, any> }} SetSystemArgs */

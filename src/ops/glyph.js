@@ -433,8 +433,8 @@ export function register(registry) {
     name: 'setSkeleton',
     namespace: 'glyph',
     scope: 'font',
-    // CLI and API only until a keyed run adds it to the model's tool list (rule X10).
-    agent: false,
+    // The chat's agent runs it in a command line (docs/design/chat-commands.md, "The system through a line").
+    agent: 'line',
     summary: 'Keep the skeleton draw built a glyph from, so a system spec change can redraw it; null forgets it. No outline moves.',
     args: {
       type: 'object',
@@ -442,6 +442,7 @@ export function register(registry) {
         glyph: glyphName,
         skeleton: { type: ['object', 'null'], description: 'The skeleton as draw takes it: { case, width, sides, strokes }; null forgets it' },
         values: { type: 'object', description: 'By master id, the values draw used ({ "m-light": { "stem": 40, "factor": 1.2 } }), so a redraw keeps them unless the system spec sets them' },
+        drawn: { type: 'boolean', description: 'Only draw and system redraw say true: the outline was just drawn from the skeleton. Otherwise the glyph counts as edited, so a redraw leaves its outline alone unless it is named' },
       },
       required: ['glyph', 'skeleton'],
       additionalProperties: false,
@@ -449,7 +450,7 @@ export function register(registry) {
     effects: { idempotent: true },
     masters: 'all',
     example: { glyph: 'I', skeleton: { case: 'upper', width: 'stem', sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem', cap: 'horizontal' }] } },
-    run(font, { glyph: name, skeleton, values }, ctx) {
+    run(font, { glyph: name, skeleton, values, drawn: fresh = false }, ctx) {
       const g = mustGlyph(font, name, ctx);
       if (skeleton === null) {
         const { skeleton: _gone, ...rest } = g;
@@ -460,7 +461,8 @@ export function register(registry) {
       if (problem) return ctx.fail(`${problem}. Example: ${JSON.stringify({ case: 'upper', width: 'stem', sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem' }] })}`);
       const bad = values === undefined ? null : heldValuesProblem(values);
       if (bad) return ctx.fail(bad);
-      const drawn = drawnOutlines(g, font);
+      // Without a hash the outline counts as edited: nobody has said that the skeleton gave it.
+      const drawn = fresh ? drawnOutlines(g, font) : {};
       font.glyphs[name] = { ...g, skeleton: { skeleton: structuredClone(skeleton), ...(values ? { values: structuredClone(values) } : {}), drawn } };
       return { drawn };
     },

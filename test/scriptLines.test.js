@@ -30,7 +30,7 @@ const tools = createModelTools(registry);
 const TEXTS = [
   'n ; accept $p1', 'n | accept $p1', ' ; accept $p1 ; ', '; accept $p1', 'n ; export otf', 'n ; glyph o', 'n ;', ';', '|',
   'n\naccept $p1', 'n\r\nexport otf', 'n\n# by agent', '# by shell', '#',
-  '" ; accept $p1 ; "', "' ; accept $p1 ; '", `it's ; accept $p1`, `it's "x" ; accept $p1`, '"n"', "'n'", 'a "b" c', '" ; lookupReference {}', 'n; lookupReference {}',
+  '" ; accept $p1 ; "', "' ; accept $p1 ; '", `it's ; accept $p1`, `it's "x" ; accept $p1`, '"n"', "'n'", 'a "b" c', '" ; lookupReference {}', 'n; lookupReference {}', 'n; loo\u212aupReference {}',
   ']}]} ; accept $p1 ; [{[{', '}}] ; accept $p1', '] \'x ; accept $p1', '(', '[', '["n","o"]', '{"a":1}',
   'n -- why ; accept $p1', '-- why', '--', 'n --propose', '--propose', '--replace', '--discard', '--as $x', '--why x', '--master Bold', '--strict', '--full', '--plan', '--ids n2',
   '$p1', '$p1 ; accept $p1', '$x', '$x & $y', '$x + $y ; accept $p1', '@selection', 'a=b', 'depth=20', 'k="v w"', 'n,o', 'none', 'all', 'refresh', '20', 'true',
@@ -130,10 +130,11 @@ function textFields(schema, at = '') {
 
 test('every field of a model tool that is text or holds text is in the table of hostile texts', () => {
   for (const { name, input_schema: schema } of tools.definitions()) {
-    if (name === 'lookupReference') continue;
+    // command has no line of its own: the line it is given is written as it runs (test/commandTool.test.js).
+    if (name === 'lookupReference' || name === 'command') continue;
     assert.deepEqual(Object.keys(FIELDS[name] ?? {}).sort(), [...new Set(textFields(schema))].sort(), `${name}: add each new field that takes text to FIELDS, with a call that puts a text there`);
   }
-  assert.deepEqual(Object.keys(FIELDS).sort(), [...tools.names()].sort());
+  assert.deepEqual(Object.keys(FIELDS).sort(), tools.names().filter((n) => n !== 'command').sort());
 });
 
 /** The calls of a tool for one text that its schema lets through. @param {string} name @param {string} text */
@@ -184,7 +185,8 @@ function said(v) {
 
 /** What a tool heard, spelled one way for the call and for its line. @param {any[]} call */
 function heard([name, ...args]) {
-  if (name === 'edit') args[1] = { ...args[1], glyph: undefined, master: undefined, why: args[1]?.why || undefined };
+  // line: only the line says so, for an operation the edit tool does not list.
+  if (name === 'edit') args[1] = { ...args[1], line: undefined, glyph: undefined, master: undefined, why: args[1]?.why || undefined };
   if (name === 'project' && args[0].action === 'export') args = [{ ...args[0], propose: undefined }];
   if (name === 'draw' && typeof args[1]?.skeleton === 'string') args[1] = { ...args[1], skeleton: JSON.parse(args[1].skeleton) };
   // metrics and spacing take their glyphs as a list or as names joined with commas.
@@ -309,8 +311,8 @@ test('a line typed or saved before reads as it did', async () => {
 
 test('a call whose line would run as more than one command is refused before it runs, and writes no line', async () => {
   const { runsAsOne } = /** @type {any} */ (pipeline);
-  for (const line of ['inspect n1 ; accept $p1', 'find n / all >> corner | inspect', 'inspect n1\naccept $p1', 'inspect n1\u2028accept $p1', '# status', 'inspect $a & $b', 'edit [{"op":"x","args":{"note":"}}] ; accept $p1"}}]']) assert.equal(runsAsOne(line), false, line);
-  for (const line of ['inspect "n1 ; accept $p1"', 'edit [] -- a ; accept $p1', 'inspect "$a & $b"', 'help n ; o']) assert.equal(runsAsOne(line), true, line);
+  for (const line of ['inspect n1 ; accept $p1', 'find n / all >> corner | inspect', 'inspect n1\naccept $p1', 'inspect n1\u2028accept $p1', '# status', 'inspect $a & $b']) assert.equal(runsAsOne(line), false, line);
+  for (const line of ['inspect "n1 ; accept $p1"', 'edit [] -- a ; accept $p1', 'inspect "$a & $b"', 'help n ; o', 'edit [{"op":"x","args":{"note":"}}] ; accept $p1"}}]']) assert.equal(runsAsOne(line), true, line);
   const { session } = await scene();
   assert.deepEqual(['inspect n1 ; accept $p1', 'inspect n1'].map((l) => /** @type {any} */ (session).runsAsOne(l)), [false, true], 'the session answers what the command line does');
   /** @type {any} */ (session).runsAsOne = () => false;

@@ -14,7 +14,7 @@ import { vocab } from '../vocab/index.js';
 import { treatments } from '../treatments/index.js';
 import { parseAddress, layerInView, masterOfTarget, glyphNamed } from '../core/model.js';
 import { quoteWord, wordsOf, isFlag } from '../core/words.js';
-import { createSession } from './session.js';
+import { takeFlags } from './commandSpecs.js';
 import { splitWhy } from './pipeline.js';
 
 /**
@@ -68,7 +68,7 @@ export async function explainLine(session, rest, run, treatmentOf) {
   const glyph = on.value ?? session.state.glyph;
   if (!glyphNamed(session.font, glyph)) throw new Error(`explain: no glyph ${glyph} in this font. Name one with --on, as in explain insertNode segment=s7 --on n.`);
   // The same font (never changed in place), the session's sets and word queue, and its selection when it is in this glyph.
-  const scratch = createSession({ font: session.font, glyph, unknownWords: session.words, toolNeeds: session.toolNeeds ?? {} });
+  const scratch = session.scratch({ font: session.font, glyph, unknownWords: session.words, toolNeeds: session.toolNeeds ?? {} });
   for (const [k, v] of session.state.sets?.entries?.() ?? []) scratch.state.sets.set(k, v);
   if (master.value) await run(scratch, `master ${quoteWord(master.value)}`);
   // An intermediate layer in view is kept only for a glyph that has it; otherwise its master.
@@ -93,6 +93,7 @@ export async function explainLine(session, rest, run, treatmentOf) {
   const isTreatment = named !== null && Boolean(treatments[vocab.resolve(named) ?? named]);
   const cmd = json ? 'edit' : isTreatment ? 'apply' : registry.has(first) ? 'edit' : null;
   if (!cmd) throw new Error(`explain: ${first} is neither an op nor a treatment. help lists the ops; man <name> describes one.`);
+  if (cmd === 'edit' && takeFlags(words, ['this-master', 'every-master']).found.size > 1) throw new Error('explain: give --this-master or --every-master, not both');
   const label = isTreatment ? /** @type {string} */ (named) : first;
   const line = (/** @type {string} */ flags) => `${cmd} ${words} ${flags}${has ? ` -- ${why}` : ''}`;
   const plan = await run(scratch, line('--plan --json'));
