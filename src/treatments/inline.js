@@ -26,11 +26,11 @@
 // which a channel cut across a counter fails. And the channel's own outline must not fold. Between this
 // layer and each source it blends from, the channel must still not fold, and keep half a wall (#722).
 
-import { firstLayer, layerName } from './firstMaster.js';
+import { firstLayer, layerName, movedPaths } from './firstMaster.js';
 import { clone, newId, unitsPerEmOf, flattenPath, splitTarget } from '../core/model.js';
-import { polygonArea, pointInPolygon, lineIntersection, lineNearest, round2 as round, polygonsCross, segmentsCross, sideOf } from '../core/geometry.js';
+import { polygonArea, pointInPolygon, lineIntersection, lineNearest, round2 as round, polygonsCross, reversedPoints, segmentsCross, sideOf } from '../core/geometry.js';
 import { resolveLength } from './inkTrap.js';
-import { shapePaths, partsOfShape, distanceToEdges } from './fillLines.js';
+import { shapePaths, partsOfShape, distanceToEdges, elsewhere, pairedElsewhere, pairedStart, startedElsewhere } from './fillLines.js';
 import { skeletonOf, joinedSkeleton, signature, tooLarge } from './skeleton.js';
 import { outlineOf, openEnds, openingsKey, wallsBeside, joinArcs } from './inlineThrough.js';
 
@@ -135,10 +135,54 @@ function towardFirst(layer, env) {
 /** @typedef {{ x: number, y: number }} P */
 
 /**
- * Read the glyph, check it, and build the channel; nothing is changed.
+ * Read the glyph, check it, and build the channel; nothing is changed. A later layer whose paths come in another order than
+ * the first master's, or start elsewhere, is refused for that, in the words of the flow strands, where putting it right
+ * would draw another channel, or one at all: the layers would blend one part into another, or a channel into its far side (#727).
  * @param {any} layer @param {string} target @param {any} params @param {any} [env]
+ * @param {any} [stored] the layer as it is stored, where layer is its ink outline
  */
-function plan(layer, target, params, env = {}) {
+function plan(layer, target, params, env = {}, stored = layer) {
+  const now = channelOf(layer, target, params, env), ref = firstLayer(layer, env);
+  const shape = target.startsWith('shape:') ? target.slice(6) : target, covered = ref ? shapePaths(layer, shape) : null;
+  if (!covered || 'reason' in covered) return now;
+  const right = putRight(layer, ref, covered.paths);
+  if (!right) return now;
+  const then = channelOf(right.layer, target, params, env);
+  if (!then.ok || (now.ok && sameChannel(outlinesOf(now), outlinesOf(then), unitsPerEmOf(env) / SKELETON_REACH))) return now;
+  const where = shape === '*' ? env.glyphs[layer.glyph].name ?? layer.glyph : shape;
+  return (right.moved && elsewhere(layer, ref, env, covered.paths, stored, 'channel', undefined, true)) || (right.turned.some(Boolean) ? startedElsewhere(layer, env, covered.paths, right.turned, false, where, 'channel') : now);
+}
+
+/**
+ * A later layer with its paths in the first master's order, by where they lie, and each from the start that pairs with the
+ * first master's: null where they are so already, or no start pairs. With it, whether their order changed, and how each of
+ * the shape's paths pairs as it is.
+ * @param {any} layer @param {any} ref the first master's layer @param {any[]} covered the shape's paths
+ */
+function putRight(layer, ref, covered) {
+  const byId = new Map(ref.paths.map((/** @type {any} */ p, /** @type {number} */ i) => [p.id, i]));
+  const own = layer.paths.filter((/** @type {any} */ p) => p.closed && ref.paths[byId.get(p.id)]?.closed);
+  if (covered.some((p) => !own.includes(p))) return null;
+  const pairs = own.map((/** @type {any} */ p) => ref.paths[byId.get(p.id)]), lies = movedPaths(pairs, own);
+  const to = new Map(own.map((/** @type {any} */ p, /** @type {number} */ k) => [p, pairs[lies.get(k) ?? k]]));
+  const turned = covered.map((p) => pairedElsewhere(to.get(p), p, false));
+  const inOrder = [...own].sort((a, b) => byId.get(to.get(a).id) - byId.get(to.get(b).id)), moved = lies.size > 0 || inOrder.some((p, k) => p !== own[k]);
+  if (!moved && !turned.some(Boolean)) return null;
+  const put = inOrder.map((p) => {
+    const how = turned[covered.indexOf(p)], q = how === 'reversed' ? { ...p, points: reversedPoints(p.points, true) } : p;
+    const from = how && (how === 'start' || pairedElsewhere(to.get(p), q, false)) ? pairedStart(to.get(p), q) : q;
+    return from && { ...from, id: to.get(p).id };
+  });
+  if (put.some((p) => !p)) return null;
+  let k = 0;
+  return { layer: { ...layer, paths: layer.paths.map((/** @type {any} */ p) => (to.has(p) ? put[k++] : p)) }, moved, turned };
+}
+
+/** Whether two drawings have the same contours, point by point within reach. @param {P[][]} a @param {P[][]} b @param {number} reach */
+const sameChannel = (a, b, reach) => sameCounts(a, b) && a.every((l, i) => l.every((p, k) => norm(p.x - b[i][k].x, p.y - b[i][k].y) <= reach));
+
+/** The channel of a layer as its paths stand, or why there is none. @param {any} layer @param {string} target @param {any} params @param {any} env @returns {any} */
+function channelOf(layer, target, params, env) {
   const shape = target.startsWith('shape:') ? target.slice(6) : target;
   const where = shape === '*' ? (env.glyphs?.[layer.glyph]?.name ?? layer.glyph ?? 'the glyph') : shape;
   const end = params.end ?? 'stop';

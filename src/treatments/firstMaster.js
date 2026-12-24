@@ -3,6 +3,7 @@
 // later layer (movedPaths); and whether the first master is itself the one that differs (oddFirst).
 
 import { PAIRING_MARGIN } from '../core/checks.js';
+import { flattenPath } from '../core/model.js';
 
 /**
  * The glyph's first master's layer, when it is not this one. The layer drawn is the env's (`layer`, such as 'm1~i1'),
@@ -73,7 +74,7 @@ const clearlyCloser = (than, asIs) => than * PAIRING_MARGIN ** 2 < asIs;
 
 /** Two boxes nearly coincide where they share at least this part of the ground they cover together; then neither their places nor their sizes tell the paths apart. */
 const ONE_PLACE = 0.5;
-/** And the middles of their nodes do where they lie at least this part of a box's longest side from each other. */
+/** And the middles of their areas do where they lie at least this part of a box's longest side from each other. */
 const APART = 0.1;
 
 /** The part two boxes share of the ground they cover together. @param {number[]} a @param {number[]} b */
@@ -82,9 +83,30 @@ function shared(a, b) {
   return both / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - both || 1);
 }
 
-/** The way from the middle of one path's nodes to another's, as a part of the longest side of the first one's box; null where that is too short to tell. @param {any} p @param {any} q @param {number[]} box */
+/**
+ * The middle of the area a path encloses: nodes crowded at one end of a side move the middle of the nodes, and not this one.
+ * Null where it is not among the path's points, as where a path crosses itself and its loops cancel out.
+ * @param {any} path
+ */
+function middleOf(path) {
+  const pts = flattenPath(path), [o] = pts, box = [Infinity, Infinity, -Infinity, -Infinity];
+  let x = 0, y = 0, sum = 0;
+  for (const [i, p] of pts.entries()) {
+    // Counted from the first point, so that a path far from 0, 0 keeps its precision.
+    const q = pts[(i + 1) % pts.length], c = (p.x - o.x) * (q.y - o.y) - (q.x - o.x) * (p.y - o.y);
+    sum += c;
+    x += (p.x + q.x - 2 * o.x) * c;
+    y += (p.y + q.y - 2 * o.y) * c;
+    box[0] = Math.min(box[0], p.x); box[1] = Math.min(box[1], p.y); box[2] = Math.max(box[2], p.x); box[3] = Math.max(box[3], p.y);
+  }
+  const mx = o.x + x / (3 * sum), my = o.y + y / (3 * sum);
+  return mx >= box[0] && mx <= box[2] && my >= box[1] && my <= box[3] ? [mx, my] : null;
+}
+
+/** The way from the middle of one path's area to another's, as a part of the longest side of the first one's box; null where that is too short to tell. @param {any} p @param {any} q @param {number[]} box */
 function wayBetween(p, q, box) {
-  const [a, b] = [p, q].map((path) => { let x = 0, y = 0, n = 0; for (const o of path.points) if (o.kind === 'node') { x += o.x; y += o.y; n++; } return [x / n, y / n]; });
+  const a = middleOf(p), b = middleOf(q);
+  if (!a || !b) return null;
   const side = Math.max(box[2] - box[0], box[3] - box[1]) || 1, way = [(b[0] - a[0]) / side, (b[1] - a[1]) / side];
   return Math.hypot(way[0], way[1]) < APART ? null : way;
 }

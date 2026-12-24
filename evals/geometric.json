@@ -7936,6 +7936,48 @@
    ]
   },
   {
+   "id": "treatment-inline-start-node",
+   "category": "treatment",
+   "request": "Start the bar of l at its last node in Bold alone, then inline it.",
+   "glyph": "l",
+   "calls": [
+    "edit createGlyph glyph=l width=200 -- New l",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"l\",\"master\":\"Light\",\"args\":{\"points\":[[60,0],[140,0],[140,600],[60,600]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"l\",\"master\":\"Bold\",\"args\":{\"points\":[[40,600],[40,0],[160,0],[160,600]],\"closed\":true}}] -- A bar, started elsewhere in Bold",
+    "apply inline l"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": false
+    },
+    {
+     "result": "skipped.0.reason",
+     "matches": "pair with the first master's from another start node in Bold, so its channel .*with setStartNode and renamePoints on that layer alone"
+    }
+   ]
+  },
+  {
+   "id": "treatment-inline-path-order",
+   "category": "treatment",
+   "request": "Inline an equals sign whose lower bar is drawn first in Light and whose upper bar is drawn first in Bold.",
+   "glyph": "equal",
+   "calls": [
+    "edit createGlyph glyph=equal width=500 -- New equals",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"equal\",\"master\":\"Light\",\"args\":{\"points\":[[50,100],[450,100],[450,160],[50,160]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"equal\",\"master\":\"Light\",\"args\":{\"points\":[[50,300],[450,300],[450,360],[50,360]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"equal\",\"master\":\"Bold\",\"args\":{\"points\":[[50,280],[450,280],[450,380],[50,380]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"equal\",\"master\":\"Bold\",\"args\":{\"points\":[[50,80],[450,80],[450,180],[50,180]],\"closed\":true}}] -- Two bars, the other way round in Bold",
+    "apply inline equal"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": false
+    },
+    {
+     "result": "skipped.0.reason",
+     "matches": "come in another order in Bold than in the first master, so its channel .*with setPathOrder and renamePoints on that layer alone"
+    }
+   ]
+  },
+  {
    "id": "treatment-concentric-size-order",
    "category": "treatment",
    "request": "Fill with concentric lines an i whose stem is drawn first in Bold, where its dot also moves far to the right and down.",

@@ -21,8 +21,8 @@
 // mode, because apply's --mode already says live or bake.
 
 import { newId, unitsPerEmOf, flattenPath, masterOfTarget } from '../core/model.js';
-import { pairingMismatch } from '../core/checks.js';
-import { polygonArea, pointInPolygon, polygonsCross, segmentsCross, round2 as round, sideOf } from '../core/geometry.js';
+import { PAIRING_MARGIN, pairingMismatch } from '../core/checks.js';
+import { polygonArea, pointInPolygon, polygonsCross, reversedPoints, segmentsCross, round2 as round, sideOf } from '../core/geometry.js';
 import { inkOutline } from '../pathops/index.js';
 import { resolveLength } from './inkTrap.js';
 import { strokeOf, capsOf, endsStay, strokeStem, flowStrands, strandOutline, crossesOut, branchStrands, trimmed } from './flowLines.js';
@@ -249,14 +249,7 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
     const single = !!one && 'caps' in one;
     const turned = refLayer ? own.map((path, k) => pairedElsewhere(ref[k], path, single)) : [];
     const sk = single ? null : skeletonOf(own, shape);
-    if (turned.some(Boolean) && (!sk || !readsAlike(ref, own, turned, sk, shape))) {
-      const odd = oddFirst(layer, env, (other) => own.every((path) => {
-        const q = other.paths.find((/** @type {any} */ x) => x.id === path.id);
-        return q?.points.length === path.points.length && !pairedElsewhere(q, path, single);
-      }));
-      const how = turned.includes('reversed') ? 'the other way round' : turned.includes('start') ? 'from another start node' : 'by place but not by id', name = layerName(layer, env);
-      return { ok: false, comparedAll: true, reason: `the points of ${where} pair with ${odd ? `those of ${name} and most other masters ${how} in ${odd}, the first master, so the strands of the others` : `the first master's ${how} in ${name}, so its strands`} may run between other ends; ${mendStart(layer, env, turned, odd)}` };
-    }
+    if (turned.some(Boolean) && (!sk || !readsAlike(ref, own, turned, sk, shape))) return startedElsewhere(layer, env, own, turned, single, where, 'strands');
     if (one && 'caps' in one) {
       const stroke = strokeOf(own[0]);
       const stem = strokeStem(stroke, one.caps);
@@ -320,7 +313,7 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
  * start pairs their nodes and handles.
  * @param {any} ref @param {any} path @param {boolean} single @returns {Turned}
  */
-function pairedElsewhere(ref, path, single) {
+export function pairedElsewhere(ref, path, single) {
   if (path.points.length !== ref.points.length) return null;
   const byPlace = pairing(ref, path);
   if (!single) return byPlace;
@@ -328,6 +321,20 @@ function pairedElsewhere(ref, path, single) {
   const points = ref.points.map((/** @type {any} */ p) => at.get(p.id));
   if (points.some((/** @type {any} */ p) => !p)) return byPlace;
   return pairing(ref, { ...path, points }) ? byPlace ?? 'ids' : null;
+}
+
+/**
+ * The refusal of a later layer whose paths pair with the first master's from another start, or backwards.
+ * @param {any} layer @param {any} env @param {any[]} own the layer's paths @param {Turned[]} turned how each of them pairs @param {boolean} single as pairedElsewhere takes it
+ * @param {string} where @param {string} lines what is drawn, in a word
+ */
+export function startedElsewhere(layer, env, own, turned, single, where, lines) {
+  const odd = oddFirst(layer, env, (other) => own.every((path) => {
+    const q = other.paths.find((/** @type {any} */ x) => x.id === path.id);
+    return q?.points.length === path.points.length && !pairedElsewhere(q, path, single);
+  }));
+  const how = turned.includes('reversed') ? 'the other way round' : turned.includes('start') ? 'from another start node' : 'by place but not by id', name = layerName(layer, env);
+  return { ok: false, comparedAll: true, reason: `the points of ${where} pair with ${odd ? `those of ${name} and most other masters ${how} in ${odd}, the first master, so the ${lines} of the others` : `the first master's ${how} in ${name}, so its ${lines}`} may run between other ends; ${mendStart(layer, env, turned, odd)}` };
 }
 
 /** pairingMismatch for paths whose nodes and handles may stand in another order, which only another start or the other way round pairs. @param {any} ref @param {any} path @returns {'start' | 'reversed' | null} */
@@ -344,6 +351,39 @@ function pairing(ref, path) {
 /** The path with its points from the k-th on. @param {any} path @param {number} k */
 const startedAt = (path, k) => ({ ...path, points: [...path.points.slice(k), ...path.points.slice(0, k)] });
 
+/** Points about their centre at unit spread, as pairingMismatch compares them. @param {any[]} points */
+function centred(points) {
+  const mean = (/** @type {(p: any) => number} */ of) => points.reduce((sum, p) => sum + of(p), 0) / points.length, x = mean((p) => p.x), y = mean((p) => p.y);
+  const spread = Math.sqrt(mean((p) => (p.x - x) ** 2 + (p.y - y) ** 2)) || 1;
+  return points.map((p) => ({ x: (p.x - x) / spread, y: (p.y - y) / spread, node: p.kind === 'node', corner: p.kind === 'node' && p.nodeType === 'corner' }));
+}
+
+/**
+ * A closed path that pairing finds amiss, from the first start of its own that pairs, or null. Not from its first point,
+ * the start found wanting (#737). A start pairs unless another, or the path backwards, lies PAIRING_MARGIN times closer.
+ * So the closest is found first, by halving steps, as near starts lie nearly as close; most starts pass its bar within a
+ * few points, and pairing judges only those that do not (#727). @param {any} ref @param {any} path
+ */
+export function pairedStart(ref, path) {
+  const [a, b, back] = [ref.points, path.points, reversedPoints(path.points, true)].map(centred), n = a.length;
+  /** How far a ring lies from a, read from its k-th point: given up past most, and Infinity where the points differ in type. @param {typeof a} ring @param {number} k @param {number} most @param {boolean} corners whether a corner differs from a smooth node */
+  const apart = (ring, k, most, corners) => {
+    let sum = 0;
+    for (let i = 0; i < n && sum <= most; i++) {
+      const p = a[i], q = ring[(i + k) % n];
+      if (p.node !== q.node || (corners && p.corner !== q.corner)) return Infinity;
+      sum += (p.x - q.x) ** 2 + (p.y - q.y) ** 2;
+    }
+    return sum;
+  };
+  let least = Infinity;
+  for (let step = n; step >= 1; step >>= 1) for (let k = 0; k < n; k += step) for (const ring of [b, back]) least = Math.min(least, apart(ring, k, least, true));
+  // A little over the bar, for rounding: pairing has the last word.
+  const bar = least * PAIRING_MARGIN ** 2 * (1 + 1e-6) + n * 1e-9;
+  const at = path.points.findIndex((/** @type {any} */ p, /** @type {number} */ i) => i > 0 && p.kind === 'node' && !(apart(b, i, bar, false) > bar) && !pairing(ref, startedAt(path, i)));
+  return at < 0 ? null : startedAt(path, at);
+}
+
 /**
  * Whether a part's skeleton reads the same strokes, in the same order and direction, from the starts that pair with the
  * first master's as from the ones its paths have: then the start changes nothing the strands follow, and they match.
@@ -353,12 +393,7 @@ const startedAt = (path, k) => ({ ...path, points: [...path.points.slice(k), ...
  */
 function readsAlike(ref, own, turned, now, shape) {
   if ('reason' in now || turned.includes('reversed')) return false;
-  const right = own.map((path, k) => {
-    if (!turned[k]) return path;
-    // Not from its first point, the start that turned found wanting (#737).
-    const at = path.points.findIndex((/** @type {any} */ p, /** @type {number} */ i) => i > 0 && p.kind === 'node' && !pairing(ref[k], startedAt(path, i)));
-    return at < 0 ? null : startedAt(path, at);
-  });
+  const right = own.map((path, k) => (turned[k] ? pairedStart(ref[k], path) : path));
   if (right.some((path) => !path)) return false;
   const then = skeletonOf(right, shape);
   if ('reason' in then || signature(now) !== signature(then)) return false;
@@ -406,9 +441,10 @@ function sourcesOf(drawn, source, paths) {
  * @param {any} layer @param {any} refLayer @param {any} env @param {any[]} covered the shape's paths
  * @param {any} stored the layer as it is stored @param {string} lines what the pattern draws, in a word
  * @param {(a: any, b: any) => boolean} [onePart] given for rings, which are refused by the parts' sizes too: whether two of the shape's paths may change places and leave the lines as they are
+ * @param {boolean} [listed] given for an inline, whose channels come in the order each layer lists the shape's paths: whether any other order of them counts
  * @returns {{ ok: false, reason: string, comparedAll?: true } | null}
  */
-function elsewhere(layer, refLayer, env, covered, stored, lines, onePart) {
+export function elsewhere(layer, refLayer, env, covered, stored, lines, onePart, listed) {
   const shut = (/** @type {any} */ l) => l.paths.filter((/** @type {any} */ p) => p.closed);
   /** The closed paths of this layer, in its order, and those of another they pair with. @param {any} other */
   const paired = (other) => {
@@ -421,7 +457,7 @@ function elsewhere(layer, refLayer, env, covered, stored, lines, onePart) {
   const byPlace = (/** @type {any[]} */ ref, /** @type {any[]} */ own) => lost(own, movedPaths(ref, own));
   const strays = (/** @type {any[]} */ ref, /** @type {any[]} */ own) => byPlace(ref, own) || (!!onePart && lost(own, swappedBySize(ref, own)));
   const moved = (/** @type {any} */ other) => { const { own, ref } = paired(other); return strays(ref, own); };
-  const ids = new Set(covered.map((p) => p.id)), place = (/** @type {any} */ l) => l.paths.findIndex((/** @type {any} */ p) => ids.has(p.id));
+  const ids = new Set(covered.map((p) => p.id)), place = (/** @type {any} */ l) => (listed ? l.paths.flatMap((/** @type {any} */ p) => (ids.has(p.id) ? [p.id] : [])).join(' ') : l.paths.findIndex((/** @type {any} */ p) => ids.has(p.id)));
   const shifted = (/** @type {any} */ other) => place(layer) !== place(other) && layer.paths.length === other.paths.length && layer.paths.every((/** @type {any} */ p) => other.paths.some((/** @type {any} */ q) => q.id === p.id));
   const byId = moved(refLayer);
   if (!byId && !shifted(refLayer)) return null;
