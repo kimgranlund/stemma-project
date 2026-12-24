@@ -42,6 +42,7 @@ Kim's settled decisions, from the project instructions; reopen one only if Kim a
 | `cli-ideas.md` | (spec) Seven extensions of the one command line (pipes, dry runs, man and explain, the stemma binary and more), each a mini-spec. |
 | `code-rubric.md` | (spec) The reasons, options weighed and history behind the code rules in .claude/rules/, and the cleanup slices that applied them. |
 | `color-fonts.md` | (spec) How Stemma draws colour glyphs and exports them as OpenType-SVG and Apple sbix tables, and the order to build them in. |
+| `delivery.md` | (spec) How an issue becomes a released change: what is worked on first, how many build at once, the brief a builder gets, and what a release holds. |
 | `foundation-gaps.md` | (spec) Four foundations the CLI-first plan needs: stable glyph ids, a saved session script, a caller policy table and surface manifests. |
 | `glyph-creation.md` | (spec) Creating glyphs with draw: skeletons expanded to the font's measured weights, the system spec, parts and stored skeletons. |
 | `glyphs-parity.md` | (study) A first map of the 165 sourced Glyphs feature records against this repo's code, naming the likely gaps to triage into issues. |
