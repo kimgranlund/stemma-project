@@ -359,6 +359,8 @@ test('each source finds the layer it names among those that got another name, an
   assert.equal(own.font.designspace.intermediates[0].name, 'public.default_');
   const bare = await inStore(await projectWith(listing([['public.default', 'glyphs.'], ['fore', 'glyphs']], layer('glyphs.')), undefined, (t) => t.replace('</sources>', `${source('public.default', 400)}</sources>`)));
   assert.equal(bare.font.designspace.intermediates[0].name, '_');
+  const alone = await inStore(await projectWith(listing([['public.default', 'glyphs.'], ['fore', 'glyphs']], layer('glyphs.'))));
+  assert.deepEqual(alone.font.masters[0].ufo.layers, [['_', 'glyphs.']]);
   // A smart layer that the list calls public.default is the smart layer its folder says, also when another is added (#965).
   const smart = await projectWith({}, named('{500}', true)), its = [...smart.keys()].find((p) => p.includes('Light') && p.endsWith('layercontents.plist')) ?? '';
   smart.set(its, enc(writePlist(parsePlist(dec(smart.get(its)) ?? '').map((/** @type {string[]} */ [n, f]) => [f === 'glyphs' ? 'fore' : f === 'glyphs.com.stemma.smart.1' ? 'public.default' : n, f]))));
@@ -396,9 +398,36 @@ test('a layer that was given a name it can have keeps its drawing under each nam
     }
   }
   // Only a layer whose name leaves it open has its drawings read first: the open stops at the first bad file, as for any font.
-  const files = await projectWith({}, named('{500}', false)), cut = (/** @type {RegExp} */ at) => { for (const [p, d] of files) if (at.test(p)) files.set(p, d.slice(0, 30)); };
-  cut(/Light\.ufo\/glyphs\/o\.glif$/); cut(/Light\.ufo\/glyphs\.[^/]+\/n\.glif$/);
-  await assert.rejects(inStore(files), /glyphs\/o\.glif/);
+  const cut = (/** @type {Map<string, Uint8Array>} */ files, /** @type {RegExp} */ at) => { for (const [p, d] of files) if (at.test(p)) files.set(p, d.slice(0, 30)); return files; };
+  const beside = await projectWith(listing([['public.default', 'glyphs.back'], ['fore', 'glyphs']]), undefined, (t) => t.replace('</sources>', `${source('public.default', 400)}</sources>`));
+  for (const files of [await projectWith({}, named('{500}', false)), beside]) await assert.rejects(inStore(cut(cut(files, /Light\.ufo\/glyphs\/o\.glif$/), /Light\.ufo\/glyphs\.[^/]+\/n\.glif$/)), /glyphs\/o\.glif/);
+});
+
+test('of more layers with a smart layer\'s name or folder than sources that name them, the rest stay smart layers, and none is written over (#988)', async () => {
+  const at = (/** @type {number} */ width, /** @type {string} */ folder) => ({ ...layer(folder), [`${folder}/n.glif`]: GLIF.replace('111', String(width)) });
+  const smart = (/** @type {any} */ f, /** @type {string} */ g) => (f.glyphs[g].smartLayers?.['m-light'] ?? []).map((/** @type {any} */ l) => l.width);
+  const one = 'glyphs.com.stemma.smart.1', two = 'glyphs.com.stemma.smart.2', PD = 'public.default';
+  for (const [rows, files, name, brace, rest] of /** @type {[string[][], Record<string, string>, string, number, number[]][]} */ ([
+    [[[PD, 'glyphs'], [PD, one], [PD, two]], { ...at(414, one), ...at(417, two) }, PD, 414, [417]],
+    [[[PD, 'glyphs'], [PD, 'glyphs.back'], [PD, one]], { ...at(414, 'glyphs.back'), ...at(417, one) }, PD, 414, [417]],
+    [[[PD, 'glyphs'], ['com.stemma.smart.1', `${one}_`], ['com.stemma.smart.1', one]], { ...at(414, `${one}_`), ...at(417, one) }, 'com.stemma.smart.1', 414, [417]],
+  ])) {
+    const s = await inStore(await projectWith(listing(rows, files), undefined, (t) => t.replace('</sources>', `${source(name, 500)}</sources>`))), what = JSON.stringify(rows);
+    let { font } = s;
+    const has = () => assert.deepEqual([font.designspace.intermediates.map((/** @type {any} */ im) => font.glyphs.n.intermediates[im.id].width), smart(font, 'n')], [[brace], rest], what);
+    has();
+    // Smart layers added since take the folders with those names; the drawings there stay.
+    const { o } = font.glyphs, part = (/** @type {number} */ i) => ({ ...o.layers['m-light'], smartId: `s${i}`, width: 220 + i, location: { W: 100 } });
+    font = { ...font, glyphs: { ...font.glyphs, o: { ...o, axes: [{ id: 'a1', name: 'W', tag: 'W', min: 0, max: 100 }], smartLayers: { 'm-light': [part(1), part(2)] } } } };
+    for (const _ of [1, 2]) {
+      await s.store.save({ font });
+      ({ font } = await s.again());
+      has();
+      assert.deepEqual(smart(font, 'o'), [221, 222], what);
+      const folders = rowsIn(s.light()).map((/** @type {string[]} */ r) => r[1]);
+      assert.equal(new Set(folders).size, folders.length, what);
+    }
+  }
 });
 
 test('one source too many for a layer called public.default is kept as text and never becomes a master', async () => {

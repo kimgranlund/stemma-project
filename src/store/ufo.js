@@ -478,7 +478,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
   for (const s of sources) {
     const ufo = join(dsDir, s.filename), before = report.problems.length;
     report.problems.push(...s.unread);
-    const r = yield* readUFO(tree, ufo, report, parsed, s.styleName, faults, new Set(layerSources.flatMap((l) => (l.filename === s.filename ? [l.layer] : []))));
+    const r = yield* readUFO(tree, ufo, report, parsed, s.styleName, faults, layerSources.flatMap((l) => (l.filename === s.filename ? [l.layer] : [])));
     let id = r.lib[MASTER_ID_KEY] ?? (s.name || (r.info.styleName ?? basename(ufo)));
     while (usedIds.has(id)) id += '*';
     usedIds.add(id);
@@ -700,8 +700,8 @@ function namesNamelessLayer(tree, dsDir, el, all, parsed, faults) {
   return Array.isArray(rows) && rows.length > 0 && layersListed(rows).some(([name]) => name === '');
 }
 
-/** styleName: the master's name in the designspace, when it gives one; sourced: the layers of this UFO that a source names. */
-function* readUFO(tree, ufo, report, parsed, styleName, faults, sourced = new Set()) {
+/** styleName: the master's name in the designspace, when it gives one; sourced: the layer of this UFO that each source names, in their order. */
+function* readUFO(tree, ufo, report, parsed, styleName, faults, /** @type {string[]} */ sourced = []) {
   const plist = (/** @type {string} */ p) => plistAt(tree, join(ufo, p), parsed, faults);
   /** A plist through a reader that takes out what is of another type than it needs, which is said; undefined with no file. @template T @param {string} p @param {(value: any, wrong: import('./plistTypes.js').WrongType[]) => T} read @returns {T | undefined} */
   const typed = (p, read) => {
@@ -727,8 +727,16 @@ function* readUFO(tree, ufo, report, parsed, styleName, faults, sourced = new Se
   /** @type {any} */
   let list;
   const rows = typed('layercontents.plist', (v, wrong) => layersListed(list = v, wrong));
-  // Stemma's smart layers have their id in each .glif, and no source names one: that is an intermediate layer.
-  const named = (rows ?? []).filter(([name, dir]) => sourced.has(name) && (name === '' || (looksSmart([name, dir]) && !Object.values(contentsAt(tree, join(ufo, dir), { problems: [] }, parsed, undefined, faults)).some((file) => glifAt(tree, join(ufo, dir, file), parsed, faults)?.layer.smartId !== undefined))));
+  // Stemma's smart layers have their id in each .glif, and no source names one: that is an intermediate layer. A source means
+  // one layer, so of more such rows than sources the first are intermediate layers, and the rest are read as the list has them.
+  const left = [...sourced];
+  const named = (rows ?? []).filter(([name, dir]) => {
+    const at = left.indexOf(name);
+    if (at < 0 || dir === DEFAULT_FOLDER) return false;
+    if (looksSmart([name, dir]) && Object.values(contentsAt(tree, join(ufo, dir), { problems: [] }, parsed, undefined, faults)).some((file) => glifAt(tree, join(ufo, dir, file), parsed, faults)?.layer.smartId !== undefined)) return false;
+    left.splice(at, 1);
+    return true;
+  });
   const layerList = join(ufo, 'layercontents.plist');
   const { drawing, others, misnamed, problems } = readOf(layerList, () => layersIn(tree, ufo, rows, parsed, list, (row) => named.includes(row)), faults) ?? layersIn(tree, ufo, undefined, parsed);
   for (const p of problems) report.problems.push(p);
