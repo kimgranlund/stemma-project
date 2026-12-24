@@ -117,6 +117,41 @@ test('a linked folder that a save did not reach still asks, until one reaches it
   assert.deepEqual([win.leave(), win.count], [false, 0]);
 });
 
+test('a save that starts from a clean project asks too when the folder is not reached', async () => {
+  const { session, store, files, win, edit } = setup();
+  let reachable = true;
+  /** @type {(() => void) | null} */
+  let during = null;
+  store.syncLinked = async () => { during?.(); if (!reachable) throw new Error('The folder was moved'); return { written: [], conflicts: [] }; };
+  edit();
+  await files.save();
+  assert.deepEqual([files.dirty(), win.count], [false, 0], 'saved, and not linked');
+
+  /** @type {any[]} */
+  const seen = [];
+  during = () => { during = null; seen.push(files.dirty(), win.leave(), win.count); };
+  await files.link({ name: 'Fonts' });
+  assert.deepEqual(seen, [true, true, 1], 'while the first sync writes the new folder');
+  assert.deepEqual([files.dirty(), win.leave(), win.count], [false, false, 0]);
+
+  reachable = false;
+  await assert.rejects(files.checkpoint({ name: 'One' }), /The folder was moved/);
+  assert.deepEqual([files.dirty(), win.leave(), win.count], [true, true, 1], 'a checkpoint');
+  store.compareSample = async () => ({});
+  assert.equal((await files.compare({ text: 'n', bytes: new Uint8Array([1]) })).sourceUnsaved, undefined, 'a proof reads the browser\'s copy, which is whole');
+  reachable = true;
+  await files.save();
+  assert.deepEqual([files.dirty(), win.count], [false, 0]);
+
+  reachable = false;
+  await assert.rejects(files.link({ name: 'Other' }), /The folder was moved/);
+  assert.deepEqual([files.linked?.name, files.dirty(), win.count], ['Fonts', false, 0], 'nothing new was saved, so the folder linked before has it all');
+  session.tools.edit([{ op: 'setWidth', args: { width: 640 } }], { glyph: 'n', why: 'wider', propose: true });
+  assert.equal(files.dirty(), false, 'a proposal alone is no unsaved change');
+  await assert.rejects(files.link({ name: 'Other' }), /The folder was moved/);
+  assert.deepEqual([files.linked?.name, files.dirty(), win.leave(), win.count], ['Fonts', true, true, 1], 'a proposal that only the browser has');
+});
+
 test('a first link that fails leaves a saved font with no question', async () => {
   const { store, files, win, edit } = setup();
   store.syncLinked = async () => { throw new Error('The folder was moved'); };

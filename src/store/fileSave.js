@@ -48,7 +48,8 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
   let savedRev = null;
   // behind: the browser's copy holds something this folder does not have yet. Opening the folder again takes the folder's files
   // over that copy, so until a save has reached the folder the project counts as unsaved (#956).
-  /** @type {{ handle: any, name: string, behind?: boolean } | null} */
+  // stored: a save to it has written something new to the browser's copy.
+  /** @type {{ handle: any, name: string, behind?: boolean, stored?: boolean } | null} */
   let linked = null;
   let freshFamily = false; // the open family was started with newFamily and has not been saved
   let fullNext = false; // the next save compares every file on disk (forceFull)
@@ -161,7 +162,10 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     session.setProject({ ...(session.font.project ?? {}), dir: r.root, manifest: r.manifest, ufoDirs: r.ufoDirs });
     savedRev = rev;
     const folder = linked;
-    if (folder && (r.written.length || r.removed?.length)) folder.behind = true;
+    if (folder && (r.written.length || r.removed?.length)) {
+      folder.behind = folder.stored = true;
+      session.notify?.('link'); // the project may have been clean until now, and a sync that fails never reaches the notify below
+    }
     const out = { saved: r.root, projectId: r.projectId, filesChanged: r.written.length, history: pending.length };
     let wrote = touchesSources(r), keptThere = true, reloaded = false, restored = 0;
     if (folder) {
@@ -202,15 +206,16 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
   async function link(handle, name = handle.name, { quiet = false } = {}) {
     // A link whose first save or sync fails leaves the folder unlinked (or the one linked before), so the save
     // state does not claim a folder that was never written (#491).
-    const before = linked, was = savedRev;
+    const before = linked;
     linked = { handle, name, behind: true };
     const mine = linked;
+    session.notify?.('link');
     // Put back only the link this call made: an open that finished meanwhile has set its own.
     try { return await save({ quiet }); } catch (err) {
       if (linked === mine) {
         linked = before;
         // What this save wrote to the browser's copy, the folder linked before does not have.
-        if (before && savedRev !== was) before.behind = true;
+        if (before && mine.stored) before.behind = true;
         session.notify?.('link'); // the mark and the question read dirty again
       }
       throw err;
