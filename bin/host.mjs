@@ -29,20 +29,32 @@ import { hashBytes } from '../src/formats/filePaths.js';
 import { isJoined } from '../src/store/originalsJoin.js';
 import { keptDigest } from '../src/store/originals.js';
 import { findProjectRoot } from '../src/store/project.js';
+import { oneLine } from './terminal.mjs';
 
 /** A file replaceFile was writing, by its path: a dot, eight digits and the ending a save's own unfinished files have (src/store/project.js, TMP). */
 const UNFINISHED = /(^|\/)\.[0-9a-f]{8}\.stemma-tmp$/;
 /** Refusals of a new file or a rename beside a file that may itself be written: the folder's permissions, another program's lock, a mount, a path with no room for the new file's name. */
 const NO_RENAME = new Set(['EACCES', 'EPERM', 'EBUSY', 'EXDEV', 'ENAMETOOLONG']);
+/**
+ * Where a project keeps the copy of a file that is written in place, for as long as that takes (#943): cache/, which git, a zip,
+ * the app's sync and the reading of a folder all pass over. A copy is one line of JSON, { inPlace: 1, file, was, now }, then the old
+ * bytes (as many as was says; null: there was no file) and the new ones (now). One of another length was never whole.
+ */
+const ASIDE = 'cache/in-place/';
+/** @param {string} abs */
+const isOld = async (abs) => { const s = await stat(abs).catch(() => null); return !!s && Date.now() - s.mtimeMs > 60_000; };
+/** Take a copy away; where a folder lets nothing go it is emptied, so it says nothing any more. @param {string} abs */
+const dropCopy = (abs) => rm(abs, { force: true }).catch(() => writeFile(abs, '')).catch(() => {}); // one that stays all the same changes nothing: it is only read against the file
 
 /**
  * Write a file so that a stop at any point leaves the old one or the new one, never a part (#900): the bytes go to a new
  * file in the same folder, which then takes the name. A link stays a link, and the file it leads to is replaced; the
  * permissions stay, and a file that may not be written is refused as before. Where the folder takes no new file or
- * rename, the file is written in place, and put back as it was (a new one removed) when that fails.
- * @param {string} path @param {string | Uint8Array} data
+ * rename, the file is written in place, and put back as it was (a new one removed) when that fails; keep has then put both
+ * aside first, for when the process ends, and answers how to take that away.
+ * @param {string} path @param {string | Uint8Array} data @param {(old: Uint8Array | null, data: string | Uint8Array) => Promise<() => Promise<void>>} keep
  */
-async function replaceFile(path, data) {
+async function replaceFile(path, data, keep) {
   const abs = await realpath(path).catch(() => path);
   const was = await stat(abs).catch(() => null);
   if (was) await access(abs, constants.W_OK);
@@ -57,16 +69,20 @@ async function replaceFile(path, data) {
     if (code !== 'EEXIST') await rm(tmp, { force: true }).catch(() => {}); // one that was there is not this write's; the write's own error is the one to report
     if (!NO_RENAME.has(code)) throw err;
     const old = was && await readFile(abs);
-    try { await writeFile(abs, data); } catch (e) { await (old ? writeFile(abs, old) : rm(abs, { force: true })).catch(() => {}); throw e; }
+    const done = await keep(old, data);
+    // What cannot be put back either stays aside, for the next save.
+    try { await writeFile(abs, data); } catch (e) { await (old ? writeFile(abs, old) : rm(abs, { force: true })).then(done, () => {}); throw e; }
+    await done();
   }
 }
 
 /**
  * The file system adapter (src/store/fs.js) over a folder on disk. Every path stays inside
  * root: a path with "..", an absolute path, or one that resolves through a link to outside is refused.
- * @param {string} root
+ * aside: root is a project's folder, so what is written in place there is first kept in its cache/.
+ * @param {string} root @param {{ aside?: boolean }} [opts]
  */
-export function createNodeFS(root) {
+export function createNodeFS(root, { aside = false } = {}) {
   const base = resolve(root);
   /** The absolute path of a '/'-separated path under root, or an error. @param {string} p */
   const at = (p) => {
@@ -102,6 +118,23 @@ export function createNodeFS(root) {
     }
     return abs;
   };
+  /** Keep the bytes of a file about to be written in place. Where cache/ refuses too, nothing is kept; a full disk stops the write. @param {string} p @returns {Parameters<typeof replaceFile>[2]} */
+  const keepAside = (p) => async (old, data) => {
+    if (!aside) return async () => {};
+    const now = Buffer.from(data), file = at(p).slice(base.length + 1).split(sep).join('/');
+    let copy = '';
+    try {
+      copy = await inside(at(`${ASIDE}${randomUUID().slice(0, 8)}`));
+      await mkdir(dirname(copy), { recursive: true });
+      await writeFile(copy, Buffer.concat([Buffer.from(`${JSON.stringify({ inPlace: 1, file, was: old && old.length, now: now.length })}\n`), old ?? Buffer.alloc(0), now]), { flag: 'wx', mode: 0o600 });
+      return () => dropCopy(copy);
+    } catch (err) {
+      const { code } = /** @type {any} */ (err);
+      if (copy && code !== 'EEXIST') await dropCopy(copy);
+      if (!code || NO_RENAME.has(code) || code === 'ENOTDIR' || code === 'EEXIST') return async () => {}; // no code: cache/ is a link that leads outside
+      throw err;
+    }
+  };
   /** Every file under a folder, as '/'-separated paths relative to root. @param {string} dir @param {string} rel */
   const walk = async (dir, rel) => {
     let entries;
@@ -135,9 +168,32 @@ export function createNodeFS(root) {
     /** Its size, and when it was last changed in any way, a new name or a new date included. @param {string} p @returns {Promise<string | null>} */
     async stamp(p) { const s = await stat(await inside(at(p))).catch(() => null); return s && `${s.size}:${s.ino}:${s.ctimeMs}`; },
     /** @param {string} p @param {string | Uint8Array} data */
-    async write(p, data) { const abs = await inside(at(p)); await mkdir(dirname(abs), { recursive: true }); await replaceFile(abs, data); },
+    async write(p, data) { const abs = await inside(at(p)); await mkdir(dirname(abs), { recursive: true }); await replaceFile(abs, data, keepAside(p)); },
     /** Remove a file a stopped process left unfinished. One younger than a minute may be another process's, still at work. @param {string} p */
-    async sweep(p) { const abs = await inside(at(p)), s = await stat(abs).catch(() => null); if (s && Date.now() - s.mtimeMs > 60_000) await rm(abs, { force: true }); },
+    async sweep(p) { const abs = await inside(at(p)); if (await isOld(abs)) await rm(abs, { force: true }); },
+    /**
+     * What a write in place that stopped left of its file, by the copy it kept (#943): null when the file is whole or not begun, or
+     * the copy is not whole; its bytes, the new ones or those that were being put back, when the file is a part of them; and
+     * bytes null when it is anything else, which is somebody's change and stays. mend: the file gets its bytes, and the copy
+     * goes. A copy that mends nothing goes when it is older than a minute, since its write may only be starting; a later version's stays, for that version.
+     * @param {string} p @param {boolean} mend @returns {Promise<{ file: string, bytes: Uint8Array | null } | null>}
+     */
+    async stopped(p, mend) {
+      const copy = await inside(at(p)), raw = await readFile(copy).catch(() => Buffer.alloc(0)), end = raw.indexOf(10) + 1;
+      let found = null, later = false;
+      try {
+        const { inPlace, file, was, now } = JSON.parse(raw.toString('utf8', 0, end));
+        later = inPlace > 1;
+        if (inPlace === 1 && end + was + now === raw.length) found = { file, abs: await inside(at(file)), old: was === null ? null : raw.subarray(end, end + was), next: raw.subarray(end + was) };
+      } catch { /* not whole, no copy at all, or of a file outside the project: passed over */ }
+      const is = found && await readFile(found.abs).catch(() => null);
+      const begun = !!found && !(is ? is.equals(found.next) || (found.old && is.equals(found.old)) : !found.old);
+      const bytes = begun && is ? [found?.next, found?.old].find((b) => b && is.equals(b.subarray(0, is.length))) : null;
+      // Not cut to nothing first: beside a process that still writes the same bytes, or when this one is killed, the file only grows.
+      if (mend && found && bytes) await writeFile(found.abs, bytes, { flag: 'r+' });
+      if (mend && !later && (bytes || await isOld(copy))) await dropCopy(copy);
+      return found && begun ? { file: found.file, bytes: bytes ? new Uint8Array(bytes) : null } : null;
+    },
     /** @param {string} p */
     async remove(p) { await rm(await inside(at(p)), { force: true }); },
     /** @param {string} prefix */
@@ -227,9 +283,9 @@ function bufferedFS(disk) {
  * was, plus the files this save did write. The store's sync alone would record every file it meant to write.
  * @param {any} store
  * @param {{ list: (prefix?: string) => Promise<string[]>, write: (path: string, data: string) => Promise<void> }} mem the file system the store keeps its projects in
- * @param {{ reload: null | ((found: { changed: string[], conflicts: string[], baseline: Record<string, string> }) => Promise<Reloaded>), synced: () => void, stopped: boolean, partly: boolean, wrote: boolean }} link set by openHost once the session exists; stopped: the last sync
+ * @param {{ reload: null | ((found: { changed: string[], conflicts: string[], baseline: Record<string, string> }) => Promise<Reloaded>), synced: () => void, stopped: boolean, partly: boolean, wrote: boolean, onStopped: (text: string) => void }} link set by openHost once the session exists; stopped: the last sync
  *   did not finish, so the folder may lack changes the session counts as saved; partly: some of its files
- *   were written; wrote: a sync has written to the folder
+ *   were written; wrote: a sync has written to the folder; onStopped: as openHost's
  */
 function linkingStore(store, mem, link) {
   /** Write the baseline of a project in the store. @param {string} projectId @param {Record<string, string>} state */
@@ -245,7 +301,7 @@ function linkingStore(store, mem, link) {
       const baseline = JSON.parse((await store.readFiles({ projectId, paths: ['cache/linked.json'] }))[0]?.[1] ?? '{}');
       link.stopped = true; // until this sync ends well, or the session holds what the folder holds
       const partly = link.partly;
-      const onDisk = new Map((await readFolder(handle, '', { sweep: true, joined: false })).map(([p, d]) => [p, hashBytes(d)]));
+      const onDisk = new Map((await readFolder(handle, '', { sweep: true, joined: false, onStopped: link.onStopped })).map(([p, d]) => [p, hashBytes(d)]));
       const buffer = bufferedFS(handle);
       const r = await store.syncLinked({ projectId, linkedFS: buffer });
       /** The baseline with what this save has written to the folder. */
@@ -362,10 +418,16 @@ function unreadText(root, { changed, conflicts, written, back }, err) {
   return `${wrote} The folder had changed on disk (${some(changed)}) and could not be read again: ${err.message}. The session still holds the font as it was before the save, with its edits and open proposals, and not what changed on disk. Fix that file and save again.`;
 }
 
-/** The files of a folder as [path, bytes] pairs, relative to it, cache/ and unfinished files left out; sweep: those are removed; joined: with the files of originals/. @param {ReturnType<typeof createNodeFS>} fs @param {string} [prefix] @param {{ sweep?: boolean, joined?: boolean }} [opts] */
-async function readFolder(fs, prefix = '', { sweep = false, joined = true } = {}) {
-  const out = [];
-  for (const p of await fs.list()) if (UNFINISHED.test(p)) { if (sweep) await fs.sweep(p); } else if (!/(^|\/)(cache\/|\.DS_Store$)/.test(p) && (joined || !isJoined(p))) out.push([prefix ? `${prefix}/${p}` : p, /** @type {Uint8Array} */ (await fs.read(p))]);
+/** The files of a folder as [path, bytes] pairs, relative to it, cache/ and unfinished files left out, and a file that a stopped write in place left half written read from its copy; sweep: those are removed and mended; joined: with the files of originals/; onStopped: told of each such file. @param {ReturnType<typeof createNodeFS>} fs @param {string} [prefix] @param {{ sweep?: boolean, joined?: boolean, onStopped?: (text: string) => void }} [opts] */
+async function readFolder(fs, prefix = '', { sweep = false, joined = true, onStopped = () => {} } = {}) {
+  const out = [], paths = await fs.list(), whole = new Map();
+  for (const p of paths) if (p.startsWith(ASIDE)) {
+    const left = await fs.stopped(p, sweep);
+    if (left?.bytes) whole.set(left.file, left.bytes);
+    if (left) onStopped(!left.bytes ? `A save that stopped may have left ${left.file} half written. It has changed since, so it was left as it is.`
+      : `${left.file} was left half written by a save that stopped. ${sweep ? `It is whole again, from the copy in ${ASIDE}.` : `It was read whole from the copy in ${ASIDE}, and the next save writes it whole.`}`);
+  }
+  for (const p of paths) if (UNFINISHED.test(p)) { if (sweep) await fs.sweep(p); } else if (!/(^|\/)(cache\/|\.DS_Store$)/.test(p) && (joined || !isJoined(p))) out.push([prefix ? `${prefix}/${p}` : p, /** @type {Uint8Array} */ (whole.get(p) ?? await fs.read(p))]);
   return out;
 }
 
@@ -379,14 +441,17 @@ async function readFolder(fs, prefix = '', { sweep = false, joined = true } = {}
  *   out: where an export writes its files (default the current folder).
  *   onReread: given the problems found each time a save reads the folder again; the first open's are in opened.problems.
  *   onSlowKeep: called when a save has looked for a second for what it would lose of the files on disk.
- * @param {{ folder: string, from?: string | null, family?: string | null, surface?: string, caller?: import('../src/core/policy.js').CallerKind, out?: string, onReread?: (problems: import('../src/store/openingReport.js').OpeningProblem[]) => void, onSlowKeep?: () => void }} options
+ *   onStopped: told, once each, what was done with a file that a killed save may have left half written (#943); by default on stderr.
+ * @param {{ folder: string, from?: string | null, family?: string | null, surface?: string, caller?: import('../src/core/policy.js').CallerKind, out?: string, onReread?: (problems: import('../src/store/openingReport.js').OpeningProblem[]) => void, onSlowKeep?: () => void, onStopped?: (text: string) => void }} options
  */
-export async function openHost({ folder, from = null, family = null, surface = 'claude-code', caller = 'shell', out = process.cwd(), onReread = () => {}, onSlowKeep = () => {} }) {
+export async function openHost({ folder, from = null, family = null, surface = 'claude-code', caller = 'shell', out = process.cwd(), onReread = () => {}, onSlowKeep = () => {}, onStopped = (text) => console.warn(`stemma: ${oneLine(text)}`) }) {
   useSurface(surface);
   const target = resolve(folder);
+  /** @type {Set<string>} */
+  const said = new Set();
   if (!target.endsWith('.stemma')) throw new Error(`${folder}: give a .stemma folder, such as Brisa.stemma; to bring in a UFO or a .glyphs file, give it with --from`);
   /** @type {Parameters<typeof linkingStore>[1]} */
-  const link = { reload: null, synced: () => {}, stopped: false, partly: false, wrote: false };
+  const link = { reload: null, synced: () => {}, stopped: false, partly: false, wrote: false, onStopped: (text) => { if (!said.has(text)) onStopped(text); said.add(text); } };
   const mem = createMemoryFS();
   const store = linkingStore(createProjectStore(mem, { locks: null, onSlowKeep }), mem, link);
   const { collectionContext, readCollection } = nodeCollections(target);
@@ -404,14 +469,14 @@ export async function openHost({ folder, from = null, family = null, surface = '
     },
   });
   files.markSaved();
-  const disk = createNodeFS(target);
+  const disk = createNodeFS(target, { aside: true });
   // The file service's own open, kept before the lines that open another project are refused below.
   const openFolder = files.openFiles;
   let opened;
   if (await exists(target) && !(await stat(target)).isDirectory()) throw new Error(`${folder} is a file; give a .stemma folder`);
   if (await exists(join(target, 'stemma.json'))) {
     if (from || family) throw new Error(`${folder} already holds a project; leave out --from and --new to open it`);
-    opened = await files.openFiles({ files: await readFolder(disk), handle: disk, name: disk.name });
+    opened = await files.openFiles({ files: await readFolder(disk, '', { onStopped: link.onStopped }), handle: disk, name: disk.name });
   } else if (await exists(target) && (await disk.list()).length) {
     throw new Error(`${folder} exists but holds no stemma.json; give an empty or new folder, or the .stemma folder of a project`);
   } else {
@@ -449,7 +514,7 @@ export async function openHost({ folder, from = null, family = null, surface = '
     const edits = state.undoStack.filter((/** @type {any} */ e) => !inFolder.has(e)).map((/** @type {any} */ e) => e.label);
     /** @type {Array<[string, string]>} */
     const records = files.projectId ? await store.readFiles({ projectId: files.projectId, prefix: 'proposals/' }) : [];
-    const folderFiles = await readFolder(disk);
+    const folderFiles = await readFolder(disk, '', { onStopped: link.onStopped });
     const there = new Set(folderFiles.map(([p]) => p));
     if (!there.has('stemma.json')) throw new Error(`${target} no longer holds a stemma.json`);
     noteFiles();
