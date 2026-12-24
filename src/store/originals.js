@@ -9,7 +9,7 @@
 // It reads the font again or writes it with no edit (asRead); this file only compares, names and records.
 // An import keeps no copy, since the person has the file: the store asks importRecord for its record once the font is open.
 //
-// Exports: openedState (what a store knows of one open), keepOriginals, importRecord, addKept, isOriginals, keptDigest, countOriginals, ORIGINALS, isRecord, emptiedIds, withEmptied,
+// Exports: openedState (what a store knows of one open), keepOriginals, importRecord, writeImportRecord, addKept, isOriginals, keptDigest, countOriginals, originalsNotes, ORIGINALS, isRecord, emptiedIds, withEmptied,
 // takesName, freeName, nameTakenText.
 // originalsJoin.js makes the originals/ of two copies of a project one.
 
@@ -50,6 +50,32 @@ export const isOriginals = (path) => KEPT_FILE.test(path) || RECORD.test(path) |
 
 /** The SHA-256 a kept file is named after, or null for any other file. @param {string} path */
 export const keptDigest = (path) => (KEPT_FILE.test(path) ? basename(path).slice(0, 64) : null);
+
+/**
+ * What a zip says of its originals/: the files kept there, and a record that no kept file goes with, as an import's, when it
+ * quotes old text or names the file the font came from. One that cannot be read counts as quoting.
+ * @param {Map<string, Uint8Array>} tree the files of the zip @returns {string[]}
+ */
+export function originalsNotes(tree) {
+  const n = countOriginals(tree.keys()), kept = new Set([...tree.keys()].map(keptDigest));
+  const notes = n ? [`This zip holds ${n} file${n === 1 ? '' : 's'} in originals/, as ${n === 1 ? 'it was' : 'they were'} before Stemma saved over ${n === 1 ? 'it' : 'them'}. Whoever gets the zip can read ${n === 1 ? 'it' : 'them'}.`] : [];
+  let quotes = false;
+  /** @type {Set<string>} */
+  const names = new Set();
+  for (const [path, bytes] of tree) {
+    if (!RECORD.test(path)) continue;
+    try {
+      const { from, files, places } = JSON.parse(toText(bytes));
+      if (files.some((/** @type {any} */ f) => f.kept && kept.has(f.sha256))) continue;
+      if (from?.name) names.add(from.name);
+      // The old text of a dropped place is a digest.
+      quotes ||= places.some((/** @type {any} */ p) => p.was !== undefined && p.kind !== 'dropped') || files.some((/** @type {any} */ f) => f.lost?.items.some((/** @type {any} */ i) => i.was !== undefined));
+    } catch { quotes = true; }
+  }
+  const says = [...(quotes ? ['quotes text that Stemma left out of the font'] : []), ...(names.size ? [`names the file it came from, ${[...names].join(', ')}`] : [])];
+  if (says.length) notes.push(`This zip ${n ? 'also ' : ''}holds a record in originals/ that ${says.join(' and ')}. Whoever gets the zip can read that.`);
+  return notes;
+}
 
 /** Whether a file directly in the project's folder stands where originals/ goes. Without case, as many disks have it. @param {string} name */
 export const takesName = (name) => name.toLowerCase() === DIR;
@@ -223,18 +249,16 @@ function recordFile({ now, ...says }) {
 
 /**
  * The record of an import, which keeps no copy: null for UFOs of which all was read as it is and nothing was lost.
- * @param {Brought} brought @param {() => void} [slow] as keepOriginals has it
+ * @param {Brought} brought
  * @returns {Promise<{ name: string, text: string } | null>}
  */
-export async function importRecord({ from, replaced, written, report, now }, slow = () => {}) {
-  const checkTime = sayWhenSlow(slow);
+export async function importRecord({ from, replaced, written, report, now }) {
   /** @type {{ file: string, before: Uint8Array, lost: LostItem[] | null }[]} */
   let lost = [];
   try {
     for (const [file, before] of replaced) {
       const items = lostItems(file, before, await written(file));
       if (items.length) lost.push({ file, before, lost: items });
-      checkTime();
     }
   } catch { // what is lost is not known, so the record names every file that was replaced
     lost = [...replaced].map(([file, before]) => ({ file, before, lost: null }));

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { readSfnt, writeSfnt } from '../src/export/sfnt.js';
 import { createMemoryFS } from '../src/store/fs.js';
-import { importRecord, isRecord } from '../src/store/originals.js';
+import { importRecord, isRecord, originalsNotes } from '../src/store/originals.js';
 import { saveProject } from '../src/store/project.js';
 import { createProjectStore } from '../src/store/store.js';
 import { syncToLinked } from '../src/store/storeLinked.js';
@@ -209,8 +209,16 @@ test('an import that is deleted, refused or stopped leaves no record, and one th
   await s.run('save');
   assert.deepEqual(originals(s.rootFS.files).names, []);
   s.rootFS.write = was;
+  // Written, and not given its name: each try uses the same file, so none is left behind.
+  const { rename } = s.rootFS;
+  s.rootFS.rename = async (a, b) => { if (b.includes('/originals/')) throw new Error('disk full'); return rename(a, b); };
   await s.run('save');
-  assert.equal(originals(s.rootFS.files).records.length, 1);
+  await assert.rejects(recorded(s), /disk full/);
+  assert.equal(originals(s.rootFS.files).names.filter((n) => n.endsWith('.stemma-tmp')).length, 1);
+  s.rootFS.rename = rename;
+  await s.run('save');
+  const { names, records } = originals(s.rootFS.files);
+  assert.deepEqual([names.length, records.length], [2, 1], 'the record and .gitignore');
 
   // Two fonts brought in at once: the first is overtaken, and both projects are there, each with its own.
   const two = setup(), glyphs = await fixture('GlyphsUnitTestSans3.glyphs');
@@ -258,7 +266,7 @@ test('an import\'s record in a linked folder, a zip, a copy and the trash: it go
   await syncToLinked(fs, disk);
   assert.deepEqual(originals(disk.files).names, names);
   const { notes, bytes } = await s.store.exportZip({ projectId: id });
-  assert.deepEqual(notes, [], 'no original is in it');
+  assert.deepEqual(notes, ['This zip holds a record in originals/ that quotes text that Stemma left out of the font. Whoever gets the zip can read that.']);
   assert.ok(bytes.length);
   await s.files.saveAs({ familyName: 'Other' });
   assert.deepEqual(originals(s.rootFS.files, /** @type {string} */ (s.files.projectId)).names, []);
@@ -280,6 +288,26 @@ test('an import\'s record in a linked folder, a zip, a copy and the trash: it go
   const inStore = originals(s.rootFS.files, id).names;
   assert.deepEqual(inStore, [...names, 'emptied.json', `${later}.json`].sort());
   assert.deepEqual([dec(await disk.read(`originals/${later}.json`)), dec(await fs.read(`StemmaTest.stemma/originals/${later}.json`))], [newer, newer]);
+});
+
+test('a zip says what a record lets whoever gets it read: old text, and the file the font came from', async () => {
+  const id = (/** @type {number} */ n) => `F.stemma/originals/01MAFZEZA6MGM219AMEV9Z9SE${n}.json`, digest = 'a'.repeat(64);
+  const says = (/** @type {any[]} */ records, more = {}) => originalsNotes(new Map(Object.entries({ ...Object.fromEntries(records.map((r, i) => [id(i), enc(typeof r === 'string' ? r : JSON.stringify({ version: 1, from: null, files: [], places: [], ...r }))])), ...more })));
+  const quotes = { places: [{ kind: 'unread', file: 'a', at: [], was: '6OO' }] }, named = { from: { name: 'Mine.glyphs', sha256: digest } };
+  const lost = (/** @type {any} */ item, kept = false) => ({ files: [{ file: 'a', sha256: digest, kept, lost: item && { items: [item], more: 0 } }] });
+  const one = (/** @type {string} */ what, also = '') => `This zip ${also}holds a record in originals/ that ${what}. Whoever gets the zip can read that.`;
+  const TEXT = 'quotes text that Stemma left out of the font', FROM = 'names the file it came from, Mine.glyphs';
+  for (const [records, notes] of /** @type {[any[], string[]][]} */ ([
+    [[], []], [[quotes], [one(TEXT)]], [[lost({ at: ['comment'], was: '<!-- a -->' })], [one(TEXT)]], [[named], [one(FROM)]], [[named, quotes], [one(`${TEXT} and ${FROM}`)]],
+    [['no JSON'], [one(TEXT)]], [['{"version":9}'], [one(TEXT)]],
+    // Nothing of the file's text: a digest, and something with no old text.
+    [[{ places: [{ kind: 'dropped', file: 'a', at: [], was: digest }, { kind: 'missing', file: 'b', at: [] }], ...lost({ at: ['x'] }) }, lost(null)], []],
+    // The copy the record names was taken out, so nothing else says what it quotes.
+    [[{ ...quotes, ...lost(null, true) }], [one(TEXT)]],
+  ])) assert.deepEqual(says(records), notes, JSON.stringify(records));
+  const kept = { [`F.stemma/originals/${digest}.glif`]: enc('x') }, file = 'This zip holds 1 file in originals/, as it was before Stemma saved over it. Whoever gets the zip can read it.';
+  assert.deepEqual(says([{ ...quotes, ...lost(null, true) }], kept), [file], 'said of the file already');
+  assert.deepEqual(says([{ ...quotes, ...lost(null, true) }, named], kept), [file, one(FROM, 'also ')]);
 });
 
 test('a comparison that fails names every file that was replaced, and a record has at most 5,000 places', async () => {

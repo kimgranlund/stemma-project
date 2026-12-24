@@ -149,7 +149,7 @@ None of the 51,237 `.glif` files of format 1 in these and four sets of test data
 originals/
   .gitignore               one line: *
   <sha-256>.glif           the file as it was, with its own ending
-  <ulid>.json              one record for each save that lost something, and one for an import
+  <ulid>.json              one record for each save that lost something, and one for an import (of UFOs only when something was lost or changed)
   emptied.json             the ids of the records that were emptied
 ```
 
@@ -178,7 +178,7 @@ originals/
 
   With no other copy, they are gone. The list goes with the folder too, so an emptying in the binary is undone when the app had not read it yet. That is accepted: losing an emptying is better than losing an original.
 - **`save --as`:** the copy leaves `originals/` with the project it came from, as it leaves the history.
-- **A zip** holds the folder, and one that is opened again still has it. **A UFO export** leaves it out, also when the designspace is beside `stemma.json`.
+- **A zip** holds the folder, and one that is opened again still has it. Its note says how many files are in it, and when a record with no kept file, as an import's, quotes old text or names the file the font came from. **A UFO export** leaves it out, also when the designspace is beside `stemma.json`.
 - **A checkpoint** saves first, so its save keeps the originals. A restore changes nothing here.
 - **A folder without `stemma.json`:** the store takes a kept designspace for the font's, and the open fails (tried). `findSources` skips `originals/`.
 
@@ -201,7 +201,7 @@ originals/
    - A stop at every step of the batch, and at every write to a folder, with the sources in `sources/`, in `Masters/` and beside `stemma.json`.
    - A UFO export holds no original. Budgets for 3,000 glyphs, by Stemma and by another tool.
 4. **Folders, the rest** (Deep), right after 3. Built: `src/store/originalsJoin.js`, called by `syncToLinked` and by an import. A sync that reads no kept file twice, a sync that joins the two folders, the two paths that lost a deleted folder, and a file that has the folder's name. What a list names is not brought back; taking it out of the other copy, and saying how many an older zip did not bring back, come with 6. Waits for 3. Tests: each of them, in the app and in the binary.
-5. **An import's record** (Standard). Built: `importRecord` in `src/store/originals.js`, asked for by the store's `recordImport`. Waits for 3. Tests: a UFO, a Glyphs file and a compiled font each give one, none holds a copy, and neither the open nor its reads are slower.
+5. **An import's record** (Standard). Built: `importRecord` in `src/store/originals.js`, asked for by the store's `recordImport`. Waits for 3. Tests: a UFO that loses something, a Glyphs file and a compiled font each give one, none holds a copy, and neither the open nor its reads are slower.
 6. **`triage empty`** comes with step 3 of `docs/design/triage.md` (Standard). Tests: only the person may, in the store and in both folders; an emptying in the binary, and one in the app, both stay emptied after the other syncs; one in the app leaves a record that only the folder has, and its file, though the app's record named the same file; each rule of settling.
 
 ## Decisions

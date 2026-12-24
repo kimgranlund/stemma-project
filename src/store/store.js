@@ -94,7 +94,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
   };
   /**
    * What an import has read, until its record is written (originals.js, importRecord): the open does not wait for it.
-   * @type {Map<string, { brought: import('./originals.js').Brought, root: string, writing: Promise<void> | null }>}
+   * @type {Map<string, { brought: import('./originals.js').Brought, root: string, record?: { name: string, text: string } | null, writing: Promise<void> | null }>}
    */
   const toRecord = new Map();
   /** Write a project's import record, when it is still to be written; one that fails is tried again by the next save. @param {string} id @returns {Promise<void>} */
@@ -102,7 +102,9 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     const waiting = toRecord.get(id);
     if (!waiting) return;
     waiting.writing ??= (async () => {
-      const record = await importRecord(waiting.brought, onSlowKeep);
+      // Made once: a write that fails is tried again with the same file, so it leaves no second one behind.
+      if (waiting.record === undefined) waiting.record = await importRecord(waiting.brought);
+      const record = waiting.record;
       const paths = record ? await holding(id, () => (toRecord.has(id) ? writeImportRecord(projectFS(id), waiting.root, record) : [])) : [];
       if (held?.id === id) for (const p of paths) held.known.listing?.add(p); // no other save has made these, so the listing stays true
       toRecord.delete(id);
