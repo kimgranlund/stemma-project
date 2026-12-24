@@ -6,7 +6,7 @@
 // drawHalf renders it from a frame's shared parts, so the work both halves
 // need (the live outline, the ghost) is done once per frame.
 
-import { createView } from './view.js';
+import { createView, inHand } from './view.js';
 import { editPlace, samePlace } from './editPlace.js';
 import { createStage, renderFrame } from './render.js';
 import { createSelectTool } from './selectTool.js';
@@ -51,7 +51,9 @@ export function createStageHalf({ name, svg, session, scene, focused, tool, clip
   const stage = createStage(svg, { idPrefix: name === 'main' ? '' : `${name}-` });
   const input = stage.input;
   const place = pressPlace({ input, svg, session, scene, held: () => presses.held, signal: ac.signal });
-  const view = createView({ away: place.away });
+  // The half's own view is what a fit, the agent and a pane change; the tools and the zoom keys have it in hand (issue #968).
+  const shown = createView({ away: place.away, turned: place.turned });
+  const view = inHand(shown);
   // Pointer presses reach only the half they land in; a key press goes to the focused half's tools alone.
   const select = createSelectTool({
     session, view, input, requestRender, onStatus,
@@ -71,7 +73,7 @@ export function createStageHalf({ name, svg, session, scene, focused, tool, clip
   // The zoom keys (Glyphs 4 Handbook, "Zooming", read 2026-12-13): in and out by a step about the
   // middle of the half, Cmd-0 the whole scene (Zoom to Active Layer), Cmd-Option-0 one unit to one pixel.
   function zoomKey(/** @type {string} */ to) {
-    if (to === 'fit') { onFit(half); requestRender(); return; }
+    if (to === 'fit') { shown.byHand(() => onFit(half)); requestRender(); return; }
     const r = svg.getBoundingClientRect();
     const factor = to === 'in' ? ZOOM_STEP : to === 'out' ? 1 / ZOOM_STEP : 1 / view.zoom;
     view.zoomAt(factor, r.width / 2, r.height / 2);
@@ -83,7 +85,7 @@ export function createStageHalf({ name, svg, session, scene, focused, tool, clip
   svg.addEventListener('dragstart', (e) => e.preventDefault(), { signal: ac.signal });
   const presses = holdPresses(input, window, () => onRelease(half), ac.signal);
   /** @type {StageHalf} */
-  const half = { name, svg, view, stage, select, pen, measure, nav, scene, kept: new Map(), fitted: null, get held() { return presses.held; }, lastScene: null, frameMs: 0, dispose: () => { ac.abort(); for (const t of [select, measure, nav]) t.dispose(); } };
+  const half = { name, svg, view: shown, stage, select, pen, measure, nav, scene, kept: new Map(), fitted: null, get held() { return presses.held; }, lastScene: null, frameMs: 0, dispose: () => { ac.abort(); for (const t of [select, measure, nav]) t.dispose(); } };
   return half;
 }
 
@@ -91,7 +93,8 @@ export function createStageHalf({ name, svg, session, scene, focused, tool, clip
  * Where the last press on the stage began: the scene its half showed, whether Split was on, the glyph and master being
  * edited, and where the stage was on the page. Once any of them changes while the press is held, what is under the drag has
  * gone or moved, and a point read against it would be somewhere else: a hidden stage says it is at (0, 0) (issue #958), and
- * another glyph is not the one the press was on (issue #963). The drag has then ended for good,
+ * another glyph is not the one the press was on (issue #963). So it is once anything but the person's own hand zooms or pans
+ * the view, such as the agent or the fit after a rename (turned, issue #968). The drag has then ended for good,
  * whatever comes back. A stage that only grows or shrinks keeps its drawing in place, since a fit waits for the release
  * (refitHalf); turning Split on or off fits at once.
  *
@@ -114,6 +117,8 @@ export function pressPlace({ input, svg, session, scene, held, signal }) {
       if (Math.abs(r.left - at.left) >= 1 || Math.abs(r.top - at.top) >= 1) at.gone = true;
       return held() && at.gone;
     },
+    /** The view changed, and not by the person's hand (createView). */
+    turned() { at.gone = true; },
   };
 }
 

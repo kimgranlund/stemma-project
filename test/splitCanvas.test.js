@@ -9,7 +9,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
 import { registry } from '../src/kernel/index.js';
-import { createView } from '../src/canvas/view.js';
+import { createView, inHand } from '../src/canvas/view.js';
 import { createStage } from '../src/canvas/render.js';
 import { drawHalf, fitHalf, followOrigin, holdPresses, pressPlace, refitHalf, stillFitted } from '../src/canvas/stageHalf.js';
 import { sceneContext, sceneEntryAt, sceneFitBox } from '../src/canvas/sceneContext.js';
@@ -223,14 +223,14 @@ function pressRig({ font = /** @type {any} */ (createSampleFont()), before = (/*
   const ac = new AbortController();
   const home = { left: 288, top: 44 };
   const s = createSession({ font, glyph: 'n' });
-  const now = { rect: home, tool: 'select', lasso: false, clicks: 0 };
+  const now = { rect: home, tool: 'select', lasso: false, clicks: 0, errors: /** @type {string[]} */ ([]) };
   before(s);
   const scene = () => (sceneById(s.state.scene)?.canvas ? s.state.scene : null);
   const input = /** @type {any} */ (Object.assign(new EventTarget(), { ownerDocument: doc, setPointerCapture() {}, getBoundingClientRect: () => now.rect }));
   const place = pressPlace({ input, svg: input, session: s, scene, held: () => presses.held, signal: ac.signal });
-  const view = createView({ zoom: 0.5, tx: 100, ty: 500, away: place.away });
+  const shown = createView({ zoom: 0.5, tx: 100, ty: 500, away: place.away, turned: place.turned }), view = inHand(shown);
   const shared = { session: s, view, input, requestRender() {} };
-  const select = createSelectTool({ ...shared, isActive: () => now.tool === 'select', lasso: () => now.lasso, onEmptyClick: () => { now.clicks++; } });
+  const select = createSelectTool({ ...shared, isActive: () => now.tool === 'select', lasso: () => now.lasso, onEmptyClick: () => { now.clicks++; }, onStatus: (/** @type {any} */ x) => { if (x.error) now.errors.push(x.error); } });
   const pen = createPenTool({ .../** @type {any} */ (shared), isActive: () => now.tool === 'pen' && scene() !== null, signal: ac.signal });
   const presses = holdPresses(input, page, () => {}, ac.signal);
   /** One event at a page point. id: the mouse is 1, a first finger 2, a second 3. */
@@ -239,7 +239,7 @@ function pressRig({ font = /** @type {any} */ (createSampleFont()), before = (/*
     input.dispatchEvent(event()); page.dispatchEvent(event());
   };
   return {
-    s, now, home, view, pen, send,
+    s, now, home, view, shown, pen, send,
     /** Put the stage somewhere and show a scene, with Split on when it says so. */
     go: (/** @type {any} */ rect, /** @type {string} */ to) => { now.rect = rect; s.canvas.setSplit(to === 'split' ? 'letter' : null); if (to !== 'split') s.canvas.setScene(to); },
     /** A font point on the page, with the stage at home. */
@@ -440,6 +440,94 @@ test('a drag whose glyph, master or font is gone by the release writes nothing (
       if (more) send('pointermove', x + 40, y);
       send('pointerup', x + 40, y);
       assert.ok(s.font === font && !s.state.preview, name);
+    } finally { dispose(); }
+  }
+});
+
+test('a font opened again with the drag\'s own glyph and master in view gets nothing of it (issue #968)', () => {
+  for (const more of [false, true]) {
+    const { s, now, send, at, node, dispose } = pressRig();
+    try {
+      const { glyph, master } = s.state, { x, y } = at(...node('n2'));
+      send('pointerdown', x, y); send('pointermove', x + 20, y);
+      s.loadFont(s.font);
+      assert.deepEqual([s.state.glyph, s.state.master], [glyph, master]);
+      const font = s.font;
+      if (more) send('pointermove', x + 40, y);
+      send('pointerup', x + 40, y);
+      assert.ok(s.font === font && !s.state.preview && !s.state.undoStack.length && !now.errors.length, `more ${more}`);
+    } finally { dispose(); }
+  }
+});
+
+test('a drag whose master or glyph is gone says nothing (issue #968)', () => {
+  for (const op of [{ op: 'deleteMaster', args: { master: 'Bold' } }, { op: 'deleteGlyph', args: { glyph: 'n' } }]) {
+    const { s, now, send, at, node, dispose } = pressRig();
+    try {
+      s.canvas.setMaster(s.font.masters[1].id);
+      const { x, y } = at(...node('n2'));
+      send('pointerdown', x, y); send('pointermove', x + 20, y);
+      s.tools.edit([op], { why: 'gone' });
+      send('pointerup', x + 20, y);
+      assert.deepEqual(now.errors, [], op.op);
+    } finally { dispose(); }
+  }
+});
+
+/** What turns the view in the middle of a drag, by another hand than the person's: the agent's zoom, or a fit after a rename. */
+const VIEW_TURNS = {
+  'a zoom': (/** @type {any} */ v) => v.zoomAt(2, 300, 300), 'a fit': (/** @type {any} */ v) => v.fit({ xMin: 0, yMin: 0, xMax: 500, yMax: 700 }, 800, 600), 'a pan': (/** @type {any} */ v) => v.pan(30, 0),
+  'a view put back': (/** @type {any} */ v) => v.set({ zoom: 1, tx: 0, ty: 0 }), 'a zoom, then the wheel': (/** @type {any} */ v, /** @type {any} */ own) => { v.zoomAt(2, 300, 300); own.pan(5, 0); },
+  'a zoom and back': (/** @type {any} */ v) => { v.zoomAt(2, 300, 300); v.zoomAt(0.5, 300, 300); },
+};
+
+test('a drag ends where it was when anything but the person\'s hand turns the view (issue #968)', () => {
+  for (const [name, turn] of Object.entries(VIEW_TURNS)) {
+    const { s, now, view, shown, pen, send, at, node, dispose } = pressRig();
+    try {
+      const start = { zoom: shown.zoom, tx: shown.tx, ty: shown.ty }, home = () => shown.set(start);
+      const { x, y } = at(290, 505);
+      send('pointerdown', x, y); send('pointermove', x + 20, y);
+      turn(shown, view);
+      send('pointermove', x + 40, y);
+      assert.ok(view.holding && s.state.preview, `${name}: what it had still shows`);
+      send('pointerup', x + 40, y);
+      assert.deepEqual([...node('n16'), s.state.undoStack.length], [330, 505, 1], name);
+      // The next press is read in the view as it is now.
+      const again = at(80, 0);
+      send('pointerdown', again.x, again.y); send('pointermove', again.x + 20 * shown.zoom, again.y); send('pointerup', again.x + 20 * shown.zoom, again.y);
+      assert.deepEqual(node('n2'), [100, 0], `${name}: the next drag`);
+      home();
+      const empty = at(-50, 700);
+      send('pointerdown', empty.x, empty.y); turn(shown, view); send('pointerup', empty.x, empty.y);
+      assert.equal(now.clicks, 0, `${name}: a press on empty canvas is no click on what is there now`);
+      home();
+      now.tool = 'pen';
+      const p = at(700, 250);
+      send('pointerdown', p.x, p.y); send('pointermove', p.x + 20, p.y); turn(shown, view); send('pointermove', p.x + 40, p.y); send('pointerup', p.x + 40, p.y);
+      assert.deepEqual(/** @type {any[]} */ (pen.overlay()).filter((o) => o.cls === 'pen-handle').map((o) => o.p.x).sort((a, b) => a - b), [660, 740], `${name}: the Pen's handle`);
+    } finally { dispose(); }
+  }
+});
+
+test('the person\'s own zoom and pan, and a fit that changes nothing, leave a drag going (issue #968)', () => {
+  const OWN = {
+    'their zoom': (/** @type {any} */ own) => own.zoomAt(2, 300, 300), 'their pan': (/** @type {any} */ own) => own.pan(30, 10), 'their box': (/** @type {any} */ own) => own.fit({ xMin: 0, yMin: 0, xMax: 500, yMax: 700 }, 800, 600),
+    'their fit key': (/** @type {any} */ _own, /** @type {any} */ v) => v.byHand(() => v.fit({ xMin: 0, yMin: 0, xMax: 500, yMax: 700 }, 800, 600)),
+    'one within another': (/** @type {any} */ own, /** @type {any} */ v) => v.byHand(() => { own.pan(5, 0); v.pan(5, 0); }),
+    'a fit of a fitted view': (/** @type {any} */ _own, /** @type {any} */ v) => v.set({ zoom: v.zoom, tx: v.tx, ty: v.ty }),
+  };
+  for (const [name, turn] of Object.entries(OWN)) {
+    const { view, shown, home, send, at, node, dispose } = pressRig();
+    try {
+      const { x, y } = at(290, 505);
+      send('pointerdown', x, y); send('pointermove', x + 20, y);
+      turn(view, shown);
+      const under = shown.toModel(x + 40 - home.left, y - home.top);
+      send('pointermove', x + 40, y);
+      assert.equal(view.holding, false, name);
+      send('pointerup', x + 40, y);
+      assert.deepEqual(node('n16'), [Math.round(under.x), Math.round(under.y)], name);
     } finally { dispose(); }
   }
 });
