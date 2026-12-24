@@ -104,7 +104,7 @@ export async function unzipTree(bytes) {
   const dec = new TextDecoder();
   const out = new Map();
   for (let k = 0; k < count; k++) {
-    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('The zip directory is damaged.');
+    if (p + 46 > u8.length || dv.getUint32(p, true) !== 0x02014b50) throw new Error('The zip directory is damaged.');
     const flags = dv.getUint16(p + 8, true);
     const method = dv.getUint16(p + 10, true);
     const crc = dv.getUint32(p + 16, true);
@@ -115,9 +115,10 @@ export async function unzipTree(bytes) {
     p += 46 + nlen + xlen + clen;
     if (name.endsWith('/')) continue;
     if (flags & 1) throw new Error(`${name} is encrypted.`);
+    if (local + 30 > u8.length) throw new Error('The zip directory is damaged.');
     const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
     const body = u8.subarray(start, start + csize);
-    const data = method === 0 ? body.slice() : method === 8 ? await inflate(body) : null;
+    const data = method === 0 ? body.slice() : method === 8 ? await inflate(body).catch(() => { throw new Error(`${name} is damaged (it cannot be unpacked).`); }) : null;
     if (!data) throw new Error(`${name} uses zip method ${method}, which Stemma cannot read.`);
     if (crc32(data) !== crc) throw new Error(`${name} is damaged (checksum mismatch).`);
     const clean = name.replace(/\\/g, '/');

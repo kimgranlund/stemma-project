@@ -6,6 +6,7 @@
 // Text children are strings with entities decoded. Comments, processing
 // instructions and the doctype are skipped. start and end are offsets into the
 // source, so a caller can keep an element it does not understand byte for byte.
+// An error has the offset of its place, as plist.js's errors do.
 //
 // parseXML(text, { keepAll: true }) returns the whole file instead, for a caller that asks what a file holds
 // (src/store/lostItems.js): { name: '#document', ... } whose children are the root element and what is beside it. A
@@ -36,7 +37,7 @@ export function parseXML(text, { keepAll = false } = {}) {
   /** What the readers skip, as an element. @param {string} name @param {number} start @param {number} end */
   const aside = (name, start, end) => { if (keepAll) (stack[stack.length - 1] ?? file).children.push({ name, attrs: {}, children: [text.slice(start, end)], start, end }); };
 
-  const fail = (msg) => { throw new Error(`XML: ${msg} at offset ${i}`); };
+  const fail = (msg) => { throw Object.assign(new Error(`XML: ${msg} at offset ${i}`), { offset: i }); };
 
   while (i < n) {
     const lt = text.indexOf('<', i);
@@ -91,7 +92,7 @@ export function parseXML(text, { keepAll = false } = {}) {
     if (el.end < 0) stack.push(el);
     else if (!stack.length) { root = el; file.children.push(el); }
   }
-  if (stack.length) throw new Error(`XML: <${stack[stack.length - 1].name}> is never closed`);
+  if (stack.length) throw Object.assign(new Error(`XML: <${stack[stack.length - 1].name}> is never closed`), { offset: stack[stack.length - 1].start });
   if (!root) throw new Error('XML: no root element');
   return keepAll ? file : root;
 

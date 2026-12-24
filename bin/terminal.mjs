@@ -70,12 +70,15 @@ const LINE_MOST = 300;
 /** A line cut to a length, with an ellipsis; never between the two halves of a surrogate pair. @param {string} line @param {number} most */
 const cut = (line, most) => (line.length > most ? `${line.slice(0, most - 1).replace(/[\ud800-\udbff]$/, '')}…` : line);
 
+/** Any text from a file as one line, cut to a length. @param {string} text */
+export const shortLine = (text) => cut(oneLine(text), LINE_MOST);
+
 /**
  * The problems found on opening a font, a line each in the app's words (src/store/openingReport.js), every one of
  * them, each cut to a length.
  * @param {import('../src/store/openingReport.js').OpeningProblem[]} problems
  */
-export function problemLines(problems) { return problems.map((p) => cut(oneLine(problemLine(p)), LINE_MOST)); }
+export function problemLines(problems) { return problems.map((p) => shortLine(problemLine(p))); }
 
 /**
  * The same for an MCP client, as one text it gets beside a tool result: the first few, then where the rest are

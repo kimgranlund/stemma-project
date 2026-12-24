@@ -16,6 +16,7 @@
 import { parseOpenStep } from './openstep.js';
 import { UnreadNumber } from '../../formats/plist.js';
 import { hexCodePoint } from '../unreadable.js';
+import { inGlyph } from '../fileFaults.js';
 
 const AXIS_KEYS = ['weightValue', 'widthValue', 'customValue', 'customValue1', 'customValue2', 'customValue3'];
 // An instance's design location in a Glyphs 2 file (glyphsLib classes.py GSInstance, 6.17.2, read 12 December 2026).
@@ -121,7 +122,7 @@ export function upgradeGlyphs2(src) {
     customParameters: withoutParams(src.customParameters, ['Axes']),
     features: src.features?.map(({ name, ...f }) => ({ ...f, tag: name })),
     fontMaster,
-    glyphs: (src.glyphs ?? []).map(upgradeGlyph),
+    glyphs: (src.glyphs ?? []).map((g) => inGlyph(g.glyphname, () => upgradeGlyph(g))),
     instances: src.instances?.map((inst) => ({ ...Object.fromEntries(Object.entries(inst).filter(([k]) => !INSTANCE_AXIS_KEYS.includes(k))), axesValues: axes.map((a) => numberOrText(inst[INSTANCE_AXIS_KEYS[a.index]], a.def)) })),
     kerningLTR: src.kerning,
     kerningVertical: src.vertKerning,

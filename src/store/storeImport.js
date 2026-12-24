@@ -14,6 +14,7 @@ import { readGlyphsData } from './glyphsApp/readGlyphs.js';
 import { findPackage, readPackage } from './glyphsApp/package.js';
 import { parseOpenStep } from './glyphsApp/openstep.js';
 import { fontFromBytes } from './fontFile.js';
+import { readOf } from './fileFaults.js';
 
 /**
  * Imports into a project store: a tree of files (a picked folder, a zip, a converted .glyphs file)
@@ -191,7 +192,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
    * @param {any} doc @param {string} fileName @param {{ name: string | null, bytes: Uint8Array | null }} from
    */
   async function importGlyphsData(doc, fileName, from) {
-    const { tree, report, formatVersion } = readGlyphsData(doc, { fileName });
+    const { tree, report, formatVersion } = readOf(fileName, () => readGlyphsData(doc, { fileName }));
     const r = await importTree(new Map([...tree].map(([p, t]) => [join('sources', p), t])));
     const skipped = Object.entries(report.notImported);
     if (skipped.length) r.report.problems.push({ file: fileName, problem: `not imported from Glyphs: ${skipped.map(([k, n]) => `${k}${n > 1 ? ` (${n})` : ''}`).join(', ')}`, fix: 'Keep the Glyphs file for these; Stemma does not read them yet.', altered: true, places: skipped.map(([k]) => ({ kind: 'left-out', file: fileName, at: [k] })) });
@@ -231,7 +232,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
      */
     async importGlyphs({ bytes, fileName = 'Font.glyphs' }) {
       const name = basename(fileName); // no folder of this computer goes into the project
-      return importGlyphsData(parseOpenStep(toText(bytes)), name, { name, bytes });
+      return importGlyphsData(readOf(name, () => parseOpenStep(toText(bytes))), name, { name, bytes });
     },
 
     /**

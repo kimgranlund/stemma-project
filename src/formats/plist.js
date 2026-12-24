@@ -38,10 +38,13 @@ function numberOf(el, keepText) {
   return keepText && !Number.isFinite(v) ? new UnreadNumber(raw, el.name) : v;
 }
 
+/** @param {{ start: number }} el @param {string} message */
+const errorAt = (el, message) => Object.assign(new Error(message), { offset: el.start });
+
 /** @param {any} text the plist's text, or its root element @param {{ keepText?: boolean }} [opts] @returns {any} */
 export function parsePlist(text, { keepText = false } = {}) {
   const root = typeof text === 'string' ? parseXML(text) : text;
-  if (root.name !== 'plist') throw new Error(`plist: root is <${root.name}>, expected <plist>`);
+  if (root.name !== 'plist') throw errorAt(root, `plist: root is <${root.name}>, expected <plist>`);
   const [v] = elements(root);
   return v ? fromElement(v, { keepText }) : null;
 }
@@ -53,8 +56,8 @@ export function fromElement(/** @type {any} */ el, { keepText = false } = {}) {
       const out = /** @type {Record<string, any>} */ ({});
       const kids = elements(el);
       for (let k = 0; k < kids.length; k += 2) {
-        if (kids[k].name !== 'key') throw new Error(`plist: expected <key> in <dict>, found <${kids[k].name}>`);
-        if (!kids[k + 1]) throw new Error(`plist: key ${textOf(kids[k])} has no value`);
+        if (kids[k].name !== 'key') throw errorAt(kids[k], `plist: expected <key> in <dict>, found <${kids[k].name}>`);
+        if (!kids[k + 1]) throw errorAt(kids[k], `plist: key ${textOf(kids[k])} has no value`);
         out[textOf(kids[k])] = fromElement(kids[k + 1], { keepText });
       }
       return out;
@@ -67,7 +70,7 @@ export function fromElement(/** @type {any} */ el, { keepText = false } = {}) {
     case 'false': return false;
     case 'date': return { $date: textOf(el).trim() };
     case 'data': return { $data: textOf(el).replace(/\s+/g, '') };
-    default: throw new Error(`plist: unknown element <${el.name}>`);
+    default: throw errorAt(el, `plist: unknown element <${el.name}>`);
   }
 }
 

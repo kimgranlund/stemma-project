@@ -13,6 +13,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `derivedStyles.js` | The derive tool, split from files.js; the file service exposes it as derive. |
 | `designspaceNumbers.js` | The numbers of a designspace that are none, such as 7OO, NaN or no text at all: found as the file is read, and said on opening with their places … |
 | `fileExport.js` | Export in the files service: what an export would write (exportSummary), the export tool, which holds a proposal when the caller policy says so (src/core/policy.js) or the caller … |
+| `fileFaults.js` | A file an open cannot read. |
 | `fileOpen.js` | Opening in the files service: the projects saved in this browser (list, open, delete, storage), picked folders, .glyphs files and zips, a new family, save as, and loading an … |
 | `fileSave.js` | The save state of the files service: which undo steps are already in history/index.jsonl, the session id, the revision last saved, the linked folder, and save itself. |
 | `files.js` | The files service: save, open and export, shared by the header, the CLI and the agent. |
