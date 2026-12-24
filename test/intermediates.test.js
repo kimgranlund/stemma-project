@@ -21,6 +21,7 @@ import { forAllMasters } from '../src/core/compose.js';
 import { registry } from '../src/kernel/index.js';
 import { liveLayer, treatmentEnv } from '../src/treatments/index.js';
 import { movedPaths } from '../src/treatments/firstMaster.js';
+import { pairedElsewhere, pairedStart } from '../src/treatments/fillLines.js';
 import { inkOutline } from '../src/pathops/index.js';
 import { runCommand } from '../src/agent/cli.js';
 
@@ -1342,4 +1343,14 @@ test('inline: refused by name where a layer\'s path starts at another node than 
   const one = inlined([bars(60), bars(100)], undefined, [kept.layer('Light').paths[1].id]), before = drawn(one).at(-1);
   turn(one);
   assert.deepEqual([one.why('Bold'), drawn(one).at(-1)], [null, before]);
+});
+
+test('the start of a path that pairs with the first master\'s is the one that trying each in turn finds (#727)', () => {
+  // Ovals of 24 nodes, every other one smooth: near starts pair as well as the closest, which cannot pair where the others are the smooth ones.
+  const oval = (/** @type {number} */ w, corner = 0) => Array.from({ length: 24 }, (_, i) => ({ kind: 'node', nodeType: i % 2 === corner ? 'corner' : 'smooth', x: w * Math.cos(i * Math.PI / 12), y: 300 * Math.sin(i * Math.PI / 12) }));
+  const from = (/** @type {any[]} */ list, /** @type {number} */ k) => ({ closed: true, points: [...list.slice(k), ...list.slice(0, k)] }), ref = from(oval(300), 0);
+  for (const points of [oval(300), oval(900), oval(900).reverse(), oval(400, 1)]) for (const k of points.keys()) {
+    const path = from(points, k), first = points.findIndex((_, i) => i > 0 && !pairedElsewhere(ref, from(path.points, i), false));
+    if (pairedElsewhere(ref, path, false)) assert.deepEqual(pairedStart(ref, path), first < 0 ? null : from(path.points, first));
+  }
 });

@@ -21,8 +21,8 @@
 // mode, because apply's --mode already says live or bake.
 
 import { newId, unitsPerEmOf, flattenPath, masterOfTarget } from '../core/model.js';
-import { pairingMismatch } from '../core/checks.js';
-import { polygonArea, pointInPolygon, polygonsCross, segmentsCross, round2 as round, sideOf } from '../core/geometry.js';
+import { PAIRING_MARGIN, pairingMismatch } from '../core/checks.js';
+import { polygonArea, pointInPolygon, polygonsCross, reversedPoints, segmentsCross, round2 as round, sideOf } from '../core/geometry.js';
 import { inkOutline } from '../pathops/index.js';
 import { resolveLength } from './inkTrap.js';
 import { strokeOf, capsOf, endsStay, strokeStem, flowStrands, strandOutline, crossesOut, branchStrands, trimmed } from './flowLines.js';
@@ -351,9 +351,36 @@ function pairing(ref, path) {
 /** The path with its points from the k-th on. @param {any} path @param {number} k */
 const startedAt = (path, k) => ({ ...path, points: [...path.points.slice(k), ...path.points.slice(0, k)] });
 
-/** The path from the first start of its own that pairs with the first master's, or null. Not from its first point, the start found wanting (#737). @param {any} ref @param {any} path */
+/** Points about their centre at unit spread, as pairingMismatch compares them. @param {any[]} points */
+function centred(points) {
+  const mean = (/** @type {(p: any) => number} */ of) => points.reduce((sum, p) => sum + of(p), 0) / points.length, x = mean((p) => p.x), y = mean((p) => p.y);
+  const spread = Math.sqrt(mean((p) => (p.x - x) ** 2 + (p.y - y) ** 2)) || 1;
+  return points.map((p) => ({ x: (p.x - x) / spread, y: (p.y - y) / spread, node: p.kind === 'node', corner: p.kind === 'node' && p.nodeType === 'corner' }));
+}
+
+/**
+ * A closed path that pairing finds amiss, from the first start of its own that pairs, or null. Not from its first point,
+ * the start found wanting (#737). A start pairs unless another, or the path backwards, lies PAIRING_MARGIN times closer.
+ * So the closest is found first, by halving steps, as near starts lie nearly as close; most starts pass its bar within a
+ * few points, and pairing judges only those that do not (#727). @param {any} ref @param {any} path
+ */
 export function pairedStart(ref, path) {
-  const at = path.points.findIndex((/** @type {any} */ p, /** @type {number} */ i) => i > 0 && p.kind === 'node' && !pairing(ref, startedAt(path, i)));
+  const [a, b, back] = [ref.points, path.points, reversedPoints(path.points, true)].map(centred), n = a.length;
+  /** How far a ring lies from a, read from its k-th point: given up past most, and Infinity where the points differ in type. @param {typeof a} ring @param {number} k @param {number} most @param {boolean} corners whether a corner differs from a smooth node */
+  const apart = (ring, k, most, corners) => {
+    let sum = 0;
+    for (let i = 0; i < n && sum <= most; i++) {
+      const p = a[i], q = ring[(i + k) % n];
+      if (p.node !== q.node || (corners && p.corner !== q.corner)) return Infinity;
+      sum += (p.x - q.x) ** 2 + (p.y - q.y) ** 2;
+    }
+    return sum;
+  };
+  let least = Infinity;
+  for (let step = n; step >= 1; step >>= 1) for (let k = 0; k < n; k += step) for (const ring of [b, back]) least = Math.min(least, apart(ring, k, least, true));
+  // A little over the bar, for rounding: pairing has the last word.
+  const bar = least * PAIRING_MARGIN ** 2 * (1 + 1e-6) + n * 1e-9;
+  const at = path.points.findIndex((/** @type {any} */ p, /** @type {number} */ i) => i > 0 && p.kind === 'node' && !(apart(b, i, bar, false) > bar) && !pairing(ref, startedAt(path, i)));
   return at < 0 ? null : startedAt(path, at);
 }
 

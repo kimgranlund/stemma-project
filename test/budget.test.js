@@ -23,8 +23,7 @@ const BUDGET_MS = 4;
 // runs (the other 45, 1.88 to 3.70 ms; about 0.8 ms here). The #737 change made it about 8% cheaper, which leaves such a
 // run near 4.3 ms. That frame, and flow strands in a later master whose path starts elsewhere (#727), which read the
 // skeleton twice, are held to 6 ms until CI's slowest run of each is under 3.5 ms. So is an inline on the ring that crosses
-// itself: 2.42 to 4.05 ms on nine CI runs of 22 December 2026. So is an inline on a number sign that starts elsewhere, also
-// read twice: 3.2 to 3.7 ms on six of seven runs on a loaded Mac, 6.9 on the other (23 December 2026, #727); not yet run on CI.
+// itself: 2.42 to 4.05 ms on nine CI runs of 22 December 2026.
 // Every other frame keeps 4, the later master that follows the first (#683, 4.37 and 4.65 ms on two runs) included.
 const HELD_MS = 6;
 const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
@@ -317,18 +316,28 @@ test('a frame of a later master whose inline is read again to follow the first, 
   }
 });
 
-test('a frame of a later master whose path starts elsewhere, a number sign under an inline (#727), stays inside its budget', (t) => {
-  // Two uprights through two bars: eight arms, four crossings and a counter.
-  const sign = (/** @type {number} */ w, k = 0) => {
+test('a frame of a later master whose path starts elsewhere under an inline (#727) takes a few times one in step', (t) => {
+  // Read twice, so held to a frame in step, taken in turn, and not to a time, which hangs on the machine. Two uprights through two bars: eight arms, four crossings and a counter.
+  const sign = (/** @type {number} */ w) => {
     const [a, b, c, d] = [200 - w / 2, 200 + w / 2, 400 - w / 2, 400 + w / 2];
-    const outer = [[a, 0], [b, 0], [b, a], [c, a], [c, 0], [d, 0], [d, a], [600, a], [600, b], [d, b], [d, c], [600, c], [600, d], [d, d], [d, 600], [c, 600], [c, d], [b, d], [b, 600], [a, 600], [a, d], [0, d], [0, c], [a, c], [a, b], [0, b], [0, a], [a, a]];
-    return [[...outer.slice(k), ...outer.slice(0, k)], [[b, b], [b, c], [c, c], [c, b]]];
+    return [[[a, 0], [b, 0], [b, a], [c, a], [c, 0], [d, 0], [d, a], [600, a], [600, b], [d, b], [d, c], [600, c], [600, d], [d, d], [d, 600], [c, 600], [c, d], [b, d], [b, 600], [a, 600], [a, d], [0, d], [0, c], [a, c], [a, b], [0, b], [0, a], [a, a]], [[b, b], [b, c], [c, c], [c, b]]];
   };
-  const layer = (/** @type {string} */ id, /** @type {number[][][]} */ loops) => makeLayer('g', id, 600, loops.map((points) => ({ closed: true, points })));
-  const layers = { Light: layer('Light', sign(50)), Bold: layer('Bold', sign(80, 1)) };
-  const frame = (/** @type {number} */ i) => { const l = structuredClone(layers.Bold); l.paths[0].points[0].x += (i + 1) / 100; return l; };
-  const ms = medianFrame(frame, (l) => assert.match(inline.plan(l, 'shape:*', { width: 12 }, { unitsPerEm: 1000, glyphs: { g: { name: 'g', layers: { ...layers, Bold: l } } }, master: { id: 'Bold', name: 'Bold' } }).reason ?? '', /from another start node in Bold/));
-  inside(t, 'an inline on a number sign that starts elsewhere', ms, HELD_MS);
+  const ring = (/** @type {number} */ w) => [1, -1].map((way) => Array.from({ length: 500 }, (_, i) => [Math.cos(i * Math.PI / 250), way * Math.sin(i * Math.PI / 250)].map((v) => 400 + v * (300 + way * w / 2))));
+  const layer = (/** @type {string} */ id, /** @type {number[][][]} */ loops, k = 0) => makeLayer('g', id, 600, loops.map((points, i) => ({ closed: true, points: i ? points : [...points.slice(k), ...points.slice(0, k)] })));
+  // Ten runs on a loaded Mac, 23 December 2026: 1.86 to 2.03 times for the sign, 1.67 to 1.86 for the ring, 13 when every start was tried in full.
+  for (const [what, loops, k] of /** @type {[string, typeof sign, number][]} */ ([['a number sign', sign, 1], ['a ring of 500 nodes a side', ring, 250]])) {
+    const Light = layer('Light', loops(50)), took = /** @type {number[][]} */ ([[], []]);
+    for (let i = 0; i < 60; i++) for (const way of [0, 1]) {
+      const Bold = layer('Bold', loops(80), way && k), env = { unitsPerEm: 1000, glyphs: { g: { name: 'g', layers: { Light, Bold } } }, master: { id: 'Bold', name: 'Bold' } };
+      Bold.paths[0].points[0].x += (i + 1) / 100;
+      const t0 = performance.now(), { reason } = inline.plan(Bold, 'shape:*', { width: 12 }, env);
+      took[way].push(performance.now() - t0);
+      assert.match(reason ?? 'draws', way ? /from another start node in Bold/ : /^draws$/);
+    }
+    const [step, moved] = took.map((times) => median(times.slice(20)));
+    t.diagnostic(`an inline on ${what} that starts elsewhere took ${moved.toFixed(2)} ms a frame, ${(moved / step).toFixed(2)} times one in step, held to 3 times`);
+    assert.ok(moved < 3 * step, `${what} that starts elsewhere took ${(moved / step).toFixed(2)} times a frame in step, over 3`);
+  }
 });
 
 test('a frame of a width scrub under a live inline (#700), in the first master and the second, redraws inside the budget', async (t) => {
