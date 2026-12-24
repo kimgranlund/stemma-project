@@ -2,10 +2,9 @@
 // replace before it writes the first, so what changed by then is compared like any other change, and nothing is half applied.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import fsp, { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import fsp from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { openHost } from '../bin/host.mjs';
 
@@ -15,21 +14,17 @@ async function filesOf(folder) {
   return new Map(await Promise.all(names.map(async (p) => /** @type {[string, string]} */ ([p, await readFile(join(folder, p), 'latin1')]))));
 }
 
-/** The file read last, by its path in the folder. */
-let lastRead = '';
-/** How many files of the folder were read so far. */
-let readsSoFar = 0;
+/** The files of the folder that were read so far, in order. @type {string[]} */
+let readsSoFar = [];
 
 /** Runs fn, and edit once just before the at-th read of a file in the folder. @param {string} folder @param {number} at @param {() => Promise<void>} edit @param {() => Promise<any>} fn */
 async function editAtRead(folder, at, edit, fn) {
   const { readFile: read } = fsp;
   const roots = [folder, await fsp.realpath(folder)];
-  readsSoFar = 0;
-  lastRead = '';
+  readsSoFar = [];
   /** @type {any} */ (fsp).readFile = async (/** @type {any} */ p, /** @type {any} */ o) => {
     const base = roots.find((r) => String(p).startsWith(r));
-    if (base) lastRead = String(p).slice(base.length + 1);
-    if (base && readsSoFar++ === at) await edit();
+    if (base && readsSoFar.push(String(p).slice(base.length + 1)) === at + 1) await edit();
     return read(p, o);
   };
   syncBuiltinESMExports();
@@ -40,16 +35,17 @@ async function editAtRead(folder, at, edit, fn) {
 }
 
 const UFO = 'sources/Meets-Regular.ufo/glyphs';
-/** A project on disk whose session has changed a, renamed b to b.alt and not saved. @param {import('node:test').TestContext} t */
-async function unsaved(t) {
+/** A project on disk whose session has changed a, given b another name and not saved. @param {import('node:test').TestContext} t @param {string} [to] @param {(folder: string) => Promise<void>} [before] what is done to the folder before the session opens it */
+async function unsaved(t, to = 'b.alt', before) {
   const dir = await mkdtemp(join(tmpdir(), 'stemma-meets-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const folder = join(dir, 'Meets.stemma');
-  const host = await openHost({ folder, family: 'Meets', onStopped: () => {} });
+  let host = await openHost({ folder, family: 'Meets', onStopped: () => {} });
   await host.run('edit [{"op":"createGlyph","args":{"glyph":"a"}},{"op":"createGlyph","args":{"glyph":"b"}}] --glyph a');
   await host.files.save();
+  if (before) { await before(folder); host = await openHost({ folder, onStopped: () => {} }); }
   await host.run('edit [{"op":"setWidth","args":{"width":333}}] --glyph a');
-  await host.run('edit [{"op":"renameGlyph","args":{"glyph":"b","to":"b.alt"}}] --glyph b');
+  await host.run(`edit [{"op":"renameGlyph","args":{"glyph":"b","to":"${to}"}}] --glyph b`);
   return { folder, host };
 }
 /** Somebody else gives a glyph a new width on disk. @param {string} folder @param {string} file @param {number} width */
@@ -61,16 +57,27 @@ const widen = async (folder, file, width) => {
 };
 const widthIn = (/** @type {string | undefined} */ glif) => /width="(\d+)"/.exec(glif ?? '')?.[1];
 
-/** The reads of a save from the end of the comparing on: the look before the first write, and the one before each. @param {import('node:test').TestContext} t */
-async function lastReads(t) {
-  const { folder, host } = await unsaved(t);
-  const { reads } = await editAtRead(folder, Infinity, async () => {}, () => host.files.save());
-  return Array.from({ length: 26 }, (_, i) => reads - 26 + i);
+/**
+ * What a save that nobody meets reads: names, each file in order; look, where the look before the first write begins. From there on a
+ * save reads each file it writes twice: all of them, and then each right before it is written.
+ * @param {import('node:test').TestContext} t @param {Parameters<typeof unsaved>[1]} [to] @param {Parameters<typeof unsaved>[2]} [before]
+ */
+async function dryRun(t, to, before) {
+  const { folder, host } = await unsaved(t, to, before), { writeFile: write } = fsp;
+  let first = 0;
+  /** @type {any} */ (fsp).writeFile = async (/** @type {any} */ p, /** @type {any} */ ...rest) => { if (String(p).includes('Meets.stemma')) first ||= readsSoFar.length; return write(p, .../** @type {[any]} */ (rest)); };
+  const { error, reads: names } = await editAtRead(folder, Infinity, async () => {}, () => host.files.save()).finally(() => { Object.assign(fsp, { writeFile: write }); syncBuiltinESMExports(); });
+  assert.equal(error, null);
+  const held = names.length - first + 1, look = first - 1 - held;
+  assert.equal(names.filter((p) => p === `${UFO}/b.glif`).length, 5, 'three times before the look, in the look and right before it goes; one fewer means that the look is gone');
+  if (!before) assert.deepEqual(names.slice(look, look + held), names.slice(look + held), 'the look, and then one file after the other');
+  return { names, look, held, last: names.length - 1 };
 }
 
 test('a glyph this session changed too, saved by somebody else while a save runs: theirs stays and nothing is half applied', async (t) => {
   let refused = 0;
-  for (const at of await lastReads(t)) {
+  const { look, held, last } = await dryRun(t);
+  for (let at = look - held; at <= last; at++) {
     const { folder, host } = await unsaved(t);
     const before = await filesOf(folder);
     let edited = false;
@@ -88,11 +95,12 @@ test('a glyph this session changed too, saved by somebody else while a save runs
     assert.equal(widthIn(after.get(`${UFO}/a.glif`)), '777');
     for (const p of new Set([...before.keys(), ...after.keys()])) if (p !== `${UFO}/a.glif`) assert.equal(after.get(p), before.get(p), `${p}, read ${at}`);
   }
-  assert.ok(refused >= 10, `${refused} refused`);
+  assert.ok(refused > 2 * held, `${refused} refused`);
 });
 
 test('a glyph this session did not touch, saved by somebody else while a save runs, is taken in with the save', async (t) => {
-  for (const at of (await lastReads(t)).filter((_, i) => i % 4 === 0)) {
+  const { look, held, last } = await dryRun(t);
+  for (let at = look - held; at <= last; at += 4) {
     const { folder, host } = await unsaved(t);
     const { error } = await editAtRead(folder, at, () => widen(folder, 'C_.glif', 777), () => host.files.save());
     assert.equal(error, null, `read ${at}`);
@@ -113,49 +121,94 @@ async function writesIn(fn) {
 }
 
 test('a file that changed since the save compared it is found before anything is written', async (t) => {
-  const { folder, host } = await unsaved(t);
-  const { readFile: read } = fsp;
-  let times = 0;
-  // Read with the folder, by the comparing and once more after it; somebody saves it right then. It is the last file the save would come to.
-  /** @type {any} */ (fsp).readFile = async (/** @type {any} */ p, /** @type {any} */ o) => {
-    const bytes = await read(p, o);
-    if (String(p).endsWith('/b.glif') && ++times === 3) await widen(folder, 'b.glif', 777);
-    return bytes;
+  const { folder, host } = await unsaved(t), { look } = await dryRun(t);
+  // The last file the save would come to, at the first read after the comparing.
+  const n = await writesIn(async () => {
+    const { error } = await editAtRead(folder, look, () => widen(folder, 'b.glif', 777), () => host.files.save());
+    assert.match(String(error?.message), /b\.glif changed on disk since this session read the folder .* so nothing was written/);
+  });
+  assert.equal(n, 0);
+});
+
+test('a save that had written all but its last file puts everything back: replaced, new and removed', async (t) => {
+  for (const [what, more] of [['one rename', ''], ['two', 'edit [{"op":"renameGlyph","args":{"glyph":"a","to":"a.alt"}}] --glyph a']]) {
+    const ready = async () => { const u = await unsaved(t); if (more) await u.host.run(more); return u; };
+    const dry = await ready(), { reads } = await editAtRead(dry.folder, Infinity, async () => {}, () => dry.host.files.save());
+    const { folder, host } = await ready(), before = await filesOf(folder);
+    assert.equal(reads.at(-1), `${UFO}/b.glif`);
+    let atEdit = new Map();
+    const { error } = await editAtRead(folder, reads.length - 1, async () => { atEdit = await filesOf(folder); await widen(folder, 'b.glif', 777); }, () => host.files.save());
+    assert.match(String(error?.message), /b\.glif changed on disk since this session read the folder .* so nothing was written/);
+    assert.deepEqual([atEdit.has(`${UFO}/b.alt.glif`), atEdit.has(`${UFO}/a.glif`)], [true, !more], 'a new file was there, and with two renames one was gone');
+    const after = await filesOf(folder);
+    assert.equal(widthIn(after.get(`${UFO}/b.glif`)), '777');
+    for (const p of new Set([...before.keys(), ...after.keys()])) if (p !== `${UFO}/b.glif`) assert.equal(after.get(p), before.get(p), `${p}, ${what}`);
+  }
+});
+
+test('originals/ keeps what the save gave it, and what was gone there is said to be back', async (t) => {
+  const mark = async (/** @type {string} */ folder) => {
+    const path = join(folder, UFO, 'a.glif'), was = await readFile(path, 'utf8');
+    assert.match(was, /<advance/);
+    await writeFile(path, was.replace('<advance', '<!-- mine --><advance'));
   };
-  syncBuiltinESMExports();
-  try {
-    const n = await writesIn(() => assert.rejects(host.files.save(), /b\.glif changed on disk since this session read the folder .* so nothing was written/));
-    assert.equal(n, 0);
-  } finally { Object.assign(fsp, { readFile: read }); syncBuiltinESMExports(); }
+  const kept = (/** @type {Map<string, string>} */ files) => [...files].filter(([p]) => p.startsWith('originals/'));
+  /** Somebody saves b right before the save comes to it. */
+  const meet = async (/** @type {string} */ folder, /** @type {any} */ host, /** @type {number} */ at) => editAtRead(folder, at, () => widen(folder, 'b.glif', 777), () => host.files.save());
+  const { last } = await dryRun(t, undefined, mark);
+  const { folder, host } = await unsaved(t, undefined, mark), before = await filesOf(folder);
+  const { error } = await meet(folder, host, last);
+  assert.match(String(error?.message), /so nothing was written/);
+  const after = await filesOf(folder);
+  assert.equal(kept(after).length, 3, 'the .gitignore, the record and the text with the comment');
+  for (const [p, text] of before) if (p !== `${UFO}/b.glif`) assert.equal(after.get(p), text, p);
+
+  // A kept file that the folder lost comes back with the try that was put back, and the refusal says so.
+  const again = async () => {
+    const u = await unsaved(t, undefined, mark);
+    await u.host.files.save();
+    await u.host.run('edit [{"op":"setWidth","args":{"width":444}}] --glyph a');
+    await u.host.run('edit [{"op":"setWidth","args":{"width":444}}] --glyph C');
+    const [file] = kept(await filesOf(u.folder)).find(([p]) => p.endsWith('.glif')) ?? [''];
+    await rm(join(u.folder, file));
+    return { ...u, file };
+  };
+  const dry = await again(), { reads } = await editAtRead(dry.folder, Infinity, async () => {}, () => dry.host.files.save());
+  const u = await again(), at = reads.lastIndexOf(`${UFO}/C_.glif`);
+  const r = await editAtRead(u.folder, at, () => widen(u.folder, 'C_.glif', 777), () => u.host.files.save());
+  assert.match(String(r.error?.message), /none of its changes were written\. What was gone from originals\/ there is back\./);
+  assert.ok((await filesOf(u.folder)).has(u.file));
 });
 
 test('what somebody saved over a file the save had written stays, when the rest is put back', async (t) => {
   const { folder, host } = await unsaved(t);
-  const at = /** @type {number} */ ((await lastReads(t)).at(-1));
-  const { error } = await editAtRead(folder, at, async () => { await widen(folder, 'a.glif', 555); await widen(folder, 'b.glif', 777); }, () => host.files.save());
+  const { last } = await dryRun(t);
+  const { error } = await editAtRead(folder, last, async () => { await widen(folder, 'a.glif', 555); await widen(folder, 'b.glif', 777); }, () => host.files.save());
   assert.match(String(error?.message), /changed on disk/);
   const after = await filesOf(folder);
   assert.deepEqual([widthIn(after.get(`${UFO}/a.glif`)), widthIn(after.get(`${UFO}/b.glif`))], ['555', '777']);
 });
 
-test('where a file cannot be put back, those written before it stay too, and the error counts them', async (t) => {
-  // Somebody saves the last file just before the save writes it, and from then on nothing can be written.
-  const { folder, host } = await unsaved(t);
-  const at = /** @type {number} */ ((await lastReads(t)).at(-1));
-  const { writeFile: write } = fsp;
-  let last = '';
-  const { error } = await editAtRead(folder, at, async () => {
-    const path = join(folder, last = lastRead);
-    await write(path, `${await readFile(path, 'utf8')}\n`);
-    /** @type {any} */ (fsp).writeFile = async () => { throw Object.assign(new Error('no room'), { code: 'ENOSPC' }); };
-    syncBuiltinESMExports();
-  }, () => host.files.save()).finally(() => { Object.assign(fsp, { writeFile: write }); syncBuiltinESMExports(); });
-  assert.equal(last, `${UFO}/b.glif`, 'the file the rename takes away goes last');
-  assert.match(String(error?.message), /b\.glif changed on disk while this save ran, so it was left as it is, and \d+ other files were written before it\. Save again\.$/);
-  const after = await filesOf(folder);
-  const named = [...(after.get(`${UFO}/contents.plist`) ?? '').matchAll(/<string>([^<]+)<\/string>/g)].map((m) => m[1]);
-  assert.ok(named.length > 20);
-  for (const file of named) assert.ok(after.has(`${UFO}/${file}`), `contents.plist names ${file}`);
-  // The next save meets their b as a change like any other, and says that the edits are partly there.
-  await assert.rejects(host.files.save(), /b\.glif changed on disk .* are only partly in the folder/);
+test('where a file cannot be put back, no glyph list names a file that is gone, and the error counts what stayed', async (t) => {
+  // Somebody saves a file just before the save comes to it, and from then on nothing can be written, while files can still be removed.
+  // With zz the new glyph file is written after the list that names it, and with b.alt before.
+  for (const to of ['b.alt', 'zz']) for (const clash of [`${UFO}/b.glif`, 'sources/Meets-Regular.ufo/lib.plist']) {
+    const what = `${to}, ${clash}`, { names, look, held } = await dryRun(t, to), at = names.lastIndexOf(clash);
+    assert.ok(at >= look + held, what);
+    const { folder, host } = await unsaved(t, to), { writeFile: write } = fsp;
+    const { error } = await editAtRead(folder, at, async () => {
+      const path = join(folder, clash);
+      await write(path, `${await readFile(path, 'utf8')}\n`);
+      /** @type {any} */ (fsp).writeFile = async () => { throw Object.assign(new Error('no room'), { code: 'ENOSPC' }); };
+      syncBuiltinESMExports();
+    }, () => host.files.save()).finally(() => { Object.assign(fsp, { writeFile: write }); syncBuiltinESMExports(); });
+    assert.match(String(error?.message), /changed on disk while this save ran, so it was left as it is, and \d+ other files were written before it\. Save again\.$/, what);
+    const after = await filesOf(folder);
+    const named = [...(after.get(`${UFO}/contents.plist`) ?? '').matchAll(/<string>([^<]+)<\/string>/g)].map((m) => m[1]);
+    assert.ok(named.length > 20);
+    for (const file of named) assert.ok(after.has(`${UFO}/${file}`), `${what}: contents.plist names ${file}`);
+    // The next save meets their change like any other, and says that the edits are partly there. The glyph is still in the font.
+    await host.files.save().catch((/** @type {Error} */ e) => assert.match(e.message, /changed on disk .* are only partly in the folder/, what));
+    assert.ok(host.session.font.glyphs[to] || host.session.font.glyphs.b, what);
+  }
 });

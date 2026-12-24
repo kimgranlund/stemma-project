@@ -254,7 +254,7 @@ function bufferedFS(disk) {
       const held = [...pending].filter(([p]) => !skip(p));
       /** The bytes there now, or an error when they are not the ones the sync read; a kept file is not read. @param {string} p */
       const asRead = async (p) => {
-        if (keptDigest(p)) return null;
+        if (isJoined(p) && keptDigest(p)) return null;
         const now = await disk.read(p);
         if (seen.has(p) && (now && hashBytes(now)) !== seen.get(p)) throw Object.assign(new Error(p), { moved: p });
         return now;
@@ -271,17 +271,21 @@ function bufferedFS(disk) {
       } catch (err) {
         const { moved } = /** @type {any} */ (err);
         if (!moved) throw err;
-        // Last written, first put back, up to one that somebody saved over since or that the disk refuses: the files written
-        // before that one stay, as when a save stops there, so no glyph list names a file that is gone.
+        // Last written, first put back, up to one that somebody saved over since or that the disk refuses; the ones written before
+        // that stay. What this save made new goes last, and only when all of those are back: a glyph list that stayed can name it,
+        // and one that is back does not, so no list names a file that is gone.
+        const mine = done.splice(0), stay = new Set();
         let stuck = false;
-        for (const [p, h] of done.splice(0).reverse()) {
+        const isNew = (/** @type {[string, string | null]} */ [p]) => old.get(p) == null;
+        for (const e of [...mine.filter((x) => !isNew(x)).reverse(), ...mine.filter(isNew).reverse()]) {
+          const [p, h] = e, was = old.get(p) ?? null;
           if (!stuck && !isJoined(p)) {
-            const was = old.get(p) ?? null, now = await disk.read(p).catch(() => null);
+            const now = await disk.read(p).catch(() => null);
             stuck = (now && hashBytes(now)) !== h || !await (was ? disk.write(p, was) : disk.remove(p)).then(() => true, () => false);
-            if (!stuck) continue;
           }
-          done.unshift([p, h]);
+          if (stuck || isJoined(p)) stay.add(e);
         }
+        done.push(...mine.filter((e) => stay.has(e)));
         const left = done.filter(([p]) => !isJoined(p)).length;
         throw Object.assign(new Error(`Not saved to ${disk.root}: ${moved} changed on disk while this save ran, so it was left as it is${left ? `, and ${left} other file${left === 1 ? ' was' : 's were'} written before it` : ' and none of its changes were written'}. Save again.`), { moved });
       }
@@ -320,7 +324,7 @@ function linkingStore(store, mem, link) {
     if (root != null) await mem.write(`${root}/cache/linked.json`, JSON.stringify(state));
   };
   /** @param {{ projectId: string, handle: ReturnType<typeof createNodeFS> }} args */
-  const syncOnce = async ({ projectId, handle }) => {
+  const syncOnce = async ({ projectId, handle }, /** @type {boolean[]} */ earlier = []) => {
     /** @type {Record<string, string>} */
     const baseline = JSON.parse((await store.readFiles({ projectId, paths: ['cache/linked.json'] }))[0]?.[1] ?? '{}');
     link.stopped = true; // until this sync ends well, or the session holds what the folder holds
@@ -328,6 +332,7 @@ function linkingStore(store, mem, link) {
     const onDisk = new Map((await readFolder(handle, '', { sweep: true, joined: false, onStopped: link.onStopped })).map(([p, d]) => [p, hashBytes(d)]));
     const buffer = bufferedFS(handle);
     const r = await store.syncLinked({ projectId, linkedFS: buffer });
+    const wasThere = (/** @type {string} */ p) => buffer.seen.get(p) != null;
     /** The baseline with what this save has written to the folder. */
     const written = () => {
       const state = { ...baseline };
@@ -336,7 +341,7 @@ function linkingStore(store, mem, link) {
     };
     // A write that fails leaves the rest of the files for the next save, which would else take them for deleted there (#889).
     const flush = (/** @type {((p: string) => boolean) | undefined} */ skip) => buffer.flush(skip)
-      .catch(async (err) => { link.partly ||= buffer.done.some(([p]) => !isJoined(p)); await setBaseline(projectId, written()); throw err; })
+      .catch(async (err) => { if (err.moved) err.back = buffer.done.filter(([p]) => isJoined(p) && p in baseline).map(([p]) => wasThere(p)); link.partly ||= buffer.done.some(([p]) => !isJoined(p)); await setBaseline(projectId, written()); throw err; })
       .finally(() => { link.wrote ||= buffer.done.length > 0; });
     // The sync read each file it compares after the folder was read above. Where one changed in that
     // moment, the later reading is the one that counts, so such a file is compared like any other.
@@ -364,9 +369,8 @@ function linkingStore(store, mem, link) {
     // (the sync would write the store's older copy back where the designer deleted a file).
     // A save that is refused still gives the folder back what it had in originals/ and lost: no other copy outlives this process.
     // Of what is there still, only a kept file goes back to what its name says; a record that somebody changed stays.
-    const wasThere = (/** @type {string} */ p) => buffer.seen.get(p) != null;
     const flushed = await flush(conflicts.length ? (p) => !(isJoined(p) && p in baseline && (keptDigest(p) || !wasThere(p))) : (p) => changed.includes(p));
-    const back = backText(flushed.map(([p]) => wasThere(p)));
+    const back = backText([...earlier, ...flushed.map(([p]) => wasThere(p))]);
     const state = written();
     await setBaseline(projectId, state);
     if (!conflicts.length) link.synced();
@@ -394,8 +398,10 @@ function linkingStore(store, mem, link) {
      * @param {Parameters<typeof syncOnce>[0]} args
      */
     async syncLinked(args) {
-      try { return await syncOnce(args); } catch (err) { if (!(/** @type {any} */ (err).moved) || link.partly) throw err; }
-      return syncOnce(args);
+      try { return await syncOnce(args); } catch (err) {
+        if (!(/** @type {any} */ (err).moved) || link.partly) throw err;
+        return syncOnce(args, /** @type {any} */ (err).back); // what the first try gave originals/ back is said too
+      }
     },
   };
 }
