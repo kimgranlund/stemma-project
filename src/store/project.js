@@ -35,6 +35,7 @@ import { join, dirname, basename, normalize, relative, safeName, sameBytes, toTe
 import { ensureGlyphIds, ulid } from '../core/ids.js';
 import { storedId, codeName, mapTreatmentKeys } from './storedIds.js';
 import { fileError, readOf } from './fileFaults.js';
+import { escapeAttr } from '../formats/xml.js';
 import { writeGlifBytes } from './glif.js';
 import { eachFile, holdsFile } from './fs.js';
 import { glyphFilesOnDisk, glyphOfFile } from './glyphFiles.js';
@@ -109,7 +110,7 @@ export function findSources(paths) {
 
 /** A designspace for UFOs that have none: masters on no axes. @param {string[]} ufos their paths from its folder */
 export function designspaceOf(ufos) {
-  const sources = ufos.map((u) => `<source filename="${u}" name="${basename(u).replace(/\.ufo$/, '')}"/>`).join('');
+  const sources = ufos.map((u) => `<source filename="${escapeAttr(u)}" name="${escapeAttr(basename(u).replace(/\.ufo$/, ''))}"/>`).join('');
   return `<?xml version="1.0"?><designspace format="5.0"><sources>${sources}</sources></designspace>`;
 }
 

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmod, cp, lstat, mkdir, readFile, readdir, readlink, rm, symlink, truncate, writeFile } from 'node:fs/promises';
+import { chmod, cp, lstat, mkdir, readFile, readdir, readlink, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { registry } from '../src/kernel/index.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
@@ -185,6 +185,39 @@ test('a UFO, a designspace with its UFOs and a .glyphspackage: every bad file, b
   for (const at of [external, ufo, pkg]) assert.ok(await refusal(at, tmp), at);
 });
 
+test('a UFO outside the folder of its designspace, or spelled another way, is not called missing', async () => {
+  const tmp = await tempDir('stemma-triage-'), at = join(tmp, 'D');
+  await cp(join(FIXTURES, 'external'), join(at, 'ds'), { recursive: true });
+  await mkdir(join(at, 'ufos'));
+  const names = ['Ext-Bold.ufo', 'Ext-Regular.ufo'], ds = join(at, 'ds/Ext.designspace'), own = await readFile(ds, 'utf8');
+  for (const n of names) await rename(join(at, 'ds', n), join(at, 'ufos', n));
+  await writeFile(ds, own.replaceAll('filename="', 'filename="../ufos/'));
+  for (const [given, prefix] of [[at, 'D/'], [join(at, 'ds'), '']]) { // the UFOs in the folder given, and beside it
+    const { stops } = await look(given);
+    assert.deepEqual(stops.map((s) => s.file).sort(), names.map((n) => `${prefix}ufos/${n}`), given);
+    for (const s of stops) { assert.match(s.problem, /is there, but outside the folder/); assert.match(s.fix, /^Move the UFO into the folder that holds the designspace/); }
+  }
+  await rm(join(at, 'ufos', names[0]), { recursive: true });
+  assert.deepEqual((await triage(at)).stops.map((s) => /missing/.test(s.problem)).sort(), [false, true]);
+  // What it says to do opens the font.
+  await cp(join(FIXTURES, 'external'), join(at, 'ds'), { recursive: true });
+  assert.equal((await triage(join(at, 'ds'))).opens, true);
+  await writeFile(ds, own.replace('Ext-Bold.ufo', 'ext-bold.ufo'));
+  const [stop] = (await triage(join(at, 'ds'))).stops, sameToDisk = await lstat(join(at, 'ds/ext-bold.ufo')).then(() => true, () => false);
+  assert.match(stop.problem, sameToDisk ? /written another way/ : /missing/); // a disk that tells the cases apart has no such file
+});
+
+test('a UFO by itself opens whatever its name, and a damaged glyph of a Glyphs file is named', async () => {
+  const tmp = await tempDir('stemma-triage-'), at = join(tmp, 'Say "hi" & <b>.ufo');
+  await cp(join(FIXTURES, 'external/Ext-Regular.ufo'), at, { recursive: true });
+  assert.equal((await triage(at)).opens, true);
+  await writeFile(join(at, 'kerning.plist'), '<plist><dict>');
+  assert.deepEqual((await triage(at)).stops.map((s) => s.file), ['Say "hi" & <b>.ufo/kerning.plist']);
+  const one = join(tmp, 'B.glyphs'), text = await readFile(join(FIXTURES, 'glyphs/Brackets.glyphs'), 'utf8');
+  await writeFile(one, text.replace(/,l\)/, ',z)'));
+  assert.match((await triage(one)).stops[0].problem, /^the glyph \S+: /);
+});
+
 test('a font of one file is read up to its first fault, and the answer says so; a zip that unpacks is read whole', async () => {
   const tmp = await tempDir('stemma-triage-'), at = join(tmp, 'B.glyphs'), text = await readFile(join(FIXTURES, 'glyphs/Brackets.glyphs'), 'utf8');
   await writeFile(at, text);
@@ -207,6 +240,12 @@ test('a font of one file is read up to its first fault, and the answer says so; 
     await writeFile(join(tmp, 'Z.zip'), whole.map((b, i) => (i >= k && i < k + 20 ? 255 : b)));
     const r = await look(join(tmp, 'Z.zip'));
     assert.ok(!r.opens && r.stops.length === 1 && r.stops[0].problem, JSON.stringify(r));
+  }
+  // An offset past the end: of the directory, in the end record, and of a file, in its first entry.
+  const entry = Buffer.from(whole).indexOf(Buffer.from([0x50, 0x4b, 1, 2]));
+  for (const k of [whole.length - 6, entry + 42]) {
+    await writeFile(join(tmp, 'Z.zip'), whole.map((b, i) => (i >= k && i < k + 4 ? 127 : b)));
+    assert.match((await triage(join(tmp, 'Z.zip'))).stops[0].problem, /The zip directory is damaged/);
   }
 });
 
@@ -236,8 +275,9 @@ test('what is no font, or a flag that does not go with triage, is a usage error'
   const tmp = await tempDir('stemma-triage-'), at = await project(tmp);
   await writeFile(join(tmp, 'a.txt'), 'x');
   await mkdir(join(tmp, 'empty'));
+  await writeFile(join(tmp, 'notes.zip'), await zipTree(new Map([['a.txt', new Uint8Array([120])]])));
   for (const [args, said] of /** @type {[string[], RegExp][]} */ ([
-    [[], /Usage:/], [[at, at], /Usage:/], [[join(tmp, 'none.ufo')], /no such file or folder/], [[join(tmp, 'a.txt')], /give a UFO or a folder/], [[join(tmp, 'empty')], /holds no font/],
+    [[], /Usage:/], [[at, at], /Usage:/], [[join(tmp, 'none.ufo')], /no such file or folder/], [[join(tmp, 'a.txt')], /give a UFO or a folder/], [[join(tmp, 'empty')], /holds no font/], [[join(tmp, 'notes.zip')], /holds no font/],
     [[join(at, DS)], /give the folder it is in/], [[at, '-e', 'help'], /--eval goes with command lines/], [[at, '--out', tmp], /--out/], [[at, '--save'], /--save writes the folder/], [[at, '--from', at], /--from writes/],
   ])) {
     const r = run('triage', ...args);

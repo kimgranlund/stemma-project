@@ -142,7 +142,7 @@ export function createNodeFS(root, { aside = false } = {}) {
     const out = [];
     for (const e of entries) {
       const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) out.push(...await walk(join(dir, e.name), r));
+      if (e.isDirectory()) for (const f of await walk(join(dir, e.name), r)) out.push(f); // not a spread: a font can have more files than a call takes
       else if (e.isFile()) out.push(r);
     }
     return out;
@@ -587,7 +587,7 @@ export async function readPastFaults(path, prefix = '') {
     try { entries = await readdir(join(path, dir), { withFileTypes: true }); } catch (err) { faults.set(named(dir), /** @type {Error} */ (err)); return []; }
     for (const e of entries) {
       const p = dir ? `${dir}/${e.name}` : e.name;
-      if (e.isDirectory()) out.push(...await walk(p));
+      if (e.isDirectory()) for (const f of await walk(p)) out.push(f);
       else if (e.isFile()) out.push(p);
       else if (!/(^|\/)cache\//.test(p)) notRead.set(named(p), !e.isSymbolicLink() ? 'other' : await exists(join(path, p)) ? 'link' : 'broken link');
     }
