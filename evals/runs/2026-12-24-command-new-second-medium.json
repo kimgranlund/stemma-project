@@ -1,0 +1,210 @@
+{
+ "run": "2026-12-24T15:29:05.411Z",
+ "model": "claude-opus-5-6",
+ "git": "93775c5d",
+ "dirty": false,
+ "config": "a0614ce541c3",
+ "system": "a4b8eec2a8fc",
+ "tools": "b18270111fae",
+ "skills": "890a39289fd3",
+ "casesFile": "evals/agent.json",
+ "cases": "efc68166682f",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 2,
+    "scored": 2,
+    "infraErrors": 0,
+    "passed": 2,
+    "byCategory": {
+     "command": [
+      2,
+      2
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 18,
+    "toolErrors": 0,
+    "modelCalls": 7,
+    "medianSeconds": 9.2985,
+    "medianCost": 0.04930280000000001,
+    "totalCost": 0.09860560000000002,
+    "outputTokens": 1853
+   },
+   "records": [
+    {
+     "id": "command-text-width",
+     "category": "command",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 10,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "context",
+       "line": "status"
+      },
+      {
+       "tool": "metrics",
+       "line": "metrics n,o,v"
+      },
+      {
+       "tool": "interpolate",
+       "line": "interpolate n wght=500"
+      },
+      {
+       "tool": "interpolate",
+       "line": "interpolate o wght=500"
+      },
+      {
+       "tool": "kerning",
+       "line": "kerning n n"
+      },
+      {
+       "tool": "kerning",
+       "line": "kerning n o"
+      },
+      {
+       "tool": "kerning",
+       "line": "kerning o o"
+      },
+      {
+       "tool": "describe",
+       "line": "help setWidth"
+      },
+      {
+       "tool": "uses",
+       "line": "uses v"
+      },
+      {
+       "tool": "edit",
+       "line": "edit [{\"op\":\"setWidth\",\"glyph\":\"v\",\"master\":\"Light\",\"args\":{\"width\":570}},{\"op\":\"setWidth\",\"glyph\":\"v\",\"master\":\"Bold\",\"args\":{\"width\":570}}] --glyph v --master Light -- Make the v a quarter of nnoo at weight 500 (570) in both masters"
+      }
+     ],
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 4799,
+      "cache_read_input_tokens": 67220,
+      "output_tokens": 1034
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "“nnoo” runs **2280 units** at weight 500: four advances of 580 (2320), plus −40 kerning on the n–o pair, halfway between −60 in Light and −20 in Bold. The n–n and o–o pairs have no kerning.\n\nA quarter of that is **570**, so I set the v's advance width to 570 in both masters. Light was 500 and Bold was 540.\n\nI didn't change the outline, so all the added space is on the right and the v now sits off-centre:\n\n| Master | Left sidebearing | Right sidebearing |\n|---|---|---|\n| Light | 0 | 70 |\n| Bold | 0 | 30 |\n\nI can centre it at the same width (35 each side in Light, 15 in Bold), or widen the drawing itself to fill 570. Do you want either?"
+     ],
+     "ms": 10263,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Make the v a quarter of nnoo at weight 500 (570) in both masters"
+     ],
+     "script": [
+      "# request: How long does “nnoo” run at weight 500, kerning included? Make the v a quarter of that wide, in both masters.",
+      "glyph v",
+      "master Light",
+      "status",
+      "metrics n,o,v",
+      "interpolate n wght=500",
+      "interpolate o wght=500",
+      "kerning n n",
+      "kerning n o",
+      "kerning o o",
+      "help setWidth",
+      "uses v",
+      "edit [{\"op\":\"setWidth\",\"glyph\":\"v\",\"master\":\"Light\",\"args\":{\"width\":570}},{\"op\":\"setWidth\",\"glyph\":\"v\",\"master\":\"Bold\",\"args\":{\"width\":570}}] --glyph v --master Light -- Make the v a quarter of nnoo at weight 500 (570) in both masters",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "command-plan-ink-traps",
+     "category": "command",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 8,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "context",
+       "line": "status"
+      },
+      {
+       "tool": "find",
+       "line": "find all / all >> corner[concave][turnAngle>=85]"
+      },
+      {
+       "tool": "describe",
+       "line": "help inkTrap"
+      },
+      {
+       "tool": "inspect",
+       "line": "inspect $c1"
+      },
+      {
+       "tool": "cuts",
+       "line": "cuts n"
+      },
+      {
+       "tool": "cuts",
+       "line": "cuts v"
+      },
+      {
+       "tool": "cuts",
+       "line": "cuts o"
+      },
+      {
+       "tool": "measure",
+       "line": "measure turnAngle n/Light/n4"
+      }
+     ],
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 1234,
+      "cache_read_input_tokens": 89323,
+      "output_tokens": 819
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Two of the font's three letters would change: **n** and **v**. I took \"sharp\" to mean a turn of 85° or more. Each letter has one such corner, and it's in both Light and Bold.\n\n| Letter | Corner | Opening in Light | Opening in Bold |\n|---|---|---|---|\n| **n** | n19, near the top beside the stem | 40.6° at (120, 440) | 35.5° at (160, 450) |\n| **v** | n6, the inside of the V at the bottom | 49.2° at (250, 50) | 47.6° at (270, 160) |\n\n**o** would stay as it is, because it has no inside corners.\n\nThe n also has a second, much shallower inside corner (n4), which turns only 31° in Light and 24° in Bold. I left it out because it isn't sharp.\n\nI haven't changed anything in the font. The four corners (two per master) are saved as `$c1` if you want to add the traps later."
+     ],
+     "ms": 8334,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: If I put ink traps in every sharp inside corner of this font, which letters would change? Only tell me, don't change anything yet.",
+      "glyph n",
+      "master Light",
+      "status",
+      "find all / all >> corner[concave][turnAngle>=85]",
+      "help inkTrap",
+      "inspect $c1",
+      "cuts n",
+      "cuts v",
+      "cuts o",
+      "measure turnAngle n/Light/n4",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}
