@@ -4,15 +4,17 @@ An agentic type design editor, modelled on Glyphs, that runs in the browser. Eve
 
 ## Before you change anything
 
-1. Read the `INDEX.md` of the folder you are about to work in (the routes below). It says what each file is, what to read first, and, where a folder has them, links its `CONTEXT.md` (which files define the folder's domain, then generated links to where its words, rules and decisions live) and its `INSTRUCTIONS.md` (the recipe for its usual change). Read those too.
-2. Read the design doc the index names in `docs/design/`. Decisions there are dated; add yours to its Decisions section in the same PR.
-3. Read the Facts list at the end of [CONTEXT.md](CONTEXT.md) before you open a PR or touch the environment; add a fact you learn there, dated and sourced.
-4. Run `npm run check` before you push. `npm run validate` alone takes about two seconds.
+1. Follow the folder route below. For the design system, read its `README.md` for how to run and verify the guide. For other folders, read their `INDEX.md`. Each index says what each file is, what to read first, and, where a folder has them, links its `CONTEXT.md` (which files define the folder's domain, then generated links to where its words, rules and decisions live) and its `INSTRUCTIONS.md` (the recipe for its usual change). Read those too.
+2. When recording an answer about a settled decision, start with [the context map](CONTEXT.md) and find its row in [the table](docs/INDEX.md#settled-decisions). Before proposing any edit, open the relevant design doc under **Recorded in**, then open the implementation files under **Held by** and verify the current behavior.
+3. Read the design doc the index names in `docs/design/`. Decisions there are dated; add yours to its Decisions section in the same PR.
+4. Read the Facts list at the end of [CONTEXT.md](CONTEXT.md) before you open a PR or touch the environment; add a fact you learn there, dated and sourced.
+5. Run `npm run check` before you push. `npm run validate` alone takes about two seconds.
 
 ## Routes
 
 | Folder | What lives there | Read first |
 |---|---|---|
+| `design-system/` | The design guide, component library and live editor examples | [Guide and verification](design-system/README.md) |
 | `src/` | The app: the model, the ops, measures, treatments, the agent, the canvas, the store and export | [src/INDEX.md](src/INDEX.md) |
 | `bin/` | The `stemma` binary and its Node host: the shell and MCP doors on a .stemma folder | [bin/INDEX.md](bin/INDEX.md) |
 | `docs/` | Design docs, one per area, each with dated decisions | [docs/INDEX.md](docs/INDEX.md) |
@@ -34,7 +36,8 @@ node bin/stemma.mjs Font.stemma -e 'check all'   # the stemma binary on a .stemm
 
 ## Working with Kim
 
-- What is open lives on GitHub, not in the repo: the [pull requests](https://github.com/kimgranlund/stemma-project/pulls) and [issues](https://github.com/kimgranlund/stemma-project/issues). Kim's settled decisions are in [docs/INDEX.md](docs/INDEX.md); reopen one only if Kim asks.
+- Check GitHub for open [pull requests](https://github.com/kimgranlund/stemma-project/pulls) and [issues](https://github.com/kimgranlund/stemma-project/issues).
+- Reopen a settled decision only when Kim asks.
 - One builder at a time, `P0` issues first, and a brief that stands on its own: [docs/design/delivery.md](docs/design/delivery.md) has the queue, the labels, the brief and the weekly release.
 - Every PR declares a lane in its body (`.github/pull_request_template.md`). **Quick** (docs, copy, a config value or a one-file fix, at most 100 changed lines, no shared contract, rule, move or binary) needs no review. **Standard** (one module or feature) needs its PR approved, **Deep** (core, a shared contract, a format, concurrency, an open decision) its plan and its PR.
 - Who reviews depends on what a miss would cost, and the guard works it out from the lane and the files. `fable-reviewer`: every Deep PR, and one that touches what can lose work, spend money or give the agent more power (`FABLE_PATHS`), a shared contract or a path of Kim's, or adds a design doc. A plan written into an older doc declares `Lane: deep`. `sonnet-reviewer`: documentation alone, and a fix of at most 100 lines to a commit already reviewed. `opus-reviewer`: the rest. A higher reviewer counts for a lower one. The reviewer never wrote any of the change. One that is unsure says `raise`; comment that too (`Opus review: raise <sha>`), and the guard asks for the next one up from then on. A PR with no clear `Lane:` line counts as Deep. A Quick PR has no reviewer, whatever it touches.

@@ -5,7 +5,7 @@ Where each kind of knowledge is defined, so it is written once and linked from e
 | Kind | Its one home |
 |---|---|
 | Purpose and architecture principles | [docs/INTENT.md](docs/INTENT.md), one id per principle |
-| Kim's settled decisions | the table in [docs/INDEX.md](docs/INDEX.md) |
+| Kim's settled decisions | the [settled decisions table](docs/INDEX.md#settled-decisions), with the design record and implementation for each decision |
 | A design decision and its reason | the dated Decisions section of its doc in `docs/design/` |
 | A rule for the code | its file in `.claude/rules/`; reasons and history in [docs/design/code-rubric.md](docs/design/code-rubric.md) |
 | A designer word (glyph, node, treatment) | its scheme in `src/vocab/schemes/`, checked by `scripts/validate-vocab.mjs` |
