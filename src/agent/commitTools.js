@@ -616,12 +616,13 @@ export function commitTools(shared) {
       const toPick = (/** @type {string} */ name) => (missing(name) ? undefined : shownAs(name).find((n) => !wanted(n)));
       // Kim, 24 December 2026 (#987): what the designer did since to a glyph it shows is not taken back; the proposal stays open.
       const refuseBack = (/** @type {import('./takenBack.js').TakenBack[]} */ back, /** @type {string[]} */ more = []) => {
-        const names = new Set(back.map((b) => b.name)), rest = trial || more.length ? [] : shown.filter((n) => wanted(n) && ![n, ...landsOn(n)].some((now) => names.has(now)));
+        const theirs = new Set(back.flatMap((b) => b.shown)), rest = trial || more.length || !triesFor(shown.length) ? [] : shown.filter((n) => wanted(n) && !theirs.has(n));
         let lands = false;
         try { lands = rest.length > 0 && !!shared.tools.commit(p.id, { byPerson, caller: who, glyphs: rest, trial: true }).undoLabel; } catch { /* the rest cannot land by itself, so it is not offered */ }
         const without = someNames(shown.filter((n) => !rest.includes(n) && wanted(n)).map((n) => both(n, follow(n))));
-        return refuse(`is stale: ${takenBackText(back, more, someNames)} since it was proposed, and accepting it would undo that. ${lands ? `Accept it without ${without}, undo` : 'Undo'} the later change first, or reject the proposal and make the edit again on the font as it is now.`, { code: 'stale-glyphs', glyphs: [...names] });
+        return refuse(`is stale: ${takenBackText(back, more, someNames)} since it was proposed, and accepting it would undo that. ${lands ? `Accept it without ${without}, undo` : 'Undo'} the later change first, or reject the proposal and make the edit again on the font as it is now.`, { code: 'stale-glyphs', glyphs: [...new Set(back.map((b) => b.name))] });
       };
+      const asLands = (/** @type {any} */ was, /** @type {any} */ next) => (p.exact ? next : finish(was, next));
       const stale = [];
       // Only a font op makes, renames, deletes or orders glyphs. Any other edit leaves the order as it is now, whatever it was when it was proposed.
       let after = p.after, order = p.hasFontOps ? p.order : null, mastersAfter = p.masters?.after ?? null, meta = p.meta;
@@ -663,7 +664,7 @@ export function commitTools(shared) {
           // The kerning and project fields as they were and as they are, under the names the edit leaves: a restore names each glyph itself.
           /** @type {Map<string, string>} */
           const cameFrom = new Map(); // by the name a kerned glyph gets: the name it has
-          const back = takenBack(p, s.font, (id) => glyphNamed(r.font, glyphNameOf(r.font, id) ?? ''), wanted);
+          const back = takenBack(p, s.font, r.font.glyphs, asLands, wanted);
           const keep = () => keepLater(p, s.font, r.font, (when, project) => mapProjectNames({ args: project }, (name) => {
             if (when === 'moved') {
               const has = glyphIdOf(s.font, name), to = (has && nameNow(r.font, has, name)) ?? nameLeft(steps, r.results, name, has);
@@ -797,12 +798,11 @@ export function commitTools(shared) {
         const now = glyphNamed(s.font, name);
         let next = Object.hasOwn(after, name) ? after[name] : now;
         if (next === now) continue;
-        if (next && !p.exact) next = finish(now ?? glyphNamed(s.font, leaving.get(next.id)), next); // a renamed glyph is rounded against itself before the rename
+        if (next) next = asLands(now ?? glyphNamed(s.font, leaving.get(next.id)), next); // a renamed glyph is rounded against itself before the rename
         entry.glyphs[name] = { before: now, after: next };
         changes[name] = next;
       }
-      const landing = new Map(Object.values(changes).flatMap((g) => (g?.id ? [[g.id, g]] : [])));
-      const back = takenBack(p, s.font, (id) => landing.get(id));
+      const back = takenBack(p, s.font, changes, asLands);
       if (back.length) throw refuseBack(back);
       // Accepting part of a proposal must not leave a component pointing at a glyph
       // the person left out: refuse before anything changes, and keep the proposal open.

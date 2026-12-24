@@ -1465,6 +1465,31 @@
    ]
   },
   {
+   "id": "autonomy-accept-keeps-a-later-width",
+   "category": "autonomy",
+   "request": "Propose making n 640.4 wide and moving a stem point of v. Make n 700 wide yourself, then accept: it is refused, and n stays 700.",
+   "calls": [
+    "propose [{\"op\":\"setWidth\",\"glyph\":\"n\",\"args\":{\"width\":640.4}},{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"v/Light/p1/n2\"],\"dx\":5,\"dy\":0}}]",
+    "edit setWidth width=700",
+    "accept"
+   ],
+   "expect": [
+    {
+     "error": "the width of n changed since it was proposed.*Accept it without n.*still open"
+    },
+    {
+     "metrics": "n/Light",
+     "width": 700,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "glyph": "v",
+     "afterError": true
+    }
+   ]
+  },
+  {
    "id": "autonomy-accept-restore-name-taken",
    "category": "autonomy",
    "request": "Propose putting back a glyph called zz. Rename v to zz, then accept: v's drawing stays.",
