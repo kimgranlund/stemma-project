@@ -197,6 +197,20 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
   }
 
   /**
+   * Load what an import gave, then have the store write the import's record (originals.js): after all that the open reads, and
+   * not waited for. The project is there also when another open has overtaken this one, or loading it failed, so its record is too.
+   * @param {number} ticket @param {any} r @param {string} how @param {Parameters<typeof opened>[2]} [opts]
+   */
+  async function broughtIn(ticket, r, how, opts) {
+    try {
+      requireLatest(ticket);
+      return await opened(r, how, opts);
+    } finally {
+      store.recordImport?.({ projectId: r.projectId }).catch(() => {}); // the next save tries again
+    }
+  }
+
+  /**
    * Open a project saved in this browser, by id or name.
    * @param {{ project?: string, discard?: boolean }} [options]
    */
@@ -220,10 +234,9 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     refuseUnsaved(discard, 'open');
     const isProject = !!handle && files.some(([p]) => p === 'stemma.json');
     const ticket = ++requested;
-    const r = await store.importFiles({ files, linked: isProject });
-    requireLatest(ticket);
+    const r = await store.importFiles({ files, linked: isProject, name: name ?? handle?.name ?? null });
     const linkedTo = isProject ? { handle, name: name ?? handle.name } : null;
-    return opened(r, `${name ?? 'a folder'}${linkedTo ? ' (linked)' : ' (copied into a new project)'}`, { linkedTo, keepHandles, closedProposals });
+    return broughtIn(ticket, r, `${name ?? 'a folder'}${linkedTo ? ' (linked)' : ' (copied into a new project)'}`, { linkedTo, keepHandles, closedProposals });
   }
 
   /** A Glyphs 2 or 3 .glyphs file, converted into a new project. A .glyphspackage comes in as a folder (openFiles) or a zip (openZip). */
@@ -231,8 +244,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     refuseUnsaved(discard, 'open');
     const ticket = ++requested;
     const imported = await store.importGlyphs({ bytes, fileName: name });
-    requireLatest(ticket);
-    return opened(imported, name);
+    return broughtIn(ticket, imported, name);
   }
 
   /** A compiled font (.otf), read into a new project (docs/design/opening-compiled-fonts.md). */
@@ -240,16 +252,14 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     refuseUnsaved(discard, 'open');
     const ticket = ++requested;
     const imported = await store.importFont({ bytes, fileName: name });
-    requireLatest(ticket);
-    return opened(imported, name);
+    return broughtIn(ticket, imported, name);
   }
 
   async function openZip({ bytes, name = 'a zip', discard = false }) {
     refuseUnsaved(discard, 'open');
     const ticket = ++requested;
     const imported = await store.importZip({ bytes });
-    requireLatest(ticket);
-    return opened(imported, name);
+    return broughtIn(ticket, imported, name);
   }
 
   /**

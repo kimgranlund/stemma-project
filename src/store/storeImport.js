@@ -108,12 +108,16 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     return { tree: mem.files, cameBack: countOriginals(written.filter((p) => !here.has(basename(p)))) };
   }
 
+  /** What a record is made of for a font from one file. @param {any} report @returns {import('./originals.js').Brought} */
+  const withNoFiles = (report, now = Date.now()) => ({ from: null, replaced: new Map(), written: async () => null, report, now });
+
   /**
    * Write a tree (Map of path -> bytes) as a new project, or as a copy when it was a plain UFO folder.
-   * linked: it stays with the folder it came from.
-   * @param {Map<string, any>} tree @param {{ linked?: boolean }} [opts]
+   * linked: it stays with the folder it came from. name: that of the folder the person picked, when it is known.
+   * brought in the answer is what an import's record is made of (originals.js); a project that is opened has none.
+   * @param {Map<string, any>} tree @param {{ linked?: boolean, name?: string | null }} [opts]
    */
-  async function importTree(tree, { linked = false } = {}) {
+  async function importTree(tree, { linked = false, name = null } = {}) {
     // A save token names one store's save of one folder (project.js, SAVE_TOKEN): a copied one would let
     // a tab that holds this project trust its memory of a folder this import replaces.
     if ([...tree.keys()].some(isToken)) tree = new Map([...tree].filter(([p]) => !isToken(p)));
@@ -151,7 +155,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     }
     if (!findSources(paths)) {
       const pkg = findPackage(paths);
-      if (pkg != null) return importGlyphsData(readPackage(tree, pkg), basename(pkg) || 'Font.glyphspackage');
+      if (pkg != null) return importGlyphsData(readPackage(tree, pkg), basename(pkg) || 'Font.glyphspackage', { name: basename(pkg) || (name && basename(name)), bytes: null });
       throw new Error('No stemma.json, designspace, UFO or .glyphspackage found.');
     }
     // Plain UFO sources: copy the sources folder into Name.stemma/sources/ as it is (so
@@ -164,9 +168,10 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     // The project is put together in memory, then written once, in parallel: saving onto the copied
     // sources would read every file back to compare and write most of them again (issue #190).
     // No copies in memory: nothing changes these bytes in place before they are written to storage.
+    const mine = (/** @type {string} */ p) => join(srcDir, p.slice(join(dir, 'sources').length + 1)); // its path in the tree
     const mem = createMemoryFS([...tree].filter(([p]) => !srcDir || p.startsWith(srcDir + '/')).map(([p, d]) => [join(dir, 'sources', srcDir ? p.slice(srcDir.length + 1) : p), d]), { copies: false });
     font.project = { dir: null, manifest: { id } };
-    await saveProject(mem, font);
+    const { written, removed } = await saveProject(mem, font);
     await writeProject(id, (await mem.list()).map((p) => [p, () => mem.read(p)]));
     const loaded = await loadProject(mem);
     placesInProject(report.problems, srcDir, loaded.font.designspace.file);
@@ -176,11 +181,16 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     loaded.report.problems = [...report.problems.filter((p) => !again.has(said(p))), ...loaded.report.problems]; // not unshift(...): a spread of one argument per problem overflows a worker's stack (issue #481)
     loaded.report.imported = true;
     loaded.report.assignedIds = report.assignedIds;
-    return { projectId: id, ...loaded };
+    /** @type {import('./originals.js').Brought} */
+    const brought = { from: null, replaced: new Map([...written, ...removed].filter((p) => p.startsWith(`${dir}/sources/`) && tree.has(mine(p))).map((p) => [p.slice(dir.length + 1), tree.get(mine(p))])), written: (p) => mem.read(join(dir, p)), report: loaded.report, now: Date.now() };
+    return { projectId: id, ...loaded, brought };
   }
 
-  /** Parsed .glyphs data (a file, or a package put together) -> a new project, with what was not imported in the report. */
-  async function importGlyphsData(doc, fileName) {
+  /**
+   * Parsed .glyphs data (a file, or a package put together) -> a new project, with what was not imported in the report.
+   * @param {any} doc @param {string} fileName @param {{ name: string | null, bytes: Uint8Array | null }} from
+   */
+  async function importGlyphsData(doc, fileName, from) {
     const { tree, report, formatVersion } = readGlyphsData(doc, { fileName });
     const r = await importTree(new Map([...tree].map(([p, t]) => [join('sources', p), t])));
     const skipped = Object.entries(report.notImported);
@@ -189,7 +199,8 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     for (const p of report.unreadable) r.report.problems.push(p);
     r.report.notImported = report.notImported;
     r.report.glyphsFormat = formatVersion;
-    return r;
+    // The UFOs it was converted to are nobody's files, so nothing is compared: the report says what was not read.
+    return { ...r, brought: { ...withNoFiles(r.report), from } };
   }
 
 
@@ -219,7 +230,8 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
      * like a UFO folder. A .glyphspackage comes in through importFiles or importZip.
      */
     async importGlyphs({ bytes, fileName = 'Font.glyphs' }) {
-      return importGlyphsData(parseOpenStep(toText(bytes)), fileName);
+      const name = basename(fileName); // no folder of this computer goes into the project
+      return importGlyphsData(parseOpenStep(toText(bytes)), name, { name, bytes });
     },
 
     /**
@@ -231,14 +243,15 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
      * reads and lists nothing.
      * @param {{ bytes: Uint8Array, fileName?: string, projectId?: string, now?: number, idSeed?: string }} req
      */
-    async importFont({ bytes, fileName = 'Font.otf', projectId = ulid(), now = Date.now(), idSeed = ulid(now) }) {
+    async importFont({ bytes, fileName: given = 'Font.otf', projectId = ulid(), now = Date.now(), idSeed = ulid(now) }) {
+      const fileName = basename(given);
       const { font, report, fingerprint } = await fontFromBytes(bytes, { fileName, projectId, now, idSeed });
       if (await exists(projectId)) throw new Error(`importFont: a project ${projectId} is already in this browser; open the font again for a new id.`);
       const mem = createMemoryFS([], { copies: false });
       const known = savedState();
       await saveProject(mem, font, { known, now });
       await writeProject(projectId, (await mem.list()).map((p) => [p, () => mem.read(p)]));
-      return { projectId, font, report, known, fingerprint };
+      return { projectId, font, report, known, fingerprint, brought: { ...withNoFiles(report, now), from: { name: fileName, bytes } } };
     },
 
     /**
@@ -246,8 +259,8 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
      * With linked: true the folder stays linked, so the files as read become the sync baseline:
      * the next syncLinked writes what Stemma changed and only reports files changed on disk since.
      */
-    async importFiles({ files, linked = false }) {
-      const r = await importTree(new Map(files), { linked });
+    async importFiles({ files, linked = false, name = null }) {
+      const r = await importTree(new Map(files), { linked, name });
       if (linked) {
         const pickedRoot = findProjectRoot(files.map(([p]) => p)) ?? '';
         const baseline = {};

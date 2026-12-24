@@ -428,7 +428,7 @@ test('checking that masters of 3,000 corners pair up (#525) fits the budget: fou
 
 // docs/design/originals.md, "What the first save costs": 3,000 glyphs in two masters with 48 points each. The limits are
 // several times what this Mac takes, for a busy CI machine; they stop only a comparison that grows with the square of the font.
-test('the first save of 3,000 glyphs finds what it would lose inside its budget, for files by Stemma and by another tool', async (t) => {
+test('the first save of 3,000 glyphs finds what it would lose inside its budget, for files by Stemma and by another tool, and an import records it after the open', async (t) => {
   const font = modelFont(3000);
   for (const g of Object.values(font.glyphs)) for (const l of Object.values(g.layers)) {
     let k = 9000;
@@ -439,6 +439,21 @@ test('the first save of 3,000 glyphs finds what it would lose inside its budget,
   await saveProject(fs, font);
   const own = [...fs.files].filter(([p]) => !p.includes('/cache/'));
   const others = (/** @type {string} */ mine) => own.map(([p, d]) => [p, p.endsWith('.glif') ? new TextDecoder().decode(d).replace(/ identifier="[^"]*"/g, '').replace(/<key>com\.stemma\.glyphId<\/key>\s*<string>[^<]*<\/string>/, '').replace(/\t/g, '  ').replace('<outline>', `${mine}<outline>`) : d]);
+  // An import's record is made after the open, so neither the open nor its reads take the time that the comparison does.
+  const theirs = others('<!-- mine -->').filter(([p]) => p.includes('/sources/')), browser = createMemoryFS([], { copies: false }), of = createProjectStore(browser, { remember: true, locks: null });
+  const timed = async (/** @type {string} */ what, /** @type {number} */ budget, /** @type {() => Promise<any>} */ run) => {
+    const start = performance.now(), r = await run(), ms = Math.round(performance.now() - start);
+    t.diagnostic(`${what} took ${ms} ms, held to ${budget} ms`);
+    assert.ok(ms < budget, `${what} took ${ms} ms, over the ${budget} ms budget`);
+    return r;
+  };
+  const inOriginals = () => [...browser.files.keys()].filter((p) => p.includes('/originals/'));
+  const { projectId: brought } = await timed('bringing in the UFOs of another tool, a comment in every glyph,', 8000, () => of.importFiles({ files: theirs }));
+  await timed('reading those files', 1000, () => of.readFiles({ projectId: brought, prefix: 'sources/' }));
+  assert.deepEqual(inOriginals(), [], 'nothing is compared by then');
+  await timed('the record of that import', 5000, () => of.recordImport({ projectId: brought }));
+  const record = inOriginals().find((p) => p.endsWith('.json')) ?? '';
+  assert.deepEqual([inOriginals().length, JSON.parse(new TextDecoder().decode(browser.files.get(record))).files.length], [2, 6000]);
   for (const [who, files, keeps, budget] of /** @type {[string, any[], number, number][]} */ ([['Stemma', own, 0, 1500], ['another tool', others(''), 0, 4000], ['another tool, a comment in every glyph', others('<!-- mine -->'), 6000, 5000]])) {
     const store = createProjectStore(createMemoryFS([], { copies: false }), { remember: true, locks: null });
     const { font: read, projectId } = await store.importFiles({ files });

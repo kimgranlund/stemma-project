@@ -79,7 +79,7 @@ A line of the opening report stays as it is, and the save's notice still counts 
 
 ## Keeping the original
 
-A save compares each file the first time it replaces or removes it after an open. A file that loses something is kept in `originals/`, with a record of what was lost. What counts as a loss, where in the save this happens, what the record holds and how the folder is emptied are in `docs/design/originals.md`. An import writes a record too, but no copy, since the person's own file is untouched.
+A save compares each file the first time it replaces or removes it after an open. A file that loses something is kept in `originals/`, with a record of what was lost. What counts as a loss, where in the save this happens, what the record holds and how the folder is emptied are in `docs/design/originals.md`. An import writes a record too (for UFOs only when something was lost or changed), but no copy, since the person's own file is untouched.
 
 ## What a repair is
 
