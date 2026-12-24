@@ -18,6 +18,7 @@ import { readOf } from './fileFaults.js';
 
 /** The folder or zip a project in this browser was opened from. In cache/, so no zip, linked folder or save has it. */
 const OPENED_FROM = 'cache/opened-from.json';
+const isOpenedFrom = (/** @type {string} */ p) => p === OPENED_FROM || p.endsWith(`/${OPENED_FROM}`);
 
 /**
  * Imports into a project store: a tree of files (a picked folder, a zip, a converted .glyphs file)
@@ -131,7 +132,8 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
   async function importTree(tree, { linked = false, name = null, openedFrom = name } = {}) {
     // A save token names one store's save of one folder (project.js, SAVE_TOKEN): a copied one would let
     // a tab that holds this project trust its memory of a folder this import replaces.
-    if ([...tree.keys()].some(isToken)) tree = new Map([...tree].filter(([p]) => !isToken(p)));
+    // Where a tree says it was opened from is another browser's word, at any depth.
+    if ([...tree.keys()].some((p) => isToken(p) || isOpenedFrom(p))) tree = new Map([...tree].filter(([p]) => !isToken(p) && !isOpenedFrom(p)));
     let paths = [...tree.keys()];
     let root = findProjectRoot(paths);
     if (root != null) {
@@ -156,7 +158,6 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
       const takeOver = async () => { ({ tree, cameBack, cameOver } = await withOriginals(tree, root, id, before)); };
       await (await exists(id) ? holding(id, () => trash(id, takeOver)) : holding('trash', takeOver));
       // Two folders with one project id share what they kept, and the next open says whose it was (#993).
-      tree = new Map([...tree].filter(([p]) => p !== join(root, OPENED_FROM)));
       if (place) tree.set(join(root, OPENED_FROM), toBytes(JSON.stringify({ name: place })));
       // Read from the bytes in memory, not back from the file system, unless a save was cut short
       // and the journal must be finished there (issue #190): then written and opened under one hold

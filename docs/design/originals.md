@@ -207,7 +207,7 @@ originals/
 ## Decisions
 
 - **2026-12-24. An open says how many originals came over from the copy this browser had, and which folder that was opened from (#993, Kim).** Two folders with one project id, such as a folder and the Finder's duplicate of it, give each other what they kept. Kim kept the match by id, so that a project that was moved still gets its own back, and asked for the open to say it.
-  - **From where:** the copy in the browser did not know. An import now writes the name of the folder or zip into the copy's `cache/opened-from.json`, which no zip, linked folder or save has. For a copy from before this, or a project begun in the browser, the line leaves the name out.
+  - **From where:** the copy in the browser did not know. An import now writes the name of the folder or zip into the copy's `cache/opened-from.json`, which no zip, linked folder or save has. A file of that name in a zip that is opened is dropped. For a copy from before this, or a project begun in the browser, the line leaves the name out. The name is where the browser's copy was last opened from, which need not be where a file was first kept.
   - **When it is said:** whenever the folder lacks a kept file that the copy has, so also when the same folder lost its own, or an old zip is opened again. The same folder with all its originals says nothing.
 - **2026-12-23. An import's record, as it was built** (step 5). Where the plan was silent, the choice is the smaller one.
   - **When there is one:** for every Glyphs file, package and compiled font, since `from` is the only place that says where the project came from. For UFOs only when a file lost something or the open changed something: a record with neither would say nothing.
