@@ -64,7 +64,7 @@ const LAYERS = ['foundation', 'L0', 'L1', 'L2', 'L3', 'L4', 'io', 'app', 'ui', '
 // same-rank imports are allowed when listed and acyclic. io sits above L2 (export bakes
 // treatments) and below L4 (the agent and the tools save and export). Decision of
 // 13 December 2026, docs/design/code-rubric.md.
-const LAYER_RANK = { foundation: 0, vendor: 0, L0: 1, L1: 2, L2: 3, L3: 4, io: 5, L4: 6, ui: 7, app: 8 };
+export const LAYER_RANK = { foundation: 0, vendor: 0, L0: 1, L1: 2, L2: 3, L3: 4, io: 5, L4: 6, ui: 7, app: 8 };
 const RUNS_IN = ['page', 'worker', 'node'];
 // The files a Web Worker starts from: everything they reach must run in a worker.
 const WORKER_ENTRIES = ['src/workers/worker.js', 'src/store/storeWorker.js'];

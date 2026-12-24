@@ -34,7 +34,7 @@ node bin/stemma.mjs Font.stemma -e 'check all'   # the stemma binary on a .stemm
 
 ## How it is built
 
-With `npm start` running, open [about.html](http://localhost:5173/about.html), or open the file from disk: the architecture in drawings made by Stemma’s own code. After a change to the sample font, the policy table, the folder manifests or the drawing code, `node scripts/build-about.mjs` draws the plates again; a test says when they are stale.
+With `npm start` running, open [about.html](http://localhost:5173/about.html), or open the file from disk: the architecture in drawings made by Stemma’s own code. The drawings come from the sample font, the policy table, the folder manifests, the canvas layers and real commands; when one of those changes, a test says so and `node scripts/build-about.mjs` draws them again.
 
 ## Design system
 

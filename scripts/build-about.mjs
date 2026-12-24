@@ -20,7 +20,11 @@ import { blendLayers } from '../src/core/interpolate.js';
 import { layerToD, pathToD } from '../src/core/svgpath.js';
 import { inkOutline } from '../src/pathops/index.js';
 import { encodeLayers } from '../src/workers/snapshot.js';
-import { selectInLayer, parseSelector } from '../src/select/selector.js';
+import { runOverLayers } from '../src/workers/jobs.js';
+import { handleTask } from '../src/workers/tasks.js';
+import { parseSelector } from '../src/select/selector.js';
+import { LAYERS, SCREEN } from '../src/canvas/render.js';
+import { LAYER_RANK } from './lint/checks.mjs';
 import { CALLER_KINDS, POLICY } from '../src/core/policy.js';
 import { escapeHtml as esc } from '../src/core/html.js';
 
@@ -117,9 +121,9 @@ function kernel() {
 
 /** The same edit as each caller spells it. */
 function spellings() {
-  const input = { glyph: 'n', steps: [EDIT], why: 'Raise the arch' };
-  const tools = createModelTools(registry), checked = tools.checkInput?.('edit', input);
-  if (checked?.errors?.length) throw new Error(`about: the edit tool refuses the example: ${checked.errors.join('; ')}`);
+  const input = { steps: [{ ...EDIT, glyph: 'n' }], why: 'Raise the arch' };
+  const tools = createModelTools(registry), problem = tools.checkInput('edit', input);
+  if (problem) throw new Error(`about: the edit tool refuses the example: ${problem}`);
   const rows = [
     ['On the canvas', 'Select the two nodes at the top of the arch and drag them up 36 units.', false],
     ['In the shell', tools.cliLine('edit', input), true],
@@ -162,68 +166,80 @@ function contours() {
 
 /** The tiers as vertical metrics: a folder imports from its own line or below. */
 function tiers() {
-  const order = [['foundation', 'the model, words and file syntax'], ['vendor', 'other people’s code, as it came'], ['L0', 'operations, the only code that changes an outline'], ['L1', 'measures and selectors, which only read'], ['L2', 'treatments that stay live, and the kernel'], ['L3', 'work across the whole font'], ['io', 'opening, saving and exporting'], ['L4', 'the session, its tools and the agent'], ['ui', 'the canvas and the panes'], ['app', 'the outside doors and the sample font']];
+  const says = [['foundation', 'the model, words and file syntax'], ['L0', 'operations, the only code that changes an outline'], ['L1', 'measures and selectors, which only read'], ['L2', 'treatments that stay live, and the kernel'], ['L3', 'work across the whole font'], ['io', 'opening, saving and exporting'], ['L4', 'the session, its tools and the agent'], ['ui', 'the canvas and the panes'], ['app', 'the outside doors and the sample font']];
   /** @type {Record<string, string[]>} */
   const folders = {};
   for (const name of readdirSync(join(root, 'src')).sort()) {
     const file = join(root, 'src', name, 'module.json');
     if (existsSync(file)) { const { id, layer } = JSON.parse(readFileSync(file, 'utf8')); (folders[layer] ??= []).push(id); }
   }
-  if (Object.keys(folders).some((t) => !order.some(([o]) => o === t))) throw new Error('about: a manifest names a tier the plate does not');
-  const step = 66, bottom = 632, y = (/** @type {number} */ i) => bottom - i * step, base = y(2), s = (7 * step) / 750;
+  // One line for each rank that the lint check holds imports to, bottom first; vendor/ shares the foundation's.
+  const ranks = Object.entries(LAYER_RANK).reduce((/** @type {string[][]} */ out, [tier, rank]) => { (out[rank] ??= []).push(tier); return out; }, []);
+  if (ranks.length !== says.length || says.some(([tier], i) => !ranks[i]?.includes(tier))) throw new Error('about: the ranks of the folders are not the ones the plate names');
+  const order = says.map(([tier, what], i) => /** @type {[string, string, string[]]} */ ([tier, what, ranks[i].flatMap((t) => folders[t] ?? []).sort()]));
+  const step = 66, bottom = 566, y = (/** @type {number} */ i) => bottom - i * step, base = y(1), s = (7 * step) / 750;
   const h = layerOf(drawn.font, 'h', BOLD), f = at(s, 158, base);
   let art = path(d(inkOutline(h).layer, f), 'glyph pale');
-  order.forEach(([tier, what], i) => {
-    art += line(0, y(i), 1200, y(i), i === 2 ? 'baseline' : 'metric') + text(0, y(i) - 10, tier, 't strong') + text(520, y(i) - 10, (folders[tier] ?? []).join('   '), 'c') + text(1200, y(i) - 10, what, 's', 'end');
+  order.forEach(([tier, what, has], i) => {
+    art += line(0, y(i), 1200, y(i), i === 1 ? 'baseline' : 'metric') + text(0, y(i) - 10, tier, 't strong') + text(520, y(i) - 10, has.join('   '), 'c') + text(1200, y(i) - 10, what, 's', 'end');
   });
-  art += line(132, y(9) + 6, 132, y(0) - 8, 'down') + path(`M125 ${y(0) - 20}L132 ${y(0) - 6}L139 ${y(0) - 20}`, 'way');
-  return svg(1200, 646, 'The folders of src on ten horizontal lines, from the foundation at the descender to the app at the ascender, with a bold h standing on the line of the operations.', art);
+  art += line(132, y(8) + 6, 132, y(0) - 8, 'down') + path(`M125 ${y(0) - 20}L132 ${y(0) - 6}L139 ${y(0) - 20}`, 'way');
+  return svg(1200, 580, `The folders of src on horizontal lines, with a bold h standing on the line of the operations. From the top: ${[...order].reverse().map(([tier, , has]) => `${tier}: ${has.join(', ')}`).join('; ')}.`, art);
 }
 
 /** The canvas pulled apart: one sheet per render layer. */
 function sheets() {
   const n = layerOf(font, 'n', LIGHT), next = layerOf(font, 'o', LIGHT), prev = layerOf(font, 'v', LIGHT), after = registry.apply(n, EDIT).layer;
-  const flat = (/** @type {number} */ i) => /** @type {Map2} */ ((x, y) => [r1(43 + i * 162.5 + 0.25 * x), r1(372 - 0.54 * y + 0.09 * x)]);
+  const flat = (/** @type {number} */ i) => /** @type {Map2} */ ((x, y) => [r1(34 + i * 145.7 + 0.2 * x), r1(372 - 0.54 * y + 0.09 * x)]);
   const box = { x0: -170, x1: 730, y0: -90, y1: 640 };
   const frame = (/** @type {Map2} */ f) => `M${[[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]].map(([x, y]) => f(x, y).join(' ')).join('L')}Z`;
   const rule = (/** @type {Map2} */ f, /** @type {number} */ x1, /** @type {number} */ y1, /** @type {number} */ x2, /** @type {number} */ y2, cls = 'metric') => line(...f(x1, y1), ...f(x2, y2), cls);
   const shift = (/** @type {Map2} */ f, /** @type {number} */ dx) => /** @type {Map2} */ ((x, y) => f(x + dx, y));
   const layers = /** @type {[string, (f: Map2) => string][]} */ ([
+    // A sketch laid under the glyph to trace over.
+    ['background', (f) => path(`M${[[-20, -30], [n.width + 20, -30], [n.width + 20, 560], [-20, 560]].map(([x, y]) => f(x, y).join(' ')).join('L')}Z`, 'ghost') + path(d(layerOf(font, 'n', BOLD), f), 'glyph near')],
     ['metrics', (f) => rule(f, box.x0, 0, box.x1, 0, 'baseline') + rule(f, box.x0, 500, box.x1, 500) + rule(f, 0, box.y0, 0, box.y1) + rule(f, n.width, box.y0, n.width, box.y1)],
     ['context', (f) => `<clipPath id="ctx"><path d="${frame(f)}"/></clipPath><g clip-path="url(#ctx)">${path(d(prev, shift(f, -prev.width)), 'glyph near')}${path(d(next, shift(f, n.width)), 'glyph near')}</g>`],
     ['outline', (f) => path(d(n, f), 'glyph')],
-    ['handles', (f) => { const m = mapped(n, f); return handleLines(m) + m.paths[0].points.filter((/** @type {any} */ p) => p.kind === 'handle').map((/** @type {any} */ p) => point(p, p.x, p.y)).join(''); }],
-    ['nodes', (f) => mapped(n, f).paths[0].points.filter((/** @type {any} */ p) => p.kind === 'node').map((/** @type {any} */ p) => point(p, p.x, p.y, 'node', 0.8)).join('')],
+    ['handles', (f) => { const m = mapped(n, f); return handleLines(m); }],
+    ['nodes', (f) => points(mapped(n, f), 0.8)],
     ['selection', (f) => mapped(n, f).paths[0].points.filter((/** @type {any} */ p) => EDIT.args.ids.includes(p.id)).map((/** @type {any} */ p) => point(p, p.x, p.y, 'node picked', 1.3)).join('')],
     ['agent', (f) => path(d(after, f), 'agent')],
   ]);
-  const art = layers.map(([name, draw], i) => { const f = flat(i), [x] = f(280, 0); return `<g>${path(frame(f), 'sheet')}${i > 2 ? path(d(n, f), 'ghost') : ''}${draw(f)}${text(x, 520, name, 't', 'middle')}</g>`; }).join('');
-  return svg(1200, 530, 'The canvas as seven sheets of glass, one behind the other: metrics, neighbouring letters, the outline of an n, its handles, its nodes, the selection, and the agent’s proposal.', art);
+  const names = [...LAYERS, ...SCREEN];
+  if (names.join() !== layers.map(([name]) => name).join()) throw new Error(`about: the canvas has the layers ${names.join(', ')}, and the plate draws others`);
+  const art = layers.map(([name, draw], i) => { const f = flat(i), [x] = f(280, 0); return `<g>${path(frame(f), 'sheet')}${i > 3 ? path(d(n, f), 'ghost') : ''}${draw(f)}${text(x, 520, name, 't', 'middle')}</g>`; }).join('');
+  return svg(1200, 530, 'The canvas as eight sheets of glass, one behind the other: a sketch to trace, metrics, neighbouring letters, the outline of an n, the lines to its handles, its nodes and handles, the selection, and the agent’s proposal.', art);
 }
 
 /** A frame's time as an advance width. */
 function frame() {
   const X = 60, W = 1080, ms = W / (1000 / 60), top = 40, h = 74;
   const art = line(X, 14, X, 150) + line(X + W, 14, X + W, 150) + line(0, top + h, 1200, top + h, 'baseline') + `<rect class="ink" x="${X}" y="${top}" width="${r1(4 * ms)}" height="${h}"/>`
-    + text(X, 142, '4 ms: a frame of a drag on the test glyph of 500 nodes', 't') + text(X + W - 12, 142, '16.7 ms: one frame at 60 a second', 't', 'end') + text(X + 4 * ms + 16, top + h - 14, 'left for the browser', 's');
+    + text(X + 10, 142, 'at most 4 ms: a frame of a drag on the test glyph of 500 nodes', 't') + text(X + W - 12, 142, '16.7 ms: one frame at 60 a second', 't', 'end') + text(X + 4 * ms + 16, top + h - 14, 'left for the browser', 's');
   return svg(1200, 160, 'One frame of 16.7 milliseconds drawn as an advance width, with a stem of 4 milliseconds in it.', art);
 }
 
-/** A real find, split by glyph as the pool splits it. */
+/** A real find, dealt out by the app's own job runner to four stand-ins for workers, which run the workers' own code. */
 async function workers() {
   const asked = await runCommand(drawn, 'find "all / Bold >> corner[concave]"');
   const names = Object.keys(drawn.font.glyphs), selector = parseSelector('all / Bold >> corner[concave]');
-  const x = (/** @type {number} */ i) => 76 + i * 116, lanes = 4, laneX = (/** @type {number} */ w) => 24 + w * 294;
+  /** @type {string[][]} what each worker was sent, by glyph */
+  const dealt = [];
+  const pool = { size: 4, run: async (/** @type {any} */ task) => { dealt.push(task.layers.map((/** @type {any} */ l) => l.glyph)); return handleTask(task); } };
+  const { results } = await runOverLayers(pool, drawn.font, names.map((g) => ({ glyph: g, master: BOLD, layer: layerOf(drawn.font, g, BOLD) })), { type: 'find', selector });
+  const hits = new Map(results.map((/** @type {any} */ r) => [r.glyph, [...r.ids, ...r.junctions]]));
+  const x = (/** @type {number} */ i) => 76 + i * 116, lanes = dealt.length, laneX = (/** @type {number} */ w) => 24 + w * 294;
   let art = text(0, 22, 'The page', 't strong'), total = 0;
   const cell = names.map((g, i) => { const l = inkOutline(layerOf(drawn.font, g, BOLD)).layer; art += path(d(l, at(0.11, x(i) - 0.055 * l.width, 128)), 'glyph solid'); return l; });
   art += line(0, 128, 1200, 128, 'baseline');
-  names.forEach((g, i) => { const w = i % lanes, row = Math.floor(i / lanes), tx = laneX(w) + 48 + row * 90; art += path(`M${x(i)} 140C${x(i)} 200 ${tx} 200 ${tx} 262`, 'arm'); });
+  names.forEach((g, i) => { const w = dealt.findIndex((list) => list.includes(g)), row = dealt[w].indexOf(g), tx = laneX(w) + 48 + row * 90; art += path(`M${x(i)} 140C${x(i)} 200 ${tx} 200 ${tx} 262`, 'arm'); });
   for (let w = 0; w < lanes; w++) {
     art += `<rect class="sheet" x="${laneX(w)}" y="262" width="270" height="214"/>` + text(laneX(w) + 14, 288, `Worker ${w + 1}`, 't strong');
-    const mine = names.map((g, i) => ({ g, i })).filter(({ i }) => i % lanes === w);
+    const mine = dealt[w].map((g) => ({ g, i: names.indexOf(g) }));
     let found = 0, pen = laneX(w) + 135 - 0.065 * mine.reduce((sum, { i }) => sum + cell[i].width, 0);
-    mine.forEach(({ i }) => {
-      const l = cell[i], f = at(0.13, pen, 430), ids = selectInLayer(selector, l);
+    mine.forEach(({ g, i }) => {
+      const l = cell[i], f = at(0.13, pen, 430), ids = hits.get(g) ?? [];
       pen += 0.13 * l.width;
       found += ids.length;
       art += path(d(l, f), 'glyph');
@@ -278,7 +294,7 @@ function benchmark() {
       let x = X;
       run.forEach((v, j) => { art += `<rect class="${run.length === 1 ? 'ink' : ['wasm', 'mid', 'back'][j]}" x="${r1(x)}" y="${y + k * 28}" width="${r1(v * ms)}" height="22"/>`; x += v * ms; });
       art += text(x + 10, y + k * 28 + 16, String(whole[k]), 't');
-      if (!k && i === 1) art += text(X, y - 8, 'merging', 's') + text(X + 19 * ms, y - 8, 'handover', 's') + text(X + 28 * ms, y - 8, 'finding each node’s source again', 's');
+      if (!k && i === 1) art += text(X, y - 8, 'merging', 's') + text(X + 19 * ms, y - 8, 'handover', 's') + text(X + 28 * ms, y - 8, 'finding each node’s source again', 's halo');
     });
   });
   return svg(1200, 316, 'Time to merge 400 layers, two runs each. JavaScript: 111 and 95 milliseconds. PathKit: 92 and 87. CanvasKit: 81 and 92, most of it spent finding each node’s source again.', art);
