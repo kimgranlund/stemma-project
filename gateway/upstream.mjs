@@ -19,6 +19,22 @@ export const ALIASES = {
   [KEY_NAME]: ['STEMMA_ANTHROPIC_API_KEY'],
   [WORKSPACE_NAME]: ['STEMMA_ANTHROPIC_WORKSPACE_ID'],
 };
+/** Kim, 23 December 2026: never on a paid run, not as the model, a judge or a fallback. A judge is a model of its own request, or one a tool of this one names. */
+const NOT_ON_A_KEY = /fable/i;
+
+/**
+ * The model of a request that may not run on an API key: any `model` in what is sent, or a name in `fallbacks`. What people
+ * and models write (messages, system) is not looked at.
+ * @param {any} body @returns {string | null}
+ */
+export function notOnAKey(body) {
+  const { messages: _m, system: _s, ...settings } = body, sent = JSON.parse(JSON.stringify(settings)); // as it is sent, whatever it was made of
+  /** @type {any[]} */
+  const named = [sent.fallbacks].flat();
+  JSON.stringify(sent, (key, value) => { if (key === 'model') named.push(value); return value; });
+  return named.find((m) => typeof m === 'string' && NOT_ON_A_KEY.test(m)) ?? null;
+}
+
 export const RETRYABLE = new Set([408, 429, 500, 502, 503, 504, 529]);
 
 export class UpstreamError extends Error {
@@ -94,12 +110,14 @@ function errorText(status, payload, secrets) {
  * Open one streamed request. Resolves to the 200 Response once headers arrive;
  * its body is the raw event stream. Retries retryable statuses and network
  * errors with backoff before that point. Throws UpstreamError with a message
- * that is safe to show.
+ * that is safe to show. A request that names Fable is refused before the key is used.
  */
 export async function open(body, key, {
   version, betas = [], workspace = null, endpoint = ENDPOINT, retries = 2,
   connectTimeoutMs = 30000, signal, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), fetchImpl = globalThis.fetch,
 } = {}) {
+  const never = notOnAKey(body);
+  if (never) throw new UpstreamError(`${never} never runs on an API key (Kim, 23 December 2026; docs/design/model-gateway.md); pick another model. Nothing was sent.`);
   const headers = {
     'content-type': 'application/json',
     accept: 'text/event-stream',

@@ -142,7 +142,7 @@ export function createNodeFS(root, { aside = false } = {}) {
     const out = [];
     for (const e of entries) {
       const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) out.push(...await walk(join(dir, e.name), r));
+      if (e.isDirectory()) for (const f of await walk(join(dir, e.name), r)) out.push(f); // not a spread: a font can have more files than a call takes
       else if (e.isFile()) out.push(r);
     }
     return out;
@@ -557,7 +557,7 @@ export async function openHost({ folder, from = null, family = null, surface = '
 }
 
 /** Bring a font in from a file or folder that is not a .stemma project. @param {any} files @param {string} path */
-async function openSource(files, path) {
+export async function openSource(files, path) {
   if (!(await exists(path))) throw new Error(`--from ${path}: no such file or folder`);
   const name = basename(path);
   if ((await stat(path)).isDirectory()) return files.openFiles({ files: await readFolder(createNodeFS(path), name), name });
@@ -565,5 +565,37 @@ async function openSource(files, path) {
   if (extname(path) === '.glyphs') return files.openGlyphs({ bytes, name });
   if (extname(path) === '.zip') return files.openZip({ bytes, name });
   if (extname(path).toLowerCase() === '.otf') return files.openFont({ bytes, name });
-  throw new Error(`--from ${name}: give a UFO or a folder with a designspace, a .glyphspackage, a .glyphs file, a .stemma.zip or an .otf font`);
+  throw Object.assign(new Error(`--from ${name}: give a UFO or a folder with a designspace, a .glyphspackage, a .glyphs file, a .stemma.zip or an .otf font`), { notAFont: true });
+}
+
+/**
+ * readFolder for stemma triage: it goes on past what the disk refuses, where an open stops. faults has each file or folder
+ * that could not be read, with its error; notRead has each entry that an open leaves out without a word, since it is neither a
+ * file nor a folder: the links, with where they lead when that is something.
+ * @param {string} path the folder @param {string} [prefix] as in readFolder
+ */
+export async function readPastFaults(path, prefix = '') {
+  const disk = createNodeFS(path), named = (/** @type {string} */ p) => [prefix, p].filter(Boolean).join('/') || '.';
+  /** @type {Map<string, Error>} */
+  const faults = new Map();
+  /** @type {Map<string, 'link' | 'broken link' | 'other'>} */
+  const notRead = new Map();
+  /** @param {string} dir @returns {Promise<string[]>} */
+  const walk = async (dir) => {
+    const out = [];
+    let entries;
+    try { entries = await readdir(join(path, dir), { withFileTypes: true }); } catch (err) { faults.set(named(dir), /** @type {Error} */ (err)); return []; }
+    for (const e of entries) {
+      const p = dir ? `${dir}/${e.name}` : e.name;
+      if (e.isDirectory()) for (const f of await walk(p)) out.push(f);
+      else if (e.isFile()) out.push(p);
+      else if (!/(^|\/)cache\//.test(p)) notRead.set(named(p), !e.isSymbolicLink() ? 'other' : await exists(join(path, p)) ? 'link' : 'broken link');
+    }
+    return out;
+  };
+  const files = await readFolder({
+    ...disk, list: async () => (await walk('')).sort(),
+    read: async (/** @type {string} */ p) => { try { return await disk.read(p); } catch (err) { faults.set(named(p), /** @type {Error} */ (err)); return null; } },
+  }, prefix);
+  return { files: files.filter(([, data]) => data != null), faults, notRead };
 }

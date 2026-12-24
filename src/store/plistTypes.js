@@ -61,23 +61,18 @@ const FILE = { is: isFileName, wanted: 'a file name' };
 /** What a contents.plist lists: glyph name -> file name. @param {any} value @param {WrongType[]} [wrong] @returns {Record<string, string>} */
 export const filesListed = (value, wrong = []) => rightTypes(dictAtTop(value, wrong), () => FILE, wrong);
 
-/** A new row each time: the list goes into the font. */
-const defaultRow = () => ['public.default', 'glyphs'];
-
 /**
  * The layers a layercontents.plist lists, [name, folder] each. One that cannot be read lists the default layer alone, as
- * a UFO without the file has it; so does one whose row for that layer cannot be read, or a background would be taken for the drawing.
+ * a UFO without the file has it. A row that cannot be read is left out: which layer is the drawing is settled after (ufoLayers.js).
  * @param {any} value @param {WrongType[]} [wrong] @returns {string[][]}
  */
 export function layersListed(value, wrong = []) {
-  if (!isList(value) || !value.length) { wrong.push({ at: [], value, wanted: 'a list of layers' }); return [defaultRow()]; }
-  const rows = value.filter((row, i) => {
+  if (!isList(value) || !value.length) { wrong.push({ at: [], value, wanted: 'a list of layers' }); return [['public.default', 'glyphs']]; }
+  return value.filter((row, i) => {
     const right = isList(row) && isText(row[0]) && isFileName(row[1]);
     if (!right) wrong.push({ at: ['place', String(i + 1)], called: `place ${i + 1}`, value: row, wanted: 'a name and a folder' });
     return right;
   });
-  const [name, folder] = defaultRow();
-  return rows.length < value.length && !rows.some((row) => row[0] === name || row[1] === folder) ? [[name, folder], ...rows] : rows;
 }
 
 /**

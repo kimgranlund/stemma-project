@@ -8,8 +8,11 @@
 import { join, dirname, basename, toText } from '../formats/filePaths.js';
 import { parsePlist } from '../formats/plist.js';
 import { filesListed, layersListed } from './plistTypes.js';
+import { DEFAULT_FOLDER } from './ufoLayers.js';
 
 const SMART_FOLDER = /\.ufo\/glyphs\.com\.stemma\.smart\.\d+$/;
+/** A smart layer's name, in a UFO folder of any name. */
+const SMART_NAME = /^com\.stemma\.smart\.\d+$/;
 
 /** contents.plist bytes -> what they list. The store never changes a bytes object in place, and a save keeps the one of a file it did not change. @type {WeakMap<Uint8Array, Map<string, string>>} */
 const listings = new WeakMap();
@@ -80,7 +83,7 @@ export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, d
   const contents = new Map();
   const bytesOf = async (/** @type {string} */ p) => { const known = disk?.get(p); return known?.length ? known : fs.read(p); }; // bytes posted away look empty
   for (const p of lists) contents.set(dirname(p), await bytesOf(p));
-  const ufos = [...masterDirs].map((dir) => join(sourcesDir, dir)), defaults = ufos.map((ufo) => join(ufo, 'glyphs'));
+  const ufos = [...masterDirs].map((dir) => join(sourcesDir, dir)), defaults = ufos.map((ufo) => join(ufo, DEFAULT_FOLDER));
   /** @type {Map<string, string[][]>} */
   const layers = new Map();
   for (const ufo of ufos) { const p = join(ufo, 'layercontents.plist'); if (existing.has(p)) layers.set(ufo, layersOf(await bytesOf(p))); }
@@ -104,15 +107,8 @@ export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, d
     return files;
   };
   return {
-    /**
-     * The folders this UFO lists for a layer of this name: other layers can have the name too. The row the reader takes for
-     * the drawing (readUFO in ufo.js) is no such layer, and its folder need not be glyphs. Neither is a smart layer's.
-     * @param {string} ufo @param {string} name
-     */
-    layerFolders(ufo, name) {
-      const rows = layers.get(ufo) ?? [], drawing = rows.find(([n]) => n === 'public.default') ?? rows[0];
-      return rows.flatMap((row) => (row !== drawing && row[0] === name && !SMART_FOLDER.test(`${ufo}/glyphs.${name}`) ? [row[1]] : []));
-    },
+    /** The folders this UFO lists for a layer of this name: other layers can have the name too, the drawing's among them, whose folder no other takes. A smart layer's row is none of them. @param {string} ufo @param {string} name */
+    layerFolders: (ufo, name) => (layers.get(ufo) ?? []).flatMap(([n, folder]) => (n === name && !SMART_NAME.test(name) ? [folder] : [])),
     /**
      * Whether a layer that has no folder yet must leave this one alone: something is there, in any case of its name, and this
      * open neither read it nor wrote it (an undo takes a layer out of the listing, and a redo wants its folder back).
@@ -165,13 +161,13 @@ export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, d
 export function unlistedGlyphFiles(tree, { masters, layers }) {
   const problems = [];
   for (const [dir, files] of glifsByFolder(tree.keys())) {
-    if (!masters.includes(dirname(dir)) || (basename(dir) !== 'glyphs' && !SMART_FOLDER.test(dir) && !layers.includes(dir))) continue;
+    if (!masters.includes(dirname(dir)) || (basename(dir) !== DEFAULT_FOLDER && !SMART_FOLDER.test(dir) && !layers.includes(dir))) continue;
     const listed = new Set(listingOf(tree.get(join(dir, 'contents.plist'))).values());
     const extra = files.filter((file) => !listed.has(file));
     if (!extra.length) continue;
     const one = extra.length === 1, them = one ? 'it' : 'them';
     // A smart or intermediate drawing is read only for a glyph the font has, in a layer the UFO names.
-    const use = basename(dir) === 'glyphs'
+    const use = basename(dir) === DEFAULT_FOLDER
       ? `List ${them} in a contents.plist in that folder to use ${them}`
       : `To use ${them}, list ${them} in a contents.plist in that folder, for ${one ? 'a glyph' : 'glyphs'} also drawn in the glyphs folder, and the folder in layercontents.plist`;
     problems.push({

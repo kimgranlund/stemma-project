@@ -59,12 +59,14 @@ A reviewer gets the same kind of brief, with the head and the base, the claims t
 
 The lead does this once the review has approved, and before the approval is commented, since GitHub merges by itself from then on. A Quick change has no review, so there it comes before the push.
 
-- **`npm run check` has passed on the exact commit.**
+- **`npm run check` has passed on the exact commit.** `node scripts/land.mjs check` runs its parts side by side, the timed tests alone after them, and keeps a record for that commit.
 - **The branch still holds together with the latest main.** Two changes that pass apart can fail together. When main has moved since the branch was cut, merge both in a new worktree that is removed afterwards (it needs `node_modules`, a link to the main checkout's will do), and run `npm run validate` and the tests of what either side changed near the other. GitHub's own `check` runs on the branch merged with main as main was at the push, and again on main after each merge. That is why the ruleset does not ask for branches to be up to date ([code-rubric.md](code-rubric.md), 16 December 2026); this step is for what lands in between.
 
 One rule comes earlier, while a review's findings are mended:
 
 - **A fault found twice in reviews becomes a check.** The second time, the pull request adds a lint check or a test for it, or a line to a rule file where nothing can check it.
+
+To open the pull request, `node scripts/land.mjs open` takes the title, the body and the reviewer's own answer in a file. It refuses a commit that was not checked, conflicts with main, or was not approved by a high enough reviewer, and only then pushes that commit, so GitHub runs its checks once. `node scripts/land.mjs watch NUMBER` waits for the merge.
 
 ## Releases
 
@@ -85,6 +87,7 @@ While the version is below 1, a week with a new ability raises the middle number
 
 ## Decisions
 
+- **2026-12-24. The lead's scripts are `scripts/land.mjs` (Kim's choice below).** They were four files in one session's temporary folder. What a person had to remember is refused now: a review line that the last block of the reviewer's answer does not give for this commit in the exact form, a push of a commit nobody checked, and one that does not merge. Who has to review is asked of the guard's own function. It cannot tell a reviewer's answer from one typed by hand, and the guard on GitHub still decides.
 - **2026-12-24. The guard asks for Kim's label when a change loosens what judges it (Kim).** `scripts/loosened.mjs` compares whole files at the merge base and the head: the tests and smokes that hold a time to a limit, the eval cases and the tolerance of one that names none, the runs that may drift, and the lint baseline. Its text does not tell for certain whether a line is looser, so one that is gone or reads otherwise counts, a tighter one too.
   - **In a file that only judges** (`test/budget.test.js`, the timing smokes and what runs them) every line of code counts. **In a test file that does more** only a line that holds something to a limit does. A test that is skipped counts in both. A new test, limit, smoke or case never does.
   - **What it costs:** of the last 250 merges, six days of work, 25 would have asked. Four of them only added a smoke to a list that was one line and now has a line for each.

@@ -14,6 +14,7 @@
 //   stemma init --ci [DIR]                    write a GitHub Actions workflow for the fonts in a repository
 //   stemma eval Brisa.stemma [--out DIR]      the project's own eval cases (eval/cases/*.json), as ci
 //   stemma proof Brisa.stemma --against base/Brisa.stemma --out proof    SVG specimens of what differs, as ci
+//   stemma triage Brisa.ufo                   every file that keeps a font from opening, and what to do (bin/triage.mjs)
 //
 // The shell acts as the shell caller (src/core/policy.js: everything direct, like the designer at the
 // keyboard); an MCP client as the mcp caller, whose edits and exports are proposals; --ci as the ci caller,
@@ -28,6 +29,7 @@ import { commandEcho } from '../src/agent/cli.js';
 import { openHost } from './host.mjs';
 import { oneLine, printable, printableJson, problemLines, problemsForClient } from './terminal.mjs';
 import { initCi, runProjectEvals, proofAgainst, WORKFLOW_PATH } from './ci.mjs';
+import { triage, triageText } from './triage.mjs';
 import { createMcpServer } from '../src/doors/mcp.js';
 import { createPictureTool } from '../src/doors/pictureTool.js';
 import { createModelTools } from '../src/tools/modelTools.js';
@@ -41,6 +43,7 @@ const USAGE = `Usage:
   stemma init --ci [DIR] [--force]                          (write ${WORKFLOW_PATH})
   stemma eval FOLDER.stemma [--out DIR] [--json]            (the cases in eval/cases/*.json)
   stemma proof FOLDER.stemma --against BASE.stemma [--allow-missing] [--out DIR] [--json]
+  stemma triage FONT [--json]                               (why a font will not open: every bad file)
 
 Lines come from -e, then --script, then stdin; with none and a terminal, a prompt.
 A line is a Stemma command: help lists them, man <op or command> explains one.
@@ -54,7 +57,9 @@ files with a number that cannot be read (NaN, 7OO, empty), whatever stands in.
 eval and proof run as CI too; none of the three writes the .stemma folder.
 proof fails when BASE is missing or holds no project; with --allow-missing the
 font is taken as new and every drawing as added.
-What an eval case exports goes into --out, or a temporary folder without it.`;
+What an eval case exports goes into --out, or a temporary folder without it.
+triage takes whatever the folder or --from can be, writes nothing, and exits 1
+when a file stops the font from opening, 0 when it opens.`;
 
 // A write to a pipe can wait in this process until its reader catches up, and process.exit drops what waits. So
 // nothing here calls process.exit but finish, which waits for both streams first. A command's writes also go one
@@ -119,7 +124,7 @@ try {
 const { values, positionals } = parsed;
 
 // A first word that is no .stemma folder names what to do, as mcp does.
-const verb = ['mcp', 'init', 'eval', 'proof'].includes(positionals[0]) ? positionals[0] : null;
+const verb = ['mcp', 'init', 'eval', 'proof', 'triage'].includes(positionals[0]) ? positionals[0] : null;
 const mcp = verb === 'mcp';
 inTurn = !mcp;
 const folder = verb ? positionals[1] : positionals[0];
@@ -128,7 +133,7 @@ if (values.help || (!folder && verb !== 'init') || positionals.length > (verb ? 
   await finish(values.help ? 0 : 2);
 }
 // CI never writes the folder, so the flags that do are a usage error, said before anything opens.
-const ci = !!values.ci || verb === 'eval' || verb === 'proof';
+const ci = !!values.ci || verb === 'eval' || verb === 'proof' || verb === 'triage';
 if (values.ci && mcp) await usageError('--ci goes with command lines, not with mcp: an MCP client already only proposes');
 if (ci) for (const flag of ['save', 'save-anyway', 'new', 'from']) if (values[flag]) await usageError(`--${flag} writes the folder, which ${verb ?? '--ci'} never does; leave it out`);
 // A flag of one command, given to another, would change nothing and look as if it had.
@@ -136,7 +141,9 @@ for (const [flag, owner] of [['against', 'proof'], ['allow-missing', 'proof'], [
   if (values[flag] !== undefined && verb !== owner) await usageError(`--${flag} belongs to stemma ${owner === 'init' ? 'init --ci' : owner}, and ${verb ? `stemma ${verb}` : 'a run of command lines'} does not use it; leave it out`);
 }
 
-/** Run one of the CI verbs and exit: 0, 1 when an eval case failed, 2 for a usage error (a folder that is missing or no project included). */
+if (verb === 'triage') for (const flag of ['eval', 'script', 'out']) if (values[flag] !== undefined) await usageError(`--${flag} goes with command lines, and stemma triage runs none and writes nothing; leave it out`);
+
+/** Run one of the CI verbs and exit: 0, 1 when an eval case failed or a font that triage looks at does not open, 2 for a usage error (a folder that is missing or no project included). */
 async function runVerb() {
   try {
     if (verb === 'init') {
@@ -157,6 +164,12 @@ async function runVerb() {
       }
       for (const p of r.exported) tell(`wrote ${p}`);
       await finish(r.failed ? 1 : 0);
+    }
+    if (verb === 'triage') {
+      const r = await triage(folder);
+      if (values.json) write(process.stdout, `${JSON.stringify(r)}\n`);
+      else say(triageText(r));
+      await finish(r.opens ? 0 : 1);
     }
     if (!values.against) await usageError('proof needs the folder to compare with: --against BASE.stemma (a second checkout, of the base branch)');
     const r = await proofAgainst({ folder, against: values.against, out: values.out ?? 'proof', allowMissing: !!values['allow-missing'], onOpened: (problems, opened) => tellFound(problems, opened === folder ? '' : opened) });

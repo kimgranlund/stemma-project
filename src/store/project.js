@@ -34,6 +34,8 @@ import { settingsOf } from '../core/model.js';
 import { join, dirname, basename, normalize, relative, safeName, sameBytes, toText, toBytes } from '../formats/filePaths.js';
 import { ensureGlyphIds, ulid } from '../core/ids.js';
 import { storedId, codeName, mapTreatmentKeys } from './storedIds.js';
+import { fileError, readOf } from './fileFaults.js';
+import { escapeAttr } from '../formats/xml.js';
 import { writeGlifBytes } from './glif.js';
 import { eachFile, holdsFile } from './fs.js';
 import { glyphFilesOnDisk, glyphOfFile } from './glyphFiles.js';
@@ -106,6 +108,12 @@ export function findSources(paths) {
   return ufos.length ? { ufos } : null;
 }
 
+/** A designspace for UFOs that have none: masters on no axes. @param {string[]} ufos their paths from its folder */
+export function designspaceOf(ufos) {
+  const sources = ufos.map((u) => `<source filename="${escapeAttr(u)}" name="${escapeAttr(basename(u).replace(/\.ufo$/, ''))}"/>`).join('');
+  return `<?xml version="1.0"?><designspace format="5.0"><sources>${sources}</sources></designspace>`;
+}
+
 // ---------------------------------------------------------------- load
 
 /**
@@ -116,12 +124,13 @@ export function findSources(paths) {
  * parsed: .glif and plist paths whose content is already known (readSources); those files are not read.
  * mint: makes the id of each glyph that has none, in glyph order (ensureGlyphIds; default a new ULID each).
  * drive: runs the build's generators (src/core/slices.js): drain by default, inSlices on the page.
+ * faults: goes on past a file that cannot be read, which it gets (fileFaults.js); not past stemma.json or the designspace.
  * Returns { font, report, unknownWords, skills } with report = { assignedIds, recovered, problems, readOnly, imported, migratedFrom? };
  * migratedFrom is the older format version a project was saved in, when the next save will upgrade it;
  * unknownWords is vocab/unknown.json ({ version, words }) or null; skills is [{ path, text }]
  * for each skills/*.md (checked later, by the session's skill set).
  */
-export async function loadProject(fs, { seen = null, listed = null, parsed = null, mint = undefined, drive = null } = {}) {
+export async function loadProject(fs, { seen = null, listed = null, parsed = null, mint = undefined, drive = null, faults = undefined } = {}) {
   let paths = await fs.list();
   const root = findProjectRoot(paths) ?? await cutSaveRoot(fs, paths);
   const recovered = root == null ? null : await recoverJournal(fs, root);
@@ -135,7 +144,9 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
   const skills = [];
 
   if (root != null) {
-    manifest = JSON.parse(toText(await fs.read(join(root, 'stemma.json'))));
+    const at = join(root, 'stemma.json'), data = await fs.read(at);
+    manifest = readOf(at, () => JSON.parse(toText(data)));
+    if (!manifest?.sources?.designspace) throw fileError(at, new Error('names no designspace (sources.designspace), so the font cannot be found'));
     if (manifest.format !== FORMAT) report.problems.push({ file: 'stemma.json', problem: `format is "${manifest.format}"`, fix: `Expected "${FORMAT}".`, places: inManifest('format') });
     const major = Number(String(manifest.formatVersion ?? '1.0').split('.')[0]);
     if (major > Number(FORMAT_VERSION.split('.')[0])) {
@@ -145,7 +156,7 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
       // Older majors read as they are (storedIds.js accepts code names); the next save writes FORMAT_VERSION.
       report.migratedFrom = String(manifest.formatVersion || '1.0');
     }
-    dsPath = join(root, manifest.sources?.designspace ?? '');
+    dsPath = join(root, manifest.sources.designspace);
   } else {
     const found = findSources(paths);
     if (!found) throw new Error('No stemma.json, designspace or UFO in this folder.');
@@ -153,15 +164,14 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
     if (!dsPath) {
       // Plain UFOs with no designspace: read them as masters on no axes.
       dsPath = '__stemma__.designspace';
-      const sources = found.ufos.map((u) => `<source filename="${u}" name="${basename(u).replace(/\.ufo$/, '')}"/>`).join('');
       paths.push(dsPath);
-      fs = withExtraFile(fs, dsPath, `<?xml version="1.0"?><designspace format="5.0"><sources>${sources}</sources></designspace>`);
+      fs = withExtraFile(fs, dsPath, designspaceOf(found.ufos));
     }
   }
 
   const tree = await readTree(fs, paths.filter((p) => (p === dsPath || p.startsWith(dirname(dsPath) ? dirname(dsPath) + '/' : '')) && !parsed?.has(p) && !isOriginals(p)));
   if (seen && root != null) for (const [p, d] of tree) seen.set(p, toBytes(d));
-  const { font, report: r } = await (drive ?? drain)(readSourcesSteps(tree, dsPath, { parsed }));
+  const { font, report: r } = await (drive ?? drain)(readSourcesSteps(tree, dsPath, { parsed, faults }));
   report.assignedIds = r.assignedIds;
   // Loops, not spreads: a font of 65,535 glyphs can name 131,070 problems, past what a call passes (issue #481).
   for (const list of [r.problems, smartProblems(font), exportNameProblems(font)]) for (const p of list) report.problems.push(p);
@@ -172,7 +182,7 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
   font.masters = nameSources(font);
 
   if (root != null) {
-    const read = async (p) => { const t = toText(await fs.read(join(root, p))); return t == null ? undefined : JSON.parse(t); };
+    const read = async (p) => { const at = join(root, p), d = await fs.read(at); return d == null ? undefined : readOf(at, () => JSON.parse(toText(d)), faults); };
     const storedDefaults = (await read('settings/treatments.json')) ?? {};
     const treatmentDefaults = mapTreatmentKeys(storedDefaults, codeName);
     // The code names left out: the same treatment is there by its id.

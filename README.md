@@ -273,6 +273,7 @@ node bin/stemma.mjs Brisa.stemma --ci -e 'check all --strict'     # any warning 
 node bin/stemma.mjs Brisa.stemma --ci --out dist -e 'export otf'  # the fonts, into dist/
 node bin/stemma.mjs eval Brisa.stemma                             # the project's own cases, eval/cases/*.json (--out DIR takes what a case exports)
 node bin/stemma.mjs proof Brisa.stemma --against base/Brisa.stemma --out proof   # SVG before and after of what differs
+node bin/stemma.mjs triage Brisa.stemma                           # why a font will not open: every bad file (also a UFO, a .glyphs file ...)
 node bin/stemma.mjs init --ci                                     # write .github/workflows/stemma-font.yml that runs all four
 
 # An MCP server over stdio, for Claude Code, Claude Desktop or any MCP host

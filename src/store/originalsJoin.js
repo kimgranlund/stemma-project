@@ -116,7 +116,8 @@ export async function joinOriginals(copies, { replacing = new Map(), where = 'th
   for (const [n, text] of made) (others.get(n) ?? others.set(n, []).get(n)).push(text);
   for (const [n, all] of others) (emptied.has(n.slice(0, -'.json'.length)) ? listed : records).set(n, all.length > 1 ? (await recordsOf(n, all))[0][1] : all[0]);
 
-  const filesOf = (/** @type {Map<string, string>} */ of) => [...of.values()].flatMap((t) => { const r = parsed(t); return isRecord(r) && Array.isArray(r.files) ? r.files.filter((/** @type {any} */ f) => typeof f?.sha256 === 'string' && typeof f.file === 'string') : []; });
+  // An import's record names the person's own files, of which there is no copy here.
+  const filesOf = (/** @type {Map<string, string>} */ of) => [...of.values()].flatMap((t) => { const r = parsed(t); return isRecord(r) && Array.isArray(r.files) ? r.files.filter((/** @type {any} */ f) => typeof f?.sha256 === 'string' && typeof f.file === 'string' && f.kept !== false) : []; });
   const named = filesOf(records), inUse = new Set(named.map((f) => f.sha256));
   const gone = new Set(filesOf(listed).map((f) => f.sha256).filter((d) => !inUse.has(d)));
 

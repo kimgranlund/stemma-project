@@ -13,6 +13,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `derivedStyles.js` | The derive tool, split from files.js; the file service exposes it as derive. |
 | `designspaceNumbers.js` | The numbers of a designspace that are none, such as 7OO, NaN or no text at all: found as the file is read, and said on opening with their places … |
 | `fileExport.js` | Export in the files service: what an export would write (exportSummary), the export tool, which holds a proposal when the caller policy says so (src/core/policy.js) or the caller … |
+| `fileFaults.js` | A file an open cannot read. |
 | `fileOpen.js` | Opening in the files service: the projects saved in this browser (list, open, delete, storage), picked folders, .glyphs files and zips, a new family, save as, and loading an … |
 | `fileSave.js` | The save state of the files service: which undo steps are already in history/index.jsonl, the session id, the revision last saved, the linked folder, and save itself. |
 | `files.js` | The files service: save, open and export, shared by the header, the CLI and the agent. |
@@ -42,6 +43,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `storeWorker.js` | The store worker: the only code that writes to OPFS. |
 | `storedIds.js` | Vocabulary names in saved fonts: the model and the code use code names (inkTrap, serifPart), and files store the concept's id (treatment:ink-trap, anatomy:serif-part). |
 | `ufo.js` | UFO 3 masters and the designspace <-> the Stemma font model. |
+| `ufoLayers.js` | Which of a UFO's layers is the drawing, and the order its list of them is written in (#965, docs/design/stemma-project-folder.md, 23 December 2026). |
 | `unreadable.js` | Numbers a file holds that a font cannot: 1e999 (JavaScript reads it as Infinity), "nan" or any text that is no number. |
 | `zip.js` | .stemma.zip: the project tree as one file, for sharing and for saving in browsers that cannot write a folder (Firefox, Safari). |
 
