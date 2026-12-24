@@ -402,19 +402,20 @@ test('a drag let go with another glyph in view is the edit it would have been, i
       const { proposal } = s.tools.edit([{ op: 'deleteNodes', args: { ids: ['n16'] }, glyph: 'n', master: 'Bold', scope: 'this' }], { why: 'none in Bold' });
       s.tools.commit(proposal);
       s.canvas.setAllMasters(true);
-      for (const id of ['n2', 'n16', 'h6', 'a1']) {
+      for (const [id, ...with_] of [['n2'], ['n16'], ['h6'], ['a1'], ['n16', 'c1']]) {
+        s.canvas.setSelection([id, ...with_]);
         const q = findPoint(s.layer, id)?.point ?? s.layer.anchors[0], { x, y } = at(q.x, q.y);
         send('pointerdown', x, y); send('pointermove', x + 20, y + 6);
         if (away) s.canvas.setGlyph('v');
         send('pointerup', x + 20, y + 6);
         s.canvas.setGlyph('n');
       }
-      labels.push(s.state.undoStack.slice(-4).map((/** @type {any} */ u) => u.label));
+      labels.push(s.state.undoStack.slice(-5).map((/** @type {any} */ u) => u.label));
       glyphs.push(JSON.stringify(s.font.glyphs.n.layers));
     } finally { dispose(); }
   }
   assert.deepEqual(labels[1], labels[0]);
-  assert.deepEqual(labels[0], ['Move (all masters)', 'Move (all masters)', 'Move handle (all masters)', 'Move anchor (all masters)']);
+  assert.deepEqual(labels[0], ['Move (all masters)', 'Move (all masters)', 'Move handle (all masters)', 'Move anchor (all masters)', 'Move component (all masters)']);
   assert.equal(glyphs[1], glyphs[0]);
 });
 
@@ -508,6 +509,40 @@ test('the Pen closes no path in a glyph it did not draw in (issue #963)', () => 
       assert.ok(s.font === font && !pen.drawing, to);
     } finally { dispose(); }
   }
+});
+
+test('the Pen\'s handle ends with its glyph, there and back too (issue #963)', () => {
+  for (const [to, leave] of [['nothing', () => {}], ...Object.entries(VIEW_LEAVES)]) {
+    const { s, now, pen, view, send, at, dispose } = pressRig();
+    try {
+      now.tool = 'pen';
+      const light = s.state.master, { x, y } = at(700, 250);
+      send('pointerdown', x, y); send('pointermove', x + 20, y);
+      if (to !== 'nothing') { leave(s, s.font.masters[1].id); home(s, light); } // between two frames, so the draft is still there
+      send('pointermove', x + 40, y); send('pointerup', x + 40, y);
+      const ends = /** @type {any[]} */ (pen.overlay()).filter((o) => o.cls === 'pen-handle').map((o) => o.p.x).sort((a, b) => a - b);
+      assert.deepEqual(ends, to === 'nothing' ? [620, 780] : [660, 740], to);
+      send('pointermove', x, y);
+      assert.equal(view.holding, false, `${to}: a hover after the release`);
+    } finally { dispose(); }
+  }
+});
+
+test('a drag that has ended leaves the other half\'s alone (issue #963)', () => {
+  const { s, send, at, node, dispose } = pressRig(), rect = { left: 900, top: 44 };
+  const input = /** @type {any} */ (Object.assign(new EventTarget(), { ownerDocument: document, setPointerCapture() {}, getBoundingClientRect: () => rect }));
+  const view = createView({ zoom: 0.5, tx: 100, ty: 500 }), other = createSelectTool({ session: s, view, input, requestRender() {} });
+  try {
+    const first = at(...node('n16'));
+    send('pointerdown', first.x, first.y, 2); send('pointermove', first.x + 20, first.y, 2);
+    s.canvas.setGlyph('v');
+    const v2 = findPoint(s.layer, 'n2').point, q = view.toScreen(v2.x, v2.y);
+    const finger = (/** @type {string} */ type, /** @type {number} */ dx) => input.dispatchEvent(Object.assign(new Event(type), { pointerId: 3, pointerType: 'touch', button: 0, buttons: 1, clientX: rect.left + q.x + dx, clientY: rect.top + q.y }));
+    finger('pointerdown', 0); finger('pointermove', 20);
+    assert.equal(findPoint(s.layer, 'n2').point.x, v2.x + 40, 'the second finger\'s drag is shown');
+    finger('pointerup', 20); send('pointerup', first.x + 20, first.y, 2);
+    assert.deepEqual([s.font.glyphs.v, s.font.glyphs.n].map((g, i) => findPoint(g.layers[s.state.master], ['n2', 'n16'][i]).point.x), [v2.x + 40, 330]);
+  } finally { other.dispose(); dispose(); }
 });
 
 test('a second finger ends the first one\'s drag, and what that showed goes with it (issue #963)', () => {

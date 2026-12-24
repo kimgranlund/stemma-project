@@ -7,6 +7,7 @@
 // need (the live outline, the ghost) is done once per frame.
 
 import { createView } from './view.js';
+import { editPlace, samePlace } from './editPlace.js';
 import { createStage, renderFrame } from './render.js';
 import { createSelectTool } from './selectTool.js';
 import { createPenTool } from './penTool.js';
@@ -87,9 +88,10 @@ export function createStageHalf({ name, svg, session, scene, focused, tool, clip
 }
 
 /**
- * Where the last press on the stage began: the scene its half showed, whether Split was on, and where the stage was on the
- * page. Once any of them changes while the press is held, the canvas under the drag has gone or moved, and a point read
- * against it would be somewhere else: a hidden stage says it is at (0, 0) (issue #958). The drag has then ended for good,
+ * Where the last press on the stage began: the scene its half showed, whether Split was on, the glyph and master being
+ * edited, and where the stage was on the page. Once any of them changes while the press is held, what is under the drag has
+ * gone or moved, and a point read against it would be somewhere else: a hidden stage says it is at (0, 0) (issue #958), and
+ * another glyph is not the one the press was on (issue #963). The drag has then ended for good,
  * whatever comes back. A stage that only grows or shrinks keeps its drawing in place, since a fit waits for the release
  * (refitHalf); turning Split on or off fits at once.
  *
@@ -99,13 +101,13 @@ export function createStageHalf({ name, svg, session, scene, focused, tool, clip
  */
 export function pressPlace({ input, svg, session, scene, held, signal }) {
   const shows = () => `${scene()}|${Boolean(session.state.split)}`;
-  let at = { shows: '', left: 0, top: 0, gone: false };
+  let at = { shows: '', edits: editPlace(session), left: 0, top: 0, gone: false };
   input.addEventListener('pointerdown', () => {
     const { left, top } = svg.getBoundingClientRect();
-    at = { shows: shows(), left, top, gone: false };
+    at = { shows: shows(), edits: editPlace(session), left, top, gone: false };
   }, { signal });
-  // Heard as it happens, so that a scene which comes and goes between two moves of the pointer counts.
-  signal.addEventListener('abort', session.subscribe(() => { if (shows() !== at.shows) at.gone = true; }), { once: true });
+  // Heard as it happens, so that a scene, glyph or master which comes and goes between two moves of the pointer counts.
+  signal.addEventListener('abort', session.subscribe(() => { if (shows() !== at.shows || !samePlace(editPlace(session), at.edits)) at.gone = true; }), { once: true });
   return {
     away(/** @type {{ left: number, top: number }} */ r) {
       // Under a pixel is no move: a layout may put the stage on a fraction of one.

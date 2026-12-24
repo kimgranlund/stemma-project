@@ -106,20 +106,18 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
 
   /**
    * Once another glyph, master or font is in view, the drag has ended for good (issue #963): it keeps the steps it had,
-   * for the release to write where it began, and only there are they shown. A marquee has nothing to keep.
+   * for the release to write where it began, and only there are they shown. A marquee has none.
    */
   function follow() {
     if (!drag || drag.kind === 'pan') return;
-    const here = samePlace(at, editPlace(session));
-    if (!here && !drag.left) {
-      drag.left = true;
-      ui.marquee = null;
-      ui.triangle = null;
-      if (drag.kind === 'marquee') { drag = null; requestRender(); return; }
-    }
-    if (!drag.left) return;
-    const shown = here ? drag.shown ?? null : null;
-    if ((session.state.preview?.data ?? null) !== shown) session.canvas.preview(shown);
+    const away = !samePlace(at, editPlace(session));
+    // Only when that changes: meanwhile the preview may be another half's, for a second finger there.
+    if (away === !!drag.away) return;
+    drag.away = away;
+    drag.left = true;
+    ui.marquee = null;
+    ui.triangle = null;
+    if (drag.shown) session.canvas.preview(away ? null : drag.shown);
   }
 
   function onPointerDown(e) {

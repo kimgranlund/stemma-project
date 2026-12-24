@@ -33,12 +33,14 @@ export function commitAt(session, at, steps, label) {
   const name = at.history === s.undoStack ? glyphNameOf(font, at.glyphId) : null;
   const glyph = name ? font.glyphs[name] : null;
   if (!layerInView(glyph, at.master)) return null;
-  const named = (/** @type {string[]} */ masters) => steps.flatMap((step) => masters.map((master) => ({ ...step, glyph: name, master })));
-  // All masters as the gesture has it: each source that can take the steps, where the scope "all" would refuse one that cannot.
-  const takes = (/** @type {string} */ master) => {
-    try { runStepsOnGlyph(session.registry, glyph, master, steps, { allMasters: false, env: { font } }); return true; } catch { return false; }
+  // All masters as the gesture has it: each source that can take the step, where the scope "all" would refuse one that cannot.
+  const takes = (/** @type {{ op: string, args: Record<string, any> }} */ step, /** @type {string} */ master) => {
+    try { runStepsOnGlyph(session.registry, glyph, master, [step], { allMasters: false, env: { font } }); return true; } catch { return false; }
   };
-  const masters = s.allMasters ? sourceTargets(glyph).filter(takes) : [];
-  const done = session.act('edit', { steps: named(masters.length ? masters : [at.master]), why: `${label}${s.allMasters ? ' (all masters)' : ''}` });
+  const named = steps.flatMap((step) => {
+    const masters = s.allMasters ? sourceTargets(glyph).filter((master) => takes(step, master)) : [];
+    return (masters.length ? masters : [at.master]).map((master) => ({ ...step, glyph: name, master }));
+  });
+  const done = session.act('edit', { steps: named, why: `${label}${s.allMasters ? ' (all masters)' : ''}` });
   return { warnings: done.warnings.map((/** @type {string} */ message) => ({ message })) };
 }
