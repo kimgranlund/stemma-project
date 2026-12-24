@@ -203,8 +203,8 @@ test('a UFO outside the folder of its designspace, or spelled another way, is no
   await cp(join(FIXTURES, 'external'), join(at, 'ds'), { recursive: true });
   assert.equal((await triage(join(at, 'ds'))).opens, true);
   await writeFile(ds, own.replace('Ext-Bold.ufo', 'ext-bold.ufo'));
-  const [stop] = (await triage(join(at, 'ds'))).stops, sameToDisk = await lstat(join(at, 'ds/ext-bold.ufo')).then(() => true, () => false);
-  assert.match(stop.problem, sameToDisk ? /written another way: ds\/Ext-Bold\.ufo$/ : /missing/); // a disk that tells the cases apart has no such file
+  const [stop] = (await triage(join(at, 'ds'))).stops;
+  assert.match(stop.problem, /written another way: ds\/Ext-Bold\.ufo$/); // also on a disk that tells the cases apart
 });
 
 test('in a project: UFOs outside the folder of the designspace, whatever stemma.json says of it', async () => {
@@ -242,7 +242,8 @@ test('a UFO is there when its metainfo.plist is, whatever its folder is called; 
     await rename(join(at, name), bold);
   }
   await listed('Ext-Bo\u0308ld.ufo'); await rename(bold, join(at, 'ds/Ext-B\u00f6ld.ufo'));
-  if ((await readdir(join(at, 'ds'))).includes('Ext-B\u00f6ld.ufo')) { const [s] = (await look(at)).stops; assert.match(s.problem, /looks the same|missing/); if (/same/.test(s.problem)) assert.match(s.fix, /^Copy its name/); }
+  const [alike] = (await look(at)).stops;
+  assert.match(alike.problem, /looks the same/); assert.match(alike.fix, /^Copy its name/);
   await rm(join(at, 'ds/Ext-B\u00f6ld.ufo'), { recursive: true });
   for (const name of ['Ext-Bold.ufo', 'EXT-bold.ufo']) { // the name given, and another spelling of it
     await listed('Ext-Bold.ufo');
@@ -269,11 +270,9 @@ test('a link on the way to a UFO, or a folder called cache, is what is named, no
   await fresh(); await moved('cache'); await writeFile(ds, own.replaceAll('filename="', 'filename="cache/'));
   assert.deepEqual((await said()).map(([, problem, fix]) => [problem, fix]), Array(2).fill(['is there, but in a folder called cache, which Stemma does not read', 'Move the UFO into a folder with another name']));
   // Another spelling of a link on the way: the link is named, and nothing behind it is looked at.
-  if (await lstat(join(at, 'CACHE')).then(() => true, () => false)) {
-    await rename(join(at, 'cache'), join(tmp, 'elsewhere')); await symlink(join(tmp, 'elsewhere'), join(at, 'Masters')); await writeFile(ds, own.replaceAll('filename="', 'filename="masters/'));
-    assert.deepEqual(await said(), [['D/Masters', 'is a link, and Stemma does not follow links', 'Put the folder itself there']]);
-    await rm(join(at, 'Masters')); await rename(join(tmp, 'elsewhere'), join(at, 'cache')); await writeFile(ds, own.replaceAll('filename="', 'filename="cache/'));
-  }
+  await rename(join(at, 'cache'), join(tmp, 'elsewhere')); await symlink(join(tmp, 'elsewhere'), join(at, 'Masters')); await writeFile(ds, own.replaceAll('filename="', 'filename="masters/'));
+  assert.deepEqual(await said(), [['D/Masters', 'is a link, and Stemma does not follow links', 'Put the folder itself there']]);
+  await rm(join(at, 'Masters')); await rename(join(tmp, 'elsewhere'), join(at, 'cache')); await writeFile(ds, own.replaceAll('filename="', 'filename="cache/'));
   await rm(join(at, 'cache/Ext-Bold.ufo'), { recursive: true });
   assert.deepEqual((await said()).map(([, problem]) => /missing/.test(problem)).sort(), [false, true]);
 });
