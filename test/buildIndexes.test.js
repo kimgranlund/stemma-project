@@ -20,7 +20,7 @@ const STUB = '# Claude Code\n\n@AGENTS.md\n';
 function fixture(agentsTail, claude = STUB) {
   const root = mkdtempSync(join(tmpdir(), 'stemma-indexes-'));
   mkdirSync(join(root, 'src', 'core'), { recursive: true });
-  for (const f of ['bin', 'docs', 'evals', 'gateway', 'scripts', 'test']) mkdirSync(join(root, f));
+  for (const f of ['bin', 'design-system', 'docs', 'evals', 'gateway', 'scripts', 'test']) mkdirSync(join(root, f));
   mkdirSync(join(root, '.claude', 'rules'), { recursive: true });
   writeFileSync(join(root, '.claude', 'rules', 'entry-files.md'), '# Entry files\n');
   writeFileSync(join(root, '.claude', 'rules', 'ui.md'), '---\npaths:\n  - "src/ui/**"\n  - "index.html"\n---\n\n# UI\n');
