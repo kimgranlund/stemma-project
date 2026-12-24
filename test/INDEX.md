@@ -221,6 +221,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `variable-features.test.js` | Variable features (issue #233): Glyphs' condition, #ifdef VARIABLE and variable positions, converted as glyphsLib 6.17.2 converts them, and feaLib's conditionset, variation blocks … |
 | `variable-fonts.test.js` | Every variable font a designspace describes (issue #236): a <variable-fonts> element, as in Mutator Sans (LettError/mutatorSans), and one font per value of a discrete axis, each … |
 | `variation.test.js` | The VariationModel port against fontTools 4.69.1's own results (test/fixtures/variation, made by running fontTools). |
+| `version.test.js` | The version has one home for the app (src/core/version.js), and package.json, its lock and the release notes agree with it. |
 | `view.test.js` | The view tool (src/agent/viewTools.js): the agent and the CLI change what the canvas and the page show, the same calls a click makes, recorded in the script and never an undo step. |
 | `viewState.test.js` | The view state bridge (src/ui/viewState.js): the session stays synchronous and the source of truth; signals follow it one way, and effects rerun only for the roots they read. |
 | `vocab.test.js` | Tests `src/vocab/index.js`, `src/agent/session.js`. |

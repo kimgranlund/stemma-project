@@ -33,6 +33,7 @@ import { mergeQueues } from '../vocab/queue.js';
 import { settingsOf } from '../core/model.js';
 import { join, dirname, basename, normalize, relative, safeName, sameBytes, toText, toBytes } from '../formats/filePaths.js';
 import { ensureGlyphIds, ulid } from '../core/ids.js';
+import { VERSION } from '../core/version.js';
 import { storedId, codeName, mapTreatmentKeys } from './storedIds.js';
 import { fileError, readOf } from './fileFaults.js';
 import { escapeAttr } from '../formats/xml.js';
@@ -48,7 +49,7 @@ import { shortPaths } from '../core/shortPaths.js';
 export const FORMAT = 'stemma-project';
 // 2.0 (12 December 2026): treatment types and anatomy tags are stored as scheme:kebab ids (storedIds.js).
 export const FORMAT_VERSION = '2.0';
-export const APP_VERSION = 'Stemma 0.1.0';
+export const APP_VERSION = `Stemma ${VERSION}`;
 const TMP = '.stemma-tmp';
 const DAY = 86400000;
 
