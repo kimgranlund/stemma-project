@@ -249,7 +249,7 @@ export function commandsPage() {
   return {
     commands,
     whose: "A command with no note is anyone's. Each caller still gets what the caller policy allows it: a large edit or an export by the agent waits as a proposal, and a web page writes no font file. A designer's step is refused to the agent, an MCP client and a web page; name the line and ask the designer to run it.",
-    more: 'describe(<command>) gives its flags. find … | apply … | check -- why joins commands into one line and one undo step. Quote a name or a text that holds spaces or symbols, as in metrics "o wide" --master Bold; what stands in quotes is never read as an option.',
+    more: 'describe(<command>) gives its flags. | passes what one command found on to the next, as in find … | apply … | check -- why, which is one undo step. A line holds one edit: run each further edit in a line of its own. Quote a name or a text that holds spaces or symbols, as in metrics "o wide" --master Bold; what stands in quotes is never read as an option.',
   };
 }
 

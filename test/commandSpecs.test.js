@@ -57,6 +57,9 @@ test('describe("commands") lists every command once, with what it does and whose
   }
   assert.equal(s.words.open().length, words, 'commands is no unknown word');
   assert.ok(JSON.stringify(page).length <= MAX_RESULT_CHARS * 0.85, `${JSON.stringify(page).length} characters`);
+  // The page once said that | joins commands, and the model joined two edits with it (the paid run of 24 December 2026).
+  assert.match(page.more, /A line holds one edit: run each further edit in a line of its own\./);
+  await assert.rejects(runCommand(s, 'draw n | draw o'), /One edit per pipeline/);
   assert.deepEqual(await runCommand(s, 'man commands'), page);
 });
 
