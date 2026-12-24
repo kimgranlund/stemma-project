@@ -39,7 +39,7 @@ export const SHORTCUTS = [
     ['Move', 'A slice at the pointer'], ['Option', 'A vertical slice'], ['Click', 'Pin the slice'],
   ] },
   { title: 'Paths and clipboard', rows: [
-    ['Cmd-C', 'Copy selected segments (whole paths stay closed)'],
+    ['Cmd-C', 'Copy selected segments and anchors (whole paths stay closed)'],
     ['Cmd-V', 'Paste them in every master'],
     ['Cmd-Shift-O', 'Propose a union of the selected whole paths'],
     ['Cmd-Z', 'Undo'],

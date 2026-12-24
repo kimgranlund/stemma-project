@@ -10,7 +10,7 @@ import { findPoint, segmentsOf, segmentById, segmentCubic, segIdFor, layerInView
 import { handleOwner } from '../ops/util.js';
 import { editPlace, samePlace, commitAt, onStepBack } from './editPlace.js';
 import { hitTest, pointsInRect, pointsInPolygon, hitTreatment, hitAnchor, hitComponent } from './hittest.js';
-import { runsAsSteps } from '../core/runs.js';
+import { runsAsSteps, stepsInto } from '../core/runs.js';
 import { editingInView } from '../core/scenes.js';
 import { selectedClosedPaths, cornerAction, nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from './selectionActions.js';
 import { canvasKey, yieldsToControl, inPageText, onKeyboardControl, ALT_NAME } from './keymap.js';
@@ -473,27 +473,38 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (editingInView(session.state)) onStatus?.(status); else tell(text, { ms: TOLD_MS });
   }
 
-  /** Cmd-C: the selected runs, read in every master, as addPath steps. Nothing changes. */
+  /** The anchors among steps, as words: "the anchor top", "the anchors top and bottom"; '' for none. @param {{ op: string, args: any }[]} steps */
+  function anchorWords(steps) {
+    const names = steps.filter((st) => st.op === 'addAnchor').map((st) => st.args.name);
+    return names.length ? `the anchor${names.length > 1 ? 's' : ''} ${names.join(' and ')}` : '';
+  }
+
+  /** Cmd-C: the selected runs and anchors, read in every master and intermediate layer, as steps. Nothing changes. What is selected and not copied is said. */
   function copy() {
     const r = runsAsSteps(session.font, session.glyph, sel());
     if ('error' in r) { say({ error: `Copy: ${r.error}` }, `Copy from ${session.state.glyph}: ${r.error}`); return; }
     clipboard.copied = { steps: r.steps, from: session.state.glyph };
-    const closed = r.steps.filter((st) => st.args.closed).length;
-    say({ error: `Copied ${r.steps.length} ${r.steps.length > 1 ? 'runs' : 'run'} from ${session.state.glyph} (${closed} closed, ${r.steps.length - closed} open)` });
+    const runs = r.steps.filter((st) => st.op === 'addPath'), closed = runs.filter((st) => st.args.closed).length, components = selectedComponents().length;
+    const what = [runs.length ? `${runs.length} ${runs.length > 1 ? 'runs' : 'run'}` : '', anchorWords(r.steps)].filter(Boolean).join(' and ');
+    const not = components ? `; the selected component${components > 1 ? 's were' : ' was'} not copied` : '';
+    say({ error: `Copied ${what} from ${session.state.glyph}${runs.length ? ` (${closed} closed, ${runs.length - closed} open)` : ''}${not}` });
   }
 
-  /** Cmd-V: the copied runs as new paths with fresh ids, in every master, as one undo step; the paste is selected. */
+  /** Cmd-V: the copied runs and anchors with fresh ids, in every master, as one undo step; the paste is selected. */
   function paste() {
-    const before = new Set(layer().paths.map((p) => p.id));
+    const before = new Set([...layer().paths, ...(layer().anchors ?? [])].map((x) => x.id));
     // Counted in every master: one added since the copy gets no path, though the others do.
     const counts = () => Object.values(session.glyph.layers).map((/** @type {any} */ l) => l.paths.length), had = counts();
     try {
-      const r = session.canvas.commitSteps(clipboard.copied.steps, `Paste from ${clipboard.copied.from}`);
+      const { steps, left } = stepsInto(session.font, session.glyph, clipboard.copied.steps);
+      if (!steps.length) throw new Error(`nothing was pasted: ${left.join('; ')}`);
+      const r = session.canvas.commitSteps(steps, `Paste from ${clipboard.copied.from}`);
       const added = layer().paths.filter((p) => !before.has(p.id));
-      session.canvas.setSelection(added.flatMap((p) => p.points.map((q) => q.id)));
+      session.canvas.setSelection([...added.flatMap((p) => p.points.map((q) => q.id)), ...(layer().anchors ?? []).flatMap((a) => (before.has(a.id) ? [] : [a.id]))]);
       const n = Math.max(added.length, ...counts().map((c, i) => c - had[i]));
-      const done = `Pasted ${n} ${n > 1 ? 'paths' : 'path'} into ${session.state.glyph}`, warnings = r.warnings ?? [];
-      say(warnings.length ? { warnings } : { error: done }, [done, ...warnings.map((/** @type {any} */ w) => w.message)].join(' · '));
+      const what = [n ? `${n} ${n > 1 ? 'paths' : 'path'}` : '', anchorWords(steps)].filter(Boolean).join(' and ');
+      const done = [`Pasted ${what} into ${session.state.glyph}`, ...left].join('; '), warnings = r.warnings ?? [];
+      say(warnings.length ? { warnings: [...warnings, ...left.map((message) => ({ message }))] } : { error: done }, [done, ...warnings.map((/** @type {any} */ w) => w.message)].join(' · '));
     } catch (err) { say({ error: `Paste: ${err.message}` }, `Paste into ${session.state.glyph}: ${err.message.split('\n')[0]}`); }
   }
 
