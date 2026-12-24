@@ -111,15 +111,11 @@ export function runsAsSteps(font, glyph, selection, { dx = 0, dy = 0, view } = {
   }
   /**
    * One number where all agree, else one per master, and one for each intermediate layer that has another than its master.
-   * Masters that agree speak for one the glyph has no layer in, as a plain number does.
    * @param {(at: typeof first) => number} read @returns {number | Record<string, number>}
    */
   const each = (read) => {
-    const values = Object.fromEntries(per.map((at) => [at.target, read(at)])), own = per.map((at) => at.target);
-    const vals = own.filter((t) => t === masterOfTarget(t)).map((t) => values[t]), inter = own.filter((t) => t !== masterOfTarget(t) && values[t] !== values[masterOfTarget(t)]);
-    const agree = vals.every((v) => v === vals[0]);
-    if (agree && !inter.length) return vals[0];
-    return Object.fromEntries([...(agree ? font.masters.map((m) => [m.id, vals[0]]) : own.filter((t) => t === masterOfTarget(t)).map((t) => [t, values[t]])), ...inter.map((t) => [t, values[t]])]);
+    const values = Object.fromEntries(per.map((at) => [at.target, read(at)])), own = Object.keys(values).filter((t) => t === masterOfTarget(t) || values[t] !== values[masterOfTarget(t)]);
+    return own.every((t) => values[t] === values[own[0]]) ? values[own[0]] : Object.fromEntries(own.map((t) => [t, values[t]]));
   };
   /** @type {CopyStep[]} */
   const steps = first.runs.map((run, i) => ({
@@ -131,13 +127,25 @@ export function runsAsSteps(font, glyph, selection, { dx = 0, dy = 0, view } = {
   const seen = (view !== undefined && layerInView(glyph, view)) || first.layer;
   for (const name of new Set((seen.anchors ?? []).flatMap((a) => (a.id !== undefined && sel.has(a.id) ? [a.name] : [])))) {
     /** @param {typeof first} at */
-    const own = (at) => at.layer.anchors?.find((a) => a.name === name);
-    const without = per.find((at) => !own(at));
-    if (without) { left.push(`the anchor ${name} was not copied, as ${without.label} has none of that name`); continue; }
+    const all = (at) => (at.layer.anchors ?? []).filter((a) => a.name === name), own = (/** @type {typeof first} */ at) => all(at)[0];
+    const odd = per.find((at) => all(at).length !== 1);
+    if (!name) { left.push('an anchor with no name was not copied'); continue; }
+    if (odd) { left.push(`the anchor ${name} was not copied, as ${odd.label} has ${all(odd).length ? 'more than one' : 'none'} of that name`); continue; }
     steps.push({ op: 'addAnchor', args: { name, x: each((at) => /** @type {{ x: number }} */ (own(at)).x + dx), y: each((at) => /** @type {{ y: number }} */ (own(at)).y + dy) } });
   }
   if (!steps.length) return { error: left.join('; ') || 'nothing to copy: select whole paths, two or more neighbouring nodes, or anchors' };
   return { steps, left };
+}
+
+/**
+ * A copied x or y for the masters the font has now. Where those it was copied from agree, their number stands for every
+ * other master too, as a plain number does, so one added since the copy is drawn as well.
+ * @param {any} v @param {Font} font @returns {any}
+ */
+function forMasters(v, font) {
+  if (typeof v !== 'object') return v;
+  const vals = Object.entries(v).flatMap(([t, n]) => (t === masterOfTarget(t) ? [n] : []));
+  return vals.every((n) => n === vals[0]) ? { ...Object.fromEntries(font.masters.map((m) => [m.id, vals[0]])), ...v } : v;
 }
 
 /**
@@ -150,7 +158,11 @@ export function stepsInto(font, glyph, steps) {
   /** @type {string[]} */
   const left = [];
   const layers = [...Object.values(glyph.layers), ...Object.values(glyph.smartLayers ?? {}).flat(), ...Object.values(glyph.intermediates ?? {})];
-  const fit = steps.filter(({ op, args }) => {
+  /** @type {CopyStep[]} */
+  const whole = steps.map(({ op, args }) => ({
+    op, args: op === 'addPath' ? { ...args, points: args.points.map((/** @type {any[]} */ [x, y, type]) => [forMasters(x, font), forMasters(y, font), type]) } : { ...args, x: forMasters(args.x, font), y: forMasters(args.y, font) },
+  }));
+  const fit = whole.filter(({ op, args }) => {
     if (op !== 'addAnchor') return true;
     const taken = layers.some((l) => l.anchors?.some((a) => a.name === args.name));
     const bare = font.masters.find((m) => glyph.layers[m.id] && [args.x, args.y].some((v) => typeof v === 'object' && v[m.id] === undefined));
