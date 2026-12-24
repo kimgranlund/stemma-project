@@ -129,7 +129,7 @@ None of the 51,237 `.glif` files of format 1 in these and four sets of test data
 
   3,000 dictionaries with 60 gone take 0.1 s, and 65,535 in quite another order 2.5 to 3.5 s.
 - **Later syncs:** a sync reads and hashes every file on both sides. With 6,000 originals it took 3.4 to 5.3 s, and 1.8 to 2.5 s without. So a kept file whose name and size are right is taken as there, unread, which took 0.04 s. Its name is its digest, nothing rewrites it, and a half-written one is shorter. Damage of the same size shows when `triage` opens it. Records, `emptied.json` and `.gitignore` can change at the same size, so they are read. The store also drops their bytes from its memory after a save.
-- **An import** compares in a request of its own, after the open's other reads.
+- **An import** compares in a request of its own, after the open's other reads. With a comment in every glyph of 3,000 that request took 0.5 to 0.6 s in Node, up to 1.1 s when the Mac was busy, and for a Glyphs file or a compiled font 1 to 2 ms (23 December 2026).
 
 ## Where in the save
 
@@ -149,13 +149,13 @@ None of the 51,237 `.glif` files of format 1 in these and four sets of test data
 originals/
   .gitignore               one line: *
   <sha-256>.glif           the file as it was, with its own ending
-  <ulid>.json              one record for each save that lost something
+  <ulid>.json              one record for each save that lost something, and one for an import
   emptied.json             the ids of the records that were emptied
 ```
 
 - **Git:** the folder ignores itself, `.gitignore` included (tried). That file is written whenever it is absent or is not `*`.
 - **A record** holds `version`, `id`, `t`, and:
-  - `from`: the name and SHA-256 of a Glyphs file or a compiled font that was brought in, or null.
+  - `from`: the name and SHA-256 of a Glyphs file or a compiled font that was brought in, or null. The name has no path. A `.glyphspackage` is a folder, so its SHA-256 is null.
   - `files`: `file`, `sha256`, `kept`, and `lost`, the first three items lost and how many more. `kept` is false for an import, where the person has the file. When the comparison failed, `lost` is null, and every replaced file is there.
   - `places`: those of this open's problems that are `altered`, whatever their kind, since a skill's `left-out` tag is lost by no save; and one of a new kind, `dropped`, for each file with a lost item that none of them explains. Its old text is the file's SHA-256, so a second loss has another id.
   - `settled`: ids, each settled or reopened at a time, as below.
@@ -195,17 +195,26 @@ originals/
 1. **A designspace's source keeps its `name`** (Standard). Built 22 December 2026 (`docs/design/stemma-project-folder.md`, Decisions). Waits for nothing. Tests: both fixtures come back with it, a renamed master, a new one.
 2. **The comparison, on its own** (Deep). Built: `src/store/lostItems.js`, which also says which loss a place explains, and which nothing calls yet, and the option of `parseXML`. Tests: each row of the content table, both ways; no file of the fixtures is kept; UFOs from other tools, with the count in the PR.
    - **`dropped`** joins the kinds of problem in `src/core/` in a small PR of its own (X9), before 3. Built.
-3. **The store keeps originals** (Deep: a format). Built: `src/store/originals.js`, called by `saveProject`. The folder, the record, `emptied.json`, the notice, the order in both kinds of folder, `save --as`, the zip's line, the UFO export and `findSources`; `docs/design/stemma-project-folder.md` gets the layout. An import compares nothing and writes no record until 5. Waits for 2. What a deleted folder loses is 4's. Tests:
+3. **The store keeps originals** (Deep: a format). Built: `src/store/originals.js`, called by `saveProject`. The folder, the record, `emptied.json`, the notice, the order in both kinds of folder, `save --as`, the zip's line, the UFO export and `findSources`; `docs/design/stemma-project-folder.md` gets the layout. Waits for 2. What a deleted folder loses is 4's. Tests:
    - The kept bytes are identical for each kind of file, through a save, a checkpoint, an export and an MCP client, also for a file that a later save is the first to replace.
    - An edit is not taken for a loss, and a mend does not hide one. A second save and a second tab add nothing. The held font and the one read again agree.
    - A stop at every step of the batch, and at every write to a folder, with the sources in `sources/`, in `Masters/` and beside `stemma.json`.
    - A UFO export holds no original. Budgets for 3,000 glyphs, by Stemma and by another tool.
 4. **Folders, the rest** (Deep), right after 3. Built: `src/store/originalsJoin.js`, called by `syncToLinked` and by an import. A sync that reads no kept file twice, a sync that joins the two folders, the two paths that lost a deleted folder, and a file that has the folder's name. What a list names is not brought back; taking it out of the other copy, and saying how many an older zip did not bring back, come with 6. Waits for 3. Tests: each of them, in the app and in the binary.
-5. **An import's record** (Standard). Waits for 3. Tests: a UFO, a Glyphs file and a compiled font each give one, none holds a copy, and neither the open nor its reads are slower.
+5. **An import's record** (Standard). Built: `importRecord` in `src/store/originals.js`, asked for by the store's `recordImport`. Waits for 3. Tests: a UFO, a Glyphs file and a compiled font each give one, none holds a copy, and neither the open nor its reads are slower.
 6. **`triage empty`** comes with step 3 of `docs/design/triage.md` (Standard). Tests: only the person may, in the store and in both folders; an emptying in the binary, and one in the app, both stay emptied after the other syncs; one in the app leaves a record that only the folder has, and its file, though the app's record named the same file; each rule of settling.
 
 ## Decisions
 
+- **2026-12-23. An import's record, as it was built** (step 5). Where the plan was silent, the choice is the smaller one.
+  - **When there is one:** for every Glyphs file, package and compiled font, since `from` is the only place that says where the project came from. For UFOs only when a file lost something or the open changed something: a record with neither would say nothing.
+  - **What it says of UFOs:** each of the person's files that the import wrote another way or left out, and that lost something, by its path in the project, with the digest of the person's file. A file that is not under the folder of the designspace is not brought in, as before, and the record does not name it.
+  - **A project that is opened,** from a folder, a linked folder or a zip, is no import. Its first save compares and records.
+  - **When it is written:** the file service asks for it when the open has made its last read, and does not wait. A save of the project writes it first if it is not there yet, so a folder made with `--from` has it. If it cannot be written, the font opens and saves all the same, and the next save tries again. If the page is closed before, there is none.
+  - **One that another open overtook** is still a project in the browser, so it has its record. One that was deleted, or whose files were not written, has none.
+  - **It names no kept file.** A join passes over its files when it asks which kept files a record still needs. A build from before this counts them, so at worst it brings back a copy whose own record was emptied.
+  - **The open is no slower:** both builds in one Node process, turn about, 12 runs of each for 3,000 glyphs in two masters on a busy Mac. Bringing in UFOs took 927 ms before and 887 ms after (medians), a Glyphs file 1,170 and 1,128 ms, and a compiled font 213 and 214 ms. Reading the files after it took 4 to 11 ms with both. The budget test holds that nothing is compared by then, with limits several times what this Mac takes.
+  - **The save token stays as it is,** as when a sync takes something in. The store adds the record to its own listing, so the first save after a compiled font still lists nothing.
 - **2026-12-23. A file called `originals` stops a save that has something to keep, before it writes.** In a linked folder, that is. The message names the file and says to rename or move it. A second place would have to be known to the zip, the copy, git's line, the emptying and every reader, for a name that is hardly ever taken. A save with nothing to keep goes ahead. The copy of a linked folder leaves the file out and the open says so: with the file in the copy, renaming it on disk would not have helped. The app's own save then lands, and its sync writes nothing to the folder while a source with a copy to be kept would be replaced there. A project from a zip has the file as `originals-1`, or the next free number, and the open says that too. A project that is in the browser already, where nobody can rename a file, gets the same from the first save that has something to keep, and that save says so. When that project is linked to a folder that has the same file, the folder gets no second one. The name counts in any case, since many disks take `Originals` for the same.
 - **2026-12-23. A sync looks at a kept file's stamp, and reads it only when that is another.** The stamp is its size and its last change (in the binary also its inode, and the change time, which a kept date does not hide). It is noted at the end of a sync that found the bytes whole, so a sync that stops notes none, and an open starts with none. The app cannot see other bytes of the same size under the same date. So a kept file whose source is about to be replaced is read whatever its note says. For 3,000 kept files Chromium 160 took about 0.15 s for the stamps and 0.31 to 0.35 s to read and hash them.
 - **2026-12-23. How copies are joined.** Nothing yet takes an original out of a copy. A write into the store goes under another name first, and a part of a file is never passed on.

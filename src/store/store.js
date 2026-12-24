@@ -29,7 +29,7 @@ import { ulid } from '../core/ids.js';
 import { createImporter } from './storeImport.js';
 import { zipProject, buildExportFile, compareSavedSample } from './storeExport.js';
 import { syncToLinked } from './storeLinked.js';
-import { isOriginals, openedState } from './originals.js';
+import { importRecord, isOriginals, openedState, writeImportRecord } from './originals.js';
 
 /**
  * Requests the store worker runs while a failed import copy still fails to write (retryCopy): the
@@ -87,7 +87,28 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
    * again whole and forgotten (request), so what the import save wrote is what is on disk.
    */
   /** @param {any} r */
-  const imported = ({ known = null, ...r }) => (markOpening(r.projectId, r.font), { ...r, base: keep(r.projectId, r.font, known ?? savedState()) });
+  const imported = ({ known = null, brought = null, ...r }) => {
+    markOpening(r.projectId, r.font);
+    if (brought) toRecord.set(r.projectId, { brought, root: r.font.project.dir, writing: null });
+    return { ...r, base: keep(r.projectId, r.font, known ?? savedState()) };
+  };
+  /**
+   * What an import has read, until its record is written (originals.js, importRecord): the open does not wait for it.
+   * @type {Map<string, { brought: import('./originals.js').Brought, root: string, writing: Promise<void> | null }>}
+   */
+  const toRecord = new Map();
+  /** Write a project's import record, when it is still to be written; one that fails is tried again by the next save. @param {string} id @returns {Promise<void>} */
+  async function recordImport(id) {
+    const waiting = toRecord.get(id);
+    if (!waiting) return;
+    waiting.writing ??= (async () => {
+      const record = await importRecord(waiting.brought, onSlowKeep);
+      const paths = record ? await holding(id, () => (toRecord.has(id) ? writeImportRecord(projectFS(id), waiting.root, record) : [])) : [];
+      if (held?.id === id) for (const p of paths) held.known.listing?.add(p); // no other save has made these, so the listing stays true
+      toRecord.delete(id);
+    })().finally(() => { waiting.writing = null; });
+    return waiting.writing;
+  }
   const lockName = (id) => `${lockPrefix}:${id}`;
 
   /** Run fn holding the lock on a project folder (or on 'trash'). The locks are not re-entrant: never nest the same name. */
@@ -242,6 +263,8 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
         id = ulid();
         font = { ...font, project: { ...(font.project ?? {}), dir: null, manifest: { ...(font.project?.manifest ?? {}), id } } };
       }
+      // An import's record comes before its first save, so that a linked folder gets it with that one. A save does not fail for it.
+      await recordImport(id).catch(() => {});
       const known = remember ? (held?.id === id ? held.known : savedState()) : null;
       if (full && known) { known.disk = null; known.listing = null; }
       // The masters' folders by the saves this store has made of the project, one that failed late or has not been
@@ -338,6 +361,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       importer.dropUnwritten(projectId);
       if (held?.id === projectId) held = null;
       opens.delete(projectId);
+      toRecord.delete(projectId);
       if (permanently) {
         await holding(projectId, () => rootFS.removeTree(`projects/${projectId}`));
         return { removed: projectId };
@@ -412,6 +436,9 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     async compareSample({ projectId, text, bytes, targetId = null, active = null }) { return compareSavedSample(projectFS(projectId), { text, bytes, targetId, active }); },
 
     async importFiles(req) { return imported(await importer.importFiles(req)); },
+
+    /** Write the record of an import into its originals/ (originals.js), asked once its font is open; nothing for any other open. @param {{ projectId: string }} req */
+    async recordImport({ projectId }) { await recordImport(projectId); },
 
     /** Sync the project to its linked folder on disk (storeLinked.js, syncToLinked); the next save then compares every file. */
     async syncLinked({ projectId, linkedFS }) {

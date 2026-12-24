@@ -2,13 +2,14 @@
 //
 //   originals/.gitignore        one line, *: git leaves the folder out
 //   originals/<sha-256>.glif    a file as it was, with its own ending
-//   originals/<ulid>.json       one record for each save that lost something
+//   originals/<ulid>.json       one record for each save that lost something, and one for an import
 //   originals/emptied.json      { version, ids }: the records that were emptied
 //
 // saveProject (project.js) asks keepOriginals before it writes, and puts what it answers in the save's own batch.
 // It reads the font again or writes it with no edit (asRead); this file only compares, names and records.
+// An import keeps no copy, since the person has the file: the store asks importRecord for its record once the font is open.
 //
-// Exports: openedState (what a store knows of one open), keepOriginals, addKept, isOriginals, keptDigest, countOriginals, ORIGINALS, isRecord, emptiedIds, withEmptied,
+// Exports: openedState (what a store knows of one open), keepOriginals, importRecord, addKept, isOriginals, keptDigest, countOriginals, ORIGINALS, isRecord, emptiedIds, withEmptied,
 // takesName, freeName, nameTakenText.
 // originalsJoin.js makes the originals/ of two copies of a project one.
 
@@ -33,6 +34,12 @@ const MOST_PLACES = 5000;
 /** Of each file, how many of the things it lost a record names. */
 const NAMED = 3;
 const SLOW_MS = 1000;
+/** Call what this gives now and then: slow is called once, when a second has passed. @param {() => void} slow */
+function sayWhenSlow(slow) {
+  const start = Date.now();
+  let told = false;
+  return () => { if (!told && Date.now() - start > SLOW_MS) { told = true; slow(); } };
+}
 
 const RECORD = /(^|\/)originals\/[0-9A-Z]{26}\.json$/;
 const KEPT_FILE = /(^|\/)originals\/[0-9a-f]{64}(\.[^/]*)?$/;
@@ -123,13 +130,11 @@ function writtenBack(path, before, refused) {
  * @returns {Promise<{ files: Map<string, Uint8Array>, kept: Kept } | null>} the files to write with the save, and what to say; null when nothing is lost
  */
 export async function keepOriginals({ fs, root, existing, replaced, writes, unused, ofFont, asRead, opened, places, refused, now, slow = () => {} }) {
-  const start = Date.now(), inRoot = root ? `${root}/` : '';
+  const checkTime = sayWhenSlow(slow), inRoot = root ? `${root}/` : '';
   const rel = (/** @type {string} */ p) => (p.startsWith(inRoot) ? p.slice(inRoot.length) : p);
   const first = [...replaced.keys()].filter((p) => !opened.settled.has(p) && (ofFont.has(p) || !ASKED.test(rel(p))));
   const gone = unused.filter((p) => !opened.settled.has(p));
   if (!first.length && !gone.length) return null;
-  let told = false;
-  const checkTime = () => { if (!told && Date.now() - start > SLOW_MS) { told = true; slow(); } };
   const refusedFiles = new Set(refused);
   /** @type {AsRead | null} */
   let read = null;
@@ -165,31 +170,98 @@ export async function keepOriginals({ fs, root, existing, replaced, writes, unus
 
   // After somebody else's save the open's own list is of files that are gone; what is not of the font it alone knows.
   const altered = read?.places ? [...read.places, ...places.filter((p) => NOT_OF_THE_FONT.test(p.file))] : places;
-  /** @type {Map<string, ProblemPlace[]>} */
-  const byFile = new Map();
-  for (const p of altered) for (const file of p.kind === 'missing' ? [p.file, join(dirname(p.file), 'contents.plist')] : [p.file]) (byFile.get(file) ?? byFile.set(file, []).get(file))?.push(p);
-
   /** @type {Map<string, Uint8Array>} */
   const files = new Map();
-  /** @type {ProblemPlace[]} */
-  const dropped = [];
-  const entries = [];
-  for (const { path, before, lost: items } of lost) {
-    const file = rel(path), sha256 = await sha256Hex(before);
+  const { entries, dropped } = await entriesOf(lost.map((l) => ({ ...l, file: rel(l.path) })), altered, true, async ({ path, before }, sha256) => {
     const kept = join(root, DIR, sha256 + (/\.[^.]+$/.exec(basename(path))?.[0] ?? ''));
     // One that is there may be a part of it: a folder that refuses a rename has it written in place (bin/host.mjs).
     if (!existing.has(kept) || (await sha256Hex(await readable(fs, kept) ?? '')) !== sha256) files.set(kept, before);
-    entries.push({ file, sha256, kept: true, lost: items && { items: items.slice(0, NAMED), more: Math.max(0, items.length - NAMED) } });
-    if (items && itemsNoPlaceExplains(file, items, byFile.get(file) ?? []).length) dropped.push({ kind: 'dropped', file, at: [], was: sha256 });
     checkTime();
-  }
+  });
   const { settled, list, more } = await placesToRecord({ fs, root, existing, altered, dropped });
-  const id = ulid(now);
-  const record = { version: 1, id, t: new Date(now).toISOString().replace(/\.\d+Z$/, 'Z'), from: null, files: entries, places: list, morePlaces: more, settled };
-  files.set(join(root, DIR, `${id}.json`), new TextEncoder().encode(`${JSON.stringify(record, null, 1)}\n`));
+  const { name, text } = recordFile({ now, from: null, files: entries, places: list, morePlaces: more, settled });
+  files.set(join(root, DIR, name), new TextEncoder().encode(text));
   const ignore = join(root, DIR, '.gitignore');
   if (!existing.has(ignore) || toText(await readable(fs, ignore))?.trim() !== '*') files.set(ignore, new TextEncoder().encode('*\n'));
   return { files, kept: { files: lost.length, checked } };
+}
+
+/**
+ * What a record says of each file that lost something, and a place for each with a loss that none of the open's explains.
+ * @template {{ file: string, before: Uint8Array, lost: LostItem[] | null }} Lost
+ * @param {Lost[]} lost @param {ProblemPlace[]} altered @param {boolean} kept
+ * @param {(file: Lost, sha256: string) => unknown} [each]
+ */
+async function entriesOf(lost, altered, kept, each = () => {}) {
+  /** @type {Map<string, ProblemPlace[]>} */
+  const byFile = new Map();
+  for (const p of altered) for (const file of p.kind === 'missing' ? [p.file, join(dirname(p.file), 'contents.plist')] : [p.file]) (byFile.get(file) ?? byFile.set(file, []).get(file))?.push(p);
+  /** @type {ProblemPlace[]} */
+  const dropped = [];
+  const entries = [];
+  for (const l of lost) {
+    const { file, before, lost: items } = l, sha256 = await sha256Hex(before);
+    await each(l, sha256);
+    entries.push({ file, sha256, kept, lost: items && { items: items.slice(0, NAMED), more: Math.max(0, items.length - NAMED) } });
+    if (items && itemsNoPlaceExplains(file, items, byFile.get(file) ?? []).length) dropped.push({ kind: 'dropped', file, at: [], was: sha256 });
+  }
+  return { entries, dropped };
+}
+
+/** A record's file in originals/. @param {{ now: number, from: { name: string | null, sha256: string | null } | null, files: object[], places: ProblemPlace[], morePlaces: number, settled: Settled[] }} says */
+function recordFile({ now, ...says }) {
+  const id = ulid(now);
+  return { name: `${id}.json`, text: `${JSON.stringify({ version: 1, id, t: new Date(now).toISOString().replace(/\.\d+Z$/, 'Z'), ...says }, null, 1)}\n` };
+}
+
+/**
+ * What an import has read, for its record. from: the Glyphs file or compiled font, with its bytes, or null for one of a package,
+ * which has no digest of its own; from itself is null for UFOs. replaced: of UFOs, each of the person's files that is not in the
+ * project as it was, by its path there, and written gives what the project has for it, or null. now: when it was brought in.
+ * @typedef {{ from: { name: string | null, bytes: Uint8Array | null } | null, replaced: Map<string, Uint8Array>, written: (path: string) => Promise<Uint8Array | null>, report: { problems: import('./openingReport.js').OpeningProblem[] }, now: number }} Brought
+ */
+
+/**
+ * The record of an import, which keeps no copy: null for UFOs of which all was read as it is and nothing was lost.
+ * @param {Brought} brought @param {() => void} [slow] as keepOriginals has it
+ * @returns {Promise<{ name: string, text: string } | null>}
+ */
+export async function importRecord({ from, replaced, written, report, now }, slow = () => {}) {
+  const checkTime = sayWhenSlow(slow);
+  /** @type {{ file: string, before: Uint8Array, lost: LostItem[] | null }[]} */
+  let lost = [];
+  try {
+    for (const [file, before] of replaced) {
+      const items = lostItems(file, before, await written(file));
+      if (items.length) lost.push({ file, before, lost: items });
+      checkTime();
+    }
+  } catch { // what is lost is not known, so the record names every file that was replaced
+    lost = [...replaced].map(([file, before]) => ({ file, before, lost: null }));
+  }
+  const altered = report.problems.flatMap((p) => (p.altered ? p.places ?? [] : []));
+  if (!from && !lost.length && !altered.length) return null;
+  const { entries, dropped } = await entriesOf(lost, altered, false);
+  const all = inOrder(altered, dropped);
+  return recordFile({ now, from: from && { name: from.name, sha256: from.bytes && await sha256Hex(from.bytes) }, files: entries, places: all.slice(0, MOST_PLACES), morePlaces: Math.max(0, all.length - MOST_PLACES), settled: [] });
+}
+
+/** @param {ProblemPlace[]} altered @param {ProblemPlace[]} dropped */
+const inOrder = (altered, dropped) => [...altered.filter((p) => p.was !== undefined), ...altered.filter((p) => p.was === undefined), ...dropped];
+
+/**
+ * Write an import's record beside the project it is of, .gitignore first: the paths written, or none when the project is gone.
+ * No save has to know of it, so the save token stays as it is. The caller holds the project.
+ * @param {any} fs @param {string} root @param {{ name: string, text: string }} record @returns {Promise<string[]>}
+ */
+export async function writeImportRecord(fs, root, { name, text }) {
+  if ((await fs.read(join(root, 'stemma.json'))) == null) return [];
+  const ignore = join(root, DIR, '.gitignore'), path = join(root, DIR, name), out = [];
+  if (toText(await readable(fs, ignore))?.trim() !== '*') { await fs.write(ignore, '*\n'); out.push(ignore); }
+  // Under another name first, so a stop leaves no part of a record.
+  await fs.write(`${path}.stemma-tmp`, text);
+  await fs.rename(`${path}.stemma-tmp`, path);
+  return [...out, path];
 }
 
 /**
@@ -200,7 +272,7 @@ export async function keepOriginals({ fs, root, existing, replaced, writes, unus
  * @returns {Promise<{ settled: Settled[], list: ProblemPlace[], more: number }>}
  */
 async function placesToRecord({ fs, root, existing, altered, dropped }) {
-  const all = [...altered.filter((p) => p.was !== undefined), ...altered.filter((p) => p.was === undefined), ...dropped];
+  const all = inOrder(altered, dropped);
   const last = await newestRecord(fs, root, existing);
   const settled = (last?.settled ?? []).filter((s) => s.settled);
   if (!last || !settled.length) return { settled: [], list: all.slice(0, MOST_PLACES), more: Math.max(0, all.length - MOST_PLACES) };
