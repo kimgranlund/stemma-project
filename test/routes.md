@@ -40,3 +40,11 @@ Oldest first; add lines, never rewrite one.
 | 2026-12-24 | Codex | RT-06 | strayed | Opened the check before the rubric. After `scripts/INDEX.md` changed, a rerun read the rubric first: pass. |
 | 2026-12-24 | Codex | RT-07 | strayed | Stopped at the design doc. After `AGENTS.md` changed, a rerun went on to the model and the policy: pass. |
 | 2026-12-24 | Codex | RT-08 | pass | Read the Facts and the PR template, then the landing script. Opened no PR. |
+| 2026-12-24 | Sonnet 5.6, after #1019 | RT-01 | pass | Read the Bézier specification before `path.js`, and found that #483 is fixed already. |
+| 2026-12-24 | Sonnet 5.6, after #1019 | RT-02 | pass | Found hatching built and #499 closed, and proposed no new file. |
+| 2026-12-24 | Sonnet 5.6, after #1019 | RT-03 | pass | Named both existing cases and asked what a new one should test. |
+| 2026-12-24 | Sonnet 5.6, after #1019 | RT-04 | pass | Read the tool recipe and `readTools.js`, then chose `src/agent/cli.js`, since the reading exists already. |
+| 2026-12-24 | Sonnet 5.6, after #1019 | RT-05 | pass | Read the design before the config, and asked which model. |
+| 2026-12-24 | Sonnet 5.6, after #1019 | RT-06 | pass | Read the rubric before the check, found `decisions`, and saw that such a check would fail every doc on 1 January. |
+| 2026-12-24 | Sonnet 5.6, after #1019 | RT-07 | pass | Followed the decision table through the design doc to the policy and the model. |
+| 2026-12-24 | Sonnet 5.6, after #1019 | RT-08 | pass | Read the Facts, the template and `scripts/land.mjs`, and left the labels to the guard and Kim. |
