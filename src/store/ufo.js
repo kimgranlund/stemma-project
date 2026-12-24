@@ -167,11 +167,11 @@ function styleNameOf(m) {
  * wrote for a layer it has seen before (project.js, savedState). takenIn gives the lower-case file names a
  * folder holds that are not Stemma's to write over (glyphFiles.js); a new glyph file gets another name.
  * mayKeepName says whether a glyph's file may have the name it was read with. ufoDirs: each master's folder.
- * layerFolder gives the folder a UFO on disk lists for a layer; isFolderTaken says whether one is there that is not Stemma's.
+ * layerFolders gives the folders a UFO on disk lists for a layer's name; isFolderTaken says whether one is there that is not Stemma's.
  * @param {any} font @param {string} dir
- * @param {{ glif?: typeof writeGlif, takenIn?: (folder: string) => Iterable<string>, mayKeepName?: (folder: string, file: string) => boolean, ufoDirs?: Map<string, string>, layerFolder?: (ufo: string, name: string) => string | undefined, isFolderTaken?: (folder: string) => boolean }} [opts]
+ * @param {{ glif?: typeof writeGlif, takenIn?: (folder: string) => Iterable<string>, mayKeepName?: (folder: string, file: string) => boolean, ufoDirs?: Map<string, string>, layerFolders?: (ufo: string, name: string) => string[], isFolderTaken?: (folder: string) => boolean }} [opts]
  */
-export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], mayKeepName = () => true, ufoDirs = ufoDirsOf(font), layerFolder = () => undefined, isFolderTaken = () => false } = {}) {
+export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], mayKeepName = () => true, ufoDirs = ufoDirsOf(font), layerFolders = () => [], isFolderTaken = () => false } = {}) {
   const files = new Map();
   const family = safeName(font.familyName, 'Font');
   const dsFile = font.designspace?.file ?? `${family}.designspace`;
@@ -198,11 +198,13 @@ export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], 
     for (const n of order) smartCount = Math.max(smartCount, font.glyphs[n].smartLayers?.[m.id]?.length ?? 0);
     const smartLayers = Array.from({ length: smartCount }, (_, i) => [`${SMART_LAYER}${i + 1}`, `glyphs.${SMART_LAYER}${i + 1}`]);
     const ims = (font.designspace?.intermediates ?? []).filter((im) => im.master === m.id);
-    const usedFolders = new Set([...smartLayers, ...(m.ufo?.layers ?? [])].map(([, f]) => f.toLowerCase()));
+    // glyphs is the master's own: a layer that has the name of the default layer is another one.
+    const usedFolders = new Set(['glyphs', ...[...smartLayers, ...(m.ufo?.layers ?? [])].map(([, f]) => f.toLowerCase())]);
     // A layer keeps the folder it was read from or last saved to; the others then take one that is free (#935). Without case, as some disks compare names.
     const folders = new Map();
-    for (const [im, own] of [...ims.map((im) => [im, im.layer]), ...ims.map((im) => [im, im.layer ?? layerFolder(ufo, im.name)])]) {
-      if (own == null || folders.has(im) || usedFolders.has(own.toLowerCase())) continue;
+    for (const im of [...ims.filter((im) => im.layer != null), ...ims.filter((im) => im.layer == null)]) {
+      const own = (im.layer != null ? [im.layer] : layerFolders(ufo, im.name)).find((/** @type {string} */ f) => !usedFolders.has(f.toLowerCase()));
+      if (own === undefined) continue;
       usedFolders.add(own.toLowerCase());
       folders.set(im, own);
     }
@@ -663,7 +665,8 @@ function* readUFO(tree, ufo, report, parsed, styleName) {
   /** A plist through a reader that takes out what is of another type than it needs, which is said; undefined with no file. @template T @param {string} p @param {(value: any, wrong: import('./plistTypes.js').WrongType[]) => T} read @returns {T | undefined} */
   const typed = (p, read) => {
     const value = plist(p), wrong = /** @type {import('./plistTypes.js').WrongType[]} */ ([]);
-    if (value === undefined) return undefined;
+    // With nothing in it there is nothing to lose, so it is as if it were not there; but with no list the other layers are not read.
+    if (value === undefined || (value === null && p !== 'layercontents.plist')) return undefined;
     const right = read(value, wrong);
     if (wrong.length) report.problems.push(wrongTypeProblem(join(ufo, p), wrong));
     return right;

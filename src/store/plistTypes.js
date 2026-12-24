@@ -5,13 +5,13 @@
 // Exports: isDict, isList, isText, isNumber, isFileName (what a value is), kindOf (that in words), rightTypes,
 // dictAtTop, filesListed (contents.plist), layersListed (layercontents.plist), textOfValue, wrongTypeProblem.
 
-import { UnreadNumber, num, toPlistLines } from '../formats/plist.js';
+import { UnreadNumber, markOf, num, toPlistLines } from '../formats/plist.js';
 import { textOfNumber } from './unreadable.js';
 
 /** A value of the wrong type. at: where in the file, empty for all of it; called: that place in the line, when its steps do not say it; wanted: what belongs there. @typedef {{ at: string[], called?: string, value: any, wanted: string }} WrongType */
 
 /** Whether a plist value is a dictionary, and not the object a date, data or a real is read as. @param {any} v */
-export const isDict = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof UnreadNumber) && !['$real', '$date', '$data'].some((k) => k in v);
+export const isDict = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof UnreadNumber) && !markOf(v);
 export const isList = Array.isArray;
 export const isText = (/** @type {any} */ v) => typeof v === 'string';
 export const isNumber = (/** @type {any} */ v) => typeof num(v) === 'number' || v instanceof UnreadNumber;
@@ -23,9 +23,10 @@ export function kindOf(v) {
   if (v == null) return 'nothing';
   if (isText(v)) return v.trim() ? 'a text' : 'an empty text';
   if (isList(v)) return v.length ? 'a list' : 'an empty list';
+  if (isDict(v)) return 'a dictionary';
   if (isNumber(v)) return 'a number';
   if (typeof v === 'boolean') return String(v);
-  return '$date' in v ? 'a date' : '$data' in v ? 'data' : 'a dictionary';
+  return markOf(v) === '$date' ? 'a date' : 'data';
 }
 
 /** A plist value of the wrong type as a place keeps it: the file's text, or a list's or dictionary's XML as Stemma writes it. @param {any} v @returns {string} */
@@ -60,7 +61,8 @@ const FILE = { is: isFileName, wanted: 'a file name' };
 /** What a contents.plist lists: glyph name -> file name. @param {any} value @param {WrongType[]} [wrong] @returns {Record<string, string>} */
 export const filesListed = (value, wrong = []) => rightTypes(dictAtTop(value, wrong), () => FILE, wrong);
 
-const DEFAULT_LAYER = ['public.default', 'glyphs'];
+/** A new row each time: the list goes into the font. */
+const defaultRow = () => ['public.default', 'glyphs'];
 
 /**
  * The layers a layercontents.plist lists, [name, folder] each. One that cannot be read lists the default layer alone, as
@@ -68,13 +70,14 @@ const DEFAULT_LAYER = ['public.default', 'glyphs'];
  * @param {any} value @param {WrongType[]} [wrong] @returns {string[][]}
  */
 export function layersListed(value, wrong = []) {
-  if (!isList(value) || !value.length) { wrong.push({ at: [], value, wanted: 'a list of layers' }); return [DEFAULT_LAYER]; }
+  if (!isList(value) || !value.length) { wrong.push({ at: [], value, wanted: 'a list of layers' }); return [defaultRow()]; }
   const rows = value.filter((row, i) => {
     const right = isList(row) && isText(row[0]) && isFileName(row[1]);
     if (!right) wrong.push({ at: ['place', String(i + 1)], called: `place ${i + 1}`, value: row, wanted: 'a name and a folder' });
     return right;
   });
-  return rows.length < value.length && !rows.some(([name, folder]) => name === DEFAULT_LAYER[0] || folder === DEFAULT_LAYER[1]) ? [DEFAULT_LAYER, ...rows] : rows;
+  const [name, folder] = defaultRow();
+  return rows.length < value.length && !rows.some((row) => row[0] === name || row[1] === folder) ? [[name, folder], ...rows] : rows;
 }
 
 /**
@@ -100,7 +103,7 @@ export function wrongTypeProblem(file, wrong, master) {
     problem: whole
       ? `holds ${kindOf(whole.value)}, not ${whole.wanted}, so it was taken as empty. Mend the file and open the font again`
       : `has ${one ? 'an entry' : `${wrong.length} entries`} that cannot be read, so ${one ? 'it was' : 'they were'} left out: ${each}${wrong.length > NAMED ? `; and ${wrong.length - NAMED} more` : ''}. Mend the file and open the font again`,
-    fix: `The next save writes the file without ${whole ? 'what is in it' : one ? 'it' : 'them'}.`, altered: true,
+    fix: `The next save writes the file without ${whole ? 'what is in it' : one ? 'that value' : 'those values'}.`, altered: true,
     places: wrong.map(({ at, value }) => ({ kind: /** @type {const} */ ('unread'), file, at, ...(at.length && hasOwnText(value) ? { was: textOfValue(value) } : {}), master })),
   };
 }

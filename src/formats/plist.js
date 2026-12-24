@@ -71,6 +71,13 @@ export function fromElement(/** @type {any} */ el, { keepText = false } = {}) {
   }
 }
 
+/** Which of the objects above a value is, by its one key; undefined for any other. A font's own dictionary may have such a key beside others. @param {any} v @returns {'$real' | '$date' | '$data' | undefined} */
+export function markOf(v) {
+  if (!v || typeof v !== 'object') return undefined;
+  const key = '$real' in v ? '$real' : '$date' in v ? '$date' : '$data' in v ? '$data' : undefined;
+  return key && Object.keys(v).length === 1 ? key : undefined;
+}
+
 /** Serialise a value to plist XML lines at an indent level (tabs, as ufoLib writes). */
 export function toPlistLines(v, depth = 0) {
   const t = '\t'.repeat(depth);
@@ -86,9 +93,10 @@ export function toPlistLines(v, depth = 0) {
   }
   if (v instanceof UnreadNumber) return [`${t}${v.toXML()}`];
   if (v && typeof v === 'object') {
-    if ('$real' in v) return [`${t}<real>${formatReal(v.$real)}</real>`];
-    if ('$date' in v) return [`${t}<date>${escapeText(v.$date)}</date>`];
-    if ('$data' in v) return [`${t}<data>${v.$data}</data>`];
+    const mark = markOf(v);
+    if (mark === '$real') return [`${t}<real>${formatReal(v.$real)}</real>`];
+    if (mark === '$date') return [`${t}<date>${escapeText(v.$date)}</date>`];
+    if (mark === '$data') return [`${t}<data>${v.$data}</data>`];
     const entries = Object.entries(v).filter(([, x]) => x !== undefined && x !== null); // plist has no null
     if (!entries.length) return [`${t}<dict/>`];
     return [`${t}<dict>`, ...entries.flatMap(([k, x]) => [`${t}\t<key>${escapeText(k)}</key>`, ...toPlistLines(x, depth + 1)]), `${t}</dict>`];
@@ -106,4 +114,4 @@ function formatReal(v) {
 }
 
 /** The number in a plist value that may be { $real }. */
-export const num = (v) => (v && typeof v === 'object' && '$real' in v ? v.$real : v);
+export const num = (v) => (markOf(v) === '$real' ? v.$real : v);

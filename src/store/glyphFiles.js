@@ -1,6 +1,7 @@
 // Which .glif files of a UFO are Stemma's to replace or remove, and which it only found there (#872,
 // docs/design/stemma-project-folder.md, decision of 22 December 2026). A file its folder's contents.plist
-// does not list is somebody else's: a save leaves it as it is, and an open says it is there.
+// does not list is somebody else's: a save leaves it as it is, and an open says it is there. So is a layer's folder that
+// its UFO's layercontents.plist does not list: which folder a new layer may take is decided here too (#935).
 //
 // Exports: glyphFilesOnDisk (what a save asks), glyphOfFile (whose a written file is), unlistedGlyphFiles (what an open says).
 
@@ -64,7 +65,7 @@ function glifsByFolder(paths) {
  * by now (saveProject), so contents.plist and the files agree.
  * @param {{ read: (path: string) => Promise<Uint8Array | null> }} fs
  * @param {Set<string>} existing every path in the project
- * @param {{ sourcesDir: string, masterDirs: Iterable<string>, disk: Map<string, Uint8Array> | null, isOurs?: (path: string) => boolean }} at masterDirs: the masters' UFO folders, in sourcesDir; disk: bytes known to be on disk; isOurs: whether a save of this open wrote a file
+ * @param {{ sourcesDir: string, masterDirs: Iterable<string>, disk: Map<string, Uint8Array> | null, isOurs?: (folder: string) => boolean }} at masterDirs: the masters' UFO folders, in sourcesDir; disk: bytes known to be on disk; isOurs: whether this open read a layer's folder or a save of it wrote one
  */
 export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, disk, isOurs = () => false }) {
   /** @type {string[]} */
@@ -85,8 +86,8 @@ export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, d
   for (const ufo of ufos) { const p = join(ufo, 'layercontents.plist'); if (existing.has(p)) layers.set(ufo, layersOf(await bytesOf(p))); }
   /** A smart layer's folder that its UFO does not list was never read, so nothing in it is Stemma's (#935). @param {string} dir */
   const isUnlistedSmart = (dir) => SMART_FOLDER.test(dir) && !layers.get(dirname(dir))?.some(([, folder]) => folder === basename(dir));
-  /** Every folder in a UFO, in lower case: made when a layer needs a new one. @type {Set<string> | null} */
-  let folderNames = null;
+  /** Every path, in lower case: made when a layer needs a new folder. @type {string[] | null} */
+  let lowered = null;
   const wasRead = (/** @type {string} */ name) => defaults.some((dir) => {
     const file = listingOf(contents.get(dir)).get(name);
     return file !== undefined && existing.has(join(dir, file));
@@ -103,16 +104,17 @@ export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, d
     return files;
   };
   return {
-    /** The folder this UFO lists for a layer of this name, if it does. @param {string} ufo @param {string} name */
-    layerFolder: (ufo, name) => layers.get(ufo)?.find(([n]) => n === name)?.[1],
+    /** The folders this UFO lists for a layer of this name: other layers can have the name too, the drawing's among them. @param {string} ufo @param {string} name */
+    layerFolders: (ufo, name) => (layers.get(ufo) ?? []).flatMap(([n, folder]) => (n === name ? [folder] : [])),
     /**
-     * Whether a layer that has no folder yet must leave this one alone: something is there, in any case of its name, and no
-     * save of this open wrote it (an undo takes a layer out of the listing, and a redo wants its folder back).
+     * Whether a layer that has no folder yet must leave this one alone: something is there, in any case of its name, and this
+     * open neither read it nor wrote it (an undo takes a layer out of the listing, and a redo wants its folder back).
      * @param {string} folder
      */
     isFolderTaken(folder) {
-      folderNames ??= new Set(inSources.flatMap((p) => { const m = /^.*?\.ufo\/[^/]+(?=\/|$)/i.exec(p); return m ? [m[0].toLowerCase()] : []; }));
-      return folderNames.has(folder.toLowerCase()) && !isOurs(join(folder, 'contents.plist'));
+      const name = folder.toLowerCase();
+      lowered ??= inSources.map((p) => p.toLowerCase());
+      return lowered.some((p) => p === name || p.startsWith(`${name}/`)) && !isOurs(folder);
     },
     /** The names a new glyph file in this folder may not take, in lower case. @param {string} dir */
     takenIn: (dir) => [...keptIn(dir)].map((file) => file.toLowerCase()),
