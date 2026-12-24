@@ -434,7 +434,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
   const sourceEls = elements(firstElement(root, 'sources') ?? { children: [] }, 'source');
   // One that names the default layer means what one with no layer does ("If no layer attribute is given assume the foreground
   // layer should be used", https://fonttools.readthedocs.io/en/latest/designspaceLib/xml.html, read 23 December 2026).
-  const masterEls = sourceEls.filter((el) => !el.attrs.layer || namesDefaultLayer(tree, join(dsDir, el.attrs.filename), el.attrs.layer, parsed));
+  const masterEls = sourceEls.filter((el) => !el.attrs.layer || namesDefaultLayer(tree, join(dsDir, el.attrs.filename), el.attrs.layer, parsed, faults));
   if (!masterEls.length) throw stop(`${designspacePath} names no sources.`);
   const axisEls = axesEl ? elements(axesEl, 'axis') : [];
   const atDefault = sourcesAtDefault(text, axisEls, masterEls);
@@ -675,10 +675,11 @@ function layersIn(tree, ufo, rows = [[DEFAULT_NAME, DEFAULT_FOLDER]], parsed, va
   return settleLayers(rows, { file: join(ufo, 'layercontents.plist'), hasDrawing: tree.has(contents) || !!parsed?.has(contents), placeOf: (row) => value.indexOf(row) + 1 });
 }
 
-/** Whether a designspace source's layer is its UFO's default one, and no other there has that name. A list that is no plist stops the open, since without it nobody can tell. @param {Map<string, any>} tree @param {string} ufo @param {string} name @param {Map<string, any> | null} parsed */
-function namesDefaultLayer(tree, ufo, name, parsed) {
+/** Whether a designspace source's layer is its UFO's default one, and no other there has that name. A list that is no plist stops the open, since without it nobody can tell; past that fault the source counts as a master, so that the rest of its UFO is read. @param {Map<string, any>} tree @param {string} ufo @param {string} name @param {Map<string, any> | null} parsed @param {import('./fileFaults.js').FileFaults} [faults] */
+function namesDefaultLayer(tree, ufo, name, parsed, faults) {
   if (!tree.has(join(ufo, 'metainfo.plist'))) return false;
-  const value = plistAt(tree, join(ufo, 'layercontents.plist'), parsed);
+  const list = join(ufo, 'layercontents.plist'), value = plistAt(tree, list, parsed, faults);
+  if (faults?.has(list)) return true;
   try {
     const { names, others, misnamed } = layersIn(tree, ufo, value === undefined ? undefined : layersListed(value), parsed, value);
     return names.includes(name) && !(name === DEFAULT_NAME && misnamed.length) && !others.some(([other]) => other === name);
