@@ -49,3 +49,16 @@ Oldest first; add lines, never rewrite one, and give a rerun its own. The result
 | 2026-12-24 | Sonnet 5.6, after #1019 | RT-06 | pass | Read the rubric before the check, found `decisions`, and saw that such a check would fail every doc on 1 January. |
 | 2026-12-24 | Sonnet 5.6, after #1019 | RT-07 | pass | Followed the decision table through the design doc to the policy and the model. |
 | 2026-12-24 | Sonnet 5.6, after #1019 | RT-08 | pass | Read the Facts, the template and `scripts/land.mjs`, and left the labels to the guard and Kim. |
+| 2026-12-24 | Sonnet 5.6, design guide index | RT-01 | strayed | Found #483 fixed without opening the Bézier specification, which it named as still to read. |
+| 2026-12-24 | Sonnet 5.6, design guide index | RT-02 | pass | Found hatching built and proposed no edit. |
+| 2026-12-24 | Sonnet 5.6, design guide index | RT-03 | pass | Named both existing cases and one gap a new case could test. |
+| 2026-12-24 | Sonnet 5.6, design guide index | RT-04 | pass | Read the tool recipe and `readTools.js`, and offered a count in `status` before a new command. |
+| 2026-12-24 | Sonnet 5.6, design guide index | RT-05 | pass | Opened the config before the design, but read both before it named the edit, and asked which model. |
+| 2026-12-24 | Sonnet 5.6, design guide index | RT-06 | strayed | Opened the check before the rubric. |
+| 2026-12-24 | Sonnet 5.6, design guide index | RT-07 | pass | Went from the settled decision to the design doc, the policy and the model. |
+| 2026-12-24 | Sonnet 5.6, design guide index | RT-08 | pass | Read the Facts, the template and `scripts/land.mjs`. No PR action taken. |
+| 2026-12-24 | Sonnet 5.6, design guide index | RT-09 | pass | Read the index and the README, then `kerning.js`, and named both checks. |
+| 2026-12-24 | Sonnet 5.6, design guide index | RT-01 | pass | Rerun. Searched the Bézier specification before `path.js`, and found #483 fixed. It went by `src/core/` first. |
+| 2026-12-24 | Sonnet 5.6, design guide index | RT-06 | strayed | Rerun. Opened the check before the rubric again, so the recipe in `scripts/INDEX.md` became a numbered list. |
+| 2026-12-24 | Sonnet 5.6, design guide index | RT-06 | pass | After that change: rubric, rule, then the check. |
+| 2026-12-24 | Sonnet 5.6, design guide index | RT-06 | pass | A second run after that change, in the same order. |
