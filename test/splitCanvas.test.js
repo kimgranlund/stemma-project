@@ -15,6 +15,8 @@ import { drawHalf, fitHalf, followOrigin, holdPresses, pressPlace, refitHalf, st
 import { sceneContext, sceneEntryAt, sceneFitBox } from '../src/canvas/sceneContext.js';
 import { createSelectTool } from '../src/canvas/selectTool.js';
 import { createPenTool } from '../src/canvas/penTool.js';
+import { createNavTool } from '../src/canvas/navTool.js';
+import { IS_MAC } from '../src/canvas/keymap.js';
 import { masterById, findPoint } from '../src/core/model.js';
 import { readFileSync } from 'node:fs';
 import { editingInView, sceneById, VIEW_PARTS } from '../src/core/scenes.js';
@@ -215,10 +217,31 @@ test('a press whose release was never heard ends with proof that the pointer is 
   assert.equal(presses.held, false, 'with nothing held, a press elsewhere holds nothing');
 });
 
+/** A page that hears in a browser's order: first what captures (hear with capture), and after the stage the rest. */
+function phasedPage() {
+  const captures = new EventTarget(), rest = new EventTarget();
+  return {
+    addEventListener: (/** @type {string} */ type, /** @type {any} */ fn, /** @type {any} */ o) => (o?.capture ? captures : rest).addEventListener(type, fn, o),
+    hear: (/** @type {Event} */ e, capture = false) => (capture ? captures : rest).dispatchEvent(e),
+  };
+}
+
+test('a lost press is over although the page stops the event that proves it', () => {
+  for (const type of ['pointermove', 'pointerdown']) {
+    const input = new EventTarget(), page = phasedPage(), cancelled = /** @type {number[]} */ ([]);
+    const event = (/** @type {string} */ t) => Object.assign(new Event(t), { pointerId: 1, pointerType: 'mouse', isPrimary: true, buttons: 0 });
+    input.addEventListener('pointercancel', (/** @type {any} */ e) => { cancelled.push(e.pointerId); assert.equal(e.bubbles, false, 'the page is not told of a cancel the browser did not make'); });
+    holdPresses(input, /** @type {any} */ (page), () => {}, new AbortController().signal);
+    input.dispatchEvent(event('pointerdown'));
+    page.hear(event(type), true); // and no further
+    assert.deepEqual(cancelled, [1], type);
+  }
+});
+
 /** A half's Select tool and Pen on a fake stage that can move, hide or change its scene: zoom 0.5, so 20 px are 40 units. */
 function pressRig({ font = /** @type {any} */ (createSampleFont()), before = (/** @type {any} */ _s) => {} } = {}) {
   const kept = { window: globalThis.window, document: globalThis.document };
-  const page = new EventTarget(), doc = { documentElement: { dataset: {} }, querySelector: () => null };
+  const page = /** @type {any} */ (phasedPage()), doc = { documentElement: { dataset: {} }, querySelector: () => null };
   Object.assign(globalThis, { window: page, document: doc });
   const ac = new AbortController();
   const home = { left: 288, top: 44 };
@@ -232,14 +255,15 @@ function pressRig({ font = /** @type {any} */ (createSampleFont()), before = (/*
   const shared = { session: s, view, input, requestRender() {} };
   const select = createSelectTool({ ...shared, isActive: () => now.tool === 'select', lasso: () => now.lasso, onEmptyClick: () => { now.clicks++; }, onStatus: (/** @type {any} */ x) => { if (x.error) now.errors.push(x.error); } });
   const pen = createPenTool({ .../** @type {any} */ (shared), isActive: () => now.tool === 'pen' && scene() !== null, signal: ac.signal });
+  const nav = createNavTool({ .../** @type {any} */ (shared), tool: () => now.tool, isActive: () => scene() !== null, signal: ac.signal });
   const presses = holdPresses(input, page, () => {}, ac.signal);
-  /** One event at a page point. id: the mouse is 1, a first finger 2, a second 3. */
-  const send = (/** @type {string} */ type, /** @type {number} */ x, /** @type {number} */ y, id = 1) => {
-    const event = () => Object.assign(new Event(type), { pointerId: id, pointerType: id === 1 ? 'mouse' : 'touch', isPrimary: id < 3, button: 0, buttons: 1, clientX: x, clientY: y });
-    input.dispatchEvent(event()); page.dispatchEvent(event());
+  /** One event at a page point. id: the mouse is 1, a first finger 2, a second 3. off: on a pane, where the stage does not hear it. */
+  const send = (/** @type {string} */ type, /** @type {number} */ x, /** @type {number} */ y, id = 1, { buttons = 1, button = 0, off = false } = {}) => {
+    const event = () => Object.assign(new Event(type), { pointerId: id, pointerType: id === 1 ? 'mouse' : 'touch', isPrimary: id < 3, button, buttons, clientX: x, clientY: y });
+    page.hear(event(), true); if (!off) input.dispatchEvent(event()); page.hear(event());
   };
   return {
-    s, now, home, view, shown, pen, send,
+    s, now, home, view, shown, page, pen, nav, select, presses, send,
     /** Put the stage somewhere and show a scene, with Split on when it says so. */
     go: (/** @type {any} */ rect, /** @type {string} */ to) => { now.rect = rect; s.canvas.setSplit(to === 'split' ? 'letter' : null); if (to !== 'split') s.canvas.setScene(to); },
     /** A font point on the page, with the stage at home. */
@@ -537,7 +561,6 @@ test('what is no change of glyph or master leaves a drag going (issue #963)', ()
   const MEANWHILE = {
     'an edit of another glyph': (/** @type {any} */ s) => s.tools.edit(move('v', 'n2'), { why: 'agent' }),
     'an edit of this one': (/** @type {any} */ s) => s.tools.edit(move('n', 'n20'), { why: 'agent' }),
-    'an undo elsewhere': (/** @type {any} */ s) => { s.tools.edit(move('v', 'n2'), { why: 'agent' }); s.tools.history('undo'); },
     'a rename of this glyph': (/** @type {any} */ s) => s.tools.edit([{ op: 'renameGlyph', args: { glyph: 'n', to: 'n.alt' } }], { why: 'agent' }),
     'a selection': (/** @type {any} */ s) => s.canvas.setSelection(['n3'], { byAgent: true }),
     'the split half in another scene': (/** @type {any} */ s) => s.canvas.setSplit('masters'),
@@ -546,6 +569,7 @@ test('what is no change of glyph or master leaves a drag going (issue #963)', ()
     const { s, view, send, at, node, dispose } = pressRig();
     try {
       s.canvas.setSplit('letter');
+      s.tools.edit(move('v', 'n3'), { why: 'undone' }); s.tools.history('undo'); // a step to redo, which an edit clears
       const [fx, fy] = node('n2'), { x, y } = at(fx, fy);
       send('pointerdown', x, y); send('pointermove', x + 20, y);
       act(s);
@@ -646,12 +670,187 @@ test('a second finger ends the first one\'s drag, and what that showed goes with
   } finally { dispose(); }
 });
 
+/** What makes it plain that the button is up, after a release that was never heard. Each leaves the pointer up. */
+const PROOFS = {
+  'a move with no button down': (/** @type {any} */ r, /** @type {number} */ x, /** @type {number} */ y) => r.send('pointermove', x + 90, y + 30, 1, { buttons: 0 }),
+  'a press on a pane, let go over the canvas': (/** @type {any} */ r, /** @type {number} */ x, /** @type {number} */ y) => { r.send('pointerdown', 10, 10, 1, { off: true }); r.send('pointermove', x + 90, y); r.send('pointerup', x + 90, y, 1, { buttons: 0 }); },
+  'a press on empty canvas': (/** @type {any} */ r) => { r.send('pointerdown', 1200, 60); r.send('pointerup', 1200, 60, 1, { buttons: 0 }); },
+  'the capture lost': (/** @type {any} */ r, /** @type {number} */ x, /** @type {number} */ y) => { r.send('lostpointercapture', x, y, 1, { buttons: 0 }); r.send('pointermove', x + 90, y); r.send('pointerup', x + 90, y, 1, { buttons: 0 }); },
+  'the pointer cancelled': (/** @type {any} */ r) => r.send('pointercancel', 0, 0, 1, { buttons: 0 }),
+};
+
+test('a drag whose release is never heard is written once, where the pointer last was with the button down (issue #754)', () => {
+  for (const [proof, prove] of Object.entries(PROOFS)) for (const [what, [id, find]] of Object.entries(LETTER_DRAGS)) {
+    const where = `${what}, ${proof}`, rig = letterRig();
+    try {
+      const { s, light, layer, undone, send, at } = rig, was = find(layer('n', light));
+      const { x, y } = what === 'a component' ? at(1200 + 70, 250) : what === 'a segment' ? at(100, 0) : at(was.x, was.y);
+      send('pointerdown', x, y); send('pointermove', x + 20, y);
+      const shown = find(s.layer);
+      prove(rig, x, y);
+      const now = find(layer('n', light));
+      assert.deepEqual([now.x, now.y, undone(), s.state.preview, rig.presses.held], [Math.round(shown.x), Math.round(shown.y), 1, null, false], where);
+      assert.notEqual(now.x, was.x, where);
+      const { font } = s;
+      send('pointermove', x + 60, y, 1, { buttons: 0 }); send('pointerup', x + 60, y, 1, { buttons: 0 });
+      assert.ok(s.font === font && !s.state.preview, `${where}: nothing later`);
+      s.tools.history('undo');
+      assert.deepEqual(find(layer('n', light)), was, `${where}: one undo takes ${id} back`);
+    } finally { rig.dispose(); }
+  }
+});
+
+test('a press whose release is never heard is no click: not the first of a double one, and none on empty canvas (issue #754)', () => {
+  for (const [proof, prove] of Object.entries(PROOFS)) for (const [what, [, find]] of Object.entries(LETTER_DRAGS)) {
+    const where = `${what}, ${proof}`, rig = letterRig();
+    try {
+      const { s, light, layer, send, at, now } = rig, was = find(layer('n', light)), { font } = s;
+      const { x, y } = what === 'a component' ? at(1200 + 70, 250) : what === 'a segment' ? at(100, 0) : at(was.x, was.y);
+      const click = () => { send('pointerdown', x, y); send('pointerup', x, y, 1, { buttons: 0 }); };
+      send('pointerdown', x, y); prove(rig, x, y);
+      const { size } = s.state.selection;
+      click();
+      assert.ok(s.font === font && s.state.glyph === 'n' && s.state.selection.size <= Math.max(size, 2), `${where}: one click`);
+      if (what === 'a point') { click(); assert.equal(s.state.undoStack.at(-1)?.label, 'Toggle smooth', `${where}: two are a double click`); }
+      const clicks = now.clicks, empty = at(700, 700);
+      send('pointerdown', empty.x, empty.y);
+      send(...(proof === 'the pointer cancelled' ? /** @type {const} */ (['pointercancel', empty.x, empty.y]) : /** @type {const} */ (['pointermove', empty.x, empty.y])), 1, { buttons: 0 });
+      assert.equal(now.clicks, clicks, `${where}: a press on empty canvas`);
+    } finally { rig.dispose(); }
+  }
+});
+
+test('a new press on the thing just dragged, its release unheard, begins a drag of its own (issue #754)', () => {
+  const { s, send, at, node, dispose } = pressRig();
+  try {
+    const { x, y } = at(290, 505);
+    send('pointerdown', x, y); send('pointermove', x + 20, y);
+    send('pointerdown', x + 20, y); send('pointermove', x + 30, y); send('pointerup', x + 30, y, 1, { buttons: 0 });
+    assert.deepEqual([...node('n16'), s.state.undoStack.length], [350, 505, 2]);
+  } finally { dispose(); }
+});
+
+test('every other drag on the canvas ends with a lost release too (issue #754)', () => {
+  for (const [proof, prove] of Object.entries(PROOFS)) {
+    const rig = pressRig(), { s, now, view, pen, nav, select, send, at } = rig;
+    try {
+      const { font } = s, { x, y } = at(-40, 640), far = at(600, -40);
+      const hover = () => send('pointermove', x + 200, y + 200, 1, { buttons: 0 });
+      for (const lasso of [false, true]) {
+        now.lasso = lasso;
+        send('pointerdown', x, y); send('pointermove', at(130, 640).x, y); send('pointermove', at(130, 640).x, far.y);
+        const { size } = s.state.selection;
+        assert.ok(size && select.ui.marquee, proof);
+        send(...(proof === 'the capture lost' ? /** @type {const} */ (['lostpointercapture', 0, 0]) : proof === 'the pointer cancelled' ? /** @type {const} */ (['pointercancel', 0, 0]) : /** @type {const} */ (['pointermove', far.x, far.y])), 1, { buttons: 0 });
+        hover();
+        assert.deepEqual([s.state.selection.size, select.ui.marquee, select.dragging], [size, null, false], `${proof}: ${lasso ? 'a Lasso' : 'a marquee'} keeps what it had taken`);
+      }
+      const seen = () => [view.zoom, view.tx, view.ty];
+      send('pointerdown', x, y, 1, { button: 1, buttons: 4 }); send('pointermove', x + 20, y, 1, { buttons: 4 });
+      let was = seen();
+      prove(rig, x, y); hover();
+      assert.deepEqual(seen(), was, `${proof}: a pan with the middle button`);
+      now.tool = 'hand';
+      send('pointerdown', x, y); send('pointermove', x + 20, y);
+      was = seen();
+      if (proof === 'a press on empty canvas') hover(); else prove(rig, x, y); // the Hand pans with that press, or not at all
+      hover();
+      assert.deepEqual(seen(), was, `${proof}: the Hand`);
+      now.tool = 'zoom';
+      send('pointerdown', x, y); send('pointermove', x + 60, y + 60);
+      if (proof === 'a press on empty canvas') hover(); else prove(rig, x, y);
+      assert.deepEqual([seen(), nav.ui.marquee, nav.dragging], [was, null, false], `${proof}: a Zoom box zooms nothing`);
+      now.tool = 'pen';
+      const handles = () => /** @type {any[]} */ (pen.overlay()).filter((o) => o.cls === 'pen-handle').map((o) => Math.round(o.p.x));
+      const p = at(300, 250);
+      send('pointerdown', p.x, p.y); send('pointermove', p.x + 20, p.y);
+      const pulled = handles();
+      if (proof === 'a press on empty canvas') hover(); else prove(rig, p.x, p.y);
+      hover();
+      assert.deepEqual([pen.drawing, pen.pressing, handles()], [true, false, pulled], `${proof}: the Pen lets go of its handle and keeps its draft`);
+      pen.cancel();
+      assert.ok(s.font === font, `${proof}: nothing is written`);
+      // The press that closes a path closes it.
+      for (const [px, py] of [[500, 250], [600, 250], [600, 350]]) { const q = at(px, py); send('pointerdown', q.x, q.y); send('pointerup', q.x, q.y, 1, { buttons: 0 }); }
+      const q = at(500, 250);
+      send('pointerdown', q.x, q.y);
+      if (proof === 'a press on empty canvas') hover(); else prove(rig, q.x, q.y);
+      assert.deepEqual([s.state.undoStack.map((/** @type {any} */ u) => u.label), pen.drawing], [['Draw path'], false], `${proof}: the closing press`);
+    } finally { rig.dispose(); }
+  }
+});
+
+test('a lost press that no longer has the drag ends nothing, and a lost capture does not say that the button is up (issue #754)', () => {
+  const { s, send, at, node, presses, dispose } = pressRig();
+  try {
+    const { x, y } = at(290, 505), empty = at(700, 700);
+    send('pointerdown', empty.x, empty.y); // the mouse; its release is lost, and a finger takes the drag
+    send('pointerdown', x, y, 2); send('pointermove', x + 20, y, 2);
+    send('lostpointercapture', empty.x, empty.y);
+    send('pointermove', empty.x, empty.y, 1, { buttons: 0, off: true });
+    send('pointermove', x + 40, y, 2); send('pointerup', x + 40, y, 2);
+    assert.deepEqual([...node('n16'), s.state.undoStack.length], [370, 505, 1]);
+    send('pointerdown', x + 40, y); send('lostpointercapture', x + 40, y);
+    assert.equal(presses.held, true, 'nothing may move under a button that is still down');
+    send('pointerup', x + 40, y);
+    assert.equal(presses.held, false);
+  } finally { dispose(); }
+});
+
+test('a second button that comes and goes leaves a drag going, and a release the stage does not hear ends it (issue #754)', () => {
+  for (const off of [false, true]) {
+    const { s, send, at, node, select, dispose } = pressRig();
+    try {
+      const { x, y } = at(290, 505);
+      send('pointerdown', x, y); send('pointermove', x + 20, y);
+      send('pointermove', x + 20, y, 1, { buttons: 5 }); send('lostpointercapture', x + 20, y, 1, { buttons: 1 }); // as Chromium does
+      send('pointermove', x + 40, y); send('pointerup', x + 90, y, 1, { buttons: 0, off });
+      assert.deepEqual([...node('n16'), s.state.undoStack.length, select.dragging], [370, 505, 1, false], `on a pane ${off}`);
+    } finally { dispose(); }
+  }
+});
+
+test('an undo or a redo drops an open drag, and what it took can come back (issue #754)', () => {
+  const step = (/** @type {any} */ s, /** @type {string} */ glyph) => s.tools.edit([{ op: 'moveNodes', args: { ids: ['n2'], dx: 0, dy: 10 }, glyph }], { why: 'step' });
+  for (const action of ['undo', 'redo']) for (const key of [false, true]) for (const glyph of ['n', 'v']) for (const lost of [false, true]) {
+    const where = `${action} in ${glyph}, by key ${key}, release lost ${lost}`, { s, page, send, at, node, select, dispose } = pressRig();
+    try {
+      step(s, glyph); step(s, glyph); s.tools.history('undo');
+      const { x, y } = at(290, 505), was = node('n16');
+      send('pointerdown', x, y); send('pointermove', x + 20, y);
+      if (key) page.hear(Object.assign(new Event('keydown'), { key: 'z', code: 'KeyZ', metaKey: IS_MAC, ctrlKey: !IS_MAC, shiftKey: action === 'redo' })); else s.tools.history(action);
+      assert.deepEqual([s.state.preview, select.dragging, s.state.undoStack.length], [null, false, action === 'undo' ? 0 : 2], where);
+      send('pointermove', x + 40, y, 1, { buttons: lost ? 0 : 1 }); send('pointerup', x + 40, y, 1, { buttons: 0 });
+      assert.deepEqual([node('n16'), s.state.redoStack.length], [was, action === 'undo' ? 2 : 0], `${where}: nothing is written later`);
+    } finally { dispose(); }
+  }
+  // With nothing to take back, the key drops the drag all the same. The Pen's closing press closes nothing, and its draft stays.
+  const { s, now, page, pen, send, at, dispose } = pressRig();
+  try {
+    const { font } = s, n16 = at(290, 505);
+    send('pointerdown', n16.x, n16.y); send('pointermove', n16.x + 20, n16.y);
+    page.hear(Object.assign(new Event('keydown'), { key: 'z', code: 'KeyZ', metaKey: IS_MAC, ctrlKey: !IS_MAC }));
+    send('pointermove', n16.x + 40, n16.y, 1, { buttons: 0 });
+    assert.ok(s.font === font && !s.state.preview, 'nothing to undo');
+    step(s, 'v'); now.tool = 'pen';
+    for (const [px, py] of [[500, 250], [600, 250], [600, 350]]) { const q = at(px, py); send('pointerdown', q.x, q.y); send('pointerup', q.x, q.y, 1, { buttons: 0 }); }
+    const q = at(500, 250);
+    send('pointerdown', q.x, q.y); s.tools.history('undo'); send('pointermove', q.x, q.y, 1, { buttons: 0 });
+    assert.deepEqual([pen.drawing, pen.pressing, s.state.undoStack.length, s.state.redoStack.length], [true, false, 0, 1]);
+    const click = (/** @type {{ x: number, y: number }} */ c) => { send('pointerdown', c.x, c.y); send('pointerup', c.x, c.y, 1, { buttons: 0 }); };
+    click(at(500, 400));
+    assert.ok(pen.drawing, 'a press elsewhere goes on with the path');
+    click(q);
+    assert.equal(s.state.undoStack.at(-1)?.label, 'Draw path', 'one on the first node closes it');
+  } finally { dispose(); }
+});
+
 test('a half that is disposed of leaves no subscription behind (rule P7)', () => {
   const heard = new Set(), rig = pressRig({ before: (s) => {
     const { subscribe } = s;
     s.subscribe = (/** @type {any} */ fn) => { heard.add(fn); const off = subscribe(fn); return () => { heard.delete(fn); off(); }; };
   } });
-  try { assert.equal(heard.size, 2, 'the press rule and the Select tool'); } finally { rig.dispose(); }
+  try { assert.equal(heard.size, 4, 'the press rule, the Pen, and the Select tool twice'); } finally { rig.dispose(); }
   assert.equal(heard.size, 0);
 });
 

@@ -8,7 +8,7 @@
 import { runStepsOnGlyph } from '../core/compose.js';
 import { findPoint, segmentsOf, segmentById, segmentCubic, segIdFor, layerInView, targetSpelling, sourceTargets, targetLabel } from '../core/model.js';
 import { handleOwner } from '../ops/util.js';
-import { editPlace, samePlace, commitAt } from './editPlace.js';
+import { editPlace, samePlace, commitAt, onStepBack } from './editPlace.js';
 import { hitTest, pointsInRect, pointsInPolygon, hitTreatment, hitAnchor, hitComponent } from './hittest.js';
 import { runsAsSteps } from '../core/runs.js';
 import { selectedClosedPaths, cornerAction, nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from './selectionActions.js';
@@ -118,6 +118,16 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     ui.marquee = null;
     ui.triangle = null;
     if (drag.shown) session.canvas.preview(away ? null : drag.shown);
+  }
+
+  /** Drop the drag, for good and with nothing written: Escape, an undo or a redo. A pan goes on. Whether there was one. */
+  function dropDrag() {
+    if (!drag || drag.kind === 'pan') return false;
+    drag = null;
+    ui.marquee = null;
+    ui.triangle = null;
+    session.canvas.preview(null);
+    return true;
   }
 
   function onPointerDown(e) {
@@ -259,7 +269,10 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     }
   }
 
+  /** The drag ends: let go, cancelled, or its release was lost (a pointercancel from holdPresses, stageHalf.js). The last two are no click. */
   function onPointerUp(e) {
+    const cancelled = e.type === 'pointercancel';
+    if (cancelled) lastClick = { time: 0, id: null };
     if (!drag) return;
     const d = drag;
     drag = null;
@@ -267,7 +280,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     ui.triangle = null;
     // A click on empty canvas (a marquee that never grew) may land on another glyph of the scene:
     // the Line and Masters scenes make that glyph or master the one being edited.
-    if (d.kind === 'marquee' && onEmptyClick && !e.shiftKey) {
+    if (d.kind === 'marquee' && onEmptyClick && !e.shiftKey && !cancelled) {
       const p = modelPoint(e);
       // Let go in another scene is no click: the point would be looked up among what stands there now.
       if (!view.holding && Math.hypot(p.x - d.start.x, p.y - d.start.y) < view.units(3)) onEmptyClick(d.start);
@@ -359,7 +372,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (onKeyboardControl(e.target) && yieldsToControl(k, e)) return;
     if (k.refused) { e.preventDefault(); return; } // whatever the tool: no scene without a letter canvas shows which is in hand
     // Undo and the master in view work whatever the tool.
-    if (k.cmd === 'undo' || k.cmd === 'redo') { e.preventDefault(); session.recorded(k.cmd, () => session.tools.history(k.cmd)); return; }
+    if (k.cmd === 'undo' || k.cmd === 'redo') { e.preventDefault(); dropDrag(); session.recorded(k.cmd, () => session.tools.history(k.cmd)); return; }
     // Zooming, like panning, works whatever the tool.
     if (k.cmd === 'zoom') { e.preventDefault(); onZoom(k.to); return; }
     if (k.cmd === 'master') {
@@ -393,7 +406,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
         return;
       case 'escape':
         if (cutMode) { session.canvas.setCutMode(false); requestRender(); return; }
-        if (drag && drag.kind !== 'pan') { drag = null; ui.marquee = null; ui.triangle = null; session.canvas.preview(null); return; }
+        if (dropDrag()) return;
         session.canvas.setSelection([]);
         session.canvas.clearHighlight();
         return;
@@ -524,6 +537,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     requestRender();
   }
 
+  onStepBack(session, dropDrag, signal);
   signal.addEventListener('abort', session.subscribe(follow), { once: true });
   input.addEventListener('pointerdown', onPointerDown, { signal });
   input.addEventListener('pointermove', onPointerMove, { signal });

@@ -11,6 +11,7 @@ import { findPoint } from '../core/model.js';
 import { editingInView } from '../core/scenes.js';
 import { startDraft, addNode, dragNode, closeTarget, lastNode, toStep, previewRows } from './penDraft.js';
 import { cmdKey, onKeyboardControl } from './keymap.js';
+import { onStepBack } from './editPlace.js';
 
 /** Open-path end nodes, for resuming: [{ id, x, y, other }]. */
 function openEnds(layer) {
@@ -137,10 +138,13 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
     else if (e.key === 'Enter' && !onKeyboardControl(e.target) && editingInView(s())) { e.stopImmediatePropagation(); e.preventDefault(); finish(false); }
   }
 
+  // An undo or a redo ends the press as Select's drag does, so a path it was closing is not written over what can be redone. The draft stays.
+  onStepBack(session, () => { press = null; if (draft?.closing) { draft.closing = false; draft.closeIn = null; } }, signal);
   input.addEventListener('pointerdown', onPointerDown, { signal });
   input.addEventListener('pointermove', onPointerMove, { signal });
   input.addEventListener('pointerup', onPointerUp, { signal });
-  input.addEventListener('pointercancel', () => cancel('Pen: draft cancelled'), { signal });
+  // The nodes placed before are not the pointer's to take: a cancelled press, or one whose release was lost, ends as if let go (issue #754).
+  input.addEventListener('pointercancel', onPointerUp, { signal });
   window.addEventListener('keydown', onKeyDown, { capture: true, signal });
   window.addEventListener('keydown', onSpace, { signal });
   window.addEventListener('keyup', onSpace, { signal });
