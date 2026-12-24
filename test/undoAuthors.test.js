@@ -148,13 +148,14 @@ test('a proposal reopened from the project keeps its author, through two reloads
   const rootFS = createMemoryFS();
   const a = setup({ rootFS });
   await call(a.session, 'edit', { ...width(640, 'The agent\'s'), propose: true });
-  await call(a.session, 'edit', width(641, 'A door\'s'), { by: 'mcp' });
-  await a.run('propose setWidth width=642 -- Mine');
+  // Each of a glyph of its own: a second width of one glyph would undo the first (#987).
+  await call(a.session, 'edit', { why: 'A door\'s', steps: [{ op: 'setWidth', glyph: 'o', args: { width: 641 } }] }, { by: 'mcp' });
+  a.session.tools.edit([{ op: 'setWidth', glyph: 'v', args: { width: 642 } }], { why: 'Mine', propose: true });
   await a.run('save');
   const id = (await a.run('projects'))[0].id;
   const b = setup({ rootFS });
   await b.run(`open ${id}`);
-  await b.run('edit setWidth width=560 -- So that a save has something to write');
+  await b.run('edit setGlyphProperties glyph=n label=3 -- So that a save has something to write');
   await b.run('save');
   // A record whose author is no caller kind reads as the person's.
   const mine = [...rootFS.files.keys()].find((p) => p.includes('/proposals/') && new TextDecoder().decode(rootFS.files.get(p)).includes('"Mine"')) ?? '';
