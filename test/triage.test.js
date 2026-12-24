@@ -1,0 +1,223 @@
+// stemma triage FONT (bin/triage.mjs, docs/design/triage.md step 4): every file that keeps a font from opening is named in
+// one run, putting exactly those back opens the font, what an open only reports is told apart, and nothing on disk changes.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { chmod, cp, lstat, mkdir, readFile, readdir, readlink, rm, symlink, truncate, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createMemoryFS } from '../src/store/fs.js';
+import { saveProject, loadProject } from '../src/store/project.js';
+import { zipTree } from '../src/store/zip.js';
+import { openHost } from '../bin/host.mjs';
+import { triage, triageText } from '../bin/triage.mjs';
+import { tempDir } from './support/tempDirs.js';
+
+const BIN = new URL('../bin/stemma.mjs', import.meta.url).pathname;
+const FIXTURES = new URL('fixtures/', import.meta.url).pathname;
+const DS = 'sources/StemmaTest.designspace', UFO = (/** @type {string} */ m) => `sources/StemmaTest-${m}.ufo`;
+const MASTERS = createSampleFont().masters.map((/** @type {any} */ m) => m.name), [LIGHT, SECOND] = MASTERS;
+const run = (/** @type {string[]} */ ...args) => spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8', input: '' });
+
+/** The sample font as a folder on disk. @param {string} dir */
+async function project(dir) {
+  const fs = createMemoryFS();
+  await saveProject(fs, createSampleFont());
+  const at = join(dir, 'Test.stemma');
+  for (const [p, d] of fs.files) if (!p.includes('/cache/')) { const to = join(at, p.replace(/^[^/]+\//, '')); await mkdir(dirname(to), { recursive: true }); await writeFile(to, d); }
+  return at;
+}
+
+/** Everything about a folder that a reader could change, but for the time it was last read. @param {string} dir @returns {Promise<string[]>} */
+async function stateOf(dir) {
+  const s = await lstat(dir, { bigint: true }), own = [dir, s.mode, s.size, s.ino, s.mtimeNs, s.ctimeNs, s.birthtimeNs].join(' ');
+  if (s.isSymbolicLink()) return [`${own} ${await readlink(dir)}`];
+  if (s.isFile()) return [`${own} ${s.size < 1e8 ? await readFile(dir).then((d) => createHash('sha256').update(d).digest('hex'), (e) => e.code) : ''}`];
+  const names = await readdir(dir).catch(() => []);
+  return [own, ...(await Promise.all(names.sort().map((n) => stateOf(join(dir, n))))).flat()];
+}
+
+/** @param {string} font @param {string} tmp @returns {Promise<string | null>} why the binary's own open refuses it */
+async function refusal(font, tmp) {
+  const isProject = font.endsWith('.stemma');
+  try { await openHost({ folder: isProject ? font : join(tmp, 'Opened.stemma'), from: isProject ? null : font, caller: 'ci' }); return null; } catch (err) { return /** @type {Error} */ (err).message; } finally { await rm(join(tmp, 'Opened.stemma'), { recursive: true, force: true }); }
+}
+
+/** @typedef {{ at: string, write: (p: string, text: string | Uint8Array) => Promise<void>, edit: (p: string, fn: (text: string) => string) => Promise<void>, gone: (p: string) => Promise<void>, path: (p: string) => string }} Hands */
+/** @param {string} at @returns {Hands} */
+const hands = (at) => ({
+  at, path: (p) => join(at, p),
+  write: (p, text) => writeFile(join(at, p), text),
+  edit: async (p, fn) => writeFile(join(at, p), fn(await readFile(join(at, p), 'utf8'))),
+  gone: (p) => rm(join(at, p), { recursive: true }),
+});
+const half = (/** @type {string} */ t) => t.slice(0, Math.floor(t.length / 2));
+const utf16 = (/** @type {string} */ t) => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(t, 'utf16le')]);
+
+/**
+ * Faults that stop an open: how each is made, the files the first run names (all that are at fault), and those a later run names.
+ * @type {[string, (h: Hands) => Promise<any>, string[], string[]?][]}
+ */
+const STOPS = [
+  ['a kerning.plist cut short', (h) => h.write(`${UFO(LIGHT)}/kerning.plist`, '<plist><dict>'), [`${UFO(LIGHT)}/kerning.plist`]],
+  ['a cut .glif', (h) => h.edit(`${UFO(LIGHT)}/glyphs/n.glif`, half), [`${UFO(LIGHT)}/glyphs/n.glif`]],
+  ['an empty lib.plist', (h) => h.write(`${UFO(LIGHT)}/lib.plist`, ''), [`${UFO(LIGHT)}/lib.plist`]],
+  ['a contents.plist cut short, and a bad .glif it lists', async (h) => { await h.edit(`${UFO(LIGHT)}/glyphs/contents.plist`, half); await h.edit(`${UFO(LIGHT)}/glyphs/o.glif`, half); }, [`${UFO(LIGHT)}/glyphs/contents.plist`, `${UFO(LIGHT)}/glyphs/o.glif`]],
+  ['a layercontents.plist that names no drawing', async (h) => { await h.write(`${UFO(LIGHT)}/layercontents.plist`, '<plist><array><array><string>a</string><string>glyphs.a</string></array></array></plist>'); await h.gone(`${UFO(LIGHT)}/glyphs/contents.plist`); }, [`${UFO(LIGHT)}/layercontents.plist`]],
+  ['a fontinfo.plist in UTF-16', async (h) => h.write(`${UFO(LIGHT)}/fontinfo.plist`, utf16(await readFile(h.path(`${UFO(LIGHT)}/fontinfo.plist`), 'utf8'))), [`${UFO(LIGHT)}/fontinfo.plist`]],
+  ['a file of zeros', (h) => h.write(`${UFO(LIGHT)}/glyphs/v.glif`, new Uint8Array(400)), [`${UFO(LIGHT)}/glyphs/v.glif`]],
+  ['a .glif nested too deep to read', (h) => h.write(`${UFO(LIGHT)}/glyphs/n.glif`, `<glyph name="n"><lib>${'<array>'.repeat(60000)}${'</array>'.repeat(60000)}</lib></glyph>`), [`${UFO(LIGHT)}/glyphs/n.glif`]],
+  ['a missing metainfo.plist', (h) => h.gone(`${UFO(LIGHT)}/metainfo.plist`), [`${UFO(LIGHT)}/metainfo.plist`]],
+  ['a link to nothing for metainfo.plist', async (h) => { await h.gone(`${UFO(LIGHT)}/metainfo.plist`); await symlink('nowhere', h.path(`${UFO(LIGHT)}/metainfo.plist`)); }, [`${UFO(LIGHT)}/metainfo.plist`]],
+  ['a folder for metainfo.plist', async (h) => { await h.gone(`${UFO(LIGHT)}/metainfo.plist`); await mkdir(h.path(`${UFO(LIGHT)}/metainfo.plist`)); await h.write(`${UFO(LIGHT)}/metainfo.plist/x`, 'x'); }, [`${UFO(LIGHT)}/metainfo.plist`]],
+  ['a whole UFO missing', (h) => h.gone(UFO(LIGHT)), [UFO(LIGHT)]],
+  ['a .glif that may not be read', (h) => chmod(h.path(`${UFO(LIGHT)}/glyphs/n.glif`), 0), [`${UFO(LIGHT)}/glyphs/n.glif`]],
+  ['a UFO that may not be read, and a bad file beside it', async (h) => { await chmod(h.path(UFO(LIGHT)), 0); await h.write(`${UFO(SECOND)}/lib.plist`, 'x'); }, [UFO(LIGHT), `${UFO(SECOND)}/lib.plist`]],
+  ['a file too large to read', async (h) => { await h.write('big.bin', ''); await truncate(h.path('big.bin'), 3 * 2 ** 30); }, ['big.bin']],
+  ['faults in every master at once', async (h) => { for (const m of MASTERS) await h.edit(`${UFO(m)}/glyphs/n.glif`, half); }, MASTERS.map((/** @type {string} */ m) => `${UFO(m)}/glyphs/n.glif`)],
+  ['stemma.json cut short, with a bad setting and .glif', async (h) => { await h.edit('stemma.json', half); await h.write('settings/agent.json', '{"a": 1,}'); await h.edit(`${UFO(LIGHT)}/glyphs/n.glif`, half); }, ['stemma.json', 'settings/agent.json', `${UFO(LIGHT)}/glyphs/n.glif`]],
+  ['stemma.json missing, with a bad .glif', async (h) => { await h.gone('stemma.json'); await h.edit(`${UFO(LIGHT)}/glyphs/n.glif`, half); }, ['stemma.json', `${UFO(LIGHT)}/glyphs/n.glif`]],
+  ['stemma.json that is null', (h) => h.write('stemma.json', 'null'), ['stemma.json']],
+  ['a designspace cut short, with a bad .glif', async (h) => { await h.edit(DS, half); await h.edit(`${UFO(LIGHT)}/glyphs/n.glif`, half); }, [DS, `${UFO(LIGHT)}/glyphs/n.glif`]],
+  ['the designspace missing', (h) => h.gone(DS), [DS]],
+  ['a designspace with no sources', (h) => h.edit(DS, (t) => t.replace(/<sources>[\s\S]*<\/sources>/, '')), [DS]],
+  ['stemma.json, the designspace and a .glif', async (h) => { await h.write('stemma.json', ''); await h.write(DS, 'x'); await h.edit(`${UFO(LIGHT)}/glyphs/n.glif`, half); }, ['stemma.json', DS, `${UFO(LIGHT)}/glyphs/n.glif`]],
+  ['all the sources gone', (h) => h.gone('sources'), [DS], MASTERS.map(UFO)],
+];
+
+for (const [what, broken, named, later = []] of STOPS) {
+  test(`${what}: every file is named in one run, and putting those back opens the font`, async (t) => {
+    if (process.getuid?.() === 0 && /may not be read/.test(what)) return t.skip('root reads every file');
+    const tmp = await tempDir('stemma-triage-'), good = await project(join(tmp, 'good')), at = join(tmp, 'Test.stemma');
+    await cp(good, at, { recursive: true });
+    await broken(hands(at));
+    const refused = await refusal(at, tmp), before = await stateOf(at), first = await triage(at), after = await stateOf(at);
+    for (const p of named) await chmod(join(at, p), 0o755).catch(() => {}); // or the folder could not be removed
+    assert.ok(refused, 'the open refuses it');
+    assert.deepEqual(after, before, 'nothing on disk changed');
+    assert.equal(first.opens, false);
+    assert.deepEqual(first.stops.map((s) => s.file).sort(), [...named].sort());
+    for (const s of first.stops) assert.ok(s.problem && s.fix && !/undefined|\[object/.test(s.problem + s.fix), JSON.stringify(s));
+
+    let seen = first;
+    for (let round = 0; !seen.opens && round < 3; round++) {
+      if (round) assert.deepEqual(seen.stops.map((s) => s.file).sort(), [...later].sort(), 'what a later run names could not be seen before');
+      for (const { file } of seen.stops) {
+        const to = join(at, String(file));
+        await rm(to, { recursive: true, force: true });
+        await cp(join(good, String(file)), to, { recursive: true }).catch((err) => { if (err.code !== 'ENOENT') throw err; }); // big.bin is taken out
+      }
+      seen = await triage(at);
+    }
+    assert.equal(seen.opens, true, JSON.stringify(seen.stops));
+    assert.equal(await refusal(at, tmp), null);
+    const mended = new Set(seen.problems.map((p) => JSON.stringify(p)));
+    assert.deepEqual(first.problems.filter((p) => !mended.has(JSON.stringify(p))), [], 'no problem was told that comes only of what could not be read');
+  });
+}
+
+test('a font that opens says so, with what the open reports and what it passes over, and exit 0', async () => {
+  const tmp = await tempDir('stemma-triage-'), at = await project(tmp), h = hands(at);
+  await h.edit(`${UFO(LIGHT)}/glyphs/n.glif`, (t) => t.replace(/x="[^"]*"/, 'x="1OO"'));
+  await h.gone(`${UFO(LIGHT)}/glyphs/o.glif`);
+  await symlink('v.glif', h.path(`${UFO(LIGHT)}/glyphs/o.glif`));
+  await h.write('settings/agent.json', Buffer.from('{"name":"M\xfcller"}', 'latin1'));
+  const before = await stateOf(at), r = run('triage', at), found = JSON.parse(run('triage', at, '--json', '--ci').stdout);
+  assert.deepEqual(await stateOf(at), before);
+  assert.deepEqual([r.status, r.stderr, r.stdout.split('\n')[0]], [0, '', `${at} opens.`]);
+  assert.match(r.stdout, /Opening it reports \d problems:\n(.*\n)*  n in Light had a number that cannot be read/);
+  assert.match(r.stdout, /2 things an open does not say:\n  sources\S*o\.glif is a link, and Stemma does not follow links, so it is not read\n  settings\/agent\.json is not all UTF-8/);
+  assert.deepEqual([found.opens, found.stops], [true, []]);
+  // The lines are those of the open itself.
+  assert.deepEqual(found.problems.map((/** @type {any} */ p) => p.problem), (await openHost({ folder: at, caller: 'ci' })).opened.problems.map((/** @type {any} */ p) => p.problem));
+  assert.ok(found.problems.some((/** @type {any} */ p) => p.file === `${UFO(LIGHT)}/glyphs/o.glif`), 'a file is named from the folder');
+});
+
+test('a font that does not open: exit 1, the places in the files, and names made safe for a terminal but exact in JSON', async () => {
+  const tmp = await tempDir('stemma-triage-'), at = await project(tmp), h = hands(at), odd = `${UFO(LIGHT)}/glyphs/\u001b[2J\nn.glif`;
+  await h.write(`${UFO(LIGHT)}/kerning.plist`, '<plist>\n<dict>\n  <key>n</key>\n  <dict>');
+  await h.edit(`${UFO(LIGHT)}/glyphs/contents.plist`, (t) => t.replace('n.glif', '\u001b[2J\nn.glif'));
+  await h.write(odd, '<glyph>');
+  for (const g of ['n', 'o']) await h.gone(`${UFO(LIGHT)}/glyphs/${g}.glif`);
+  const r = run('triage', at), json = run('triage', at, '--json');
+  assert.deepEqual([r.status, json.status, r.stderr], [1, 1, '']);
+  assert.ok(r.stdout.startsWith(`${at} does not open. 2 files to mend:\n`), r.stdout);
+  assert.match(r.stdout, /\n  sources\/StemmaTest-Light\.ufo\/kerning\.plist, line 4, column 3: XML: <dict> is never closed\n/);
+  assert.doesNotMatch(r.stdout, /\u001b/);
+  assert.match(r.stdout, /\n {2}sources\S* \[2J n\.glif, line 1, column 1: /, 'a line break in a name starts no line');
+  assert.ok(r.stdout.indexOf('without stopping') > r.stdout.indexOf('is never closed'), 'what only reports comes apart, after what stops');
+  const found = JSON.parse(json.stdout);
+  assert.deepEqual(found.stops.map((/** @type {any} */ s) => [s.file, s.line, s.column]), [[odd, 1, 1], [`${UFO(LIGHT)}/kerning.plist`, 4, 3]]);
+  assert.deepEqual(found.problems.map((/** @type {any} */ p) => p.file), [`${UFO(LIGHT)}/glyphs/o.glif`]);
+  assert.equal(run(at, '-e', 'help').status, 2, 'open still refuses it');
+});
+
+test('a UFO, a designspace with its UFOs and a .glyphspackage: every bad file, by its path from the folder given', async () => {
+  const tmp = await tempDir('stemma-triage-');
+  const external = join(tmp, 'external'), ufo = join(external, 'Ext-Bold.ufo'), pkg = join(tmp, 'Playfair-dollar.glyphspackage');
+  await cp(join(FIXTURES, 'external'), external, { recursive: true });
+  await cp(join(FIXTURES, 'glyphs/Playfair-dollar.glyphspackage'), pkg, { recursive: true });
+  for (const at of [external, ufo, pkg]) assert.equal((await triage(at)).opens, true, at);
+  await writeFile(join(external, 'Ext-Regular.ufo/lib.plist'), 'x');
+  await writeFile(join(ufo, 'lib.plist'), '<plist><dict><string>x</string></dict></plist>');
+  const glyphs = (await readdir(join(pkg, 'glyphs'))).sort();
+  await writeFile(join(pkg, 'glyphs', glyphs[0]), '{');
+  await hands(pkg).edit(`glyphs/${glyphs[1]}`, (t) => t.replace(/,l\)/, ',z)'));
+  await writeFile(join(pkg, 'order.plist'), '(');
+  const files = async (/** @type {string} */ at) => (await triage(at)).stops.map((s) => s.file).sort();
+  assert.deepEqual(await files(external), ['external/Ext-Bold.ufo/lib.plist', 'external/Ext-Regular.ufo/lib.plist']);
+  assert.deepEqual(await files(ufo), ['Ext-Bold.ufo/lib.plist']);
+  assert.deepEqual(await files(pkg), ['glyphs/' + glyphs[0], 'glyphs/' + glyphs[1], 'order.plist'].map((p) => `Playfair-dollar.glyphspackage/${p}`).sort());
+  for (const at of [external, ufo, pkg]) assert.ok(await refusal(at, tmp), at);
+});
+
+test('a font of one file is read up to its first fault, and the answer says so; a zip that unpacks is read whole', async () => {
+  const tmp = await tempDir('stemma-triage-'), at = join(tmp, 'B.glyphs'), text = await readFile(join(FIXTURES, 'glyphs/Brackets.glyphs'), 'utf8');
+  await writeFile(at, text);
+  assert.equal((await triage(at)).opens, true);
+  await writeFile(at, half(text));
+  const cut = await triage(at);
+  assert.deepEqual([cut.stops.length, cut.stops[0].file, cut.stops[0].line], [1, 'B.glyphs', half(text).split('\n').length]);
+  assert.match(triageText(cut), /is one file, and it is read up to its first fault/);
+  assert.match(/** @type {string} */ (await refusal(at, tmp)), /^B\.glyphs: /);
+  await writeFile(join(tmp, 'F.otf'), 'OTTO');
+  assert.deepEqual((await triage(join(tmp, 'F.otf'))).stops.map((s) => s.file), ['F.otf']);
+
+  const fs = createMemoryFS();
+  await saveProject(fs, createSampleFont());
+  const files = new Map([...fs.files].filter(([p]) => !p.includes('/cache/'))), whole = await zipTree(files);
+  for (const m of [LIGHT, SECOND]) files.set(`StemmaTest.stemma/${UFO(m)}/lib.plist`, new Uint8Array());
+  await writeFile(join(tmp, 'Z.zip'), await zipTree(files));
+  assert.deepEqual((await triage(join(tmp, 'Z.zip'))).stops.map((s) => s.file), [LIGHT, SECOND].map((m) => `StemmaTest.stemma/${UFO(m)}/lib.plist`));
+  for (const k of [150, whole.length - 60, whole.length - 22]) { // an entry's bytes, the directory, the end record
+    await writeFile(join(tmp, 'Z.zip'), whole.map((b, i) => (i >= k && i < k + 20 ? 255 : b)));
+    const r = await triage(join(tmp, 'Z.zip'));
+    assert.ok(!r.opens && r.stops.length === 1 && r.stops[0].problem, JSON.stringify(r));
+  }
+});
+
+test('what is no font, or a flag that does not go with triage, is a usage error', async () => {
+  const tmp = await tempDir('stemma-triage-'), at = await project(tmp);
+  await writeFile(join(tmp, 'a.txt'), 'x');
+  await mkdir(join(tmp, 'empty'));
+  for (const [args, said] of /** @type {[string[], RegExp][]} */ ([
+    [[], /Usage:/], [[at, at], /Usage:/], [[join(tmp, 'none.ufo')], /no such file or folder/], [[join(tmp, 'a.txt')], /give a UFO or a folder/], [[join(tmp, 'empty')], /holds no font/],
+    [[join(at, DS)], /give the folder it is in/], [[at, '-e', 'help'], /--eval goes with command lines/], [[at, '--out', tmp], /--out/], [[at, '--save'], /--save writes the folder/], [[at, '--from', at], /--from writes/],
+  ])) {
+    const r = run('triage', ...args);
+    assert.deepEqual([r.status, r.stdout], [2, ''], args.join(' '));
+    assert.match(r.stderr, said);
+  }
+});
+
+test('an open that stops at a file names it (#966)', async () => {
+  const fs = createMemoryFS();
+  await saveProject(fs, createSampleFont());
+  const root = 'StemmaTest.stemma';
+  for (const [p, text] of [[`${UFO(LIGHT)}/kerning.plist`, '<plist><dict>'], [`${UFO(LIGHT)}/lib.plist`, ''], [DS, '<designspace>'], [DS, '<designspace/>'], ['stemma.json', '{'], ['stemma.json', '{}'], ['settings/font.json', '{']]) {
+    const broken = createMemoryFS([...fs.files]);
+    broken.files.set(`${root}/${p}`, new TextEncoder().encode(text));
+    await assert.rejects(loadProject(broken), (/** @type {any} */ err) => err.message.startsWith(`${root}/${p}`) && err.file === `${root}/${p}`, `${p} ${text}`);
+  }
+});
