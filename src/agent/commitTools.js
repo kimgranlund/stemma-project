@@ -649,8 +649,17 @@ export function commitTools(shared) {
           const moves = namingOf(r.results), whole = steps.some((st) => st.op === 'restoreProject');
           const landsAs = (/** @type {string} */ n) => { const to = moves.reduce((k, { renamed }) => renamed[k] ?? k, n); return glyphNamed(s.font, n) && !glyphNamed(r.font, to) ? undefined : to; };
           // The kerning and project fields as they were and as they are, under the names the edit leaves: a restore names each glyph itself.
+          /** @type {Map<string, string>} */
+          const cameFrom = new Map(); // by the name a kerned glyph gets: the name it has
           const later = keepLater(p, s.font, r.font, (when, project) => mapProjectNames({ args: project }, (name) => {
-            if (when === 'moved') { const has = glyphIdOf(s.font, name); return (has && nameNow(r.font, has, name)) ?? nameLeft(steps, r.results, name, has); }
+            if (when === 'moved') {
+              const has = glyphIdOf(s.font, name), to = (has && nameNow(r.font, has, name)) ?? nameLeft(steps, r.results, name, has);
+              if (to === null) return null;
+              // Put back over a glyph that has its old name now, it would take that one's kerning into its own: one of two pairs would go.
+              if ((cameFrom.get(to) ?? name) !== name) throw Object.assign(taken(to), { needs: { name: to, at: to } });
+              cameFrom.set(to, name);
+              return to;
+            }
             const id = when === 'now' ? glyphIdOf(s.font, name) : p.before[name]?.id ?? p.argGlyphIds?.[name], now = id ? nameNow(s.font, id, name) : name;
             if (!now || (gone.has(name) && !glyphNamed(s.font, name)) || (when === 'was' && nobodys(p, renamedSince, name))) return null;
             return (id && whole ? nameNow(r.font, id, now) : landsAs(now)) ?? null;
