@@ -24,6 +24,22 @@ export function editPlace(session) {
 export const samePlace = (a, b) => a.history === b.history && a.glyphId === b.glyphId && a.master === b.master;
 
 /**
+ * Run fn after an undo or a redo, whoever made it. The state tells them from a new step: they move steps on and off the one
+ * redo list, where every other step begins a new list.
+ * @param {any} session @param {() => void} fn @param {AbortSignal | undefined} signal
+ */
+export function onStepBack(session, fn, signal) {
+  let list = session.state.redoStack, length = list.length;
+  const deaf = session.subscribe(() => {
+    const now = session.state.redoStack, moved = now === list && now.length !== length;
+    list = now;
+    length = now.length;
+    if (moved) fn();
+  });
+  signal?.addEventListener('abort', deaf, { once: true });
+}
+
+/**
  * Commit a drag's steps where it began, as one undo step, whatever is in view by now. null, with nothing written, once
  * that glyph or master is gone or another font is open. Throws, as the gesture does, when what the steps name is gone.
  * @param {any} session

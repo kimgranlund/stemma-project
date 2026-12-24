@@ -134,9 +134,10 @@ export function pressPlace({ input, svg, session, scene, held, signal }) {
  * proves neither, since both can come in the middle of a drag that goes on.
  *
  * The tools never hear such a release, so they are told here, with a pointercancel: every tool then ends its drag as it does
- * when the browser cancels the pointer, before it hears the event that proved it (issue #754). A lost capture ends the drag
- * too, since the rest of it may go elsewhere, but not the hold: the button may still be down. Only the last pointer pressed
- * has a drag to end.
+ * when the browser cancels the pointer, before it hears the event that proved it (issue #754). A capture lost with no button
+ * down ends the drag too, but not the hold, since WebKit may say 0 with one down (it does as the capture begins). With one
+ * down the drag goes on: Chromium drops the capture when a second button comes up (both seen 23 December 2026). Its release
+ * may then land on a pane, where only the page hears it. Only the last pointer pressed has a drag to end.
  * @param {EventTarget} input
  * @param {EventTarget} page
  * @param {() => void} onRelease
@@ -145,8 +146,15 @@ export function pressPlace({ input, svg, session, scene, held, signal }) {
 export function holdPresses(input, page, onRelease, signal) {
   /** The pointers down, by id, each with its kind (mouse, pen or touch). @type {Map<number, string>} */
   const down = new Map();
-  const press = (/** @type {any} */ e) => { down.set(e.pointerId, e.pointerType); };
-  const release = (/** @type {any} */ e) => { if (down.delete(e.pointerId) && !down.size) onRelease(); };
+  /** The pointer whose release the stage heard itself, and so the tools. @type {number | null} */
+  let heard = null;
+  const press = (/** @type {any} */ e) => { heard = null; down.set(e.pointerId, e.pointerType); };
+  const release = (/** @type {any} */ e) => {
+    const drags = lastDown() === e.pointerId && heard !== e.pointerId;
+    if (!down.delete(e.pointerId)) return;
+    if (drags) endDrag(e.pointerId);
+    if (!down.size) onRelease();
+  };
   const lastDown = () => [...down.keys()].at(-1);
   // No bubbling: the page's own listeners are for what the browser cancels.
   const endDrag = (/** @type {number | undefined} */ pointerId) => { input.dispatchEvent(Object.assign(new Event('pointercancel'), { pointerId })); };
@@ -162,8 +170,9 @@ export function holdPresses(input, page, onRelease, signal) {
   page.addEventListener('pointerdown', lost, { capture: true, signal });
   page.addEventListener('pointermove', lost, { capture: true, signal });
   input.addEventListener('pointerdown', press, { signal });
+  for (const type of ['pointerup', 'pointercancel']) input.addEventListener(type, (/** @type {any} */ e) => { heard = e.pointerId; }, { signal });
   // It follows every release too, when the pointer is no longer down.
-  input.addEventListener('lostpointercapture', (/** @type {any} */ e) => { if (down.size && lastDown() === e.pointerId) endDrag(e.pointerId); }, { signal });
+  input.addEventListener('lostpointercapture', (/** @type {any} */ e) => { if (!e.buttons && down.size && lastDown() === e.pointerId) endDrag(e.pointerId); }, { signal });
   page.addEventListener('pointerup', release, { signal });
   page.addEventListener('pointercancel', release, { signal });
   return { get held() { return down.size > 0; } };

@@ -74,6 +74,8 @@ const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
   await page.keyboard.press('Enter');
   const cont = await page.evaluate((id) => { const q = window.stemma.session.layer.paths.find((r) => r.id === id); return q && { closed: q.closed, n: q.points.length }; }, open.id);
   check(cont && cont.n === 3 && !cont.closed, 'clicking an open end continues that path');
+  const frames = () => page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); }));
+  await frames(); // the outline is drawn in the frame after the key
   const fill = await page.evaluate((id) => {
     const f = document.querySelectorAll('#outline .outline-fill');
     const d = f[0]?.getAttribute('d') ?? '';
@@ -221,6 +223,25 @@ const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
   await mouse('mouseMoved', pane.x, 400, 0); await mouse('mousePressed', pane.x, 400, 1); await mouse('mouseMoved', a1.x + 80, a1.y, 1); await mouse('mouseReleased', a1.x + 80, a1.y, 0);
   const later = `${await top()}, ${await undoDepth() - d3b} step`;
   check(pane.off && during === '291, preview true' && lostAt === '291, preview false, 1 step' && later === lostAt, `a drag whose release is never reported ends once, where it was, and a press on a pane let go over the canvas adds nothing (${during}; ${lostAt}; ${later})`);
+  await page.evaluate(() => window.stemma.session.tools.history('undo'));
+  await page.waitForTimeout(400);
+  // A second button pressed and let go in the middle of a drag: Chromium drops the capture then, with the first still down.
+  const d3c = await undoDepth();
+  await page.mouse.move(a0.x, a0.y); await page.mouse.down(); await page.mouse.move((a0.x + a1.x) / 2, a0.y);
+  await page.mouse.down({ button: 'middle' }); await page.mouse.up({ button: 'middle' }); await page.mouse.move(a1.x, a1.y); await page.mouse.up();
+  const both = `${await top()}, ${await undoDepth() - d3c} step`;
+  check(both === '291, preview false, 1 step', `a second button that comes and goes leaves a drag going (${both})`);
+  // Cmd-Z in a drag, held or lost, takes back the step before it, and that step can be redone.
+  for (const buttons of [1, 0]) {
+    await page.waitForTimeout(400);
+    await mouse('mouseMoved', a1.x, a1.y, 0); await mouse('mousePressed', a1.x, a1.y, 1); await mouse('mouseMoved', a1.x + 30, a1.y, 1);
+    await page.keyboard.press(`${mod}+z`);
+    await mouse('mouseMoved', a1.x + 60, a1.y, buttons); await mouse('mouseReleased', a1.x + 60, a1.y, 0);
+    const undone = await top();
+    await page.keyboard.press(`${mod}+Shift+z`);
+    const redone = await top();
+    check(undone === '271, preview false' && redone === '291, preview false', `Cmd-Z in a drag ${buttons ? 'still held' : 'whose release was lost'} drops it, and redo brings back what it took (${undone}; ${redone})`);
+  }
   await page.evaluate(() => window.stemma.session.tools.history('undo'));
 
   // ---- Bounds and resize: the drawn square from the Pen, 200 wide, to 100 around its left edge
