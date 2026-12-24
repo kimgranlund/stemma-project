@@ -711,6 +711,54 @@ const heldSteps = {
   restore: (/** @type {Record<string, any>} */ glyphs) => ({ op: 'restoreGlyphs', args: { glyphs } }), range: { op: 'createGlyphs', args: { chars: 'A-C' } }, make: (/** @type {string} */ char) => ({ op: 'createGlyph', args: { char } }),
 };
 
+test('a held sort or restore leaves no kerning of a glyph the same edit deletes, whoever gets its name (#972)', () => {
+  const { width, rename, drop, sort, restore } = heldSteps;
+  const kerned = (/** @type {any} */ steps, /** @type {any[]} */ since = [width('o', 777)]) => {
+    const s = fresh();
+    for (const [first, second, value] of [['n', 'v', -33], ['o', 'n', -20], ['v', 'o', -10]]) s.tools.edit([{ op: 'setKerningPair', args: { first, second, value } }]);
+    s.tools.edit([{ op: 'setKerningGroup', args: { glyphs: ['v', 'o'], side: 'left', group: 'g' } }]);
+    const p = s.tools.edit(steps(s.font.glyphs), { propose: true }).proposal;
+    for (const e of since) s.tools.edit([e]);
+    const was = s.font;
+    s.tools.commit(p);
+    const { kerning, groups } = s.font.masters[0];
+    s.tools.history('undo');
+    assert.deepEqual([s.font.masters, Object.keys(s.font.glyphs)], [was.masters, Object.keys(was.glyphs)]);
+    return [kerning, Object.values(groups).flat()];
+  };
+  const same = (/** @type {any} */ g) => restore({ v: structuredClone(g.v) }); // a record that changes no name
+  for (const first of [() => sort('v', 'o', 'n'), same]) {
+    assert.deepEqual(kerned((/** @type {any} */ g) => [first(g), rename('n', 'en'), drop('v')]), [{ o: { en: -20 } }, ['o']]);
+    assert.deepEqual(kerned((/** @type {any} */ g) => [first(g), drop('v'), rename('o', 'v')]), [{ v: { n: -20 } }, ['v']]);
+  }
+  // Under another name before the delete, by a rename or by its record.
+  assert.deepEqual(kerned(() => [sort('v', 'o', 'n'), rename('v', 'x'), drop('x')]), [{ o: { n: -20 } }, ['o']]);
+  assert.deepEqual(kerned((/** @type {any} */ g) => [restore({ v: null, x: structuredClone(g.v) }), drop('x')]), [{ o: { n: -20 } }, ['o']]);
+  // Renamed meanwhile, the glyph a record puts back is the one the edit deletes, or renames.
+  assert.deepEqual(kerned((/** @type {any} */ g) => [same(g), drop('v')], [rename('v', 'w')]), [{ o: { n: -20 } }, ['o']]);
+  assert.deepEqual(kerned((/** @type {any} */ g) => [same(g), rename('v', 'x')], [rename('v', 'w')]), [{ n: { x: -33 }, o: { n: -20 }, x: { o: -10 } }, ['x', 'o']]);
+});
+
+test('a refusal tries only a few other picks, those left out and still there first (#731)', () => {
+  const make = (/** @type {number} */ i) => ({ op: 'createGlyph', args: { glyph: `g${i}` } }), { width, drop, kern } = heldSteps;
+  const s = fresh(), ten = Array.from({ length: 10 }, (_, i) => i);
+  for (const i of ten) s.tools.edit([make(i)]);
+  const held = (/** @type {any[]} */ more) => s.tools.edit([...ten.map((i) => width(`g${i}`, 300 + i)), ...more], { propose: true }).proposal;
+  const none = held([kern('n', 'v')]), some = held([]), ids = held([{ op: 'moveNodes', glyph: 'o', args: { ids: ['n2'], dx: 5, dy: 0 } }]);
+  for (const g of ['v', 'g0', 'g1', 'g2', 'g3', 'g4']) s.tools.edit([drop(g)]);
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'v' } }]);
+  const was = s.font;
+  // The pair, which lands with any pick, names another glyph now: none can land, and not every one is tried.
+  assert.throws(() => s.tools.commit(none, { glyphs: ['g9'] }), (/** @type {any} */ e) => e.code === 'stale-selection' && /No other pick that was tried can land; pick others, or reject it/.test(e.message));
+  assert.throws(() => s.tools.commit(some, { glyphs: ['g0'] }), (/** @type {any} */ e) => e.code === 'stale-selection' && /Pick from those that can \(g5, g6, g7, g8(, g9)?\), or/.test(e.message));
+  assert.equal(s.font, was);
+  // Together they go stale, over point ids renamed in one: the first few still in the font are found, and not those that are gone.
+  for (const g of ['g5', 'g6']) s.tools.edit([drop(g)]);
+  s.tools.commit(s.tools.edit([{ op: 'renamePoints', glyph: 'o', args: { path: 'p1', map: { n2: 'n5', n5: 'n2' } } }], { propose: true }).proposal);
+  assert.throws(() => s.tools.commit(ids, { glyphs: ['g5'] }), (/** @type {any} */ e) => e.code === 'stale-selection' && /Pick from those that can \(g7, g8, g9\), or/.test(e.message));
+  assert.deepEqual([s.state.proposals.has(none), s.state.proposals.has(some)], [true, true]);
+});
+
 test('a held step goes stale, and changes nothing, where its glyph is gone and another has the name (#731)', () => {
   const { width, rename, drop, kern, group, place, batch, sort, restore, range, make } = heldSteps;
   const took = [drop('v'), rename('o', 'v')];
@@ -1191,6 +1239,13 @@ test('an accept never undoes what the designer has done to the kerning or the pr
     for (const e of since) s.tools.edit([e]);
     lands(s, p, want && Object.fromEntries(Object.entries(want).filter(([, v]) => v)), said);
   }
+  // The master the restore calls Bold again meets one the designer has called so since: two of one name, so it stays open.
+  const master = (/** @type {string} */ m, /** @type {string} */ name) => ({ op: 'setMaster', args: { master: m, name } });
+  const twins = await restore(saved, [master('Bold', 'Heavy')]);
+  twins.s.tools.edit([master('Light', 'Bold')]);
+  const were = twins.s.font;
+  assert.throws(() => twins.s.tools.commit(twins.p), (/** @type {any} */ e) => e.code === 'stale-designspace' && /two with one name or place\. Reject it .* is still open\.$/.test(e.message));
+  assert.deepEqual([twins.s.font === were, twins.s.state.proposals.has(twins.p)], [true, true]);
   // A glyph the restore puts in a group and the designer has put in another; a pair with a group the restore empties.
   const moved = await restore([group('o')], [{ op: 'setKerningGroup', args: { glyphs: ['o'], side: 'left', group: null } }]);
   moved.s.tools.edit([{ op: 'setKerningGroup', args: { glyphs: ['o'], side: 'left', group: 'h' } }]);

@@ -8,6 +8,23 @@ import { PROJECT_FIELDS, applyFields, fieldHash, fieldLabel } from '../core/proj
 /** Whether a step sets kerning to what it was shown with. Scaling and tidying change what is there, whatever it is, so they lose nothing. @param {any} st */
 export const setsKerning = (st) => st.op === 'restoreProject' || (registry.get(st.op).namespace === 'kerning' && st.op !== 'tidyKerning' && !(st.op === 'transformKerning' && !st.args.from));
 
+/**
+ * The name an edit leaves what was kerned under one, step by step, or null where a step deletes that glyph. A record that
+ * puts the glyph back under another name takes it along; one drawn over it leaves the name to the kerning.
+ * @param {readonly any[]} steps @param {readonly Record<string, any>[]} results as runStepsOnFont returns them, one for each step on the font
+ * @param {string} name @param {string | undefined} id the id of the glyph that has the name before the edit @returns {string | null}
+ */
+export function nameLeft(steps, results, name, id) {
+  let at = name;
+  for (const [i, st] of steps.filter((s) => registry.get(s.op).scope === 'font').entries()) {
+    const { renamed, deleted } = results[i];
+    if (st.op === 'deleteGlyph' && deleted.includes(at)) return null;
+    if (st.op === 'restoreGlyphs' && id && Object.hasOwn(st.args.glyphs, at)) at = Object.keys(st.args.glyphs).find((n) => st.args.glyphs[n]?.id === id) ?? at;
+    at = renamed?.[at] ?? at;
+  }
+  return at;
+}
+
 /** @param {any} a @param {any} b */
 const same = (a, b) => a === b || fieldHash(a ?? undefined) === fieldHash(b ?? undefined);
 const plain = (/** @type {any} */ v) => v == null || (typeof v === 'object' && !Array.isArray(v));
@@ -43,7 +60,7 @@ function mergeGroups(was, edit, now) {
  * writes only its own values. clashes: what both changed, in words.
  * @param {{ steps: readonly any[], masters?: { before: any[] } | null, meta?: { before: Record<string, any> } | null }} p
  * @param {any} now the font now @param {any} ran the font after the edit
- * @param {(font: 'was' | 'now' | 'moved', project: { masters: any[], derivedStyles?: any }) => any} named the project with its glyphs under the names ran has, without those it has not; 'moved' keeps those too
+ * @param {(font: 'was' | 'now' | 'moved', project: { masters: any[], derivedStyles?: any }) => any} named the project with its glyphs under the names ran has, without those it has not; 'moved' keeps those too, but not one the edit deletes
  * @returns {{ font: any, clashes: string[] }}
  */
 export function keepLater(p, now, ran, named) {

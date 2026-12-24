@@ -12,7 +12,7 @@ import { UnseenChange, nameList } from './unseen.js';
 import { turnStepCount } from './turnSteps.js';
 import { newDesignspaceFaults } from '../core/designspace.js';
 import { caltRule } from '../core/alternates.js';
-import { keepLater, setsKerning } from './commitLater.js';
+import { keepLater, nameLeft, setsKerning } from './commitLater.js';
 
 
 /**
@@ -449,6 +449,9 @@ function leftOut(glyphs, whole, names) {
 /** How many names a refusal lists before it counts the rest, as a stop does (unseen.js: ten lines, then a hundred names). */
 const NAMES = 110;
 
+/** How many picks a refusal tries one by one: a few, and none in a large edit, since each runs the whole edit again. @param {number} shown the glyphs the proposal shows */
+const triesFor = (shown) => Math.min(4, Math.floor(1000 / shown));
+
 /** A list of names, capped in number and in length. @param {string[]} list */
 const someNames = (list) => nameList(list, NAMES);
 
@@ -488,12 +491,14 @@ export function commitTools(shared) {
   }
 
   /**
-   * The glyphs of a proposal that can still be picked, by its names, each tried: one that lands, or is refused only for the
-   * pick it needs beside it. Those left out are tried together first, which most often settles it.
+   * The glyphs of a proposal that can still be picked, by its names, as tried: one that lands, or is refused only for the
+   * pick it needs beside it. Those left out are tried together first, which most often settles it. Each try runs the whole
+   * edit again on the main thread (P-005), so only a few are tried one by one (triesFor), those left out and still in the font first.
    * @param {any} p @param {string[]} out the names left out @param {(name: string) => string[]} landsOn the font's names for one
-   * @param {{ byPerson: boolean, caller: import('../core/policy.js').CallerKind }} as @returns {string[]}
+   * @param {(name: string) => boolean} gone
+   * @param {{ byPerson: boolean, caller: import('../core/policy.js').CallerKind }} as @returns {{ can: string[], untried: number }}
    */
-  function landable(p, out, landsOn, as) {
+  function landable(p, out, landsOn, gone, as) {
     const tried = (/** @type {string[]} */ glyphs) => {
       try {
         const { undoLabel, stale } = shared.tools.commit(p.id, { ...as, glyphs, trial: true });
@@ -501,7 +506,10 @@ export function commitTools(shared) {
       } catch (/** @type {any} */ err) { return /^stale/.test(err.code) ? [] : glyphs; }
     };
     const together = tried(out);
-    return together.length ? together : Object.keys(p.after).filter((n) => tried([n]).length);
+    if (together.length) return { can: together, untried: 0 };
+    const last = (/** @type {string} */ n) => (gone(n) ? 2 : 0) + (out.includes(n) ? 0 : 1);
+    const each = Object.keys(p.after), few = new Set([...each].sort((a, b) => last(a) - last(b)).slice(0, triesFor(each.length)));
+    return { can: each.filter((n) => few.has(n) && tried([n]).length), untried: each.length - few.size };
   }
 
   return {
@@ -642,13 +650,13 @@ export function commitTools(shared) {
           const landsAs = (/** @type {string} */ n) => { const to = moves.reduce((k, { renamed }) => renamed[k] ?? k, n); return glyphNamed(s.font, n) && !glyphNamed(r.font, to) ? undefined : to; };
           // The kerning and project fields as they were and as they are, under the names the edit leaves: a restore names each glyph itself.
           const later = keepLater(p, s.font, r.font, (when, project) => mapProjectNames({ args: project }, (name) => {
-            if (when === 'moved') return nameNow(r.font, glyphIdOf(s.font, name) ?? '', name) ?? name;
+            if (when === 'moved') { const has = glyphIdOf(s.font, name); return (has && nameNow(r.font, has, name)) ?? nameLeft(steps, r.results, name, has); }
             const id = when === 'now' ? glyphIdOf(s.font, name) : p.before[name]?.id ?? p.argGlyphIds?.[name], now = id ? nameNow(s.font, id, name) : name;
             if (!now || (gone.has(name) && !glyphNamed(s.font, name)) || (when === 'was' && nobodys(p, renamedSince, name))) return null;
             return (id && whole ? nameNow(r.font, id, now) : landsAs(now)) ?? null;
           }).args);
           changedSince = later.clashes;
-          if (whole && !changedSince.length && newDesignspaceFaults(s.font, later.font).length) throw new Error('the designspace would be invalid');
+          if (whole && !changedSince.length && newDesignspaceFaults(s.font, later.font).length) throw Object.assign(new Error('the designspace would be invalid'), { clash: true });
           r.font = later.font;
           // A glyph a range did not make this time, since the designer made one of that name, is not the one the proposal showed.
           // A step left out drew on that one too, which matters only where it is a glyph that lands.
@@ -696,6 +704,7 @@ export function commitTools(shared) {
           }
         } catch (/** @type {any} */ err) {
           // Where its name is another glyph's now, picking it too would go stale until that one has another name. One of a range can be left out with another's name taken.
+          if (err.clash) throw refuse('is stale: with what changed since it was proposed, it would leave masters, instances or axes that clash, such as two with one name or place. Reject it and make the edit again on the font as it is now.', { code: 'stale-designspace' });
           const { name, at, by, again } = err.needs ?? {}, free = `and ${at} is another glyph's name now.`, inUse = at && glyphNamed(s.font, at);
           if (by) throw refuse(`was not accepted: ${both(by, follow(by))} uses ${both(name)}, which this selection leaves out${inUse ? `, ${free} Leave ${by} out, or rename that glyph and pick ${name} too` : `. Include ${both(name)}, or revise your selection`}.`, { code: 'component-broken' });
           const whose = name && `also changes the kerning of ${again ? both(name, follow(name)) : both(name)}${wanted(name) ? '' : ', which you left out'}`;
@@ -797,8 +806,11 @@ export function commitTools(shared) {
       const lands = !!(accepted.length || entry.masters || meta || sorted.order);
       if (trial) return { accepted, stale, undoLabel: lands ? p.why : null, kerningChanged: false, changed: [] };
       // A part that has all gone stale lands nothing: it stays open while another pick lands, or is refused for the pick it needs beside it.
-      const others = (glyphs || exceptGlyphs) && stale.length && !lands ? landable(p, out, landsOn, { byPerson, caller: who }) : [];
-      if (others.length) throw refuse(`was not accepted, because nothing of this selection can land: the font has changed since it was proposed (${someNames(stale)}). Pick from those that can (${someNames(others.map((n) => both(n, follow(n))))}), or reject it and make the edit again.`, { code: 'stale-selection', stale });
+      const { can, untried } = (glyphs || exceptGlyphs) && stale.length && !lands ? landable(p, out, landsOn, (n) => gone.has(n), { byPerson, caller: who }) : { can: [], untried: 0 };
+      if (can.length || untried) {
+        const how = can.length ? `Pick from those that can (${someNames(can.map((n) => both(n, follow(n))))})` : 'No other pick that was tried can land; pick others';
+        throw refuse(`was not accepted, because nothing of this selection can land: the font has changed since it was proposed (${someNames(stale)}). ${how}, or reject it and make the edit again.`, { code: 'stale-selection', stale });
+      }
       s.proposals.delete(p.id);
       if (lands) {
         const orderBefore = Object.keys(s.font.glyphs);
