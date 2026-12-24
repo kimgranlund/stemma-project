@@ -73,6 +73,7 @@ A line of the opening report stays as it is, and the save's notice still counts 
 | Export names that clash, or that no disk can hold | the designspace | the targets that clash, or the instance |
 | Settings, samples, a skill, a proposal, a reference or the manifest | that file | the key, and for a skill the tag, tool or operation; none when it is not JSON or the app gives only a sentence |
 | What a Glyphs file or a compiled font leaves out or changes | the name of the file that was brought in | what was left out or changed |
+| A designspace's source whose layer is not read | the designspace | the way to the source, then `layer` |
 | Content that a save drops and no reader reports | the file | none: one for each file |
 
 - **The id** is a SHA-256 of kind, file, `at` and the old text. It is made when a problem is listed or recorded, never while a font opens, since the digest is asynchronous and an open must stay fast. It is stored whole, and a saved script holds it whole. It is shown as `x` and the shortest beginning that is unique in the list, eight digits or more; a command takes any beginning that is unique. Its maker and its parser are in `src/core/`, as for every other id.

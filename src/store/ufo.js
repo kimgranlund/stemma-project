@@ -43,10 +43,10 @@ import { fromElement, toPlistLines } from '../formats/plist.js';
 import { readInstance } from '../formats/designspace.js';
 import { drain } from '../core/slices.js';
 import { soundEntries, textOfNumber, unreadableProblem } from './unreadable.js';
-import { sourcesAtDefault, soundAxis, soundPlace, instanceProblems, ruleProblems, namedDefault, sayMapFirst } from './designspaceNumbers.js';
+import { sourcesAtDefault, soundAxis, soundPlace, instanceProblems, ruleProblems, namedDefault, sayMapFirst, wayTo } from './designspaceNumbers.js';
 import { unlistedGlyphFiles } from './glyphFiles.js';
 import { fileError, passFault, readOf } from './fileFaults.js';
-import { DEFAULT_FOLDER, DEFAULT_NAME, SMART_LAYER, inListOrder, isSmartLayer, looksSmart, settleLayers } from './ufoLayers.js';
+import { DEFAULT_FOLDER, DEFAULT_NAME, SMART_LAYER, inListOrder, isSmartLayer, looksSmart, settleLayers, unreadSource } from './ufoLayers.js';
 import { dictAtTop, filesListed, isDict, isList, isNumber, isText, kindOf, layersListed, rightTypes, textOfValue, wrongTypeProblem } from './plistTypes.js';
 
 /** @import { Master } from '../core/types.js' */
@@ -465,7 +465,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
     // Other children (familyname, and the deprecated lib, info, features, kerning, glyph) are kept as written.
     const extra = elements(el).filter((c) => c.name !== 'location').map((c) => sourceOf(text, c));
     // A sparse layer source (a Glyphs brace layer as glyphsLib writes it) becomes an intermediate below.
-    (masterEls.includes(el) ? sources : layerSources).push({ filename: el.attrs.filename, name: el.attrs.name, styleName: el.attrs.stylename, layer: el.attrs.layer, location, unread, atDefault: atDefault.includes(el), extra, raw: sourceOf(text, el) });
+    (masterEls.includes(el) ? sources : layerSources).push({ filename: el.attrs.filename, name: el.attrs.name, styleName: el.attrs.stylename, layer: el.attrs.layer, location, unread, atDefault: atDefault.includes(el), extra, el, raw: sourceOf(text, el) });
   }
   for (const a of axes) for (const s of [...sources, ...layerSources]) if (s.location[a.tag] == null) s.location[a.tag] = a.designDefault;
 
@@ -519,15 +519,23 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
   for (const p of units.problems) report.problems.push(p);
   // Intermediates: each sparse layer source whose UFO is a master's; one in any other UFO is kept as written.
   const intermediates = [];
-  const intermediateGlyphs = new Map();
+  const intermediateGlyphs = new Map(), took = new Set(); // the UFO and layer each source read here took
   for (const s of layerSources) {
     const p = perMaster.find((x) => x.filename === s.filename);
     // Where the list has layers under a name they may not have, the sources that say it mean those, each the next one.
     const renamed = (p?.misnamed ?? []).flatMap(([was, own]) => (was === s.layer ? [own] : [])), meant = renamed.length ? renamed : [s.layer];
     const entry = p && p.master.ufo.layers.find(([n]) => meant.includes(n));
     // One too many names the layer as it is called now: kept as it was, it would name the drawing after the save.
-    if (!entry) { extraSources.push(meant[0] === s.layer ? s.raw : withLayer(s.raw, meant[0])); continue; }
+    if (!entry) {
+      const now = meant[0] === s.layer ? undefined : meant[0];
+      extraSources.push(now === undefined ? s.raw : withLayer(s.raw, now));
+      const other = s.filename && perMaster.find((x) => x.ufo === join(dsDir, s.filename));
+      const why = !p ? (other ? 'spelled' : 'no master') : meant.some((n) => took.has(JSON.stringify([s.filename, n]))) ? 'taken' : meant.some((n) => isSmartLayer([n])) ? 'smart' : 'no layer';
+      report.problems.push(unreadSource(designspacePath, s, [...wayTo(root, s.el), 'layer'], why, { now, spelled: other ? other.filename : undefined }));
+      continue;
+    }
     const layer = entry[0];
+    took.add(JSON.stringify([s.filename, layer]));
     const id = ids.intermediateIds?.[intermediates.length] ?? `i${intermediates.length + 1}`;
     for (const u of s.unread) report.problems.push({ ...u, places: u.places.map((place) => ({ ...place, master: p.master.id })) });
     p.master.ufo.layers = p.master.ufo.layers.filter((l) => l !== entry);
