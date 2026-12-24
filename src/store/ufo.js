@@ -46,7 +46,7 @@ import { soundEntries, textOfNumber, unreadableProblem } from './unreadable.js';
 import { sourcesAtDefault, soundAxis, soundPlace, instanceProblems, ruleProblems, namedDefault, sayMapFirst } from './designspaceNumbers.js';
 import { unlistedGlyphFiles } from './glyphFiles.js';
 import { fileError, passFault, readOf } from './fileFaults.js';
-import { DEFAULT_FOLDER, DEFAULT_NAME, SMART_LAYER, inListOrder, isSmartLayer, settleLayers } from './ufoLayers.js';
+import { DEFAULT_FOLDER, DEFAULT_NAME, SMART_LAYER, inListOrder, isSmartLayer, looksSmart, settleLayers } from './ufoLayers.js';
 import { dictAtTop, filesListed, isDict, isList, isNumber, isText, kindOf, layersListed, rightTypes, textOfValue, wrongTypeProblem } from './plistTypes.js';
 
 /** @import { Master } from '../core/types.js' */
@@ -728,7 +728,7 @@ function* readUFO(tree, ufo, report, parsed, styleName, faults, sourced = new Se
   let list;
   const rows = typed('layercontents.plist', (v, wrong) => layersListed(list = v, wrong));
   // Stemma's smart layers have their id in each .glif, and no source names one: that is an intermediate layer.
-  const named = (rows ?? []).filter(([name, dir]) => sourced.has(name) && (name === '' || !Object.values(contentsAt(tree, join(ufo, dir), { problems: [] }, parsed, undefined, faults)).some((file) => glifAt(tree, join(ufo, dir, file), parsed, faults)?.layer.smartId !== undefined)));
+  const named = (rows ?? []).filter(([name, dir]) => sourced.has(name) && (name === '' || (looksSmart([name, dir]) && !Object.values(contentsAt(tree, join(ufo, dir), { problems: [] }, parsed, undefined, faults)).some((file) => glifAt(tree, join(ufo, dir, file), parsed, faults)?.layer.smartId !== undefined))));
   const layerList = join(ufo, 'layercontents.plist');
   const { drawing, others, misnamed, problems } = readOf(layerList, () => layersIn(tree, ufo, rows, parsed, list, (row) => named.includes(row)), faults) ?? layersIn(tree, ufo, undefined, parsed);
   for (const p of problems) report.problems.push(p);

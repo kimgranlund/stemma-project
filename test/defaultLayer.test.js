@@ -383,6 +383,24 @@ test('each source finds the layer it names among those that got another name, an
   assert.equal(bold.font.glyphs.n.smartLayers['m-light'].length, 1);
 });
 
+test('a layer that was given a name it can have keeps its drawing under each name it gets later, public.default too (#988)', async () => {
+  for (const smart of [false, true]) for (const name of ['public.default', 'mine']) {
+    const s = await inStore(await projectWith({}, named('com.stemma.smart.1', smart)));
+    let font = registry.apply(s.font, { op: 'setIntermediate', args: { id: s.font.designspace.intermediates[0].id, name } }).font;
+    for (const round of [1, 2]) {
+      await s.store.save({ font });
+      ({ font } = await s.again());
+      const ims = font.designspace.intermediates;
+      assert.deepEqual([font.masters.length, font.designspace.extraSources, ims.map((/** @type {any} */ im) => [im.location.wght, font.glyphs.n.intermediates[im.id].width])], [2, [], [[500, 333]]], `${name} ${smart} ${round}`);
+      assert.deepEqual([font.glyphs.n.smartLayers, font.glyphs.o.smartLayers?.['m-light'].length], [undefined, smart ? 1 : undefined], `${name} ${smart} ${round}`);
+    }
+  }
+  // Only a layer whose name leaves it open has its drawings read first: the open stops at the first bad file, as for any font.
+  const files = await projectWith({}, named('{500}', false)), cut = (/** @type {RegExp} */ at) => { for (const [p, d] of files) if (at.test(p)) files.set(p, d.slice(0, 30)); };
+  cut(/Light\.ufo\/glyphs\/o\.glif$/); cut(/Light\.ufo\/glyphs\.[^/]+\/n\.glif$/);
+  await assert.rejects(inStore(files), /glyphs\/o\.glif/);
+});
+
 test('one source too many for a layer called public.default is kept as text and never becomes a master', async () => {
   for (const quote of ['"', "'"]) {
     const both = source('public.default', 400) + source('public.default', 500).replace('layer="public.default"', `layer=${quote}public.default${quote}`);
