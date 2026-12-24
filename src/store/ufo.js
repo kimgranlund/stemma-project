@@ -529,9 +529,9 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
     if (!entry) {
       const now = meant[0] === s.layer ? undefined : meant[0];
       extraSources.push(now === undefined ? s.raw : withLayer(s.raw, now));
-      const steps = (/** @type {string} */ path = '') => path.split('/').filter((x) => x && x !== '.').join('/'), other = perMaster.find((x) => steps(x.filename) === steps(s.filename));
-      const why = !p ? (other ? 'spelled' : 'no master') : meant.some((n) => took.has(JSON.stringify([s.filename, n]))) ? 'taken' : isSmartLayer([s.layer]) ? 'smart' : 'no layer';
-      report.problems.push(unreadSource(designspacePath, s, [...wayTo(root, s.el), 'layer'], why, { now, spelled: other?.filename }));
+      const other = s.filename && perMaster.find((x) => x.ufo === join(dsDir, s.filename));
+      const why = !p ? (other ? 'spelled' : 'no master') : meant.some((n) => took.has(JSON.stringify([s.filename, n]))) ? 'taken' : meant.some((n) => isSmartLayer([n])) ? 'smart' : 'no layer';
+      report.problems.push(unreadSource(designspacePath, s, [...wayTo(root, s.el), 'layer'], why, { now, spelled: other ? other.filename : undefined }));
       continue;
     }
     const layer = entry[0];

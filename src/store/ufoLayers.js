@@ -70,8 +70,8 @@ export function settleLayers(rows, { file, hasDrawing, placeOf = () => 0, isInte
  * no drawing from it (#989).
  * @param {string} file the designspace @param {{ name?: string, layer: string, filename?: string }} source as the file has it
  * @param {string[]} at the way to it in the file
- * @param {'taken' | 'smart' | 'no layer' | 'spelled' | 'no master'} why another source has the layer; its name is a smart
- *   layer's; the UFO does not list it; the masters' sources spell the UFO's name another way; or no master is read from that UFO
+ * @param {'taken' | 'smart' | 'no layer' | 'spelled' | 'no master'} why another source has the layer; its name stands for
+ *   a smart layer; the UFO does not list it; the masters' sources spell the UFO's name another way; or no master is read from that UFO
  * @param {{ now?: string, spelled?: string }} [to] now: the name its layer got (settleLayers), which a save writes in the source,
  *   so the line is `altered`; without one a save keeps the source as it is. spelled: the UFO's name as the masters' sources have it
  * @returns {import('./openingReport.js').OpeningProblem}
@@ -80,7 +80,7 @@ export function unreadSource(file, { name, layer, filename }, at, why, { now, sp
   const called = layer ? `the layer ${layer}` : 'a layer with no name', ufo = filename || 'a UFO it does not name';
   const [is, mend] = {
     taken: ['which another source before it already has', 'Give it a layer of its own'],
-    smart: ['a name that only a smart layer may have', 'Name another layer in it, or take the source out,'],
+    smart: ['a name that stands for a smart layer there', 'Name another layer in it, or take the source out,'],
     'no layer': ['which that UFO does not list', 'Correct the layer\'s name in the designspace, or add the layer to the UFO,'],
     spelled: [`a file name that the masters' sources write as ${spelled}`, 'Write it the same way in it'],
     'no master': ['and no master is read from that UFO', 'Put the layer in the UFO of a master and name that one,'],
