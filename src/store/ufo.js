@@ -27,7 +27,7 @@
 // fontinfo and lib hold the keys Stemma does not model; layers holds the
 // non-default UFO layers (backgrounds), whose folders are kept as they are.
 
-import { parseXML, elements, firstElement, sourceOf, attrString, formatNumber } from '../formats/xml.js';
+import { escapeAttr, parseXML, elements, firstElement, sourceOf, attrString, formatNumber } from '../formats/xml.js';
 import { parsePlist, writePlist, num } from '../formats/plist.js';
 import { readGlif, writeGlif, glyphFileName, sortKeys, glyphSourceMaster, dropGlyphOwned } from './glif.js';
 import { join, dirname, basename, safeName, toText } from '../formats/filePaths.js';
@@ -289,8 +289,10 @@ function writeDesignspace(font, ufoDirs) {
   const names = sourceNames(font);
   out.push('  <sources>');
   for (const m of font.masters) {
-    // The default layer's name says which is meant only while no intermediate layer has it too.
-    const own = m.ufo?.defaultLayer ?? DEFAULT_NAME, layer = m.ufo?.namesLayer && !font.designspace?.intermediates?.some((/** @type {any} */ im) => im.master === m.id && im.name === own) ? own : undefined;
+    // The default layer's name says which is meant only while no layer beside it has it too.
+    const own = m.ufo?.defaultLayer ?? DEFAULT_NAME;
+    const shared = font.designspace?.intermediates?.some((/** @type {any} */ im) => im.master === m.id && im.name === own) || m.ufo?.layers?.some((/** @type {string[]} */ [name]) => name === own);
+    const layer = m.ufo?.namesLayer && !shared ? own : undefined;
     out.push(`    <source${attrString({ filename: ufoDirs.get(m.id), name: names.get(m.id), layer, familyname: m.ufo?.fontinfo?.familyName ?? font.familyName, stylename: m.name })}>`);
     out.push('      <location>');
     for (const a of axes) out.push(`        <dimension${attrString({ name: a.name, xvalue: formatNumber(m.location?.[a.tag] ?? userToDesign(a, a.default)) })}/>`);
@@ -517,9 +519,12 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
   const intermediateGlyphs = new Map();
   for (const s of layerSources) {
     const p = perMaster.find((x) => x.filename === s.filename);
-    const layer = s.layer === DEFAULT_NAME ? p?.misnamed ?? s.layer : s.layer; // a list that calls another layer so means that one
-    const entry = p && p.master.ufo.layers.find(([n]) => n === layer);
-    if (!entry) { extraSources.push(s.raw); continue; }
+    // Where the list calls other layers public.default, the sources that say so mean those, each the next one.
+    const meant = s.layer === DEFAULT_NAME && p?.misnamed.length ? p.misnamed : [s.layer];
+    const entry = p && p.master.ufo.layers.find(([n]) => meant.includes(n));
+    // One too many names the layer as it is called now: kept as it was, it would name the drawing after the save.
+    if (!entry) { extraSources.push(meant[0] === s.layer ? s.raw : s.raw.replace(/(\slayer\s*=\s*)(["'])public\.default\2/, (_, at) => `${at}"${escapeAttr(meant[0])}"`)); continue; }
+    const layer = entry[0];
     const id = ids.intermediateIds?.[intermediates.length] ?? `i${intermediates.length + 1}`;
     for (const u of s.unread) report.problems.push({ ...u, places: u.places.map((place) => ({ ...place, master: p.master.id })) });
     p.master.ufo.layers = p.master.ufo.layers.filter((l) => l !== entry);
@@ -677,7 +682,7 @@ function namesDefaultLayer(tree, ufo, name, parsed) {
   const value = plistAt(tree, join(ufo, 'layercontents.plist'), parsed);
   try {
     const { names, others, misnamed } = layersIn(tree, ufo, value === undefined ? undefined : layersListed(value), parsed, value);
-    return names.includes(name) && !(name === DEFAULT_NAME && misnamed) && !others.some(([other]) => other === name);
+    return names.includes(name) && !(name === DEFAULT_NAME && misnamed.length) && !others.some(([other]) => other === name);
   } catch { return false; } // a list with no drawing that stops the open does so where its UFO is read; the source of any other UFO is kept as written
 }
 

@@ -275,3 +275,58 @@ test('a new intermediate layer with the name of a background listed above the dr
   const again = (await s.again()).font;
   assert.deepEqual([again.glyphs.n.intermediates.i1.width, again.masters[0].ufo.layers, only(s.light(), BACK)], [WAS, [['{500}', 'glyphs.back']], BACK]);
 });
+
+test('two intermediate layers called public.default both come back, from save to save, and such a list passes an export with --ci', async () => {
+  const s = await inStore(await projectWith({}));
+  let { font } = s;
+  for (const [i, wght] of [450, 550].entries()) {
+    font = registry.apply(font, { op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght }, copy: 'master' } }).font;
+    font = registry.apply(font, { op: 'setIntermediate', args: { id: `i${i + 1}`, name: 'public.default' } }).font;
+    font = { ...font, glyphs: { ...font.glyphs, n: { ...font.glyphs.n, intermediates: { ...font.glyphs.n.intermediates, [`i${i + 1}`]: { ...font.glyphs.n.intermediates[`i${i + 1}`], width: wght } } } } };
+  }
+  for (const round of [1, 2, 3]) {
+    await s.store.save({ font });
+    const exported = await s.store.exportFile({ projectId: s.projectId, format: 'glyphs', strict: true });
+    assert.ok(exported, `round ${round}`);
+    const again = await s.again();
+    font = again.font;
+    assert.deepEqual([font.masters.length, font.designspace.extraSources, font.masters[0].ufo.layers], [2, [], []], `round ${round}`);
+    assert.deepEqual(font.designspace.intermediates.map((/** @type {any} */ im) => [im.name, im.location.wght, font.glyphs.n.intermediates[im.id].width]), [['public.default_', 450, 450], ['public.default__', 550, 550]], `round ${round}`);
+    assert.deepEqual(said(again.report).map((/** @type {any} */ p) => p.places[0].kind), round === 1 ? ['changed', 'changed'] : [], `round ${round}`);
+  }
+});
+
+test('one source too many for a layer called public.default is kept as text and never becomes a master', async () => {
+  for (const quote of ['"', "'"]) {
+    const both = source('public.default', 400) + source('public.default', 500).replace('layer="public.default"', `layer=${quote}public.default${quote}`);
+    const s = await inStore(await projectWith(listing([['public.default', 'glyphs.back'], ['fore', 'glyphs']]), undefined, (t) => t.replace('</sources>', `${both}</sources>`)));
+    let { font } = s;
+    for (const round of [1, 2, 3]) {
+      assert.deepEqual([font.masters.length, font.designspace.intermediates.map((/** @type {any} */ im) => [im.name, im.location.wght]), font.designspace.extraSources.length, widthOf(font)], [2, [['back', 400]], 1, WAS], `${quote} ${round}`);
+      assert.match(font.designspace.extraSources[0], /layer="back"/);
+      await s.store.save({ font });
+      font = (await s.again()).font;
+    }
+  }
+});
+
+test('a master whose source names the default layer stays one when a background has that name too', async () => {
+  const s = await inStore(await projectWith(listing([['a', 'glyphs'], ['main', 'glyphs'], ['a', 'glyphs.back']]), undefined, lightNames('main')));
+  assert.equal(s.font.masters.length, 2);
+  assert.ok(await s.store.exportFile({ projectId: s.projectId, format: 'glyphs', strict: true }), 'a list that names glyphs twice passes an export with --ci');
+  await s.store.save({ font: s.font });
+  const { font } = await s.again();
+  assert.deepEqual([font.masters.map((/** @type {any} */ m) => m.name), widthOf(font), only(s.light(), BACK)], [['Light', 'Bold'], WAS, BACK]);
+});
+
+test('a source that names a layer of a UFO that is not there, or has no drawing, is kept as text', async () => {
+  const rows = writePlist([['back', 'glyphs.back']]), extra = `${ROOT}/sources/Other.ufo`;
+  for (const [what, files] of Object.entries({ 'no UFO': {}, 'a list and no metainfo': { 'layercontents.plist': rows }, 'no drawing': { 'layercontents.plist': rows, 'metainfo.plist': writePlist({ formatVersion: 3 }) } })) {
+    for (const name of ['back', 'public.default']) {
+      const project = await projectWith({}, undefined, (t) => t.replace('</sources>', `${source(name, 500, 'Other.ufo')}</sources>`));
+      for (const [p, text] of Object.entries(files)) project.set(`${extra}/${p}`, enc(text));
+      const { font } = await inStore(project);
+      assert.deepEqual([font.masters.length, font.designspace.extraSources.length], [2, 1], `${what} ${name}`);
+    }
+  }
+});

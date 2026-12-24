@@ -23,8 +23,9 @@ const isDefault = ([, folder]) => folder === DEFAULT_FOLDER;
  * does not validate, as here. With no row for glyphs it always stops; here the folder is read when it is there.
  * @param {string[][]} rows @param {{ file: string, hasDrawing: boolean, placeOf?: (row: string[]) => number }} at file: the list;
  *   hasDrawing: whether glyphs/ has a contents.plist; placeOf: a row's place in the file, from 1
- * @returns {{ names: string[], drawing: string[], others: string[][], misnamed: string | undefined, problems: import('./openingReport.js').OpeningProblem[] }}
- *   names: every name the list gives the drawing's layer; misnamed: the name now of a layer beside it that was public.default
+ * @returns {{ names: string[], drawing: string[], others: string[][], misnamed: string[], problems: import('./openingReport.js').OpeningProblem[] }}
+ *   names: every name the list gives the drawing's layer; misnamed: the names now of the layers beside it that were public.default, in the list's order.
+ *   Every drawing is read, so each mend is a 'changed' place, which does not fail an export with --ci
  */
 export function settleLayers(rows, { file, hasDrawing, placeOf = () => 0 }) {
   /** @type {import('./openingReport.js').OpeningProblem[]} */
@@ -37,10 +38,10 @@ export function settleLayers(rows, { file, hasDrawing, placeOf = () => 0 }) {
   });
   for (const row of more) problems.push({
     file, problem: `lists the folder ${DEFAULT_FOLDER} twice, as ${first[0]} and ${row[0]}. It is one layer, so it is called ${first[0]}`,
-    fix: 'The next save lists it once.', altered: true, places: [{ kind: 'unread', file, at: ['place', String(placeOf(row))], was: textOfValue(row) }],
+    fix: 'The next save lists it once.', altered: true, places: [{ kind: 'changed', file, at: ['place', String(placeOf(row))], was: textOfValue(row) }],
   });
-  /** @type {string | undefined} */
-  let misnamed;
+  /** @type {string[]} */
+  const misnamed = [];
   const names = new Set(rows.map(([name]) => name));
   const others = rows.filter((row) => !isDefault(row)).map((row) => {
     const [name, folder] = row;
@@ -48,10 +49,10 @@ export function settleLayers(rows, { file, hasDrawing, placeOf = () => 0 }) {
     let own = folder.replace(/^glyphs\./, '');
     while (names.has(own)) own += '_';
     names.add(own);
-    misnamed ??= own;
+    misnamed.push(own);
     problems.push({
       file, problem: `names the layer in ${folder} ${DEFAULT_NAME}, which only the layer in ${DEFAULT_FOLDER} may be called, so it is called ${own} now. Its drawings are kept`,
-      fix: 'The next save lists it under that name.', altered: true, places: [{ kind: 'unread', file, at: ['place', String(placeOf(row))], was: textOfValue(row), used: own }],
+      fix: 'The next save lists it under that name.', altered: true, places: [{ kind: 'changed', file, at: ['place', String(placeOf(row))], was: textOfValue(row), used: own }],
     });
     return [own, folder];
   });
