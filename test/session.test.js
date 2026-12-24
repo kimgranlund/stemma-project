@@ -684,12 +684,21 @@ test('a held edit of two glyphs lands on each of them after the designer swaps o
   }
 });
 
+/** What an accept returns; a part that went stale whole while glyphs it left out can still be picked is refused with them, and the proposal waits. @param {any} s @param {string} p @param {any} part */
+function landedOrStale(s, p, part) {
+  try { return s.tools.commit(p, part); } catch (/** @type {any} */ e) {
+    if (e.code !== 'stale-selection') throw e;
+    assert.ok(s.state.proposals.has(p));
+    return { accepted: [], stale: e.stale };
+  }
+}
+
 /** A held edit after the designer's steps: what was accepted and stale, the glyphs as name=first name:width+bases, and the first master's kerning and groups. @param {any[] | ((glyphs: any) => any[])} steps @param {any[]} since @param {any} [part] */
 function heldThenLanded(steps, since, part) {
   const s = fresh(), g = s.font.glyphs, first = new Map(Object.values(g).map((/** @type {any} */ x) => [x.id, x.name]));
   const p = s.tools.edit(typeof steps === 'function' ? steps(g) : steps, { propose: true }).proposal;
   for (const e of since) s.tools.edit([e], { why: 'Meanwhile' });
-  const was = s.font, { accepted, stale } = s.tools.commit(p, part), m = s.font.masters[0];
+  const was = s.font, { accepted, stale } = landedOrStale(s, p, part), m = s.font.masters[0];
   const glyphs = Object.entries(s.font.glyphs).map(([n, /** @type {any} */ x]) => `${n}=${first.get(x.id) ?? 'new'}:${[x.layers['m-light'].width, ...(x.layers['m-light'].components ?? []).map((/** @type {any} */ c) => c.base)].join('+')}`).join(' ');
   return { accepted: accepted.sort().join(' '), stale: stale.sort().join(' '), same: s.font === was || s.font.glyphs === was.glyphs && s.font.masters === was.masters, glyphs, kerning: m.kerning ?? {}, groups: m.groups ?? {}, font: s.font, ids: g };
 }
@@ -848,7 +857,7 @@ test('a part never lands, or says, a name that neither the font nor the held edi
     const was = s.font;
     /** @type {any} */
     let r;
-    try { r = s.tools.commit(p, part); } catch (e) { r = { refused: /** @type {Error} */ (e).message, required: /** @type {any} */ (e).required }; }
+    try { r = landedOrStale(s, p, part); } catch (e) { r = { refused: /** @type {Error} */ (e).message, required: /** @type {any} */ (e).required }; }
     const said = JSON.stringify([r, s.font, s.state.undoStack.at(-1)]);
     assert.doesNotMatch(said, /\b(?:n|o|v|x|q|A)\.x\b/, JSON.stringify([steps, since, part]));
     if (r.refused) assert.equal(s.font, was);
@@ -999,10 +1008,10 @@ test('a held restore does not give the kerning of a glyph left out to another th
       assert.deepEqual([s.font.masters[0].kerning, s.font.glyphs.n.layers['m-light'].width, !!s.font.glyphs.mine], [{ x: { o: -33 } }, 640, true]);
     }
   }
-  // The same for a glyph the restore draws again, which has another name now: x's kerning is not the new x's.
+  // For a glyph the restore draws again, which has another name now, the kerning goes to that name and not to the new x.
   const own = await held([rename('x', 'old'), make('x')], ['undo', 'edit setWidth width=700 --glyph x', 'edit deleteKerningPair first=x second=o']);
-  assert.throws(() => own.s.tools.commit(own.p, { glyphs: ['n'] }), /also changes the kerning of x \(now old\), which you left out, and x is another glyph's name now\. Reject the proposal and make the edit again\. Nothing changed/);
   assert.deepEqual(own.s.tools.commit(own.p, { glyphs: ['n', 'x'] }).accepted.sort(), ['n', 'old']);
+  assert.deepEqual(own.s.font.masters[0].kerning, { old: { o: -33 } });
   // The second glyph of a pair counts as the first does, and where nobody took the name the pick it asks for lands.
   const second = await held([make('x')], [], 'first=o second=x');
   assert.throws(() => second.s.tools.commit(second.p, { glyphs: ['n'] }), /kerning of x, which you left out, and x is another/);
@@ -1017,6 +1026,121 @@ test('a held restore does not give the kerning of a glyph left out to another th
   // Kerning the glyph there has already is no change to it, and neither is a restore that brings none back.
   const same = await held([make('x'), kern('x', 'o')]);
   assert.deepEqual(same.s.tools.commit(same.p, { glyphs: ['n'] }).accepted, ['n']);
+});
+
+test('a held restore puts kerning, groups and swaps back on the glyphs that had them, whatever they are called now (#731)', async () => {
+  const { rename, drop, kern, group, make, width } = heldSteps;
+  const unkern = { op: 'deleteKerningPair', args: { first: 'n', second: 'o' } }, ungroup = { op: 'setKerningGroup', args: { glyphs: ['n', 'o'], side: 'left', group: null } };
+  const swaps = { op: 'setDerivedStyle', args: { target: 'Light', recipe: { angle: 9, swaps: [['n', 'v']] } } };
+  /** The first master's kerning and groups, and the swaps, after a held restore of a checkpoint. @param {any[]} saved @param {any[]} changed @param {any[]} since @param {any} [part] */
+  const back = async (saved, changed, since, part) => {
+    const { session: s, run } = setup();
+    for (const e of saved) s.tools.edit([e]);
+    await run('checkpoint base');
+    for (const e of changed) s.tools.edit([e]);
+    s.state.font = { ...s.font, settings: { ...s.font.settings, agent: { ...s.font.settings?.agent, alwaysPropose: ['restoreProject', 'restoreGlyphs'] } } };
+    await s.asCaller('agent', () => run('restore base'));
+    const p = /** @type {string} */ ([...s.state.proposals.keys()].pop());
+    for (const e of since) s.tools.edit([e]);
+    assert.deepEqual(s.tools.commit(p, part).stale, []);
+    const [{ kerning = {}, groups = {} }] = s.font.masters;
+    return [kerning, groups, .../** @type {any[]} */ (Object.values(s.font.settings.font.derivedStyles ?? {})).map((r) => r.swaps)];
+  };
+  // o is not shown: only n and v are. The pair used to land under o, a name no glyph had, and oh lost its kerning.
+  const more = [unkern, width('v', 600), width('n', 600)];
+  assert.deepEqual(await back([kern('n', 'o')], more, [rename('o', 'oh')]), [{ n: { oh: -33 } }, {}]);
+  assert.deepEqual(await back([kern('n', 'o')], more, [rename('o', 'oh'), make('o')]), [{ n: { oh: -33 } }, {}], 'and not on a new glyph with its old name');
+  assert.deepEqual(await back([group('n', 'o')], [ungroup, width('v', 600)], [rename('o', 'oh')]), [{}, { 'public.kern2.g': ['n', 'oh'] }]);
+  // One it shows, picked or left out.
+  for (const part of [undefined, { glyphs: ['n'] }, { glyphs: ['v'] }]) assert.deepEqual(await back([kern('n', 'o')], more, [rename('n', 'en')], part), [{ en: { o: -33 } }, {}]);
+  // A pair the restore leaves as it is no longer makes it stale.
+  assert.deepEqual(await back([kern('n', 'o'), kern('v', 'n')], [{ op: 'deleteKerningPair', args: { first: 'v', second: 'n' } }], [rename('o', 'oh')]), [{ n: { oh: -33 }, v: { n: -33 } }, {}]);
+  // A glyph gone since takes its pairs with it, one that has its name now gets none, and one the restore puts back has them.
+  for (const since of [[drop('o')], [drop('o'), rename('v', 'o')]]) assert.deepEqual(await back([kern('n', 'o'), group('n', 'o')], [unkern], since), [{}, { 'public.kern2.g': ['n'] }]);
+  assert.deepEqual(await back([kern('n', 'o')], [width('o', 600), drop('o')], [rename('n', 'en')]), [{ en: { o: -33 } }, {}]);
+  assert.deepEqual(await back([kern('n', 'v')], [{ op: 'deleteKerningPair', args: { first: 'n', second: 'v' } }, width('v', 600)], [drop('v')]), [{ n: { v: -33 } }, {}]);
+  // The checkpoint's n is the glyph it draws there again, not the one that had the name when it was proposed.
+  assert.deepEqual(await back([kern('n', 'v')], [{ op: 'deleteKerningPair', args: { first: 'n', second: 'v' } }, rename('n', 't'), rename('o', 'n'), rename('t', 'o')], [rename('n', 'q')]), [{ n: { v: -33 } }, {}]);
+  assert.deepEqual(await back([swaps, kern('n', 'o')], [unkern], [rename('v', 'vee')]), [{ n: { o: -33 } }, {}, [['n', 'vee']]]);
+});
+
+test('a part never leaves a rule, a spacing link or a corner component pointing at a glyph it leaves out or deletes (#731)', () => {
+  const { width, restore, rename } = heldSteps;
+  const rec = () => ({ ...structuredClone(fresh().font.glyphs.o), id: 'gid-zz', unicodes: [] });
+  const rule = { op: 'setAlternates', args: { defaults: ['n'], alternates: ['zz'] } }, link = { op: 'setMetricsKey', args: { glyph: 'n', side: 'left', key: { glyph: 'zz' } } };
+  const own = { ...link, args: { ...link.args, master: 'Bold' } };
+  const corner = (/** @type {any} */ g) => { const n = structuredClone(g); n.layers['m-light'].treatments = [{ id: 't1', type: 'cornerComponent', target: { node: 'n2' }, params: { source: 'gid-zz' } }]; return restore({ n }); };
+  const { n } = fresh().font.glyphs;
+  for (const [by, where] of /** @type {[any, string][]} */ ([[rule, 'the alternates rule'], [link, 'a spacing link'], [own, 'a spacing link'], [corner(n), 'a corner or head component']])) {
+    for (const since of [[], [width('v', 510)]]) for (const part of [{ glyphs: ['n'] }, { exceptGlyphs: ['zz'] }]) {
+      const s = fresh(), p = s.tools.edit([restore({ zz: rec() }), by, width('o', 610)], { propose: true }).proposal;
+      for (const e of since) s.tools.edit([e]);
+      const was = s.font;
+      assert.throws(() => s.tools.commit(p, part), (/** @type {any} */ e) => {
+        assert.equal(e.message, `${p} was not accepted. n would keep ${where} to a glyph this selection leaves out or deletes. Include zz, or revise your selection. ${p} is still open.`);
+        assert.deepEqual([e.code, e.required], ['component-broken', ['zz']]);
+        return true;
+      });
+      assert.deepEqual([s.font === was, s.state.proposals.has(p)], [true, true]);
+      assert.deepEqual(s.tools.commit(p, { glyphs: ['n', 'zz'] }).accepted.sort(), ['n', 'zz']);
+    }
+    // A part without the glyph that holds it lands.
+    const s = fresh(), p = s.tools.edit([restore({ zz: rec() }), by, width('o', 610)], { propose: true }).proposal;
+    assert.deepEqual(s.tools.commit(p, { glyphs: ['o'] }).accepted, ['o']);
+  }
+  // The other way round: the edit takes the rule off n and deletes its alternate, and the part takes the delete alone.
+  const s = fresh(); s.tools.edit([restore({ zz: rec() })]);
+  s.tools.commit(s.tools.edit([rule], { propose: true }).proposal);
+  const p = s.tools.edit([{ op: 'deleteAlternates', args: {} }, heldSteps.drop('zz')], { propose: true }).proposal;
+  assert.throws(() => s.tools.commit(p, { glyphs: ['zz'] }), /n would keep the alternates rule .* Include n, or revise/);
+  // One the whole edit leaves pointing at nothing as well, or that does so already, is no reason to refuse a part.
+  const q = s.tools.edit([heldSteps.drop('zz'), width('o', 610)], { propose: true }).proposal;
+  assert.deepEqual(s.tools.commit(q, { glyphs: ['zz'] }).accepted, ['zz']);
+  const r = s.tools.edit([restore({ zz: rec() }), width('n', 610)], { propose: true }).proposal; // n's rule has named zz, gone, since q
+  assert.deepEqual(s.tools.commit(r, { glyphs: ['n'] }).accepted, ['n']);
+  // A record that brings its link with it, where the designer has made another glyph of the name left out.
+  const linked = structuredClone(n); linked.metricsKeys = { left: { glyph: 'gid-zz' } };
+  const h = fresh(), k = h.tools.edit([restore({ n: linked, zz: rec() })], { propose: true }).proposal;
+  h.tools.edit([{ op: 'createGlyph', args: { glyph: 'zz' } }]);
+  assert.throws(() => h.tools.commit(k, { glyphs: ['n'] }), /n would keep a spacing link .* Rename the glyph now called zz and include zz, or revise/);
+  h.tools.edit([rename('zz', 'mine')]);
+  assert.deepEqual(h.tools.commit(k, { glyphs: ['n', 'zz'] }).accepted.sort(), ['n', 'zz']);
+});
+
+test('a part with a name that no glyph has is refused, and one that has all gone stale leaves the rest to pick (#731)', async () => {
+  const { width, rename, drop, make, kern } = heldSteps, steps = [width('n', 700), width('o', 710)];
+  /** A held edit after the designer's steps, and an accept of it. @param {any} part @param {any[]} [since] @param {any[]} [edit] */
+  const held = (part, since = [], edit = steps) => {
+    const s = fresh(), p = s.tools.edit(edit, { propose: true }).proposal;
+    for (const e of since) s.tools.edit([e]);
+    return { s, p, accept: () => s.tools.commit(p, part) };
+  };
+  for (const part of [{ glyphs: ['n', 'oo'] }, { exceptGlyphs: ['oo'] }]) {
+    const { s, p, accept } = held(part), was = s.font;
+    assert.throws(accept, { message: '$p1 was not accepted, because there is no glyph oo. It shows n, o. Nothing changed; $p1 is still open.', code: 'no-glyph' });
+    assert.deepEqual([s.font === was, s.state.proposals.has(p), s.state.undoStack.length], [true, true, 0]);
+    assert.deepEqual(s.tools.commit(p, { glyphs: ['n', 'o'] }).accepted, ['n', 'o']);
+  }
+  await assert.rejects(async () => { const { s } = held({}); await runCommand(s, 'accept $p1 --except oo'); }, /there is no glyph oo/);
+  // A glyph of the font the proposal does not show, and the name one of its glyphs had or has now, are names.
+  assert.deepEqual(held({ exceptGlyphs: ['v'] }).accept().accepted, ['n', 'o']);
+  for (const name of ['n', 'en']) assert.deepEqual(held({ exceptGlyphs: [name] }, [rename('n', 'en')]).accept().accepted, ['o']);
+  assert.deepEqual(held({ exceptGlyphs: ['n'] }, [drop('n')]).accept().accepted, ['o']);
+  assert.deepEqual(held({ exceptGlyphs: ['v'] }, [rename('v', 'w')], [...steps, kern('o', 'v')]).accept().accepted, ['n', 'o'], 'one it kerns');
+  // The glyph picked is gone, or another has its name: o can still be picked.
+  for (const since of [[drop('n')], [drop('n'), rename('v', 'n')], [drop('n'), make('n')]]) {
+    for (const more of [[], [kern('o', 'o')]]) {
+      const { s, p, accept } = held({ glyphs: ['n'] }, since, [...steps, ...more]), was = s.font;
+      assert.throws(accept, (/** @type {any} */ e) => /nothing of this selection can land: the font has changed since it was proposed \(n(, kerning)?\)\. Pick from the others \(o\), or reject it.*still open/.test(e.message) && e.code === 'stale-selection' && e.stale[0] === 'n');
+      assert.deepEqual([s.font === was, s.state.proposals.has(p)], [true, true]);
+      assert.deepEqual(s.tools.commit(p, { glyphs: ['o'] }).accepted, ['o']);
+    }
+  }
+  // With none left to pick, it is used up as a whole accept is.
+  const { s, p, accept } = held({ glyphs: ['n', 'o'] }, [drop('n'), drop('o')]);
+  assert.deepEqual([accept().stale, s.state.proposals.has(p)], [['n', 'o'], false]);
+  const half = held({ glyphs: ['n'] }, [drop('n')], [rename('n', 'x')]);
+  assert.deepEqual([half.accept().accepted, half.s.state.proposals.size], [[], 0], 'the name it was to get is the gone glyph too');
 });
 
 test('an accept that leaves out every glyph the proposal shows is refused, and leaves it open (Kim, #731)', async () => {

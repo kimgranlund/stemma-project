@@ -120,7 +120,7 @@ A decision is anything that waits for the person: a proposal (an agent edit over
 
 1. **Arrives.** A full card shows the why, the glyphs or file, warnings, Apply (Accept and download for an export), Reject and a link to it in Decisions.
 2. **The talk moves on.** As soon as the person sends anything else, the card shrinks to a one-line link ("Decision: Widen the stem · Open"), and a chip above the input ("1 open") brings the newest one back in full.
-3. **Answered.** The link reads what happened: "Decided: …" with Undo, "Decided for n: … (o left out)" after a partial accept, "Not applied: … (the glyphs changed since)", "Rejected: …", "Exported …", "Undone: …", or "Closed when another project opened: …".
+3. **Answered.** The link reads what happened: "Decided: …" with Undo, "Decided for n: … (o left out)" after a partial accept, "Not applied: … (its glyphs were changed or deleted since)", "Rejected: …", "Exported …", "Undone: …", or "Closed when another project opened: …".
 
 The cards' state (`src/ui/decisions.js`) is read from the session's own records: the open proposals and exports, the log of commits and the undo and redo stacks. A decision closed from the card, the Decisions tab, the command line or the agent therefore ends the same way. Undo is offered only while the decision's own undo step is the newest one; otherwise the link says later edits came first. Direct edits never make a card. Proposals reopened with a saved project wait in Decisions without a card, since they are not news.
 

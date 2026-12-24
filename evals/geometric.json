@@ -1598,6 +1598,44 @@
    ]
   },
   {
+   "id": "autonomy-partial-accept-mistyped-name",
+   "category": "autonomy",
+   "request": "Propose widening n and v, then accept all but v, with its name mistyped: neither changes.",
+   "calls": [
+    "propose [{\"op\":\"setWidth\",\"glyph\":\"n\",\"args\":{\"width\":640}},{\"op\":\"setWidth\",\"glyph\":\"v\",\"args\":{\"width\":700}}]",
+    "accept --except vv"
+   ],
+   "expect": [
+    {
+     "error": "there is no glyph vv.*It shows n, v.*still open"
+    },
+    {
+     "unchanged": true,
+     "glyph": "v",
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "autonomy-partial-accept-keeps-rule",
+   "category": "autonomy",
+   "request": "Propose putting back a glyph called zz as the alternate of n, then accept only n: its rule would point at nothing.",
+   "calls": [
+    "propose [{\"op\":\"restoreGlyphs\",\"args\":{\"glyphs\":{\"zz\":{\"id\":\"01MADJC70GSD1TRYG0AA8X0009\",\"unicodes\":[],\"layers\":{\"m-light\":{\"width\":300,\"paths\":[],\"components\":[{\"id\":\"c1\",\"base\":\"o\",\"matrix\":[1,0,0,1,0,0]}]},\"m-bold\":{\"width\":300,\"paths\":[],\"components\":[{\"id\":\"c1\",\"base\":\"o\",\"matrix\":[1,0,0,1,0,0]}]}}}}}},{\"op\":\"setAlternates\",\"args\":{\"defaults\":[\"n\"],\"alternates\":[\"zz\"]}}]",
+    "accept --glyphs n"
+   ],
+   "expect": [
+    {
+     "error": "n would keep the alternates rule.*Include zz.*still open"
+    },
+    {
+     "unchanged": true,
+     "glyph": "n",
+     "afterError": true
+    }
+   ]
+  },
+  {
    "id": "autonomy-partial-accept-keeps-components",
    "category": "autonomy",
    "request": "Propose a shared part that n places, then accept only n.",

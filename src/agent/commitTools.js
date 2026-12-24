@@ -63,6 +63,25 @@ function glyphArgs(st) {
   return out;
 }
 
+/** The glyph names a restoreProject puts back in the kerning, the groups and the derived styles' swaps. @param {any} st @returns {string[]} */
+const projectNames = (st) => (st.op === 'restoreProject' ? [...kernedNames(st.args.masters), ...Object.values(st.args.derivedStyles ?? {}).flatMap((r) => (r?.swaps ?? []).flat())] : []);
+
+/**
+ * A restoreProject with each glyph name it puts back passed through to. A pair, a place in a group or a swap with a glyph that has none is left out.
+ * @param {any} st @param {(name: string) => string | null} to
+ */
+function mapProjectNames(st, to) {
+  const row = (/** @type {Record<string, any>} */ o, /** @type {(v: any) => any} */ value) => Object.fromEntries(Object.entries(o).flatMap(([n, v]) => { const now = to(n); return now === null ? [] : [[now, value(v)]]; }));
+  const list = (/** @type {string[]} */ names) => names.map(to).filter((n) => n !== null);
+  const masters = st.args.masters.map((/** @type {any} */ m) => ({
+    ...m,
+    ...(m.kerning ? { kerning: Object.fromEntries(Object.entries(row(m.kerning, (seconds) => row(seconds, (v) => v))).filter(([, seconds]) => Object.keys(seconds).length)) } : {}),
+    ...(m.groups ? { groups: Object.fromEntries(Object.entries(m.groups).map(([k, names]) => [k, list(names)])) } : {}),
+  }));
+  const styles = st.args.derivedStyles && Object.fromEntries(Object.entries(st.args.derivedStyles).map(([id, r]) => [id, r?.swaps ? { ...r, swaps: r.swaps.map(list).filter((/** @type {string[]} */ pair) => pair.length === 2) } : r]));
+  return { ...st, args: { ...st.args, masters, ...(styles ? { derivedStyles: styles } : {}) } };
+}
+
 /**
  * The ids of the glyphs that steps name in their arguments, by name, for glyphs that exist: a
  * proposal keeps them so commit can follow a rename made while it was open (I2).
@@ -72,7 +91,7 @@ function glyphArgs(st) {
 export function argGlyphIdsOf(font, steps) {
   /** @type {Record<string, string>} */
   const ids = {};
-  for (const st of steps) for (const [, names] of glyphArgs(st)) for (const n of names) if (glyphNamed(font, n)?.id) ids[n] = font.glyphs[n].id;
+  for (const st of steps) for (const n of [...glyphArgs(st).flatMap(([, names]) => names), ...projectNames(st)]) if (glyphNamed(font, n)?.id) ids[n] = font.glyphs[n].id;
   return ids;
 }
 
@@ -160,6 +179,7 @@ function followSteps(p, font, renamedSince, gone, wanted) {
     for (const n of uses) if (made.has(n)) relied.set(n, !out || !!relied.get(n));
     let next = fontOp ? st : { ...st, glyph: on };
     if (st.op === 'restoreGlyphs') next = restore(st);
+    if (st.op === 'restoreProject') next = mapProjectNames(st, putBack);
     next = followStep(next, follow);
     for (const [from] of moves) leaves(from);
     for (const name of gets) gives(name);
@@ -168,6 +188,16 @@ function followSteps(p, font, renamedSince, gone, wanted) {
     return [next];
   });
   return { steps, relied, left };
+
+  /**
+   * The name a glyph a checkpoint names has now, or null where it is gone. A name the edit gives to another glyph, or puts back, stays that one's.
+   * @param {string} name
+   */
+  function putBack(name) {
+    const shown = p.after[name];
+    if (shown && (shown.id !== p.before[name]?.id || lost.has(name))) return name;
+    return lost.has(name) ? null : follow(name);
+  }
 
   /** The steps left out, with the names they would have given. @param {string[]} gets @returns {any[]} */
   function drop(gets) {
@@ -260,6 +290,27 @@ function otherBases(font, whole, changes) {
   const placed = (/** @type {any} */ g) => new Set(everyLayer(glyphNamed(font, glyphNameOf(font, g.id)) ?? { layers: {} }).flatMap(([target, l]) => (l.components ?? []).map((c) => `${target}|${c.id}|${c.base}`)));
   return Object.entries(changes).flatMap(([host, g]) => (g ? everyLayer(g) : []).flatMap(([target, l]) => (l.components ?? [])
     .filter((c) => other(c.base) && !placed(g).has(`${target}|${c.id}|${c.base}`)).map((c) => ({ host, target, placement: c.id, base: c.base, reason: 'missing' }))));
+}
+
+/** The glyphs a glyph names by id outside its components: [where, id or name]. @param {any} g @returns {[string, string][]} */
+function glyphLinks(g) {
+  const layers = everyLayer(g).map(([, l]) => l);
+  return /** @type {[string, string][]} */ ([
+    ...Object.values(g.alternates ?? {}).map((a) => ['the alternates rule', a?.glyph]),
+    ...[g, ...layers].flatMap((x) => Object.values(x.metricsKeys ?? {})).map((rule) => ['a spacing link', rule?.glyph]),
+    ...layers.flatMap((l) => (l.treatments ?? []).map((/** @type {any} */ t) => ['a corner or head component', t.params?.source])),
+  ].filter(([, to]) => to));
+}
+
+/**
+ * The links that point at no glyph, by the glyph that holds each and what it names.
+ * @param {Record<string, any>} glyphs @param {Record<string, any>} [changes] laid over them
+ * @returns {Map<string, { host: string, where: string, to: string }>}
+ */
+function deadLinks(glyphs, changes = {}) {
+  const all = Object.entries({ ...glyphs, ...changes }).filter(([, g]) => g);
+  const there = new Set(all.flatMap(([n, g]) => [n, g.id]));
+  return new Map(all.flatMap(([host, g]) => glyphLinks(g).filter(([, to]) => !there.has(to)).map(([where, to]) => [`${g.id ?? host}|${where}|${to}`, { host, where, to }])));
 }
 
 /** Per glyph, each layer's id epoch (renamePoints and setLayerFrom set it), for glyphs that exist. */
@@ -403,6 +454,12 @@ function kernedNames(masters) {
 export function commitTools(shared) {
   const { s, emit, finish, diffGlyphs, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, keepMasterInView, ensureView, pruneSelection, viewIdEpoch } = shared;
 
+  /** The links a part would cut: dead in the font it leaves, and neither dead now nor in the whole edit. @param {any} p @param {Record<string, any>} whole @param {Record<string, any>} changes */
+  function cutLinks(p, whole, changes) {
+    const now = deadLinks(s.font.glyphs), all = deadLinks(s.font.glyphs, whole), shown = new Set(Object.entries(p.after).flatMap(([n, g]) => (g ? [n, g.id] : [])));
+    return [...deadLinks(s.font.glyphs, changes)].filter(([key, { to }]) => !now.has(key) && (!all.has(key) || shown.has(to))).map(([, link]) => link);
+  }
+
   return {
     /**
      * Accept a proposal (whole or by glyph), or reject it. Changes the font.
@@ -491,6 +548,10 @@ export function commitTools(shared) {
         const left = shown.filter((n) => !gone.has(n)), kerns = p.masters && kerningDiffers(p.masters.before, p.masters.after);
         throw refuse(`${kerns ? 'also changes kerning, and' : 'was not accepted, because'} this selection leaves out every glyph it shows: ${left.length ? `pick at least one (${someNames(left.map((n) => both(n, follow(n))))}), accept the whole proposal, or reject it` : 'they are gone from the font, so accept the whole proposal or reject it'}.`);
       }
+      // A mistyped name beside a right one would lose the edit it was meant for, or land one meant to be left out (#731).
+      const known = (/** @type {string} */ name) => !!glyphNamed(s.font, name) || shown.includes(name) || renamedSince.has(name);
+      const unknown = shown.length ? [...glyphs ?? [], ...exceptGlyphs ?? []].filter((name) => !known(name)) : [];
+      if (unknown.length) throw refuse(`was not accepted, because there is no glyph ${someNames(unknown)}. It shows ${someNames(shown.map((n) => both(n, follow(n))))}.`, { code: 'no-glyph' });
       // A glyph gone since, with its name free, is back only where the edit, run again, makes it.
       const missing = (/** @type {string} */ name) => gone.has(name) && !glyphNamed(s.font, name) && !(rerun && after[name]);
       const toPick = (/** @type {string} */ name) => (missing(name) ? undefined : shownAs(name).find((n) => !wanted(n)));
@@ -542,9 +603,7 @@ export function commitTools(shared) {
           // A glyph that has the name of one left out would take its kerning: a restoreProject puts that back by name, and a kerning step
           // before the record that is left out named the glyph the record replaces.
           const byName = steps.some((st) => st.op === 'restoreProject'), differs = (/** @type {any[]} */ a, /** @type {any[]} */ b, /** @type {string} */ n) => kerningOf(a, n) !== kerningOf(b, n);
-          // It names every glyph as it was, so one left out that has another name now would give its kerning away too.
-          const away = byName ? Object.keys(p.after).filter((n) => !left.has(n) && !wanted(n) && glyphNamed(s.font, n) && glyphIdOf(s.font, n) !== p.before[n]?.id) : [];
-          const at = mastersAfter && [...left, ...away].find((n) => differs(s.font.masters, mastersAfter, n) && (byName || differs(p.masters.before, p.masters.after, n)));
+          const at = mastersAfter && [...left].find((n) => differs(s.font.masters, mastersAfter, n) && (byName || differs(p.masters.before, p.masters.after, n)));
           // The kerning goes with a glyph renamed since, and with the name of one drawn over another, so it has to be what the proposal showed for
           // that glyph: none where it showed it gone. It is not where a later step that drew over it, or took the kerning off again, does not reach it now.
           const unkerned = (/** @type {string} */ n) => kerningOf(mastersAfter, n) === kerningOf(mastersAfter, '');
@@ -567,7 +626,7 @@ export function commitTools(shared) {
           });
           const stray = strayed || took;
           if (stray) throw Object.assign(taken(stray), glyphs || exceptGlyphs ? { needs: { name: stray, at: stray, again: true } } : {});
-          if (at) throw Object.assign(taken(at), { needs: { name: at, at, again: away.includes(at) } });
+          if (at) throw Object.assign(taken(at), { needs: { name: at, at } });
           meta = metaDiff(s.font, r.font);
           // A designspace preview the person saw no longer says what would land (#88): not accepted silently.
           if (p.designspace) {
@@ -644,6 +703,18 @@ export function commitTools(shared) {
       // the person left out: refuse before anything changes, and keep the proposal open.
       const broken = [...newlyBrokenComponents(changes), ...otherBases(s.font, after, changes)];
       if (broken.length) throw componentRefusal(p, broken, new Set(Object.keys(after)), changes, { toPick, say, missing });
+      // Nor may it leave a rule, a link or a corner component pointing at a glyph it leaves out or deletes, where the whole would not.
+      const cut = glyphs || exceptGlyphs ? cutLinks(p, after, changes) : [];
+      if (cut.length) {
+        const out = cut.map(({ host, to }) => Object.keys(p.after).find((n) => p.after[n] && !wanted(n) && [n, p.after[n].id].includes(to)) ?? toPick(host) ?? host), add = [...new Set(out)];
+        const uses = [...new Set(cut.map(({ where }) => where))].map((where) => {
+          const of = cut.filter((c) => c.where === where);
+          return `${someNames([...new Set(of.map(({ host }) => say(host)))])} would keep ${where} to a glyph this selection leaves out or deletes.`;
+        });
+        // Picked while its name is another glyph's, it would go stale and use up the proposal.
+        const used = add.filter((n) => !p.before[n] && glyphNamed(s.font, n));
+        throw Object.assign(new Error(`${p.id} was not accepted. ${uses.join(' ')} ${used.length ? `Rename the glyph now called ${someNames(used)} and include` : 'Include'} ${someNames(add.map((n) => both(n, follow(n))))}, or revise your selection. ${p.id} is still open.`), { code: 'component-broken', proposal: p.id, required: add });
+      }
       const accepted = Object.keys(changes);
       if (mastersAfter) entry.masters = { before: s.font.masters, after: mastersAfter };
       // The chat's agent is stopped once before it writes over a change it has not been told of, whether it edits or accepts (unseen.js).
@@ -651,8 +722,12 @@ export function commitTools(shared) {
       const unseen = turn == null ? null : shared.unseen.meets({ ...entry, ...(meta ? { meta } : {}), ...sorted });
       const asked = unseen && decide(who, { glyphs: accepted.length, unseen: true }, settingsOf(s.font).agent);
       if (asked?.verdict === 'refuse') throw new UnseenChange(/** @type {string} */ (asked.reason), unseen);
-      s.proposals.delete(p.id);
       const lands = !!(accepted.length || entry.masters || meta || sorted.order);
+      // A part that has all gone stale lands nothing: the glyphs it left out can still be picked.
+      const goneIds = new Set([...gone].map((n) => p.before[n]?.id));
+      const others = (glyphs || exceptGlyphs) && stale.length && !lands ? shown.filter((n) => !wanted(n) && !gone.has(n) && !(p.after[n]?.id && goneIds.has(p.after[n].id))) : [];
+      if (others.length) throw refuse(`was not accepted, because nothing of this selection can land: the font has changed since it was proposed (${someNames(stale)}). Pick from the others (${someNames(others.map((n) => both(n, follow(n))))}), or reject it and make the edit again.`, { code: 'stale-selection', stale });
+      s.proposals.delete(p.id);
       if (lands) {
         const orderBefore = Object.keys(s.font.glyphs);
         const fontBefore = s.font;
