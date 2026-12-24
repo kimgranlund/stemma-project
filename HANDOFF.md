@@ -4,11 +4,11 @@
 
 Start with [the design system handoff](design-system/HANDOFF.md). Reproduce the proposed handle comparison in [#891](https://github.com/kimgranlund/stemma-project/issues/891) from the latest `origin/main`. Pass 12 is merged. Pass 13 awaits a decision.
 
-The remaining sections are a historical account migration record. Use [AGENTS.md](AGENTS.md) and GitHub for current workflow and status.
+The [companion drawing review](#companion-drawing-review-for-22-december-2026) follows the archived account setup below.
 
 ## Archive · 17 December 2026
 
-> Historical account setup. For current work, start at [AGENTS.md](AGENTS.md) and check the live issue and PR before acting. For the handle proposal, see [#891](https://github.com/kimgranlund/stemma-project/issues/891) and [guide handoff #892](https://github.com/kimgranlund/stemma-project/pull/892). For the separate companion study, see [#890](https://github.com/kimgranlund/stemma-project/issues/890) and [study handoff #894](https://github.com/kimgranlund/stemma-project/pull/894).
+> These setup steps apply only to the December account migration. For current instructions, see [AGENTS.md](AGENTS.md). Check GitHub for the status of [the handle comparison](https://github.com/kimgranlund/stemma-project/issues/891) and [the companion study](https://github.com/kimgranlund/stemma-project/issues/890).
 
 Written 17 December 2026 at the end of the first Claude project ("STEMMA", three repos), so the work can continue in a new Claude Code project under a different Claude account with the same environment. The repo is the record; only the old project's shared folder (section 1, step 4) lives outside it. The migration notes below apply only to that transition.
 
