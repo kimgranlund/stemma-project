@@ -14,6 +14,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `cli.js` | The CLI: the chat box with a prefix, parsed by the same registry the agent uses. |
 | `collectionApprovals.js` | Independent operator decisions for an exact collection release (#830). |
 | `commandSpecs.js` | The command table's declarations: for each CLI command, what kind of act it is, the flags it takes, whether a replay runs it again, and whether it returns a result set. |
+| `commitLater.js` | What changed in the kerning and the project fields while a proposal waited: commit runs the proposal again on the font as it is and lands its difference, never the font it was … |
 | `commitTools.js` | The session's tools that settle changes: commit (accept or reject a proposal, whole or by glyph) and history (undo, redo, list). |
 | `companion.js` | Guard the built-in companion study before chat can dispatch a drawing. |
 | `designspacePreview.js` | The preview an edit to the designspace carries (#88): each axis's tag and name, each master's and named instance's place before and after (in user coordinates, as the Masters pane … |
