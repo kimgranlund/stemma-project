@@ -552,20 +552,22 @@ test('a stopped edit is a comment in both copies of the script, and a replay ski
 
 test('the agent accepting a proposal over a change it has not been told of is stopped once too, and the proposal stays open', async () => {
   const s = fresh();
-  const held = ['edit', { .../** @type {any} */ (edit(610, 'Held')[1]), propose: true }];
-  const { chat, requests } = chatOf(s, [[held], [['commit', { proposal: '$p1' }]], [['commit', { proposal: '$p1' }]], []], { 1: () => { runCommand(s, 'edit setWidth width=700 -- Wider'); } });
+  // The edit adds to the designer's, so it can land; one that would undo it is refused whoever asks (#987).
+  const move = (/** @type {number} */ dx) => [{ op: 'moveNodes', args: { ids: ['n2'], dx, dy: 0 } }], x = (/** @type {any} */ of) => of.font.glyphs.n.layers['m-light'].paths[0].points[0].x;
+  const held = ['edit', { steps: move(10), why: 'Held', propose: true }], was = x(s);
+  const { chat, requests } = chatOf(s, [[held], [['commit', { proposal: '$p1' }]], [['commit', { proposal: '$p1' }]], []], { 1: () => { s.tools.edit(move(5), { why: 'Mine' }); } });
   await chat.send('propose, then accept it');
   const [first] = results(requests[2]);
   assert.equal(first.is_error, true);
-  assert.match(first.content, /- n Light: width \d+ to 700 \(Wider\)/);
+  assert.match(first.content, /- n Light: .*\(Mine\)/);
   assert.equal(results(requests[3])[0].is_error, undefined, results(requests[3])[0].content);
-  assert.equal(s.font.glyphs.n.layers['m-light'].width, 610);
+  assert.equal(x(s), was + 15);
   const t = fresh();
-  const open = chatOf(t, [[held], [['commit', { proposal: '$p1' }]], []], { 1: () => { runCommand(t, 'edit setWidth width=700 -- Wider'); } });
+  const open = chatOf(t, [[held], [['commit', { proposal: '$p1' }]], []], { 1: () => { t.tools.edit(move(5), { why: 'Mine' }); } });
   await open.chat.send('propose, then accept it');
   assert.ok(t.state.proposals.has('$p1'));
   await runCommand(t, 'accept $p1');
-  assert.equal(t.font.glyphs.n.layers['m-light'].width, 610, 'the designer accepts it without a stop');
+  assert.equal(x(t), was + 15, 'the designer accepts it without a stop');
 });
 
 test('a stop names every change it covers, and the next note repeats none of it', async () => {
@@ -645,17 +647,18 @@ test('a value the designer changes again after a stop named it is told again', (
 });
 
 test('an accept is stopped by the policy table, not always: the agent once, a caller the table lets write over an unseen change not at all (#731)', () => {
-  /** The agent proposes a width of n, the designer then changes n, and caller accepts the proposal in answer 1. @param {any} caller */
+  const move = (/** @type {number} */ dx) => [{ op: 'moveNodes', glyph: 'n', args: { ids: ['n2'], dx, dy: 0 } }], x = (/** @type {any} */ of) => of.font.glyphs.n.layers['m-light'].paths[0].points[0].x;
+  /** The agent proposes to move a node of n, the designer then moves it too, and caller accepts the proposal in answer 1. @param {any} caller */
   const accept = (caller) => {
     const s = fresh();
     s.unseen.begin();
-    const p = s.asCaller('agent', () => s.tools.edit([{ op: 'setWidth', glyph: 'n', args: { width: 640 } }], { why: 'Wider', propose: true }), { turn: 1 }).proposal;
-    s.tools.edit([{ op: 'setWidth', glyph: 'n', args: { width: 610 } }], { why: 'Mine' });
+    const p = s.asCaller('agent', () => s.tools.edit(move(10), { why: 'Wider', propose: true }), { turn: 1 }).proposal, was = x(s);
+    s.tools.edit(move(5), { why: 'Mine' });
     try { s.asCaller(caller, () => s.tools.commit(p), { turn: 1 }); } catch (err) { if (/** @type {any} */ (err).name !== 'UnseenChange') throw err; return 'stopped'; }
-    return s.font.glyphs.n.layers['m-light'].width;
+    return x(s) - was;
   };
   assert.equal(accept('agent'), 'stopped');
-  assert.equal(accept('shell'), 640, 'the shell writes over it, as its column says');
+  assert.equal(accept('shell'), 15, 'the shell is not stopped, as its column says');
 });
 
 test('a list of names is capped in number and in length, and counts what it leaves out (#731)', () => {
