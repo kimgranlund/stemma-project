@@ -402,6 +402,42 @@ async function run(browser, scheme) {
   if (midDrag.length) fail(`${scheme}: a drag whose canvas went or moved ${JSON.stringify(midDrag)}`);
   else ok(`${scheme}: a drag whose canvas goes (Proof), changes (Line, Split) or moves (a narrower window) ends where it was, as one undo step, and does not go on when it is back`);
 
+  // A drag of n2 of n in Light with another glyph or master brought into view (issue #963): 20 px, the change, 20 px more, let go.
+  const elsewhere = [];
+  for (const [to, back] of [['Bold'], ['v'], ['v', 'back at once']]) {
+    const from = await page.evaluate(() => {
+      const { canvas } = stemma.session;
+      canvas.setGlyph('n'); canvas.setMaster('m-light'); canvas.setSelection([]);
+      return new Promise((done) => setTimeout(() => {
+        canvas.requestUi({ zoom: 'fit' });
+        const q = stemma.session.layer.paths[0].points.find((z) => z.id === 'n2'), { svg, view } = stemma.halves.main, r = svg.getBoundingClientRect(), at = view.toScreen(q.x, q.y);
+        done({ x: r.left + at.x, y: r.top + at.y, unit: 20 / view.zoom, undo: stemma.session.state.undoStack.length });
+      }, 400)); // past a double click's time since the last press
+    });
+    const n2 = () => page.evaluate(() => { const g = stemma.session.font.glyphs, x = (glyph, master) => g[glyph].layers[master].paths[0].points.find((z) => z.id === 'n2').x; return { Light: x('n', 'm-light'), Bold: x('n', 'm-bold'), v: x('v', 'm-light') }; });
+    const was = await n2();
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 20, from.y, { steps: 4 });
+    const drawn = await page.evaluate(([to, back]) => {
+      const { canvas, state } = stemma.session;
+      if (to === 'Bold') canvas.setMaster('m-bold'); else canvas.setGlyph(to);
+      const still = !!state.preview;
+      if (back) canvas.setGlyph('n');
+      return still;
+    }, [to, back]);
+    await page.waitForTimeout(100);
+    await page.mouse.move(from.x + 40, from.y, { steps: 4 });
+    await page.mouse.up();
+    const got = { ...await n2(), drawn, undo: await page.evaluate(() => stemma.session.state.undoStack.length) - from.undo };
+    const want = { ...was, Light: Math.round(was.Light + from.unit), drawn: false, undo: 1 };
+    if (JSON.stringify(got) !== JSON.stringify(want)) elsewhere.push({ to, back, got, want });
+    await page.evaluate(() => stemma.session.tools.history('undo'));
+  }
+  await page.evaluate(() => { const { canvas } = stemma.session; canvas.setGlyph('n'); canvas.setMaster('m-light'); canvas.setSelection([]); });
+  if (elsewhere.length) fail(`${scheme}: a drag with another glyph or master brought into view ${JSON.stringify(elsewhere)}`);
+  else ok(`${scheme}: a drag with another glyph or master brought into view keeps what it had, where it began, and is not drawn in the other`);
+
   // The scene survives a reload.
   await scene('table');
   await page.reload();

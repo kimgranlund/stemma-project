@@ -8,6 +8,7 @@
 import { runStepsOnGlyph } from '../core/compose.js';
 import { findPoint, segmentsOf, segmentById, segmentCubic, segIdFor, layerInView, targetSpelling, sourceTargets, targetLabel } from '../core/model.js';
 import { handleOwner } from '../ops/util.js';
+import { editPlace, samePlace, commitAt } from './editPlace.js';
 import { hitTest, pointsInRect, pointsInPolygon, hitTreatment, hitAnchor, hitComponent } from './hittest.js';
 import { runsAsSteps } from '../core/runs.js';
 import { selectedClosedPaths, cornerAction, nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from './selectionActions.js';
@@ -33,6 +34,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   let spaceDown = false;
   let lastClick = { time: 0, id: null };
   const ui = { marquee: null, triangle: null };
+  /** What was being edited when the last press began. The drag writes there or nowhere. */
+  let at = editPlace(session);
 
   const layer = () => session.layer;
   const sel = () => session.state.selection;
@@ -101,8 +104,27 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   const dropPageText = () => window.getSelection?.()?.removeAllRanges();
   const pageText = () => String(window.getSelection?.() ?? '');
 
+  /**
+   * Once another glyph, master or font is in view, the drag has ended for good (issue #963): it keeps the steps it had,
+   * for the release to write where it began, and only there are they shown. A marquee has none.
+   */
+  function follow() {
+    if (!drag || drag.kind === 'pan') return;
+    const away = !samePlace(at, editPlace(session));
+    // Only when that changes: meanwhile the preview may be another half's, for a second finger there.
+    if (away === !!drag.away) return;
+    drag.away = away;
+    drag.left = true;
+    ui.marquee = null;
+    ui.triangle = null;
+    if (drag.shown) session.canvas.preview(away ? null : drag.shown);
+  }
+
   function onPointerDown(e) {
     input.setPointerCapture(e.pointerId);
+    // One drag at a time: a second finger's press ends the first one's, and what it showed goes with it.
+    if (drag) { drag = null; ui.marquee = null; ui.triangle = null; if (session.state.preview) session.canvas.preview(null); }
+    at = editPlace(session);
     const p = modelPoint(e);
     if (spaceDown || e.button === 1) { drag = { kind: 'pan', last: { x: e.clientX, y: e.clientY } }; return; }
     if (!keepsText()) dropPageText();
@@ -195,7 +217,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   function onPointerMove(e) {
     const p = modelPoint(e);
     onStatus?.({ pointer: p });
-    if (!drag) return;
+    if (!drag || drag.left) return;
     if (drag.kind === 'pan') {
       view.pan(e.clientX - drag.last.x, e.clientY - drag.last.y);
       drag.last = { x: e.clientX, y: e.clientY };
@@ -226,6 +248,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (!drag.steps.length) return;
     try {
       const r = runStepsOnGlyph(session.registry, drag.startGlyph, session.state.master, drag.steps, { allMasters: session.state.allMasters || undefined, env: { font: session.font } });
+      drag.shown = r.glyph;
       session.canvas.preview(r.glyph);
       if (drag.kind === 'handle' && drag.segId) {
         const s = segmentById(layerInView(r.glyph, session.state.master), drag.segId);
@@ -252,8 +275,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (d.kind === 'pan' || d.kind === 'marquee') { requestRender(); return; }
     if (d.moved && d.steps?.length) {
       try {
-        const r = session.canvas.commitSteps(d.steps, labelFor(d.steps));
-        onStatus?.({ warnings: r.warnings });
+        const r = commitAt(session, at, d.steps, labelFor(d.steps));
+        if (r) onStatus?.({ warnings: r.warnings });
       } catch (err) { session.canvas.preview(null); onStatus?.({ error: err.message }); }
     } else {
       session.canvas.preview(null);
@@ -501,6 +524,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     requestRender();
   }
 
+  signal.addEventListener('abort', session.subscribe(follow), { once: true });
   input.addEventListener('pointerdown', onPointerDown, { signal });
   input.addEventListener('pointermove', onPointerMove, { signal });
   input.addEventListener('pointerup', onPointerUp, { signal });

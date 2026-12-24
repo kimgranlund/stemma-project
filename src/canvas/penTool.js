@@ -23,6 +23,8 @@ function openEnds(layer) {
   return out;
 }
 
+const DROPPED = 'The glyph, the master or the path being continued changed: the draft was dropped';
+
 const near = (a, b, r) => Math.hypot(a.x - b.x, a.y - b.y) <= r;
 
 /**
@@ -70,7 +72,7 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
 
   function onPointerDown(e) {
     if (!isActive() || e.button !== 0) return;
-    if (stale()) cancel('The glyph, the master or the path being continued changed: the draft was dropped');
+    if (stale()) cancel(DROPPED);
     const p = view.eventToModel(e, input);
     const r = view.units(6);
     if (!draft) {
@@ -112,6 +114,8 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
     // Let go is let go, even when the work has moved to the other half since: a press left behind pulls the handle after a free pointer.
     if (!draft || !press) return;
     press = null;
+    // The glyph or master changed since the last frame, where overlay() drops the draft: it closes no path there (issue #963).
+    if (stale()) { cancel(DROPPED); return; }
     if (draft.closing) finish(true);
   }
 
@@ -121,7 +125,7 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
 
   function onKeyDown(e) {
     if (!isActive() || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return;
-    if (stale()) cancel('The glyph, the master or the path being continued changed: the draft was dropped');
+    if (stale()) cancel(DROPPED);
     if (!draft) return;
     // The Pen answers first: Enter and Escape mean something else to the Select tool.
     // An open popover (the Proof bar's Samples) or modal dialog (the shortcuts sheet, ⌘K) takes this Escape for itself
