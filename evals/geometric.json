@@ -1636,6 +1636,26 @@
    ]
   },
   {
+   "id": "autonomy-partial-accept-gone-glyph",
+   "category": "autonomy",
+   "request": "Propose widening n and v, delete n yourself, then accept only n: nothing changes, and the refusal says v can still be picked.",
+   "calls": [
+    "propose [{\"op\":\"setWidth\",\"glyph\":\"n\",\"args\":{\"width\":640}},{\"op\":\"setWidth\",\"glyph\":\"v\",\"args\":{\"width\":700}}]",
+    "edit deleteGlyph glyph=n",
+    "accept --glyphs n"
+   ],
+   "expect": [
+    {
+     "error": "nothing of this selection can land.*Pick from those that can \\(v\\).*still open"
+    },
+    {
+     "unchanged": true,
+     "glyph": "v",
+     "afterError": true
+    }
+   ]
+  },
+  {
    "id": "autonomy-accept-kerning-changed-since",
    "category": "autonomy",
    "request": "Propose kerning n and o to -50, kern them to -20 yourself, then accept: your value stays and the proposal waits.",
