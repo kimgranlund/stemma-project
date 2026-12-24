@@ -46,16 +46,20 @@ test('describe("commands") lists every command once, with what it does and whose
   for (const [cmd, spec] of Object.entries(COMMAND_SPECS)) {
     const mine = lines.filter((/** @type {string} */ l) => l.slice(0, l.indexOf(':')).split(', ').includes(cmd));
     assert.equal(mine.length, 1, `${cmd} is listed once`);
-    const { whose, designers, guests, summary, effect } = commandSpec(cmd);
+    const { whose, designers, guests, refusedNamed, summary, effect } = commandSpec(cmd);
     assert.ok(mine[0].includes(`: ${summary}`) && page.commands[/** @type {string} */ (effect)].includes(mine[0]), cmd);
     if (typeof whose === 'object') assert.match(mine[0], /Not in a line the agent runs: /, cmd);
     else assert.equal(/designer's step/.test(mine[0]), whose === 'designer' || !!(designers || guests), cmd);
     if (designers) assert.ok(mine[0].includes(designers), cmd);
+    if (refusedNamed) assert.ok(mine[0].includes(refusedNamed), cmd);
     if (guests) assert.ok(mine[0].includes(`for an MCP client or a web page, ${guests}`), cmd);
     assert.ok(!spec.alias || spec.alias === mine[0].split(/[,:]/)[0], cmd);
   }
   assert.equal(s.words.open().length, words, 'commands is no unknown word');
   assert.ok(JSON.stringify(page).length <= MAX_RESULT_CHARS * 0.85, `${JSON.stringify(page).length} characters`);
+  // The page once said that | joins commands, and the model joined two edits with it (the paid run of 24 December 2026).
+  assert.match(page.more, /A line holds one edit: run each further edit in a line of its own\./);
+  await assert.rejects(runCommand(s, 'draw n | draw o'), /One edit per pipeline/);
   assert.deepEqual(await runCommand(s, 'man commands'), page);
 });
 
@@ -114,8 +118,8 @@ test('a command added to the table changes no tool definition, and the command t
   const without = definitionsAtLoad(false), withIt = definitionsAtLoad(true);
   assert.deepEqual([without.there, withIt.there], [[false, false], [true, true]], 'the command is in both lists');
   assert.deepEqual(withIt.definitions, without.definitions);
-  // The command tool is not built yet; the rule is held for it here, and shown to work on drafts of its text.
-  for (const def of definitions()) if (def.name === 'command') assert.deepEqual(namesCommands(def), []);
+  // The rule is held for the tool's text, and shown to work on drafts of it.
+  assert.deepEqual(namesCommands(definitions().find((d) => d.name === 'command')), []);
   const draft = (/** @type {string} */ description, line = 'The line.') => ({ name: 'command', description, input_schema: { properties: { line: { type: 'string', description: line } } } });
   assert.deepEqual(namesCommands(draft('Run one Stemma command line when no other tool does the act; check the result. describe("commands") lists them, describe(<command>) its flags.')), []);
   assert.deepEqual(namesCommands(draft('Run a line, such as `interpolate n`.')), ['interpolate']);

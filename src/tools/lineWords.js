@@ -23,7 +23,7 @@ export const ALGEBRA = /(\$[A-Za-z_]\w*)((?:\s+[&+-]\s+\$[A-Za-z_]\w*)+)/;
 /** A word that starts with -- is a flag or the start of a why. */
 const DASHES = /(?:^|\s)--/;
 /** A lookup is never replayed, so a line that seems to hold one is refused whole (src/agent/cli.js, commandEcho). */
-const LOOKUP = /[|;].*lookupreference/is;
+const LOOKUP = { test: (/** @type {string} */ v) => /[|;].*lookupreference/s.test(v.toLowerCase()) };
 
 /** A value in quotes even when it could stand bare, for a place where a bare word means something else. @param {string} v */
 function quoted(v) {

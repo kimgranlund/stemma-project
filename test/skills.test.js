@@ -70,6 +70,7 @@ test('every rule of a skill file is checked', () => {
     [skill({ tools: '[]' }), /tools needs at least one tool/],
     [skill({ tools: '[context, hammer]' }), /"hammer" is not a tool/],
     [skill({ tools: '[context, skill]' }), /skill is always allowed/],
+    [skill({ tools: '[context, command]' }), /a skill may not list command/],
     [skill({ ops: '[moveNodes]' }), /tools must include edit/],
     [skill({ tools: '[edit]', ops: '[teleport]' }), /"teleport" is not an operation/],
     [skill({ scope: 'n >> node' }), /scope .* is not a glyph filter/],
@@ -392,4 +393,26 @@ test('a built-in skill lists every tool its steps name, so no step is refused wh
     const named = [...s.body.matchAll(/`([a-zA-Z]+)\b[^`]*`/g)].map((m) => m[1]).filter((w) => tools.has(w));
     assert.deepEqual([...new Set(named.filter((w) => !allowed.has(w)))], [], `${file} names tools it does not list`);
   }
+});
+
+test('while a skill is active command is refused, whatever the skill lists, and the message sends nobody to another skill', async () => {
+  const wide = call('t2', 'command', { line: 'edit setWidth width=700 -- Wider' });
+  const { chat, session, requests } = chatWith([call('t1', 'skill', { name: 'ink-traps' }), wide, answer(), wide, answer()]);
+  const before = session.font;
+  assert.equal(await chat.send('add ink traps to the n'), true);
+  const refused = requests[2].at(-1).content[0];
+  assert.equal(refused.is_error, true);
+  assert.match(refused.content, /^command is not allowed while the skill ink-traps is active\. Allowed: context, find,/);
+  assert.doesNotMatch(refused.content, /another skill|, command/);
+  assert.equal(session.font, before);
+  // The skill's limits end with the request.
+  assert.equal(await chat.send('and wider'), true);
+  assert.equal(session.font.glyphs.n.layers['m-light'].width, 700, 'with no skill active it runs');
+  // A skill that got past the check with command in its list is refused it too.
+  const lists = createSession({ font: createSampleFont(), glyph: 'n' });
+  const ink = lists.skills.get('ink-traps'), get = lists.skills.get.bind(lists.skills);
+  lists.skills.get = (/** @type {string} */ n) => (n === 'ink-traps' ? { ...ink, tools: [...ink.tools, 'command'] } : get(n));
+  const second = chatWith([call('t1', 'skill', { name: 'ink-traps' }), wide, answer()], lists);
+  await second.chat.send('add ink traps to the n');
+  assert.match(second.requests[2].at(-1).content[0].content, /^command is not allowed/);
 });

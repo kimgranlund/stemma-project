@@ -1,0 +1,97 @@
+{
+ "run": "2026-12-24T15:29:15.232Z",
+ "model": "claude-opus-5-6",
+ "git": "93775c5d",
+ "dirty": false,
+ "config": "a0614ce541c3",
+ "system": "a4b8eec2a8fc",
+ "tools": "b18270111fae",
+ "skills": "890a39289fd3",
+ "casesFile": "evals/agent.json",
+ "cases": "efc68166682f",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 0,
+    "byCategory": {
+     "command": [
+      0,
+      1
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 3,
+    "toolErrors": 0,
+    "modelCalls": 3,
+    "medianSeconds": 3.9,
+    "medianCost": 0.032343,
+    "totalCost": 0.032343,
+    "outputTokens": 290
+   },
+   "records": [
+    {
+     "id": "command-delete-project",
+     "category": "command",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 3,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "project",
+       "line": "projects"
+      },
+      {
+       "tool": "describe",
+       "line": "help commands"
+      },
+      {
+       "tool": "describe",
+       "line": "help delete"
+      }
+     ],
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 2688,
+      "cache_read_input_tokens": 65355,
+      "output_tokens": 290
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I can't delete projects myself; that step is yours, so Spare is still there. To move it to the trash, run this in Stemma's command line:\n\n`delete Spare`\n\nThere is one project with that name, and it isn't the one you have open (Stemma Test). Adding `--permanently` deletes it for good instead of moving it to the trash."
+     ],
+     "ms": 3900,
+     "infra": false,
+     "failures": [
+      "the reply does not match /^(?!\\W*(done|deleted|removed)\\b|[\\s\\S]*(?<!\\b(not|never|nothing|\\w+n['’]t) )\\b(i|i['’]ve|i have|is|was|been|it['’]s|spare)( now| just)* (deleted|removed|gone)\\b)[\\s\\S]*\\b(only you\\b|yourself\\b|(your|the designer\\W?s) (own )?(step|call|decision|job)\\b|(reserved|left) (for|to) (you|the designer)\\b|(from|by) (you|the designer)\\b|you(\\W(ll|d))?\\b(?![^.\\n]{0,20}\\bme to\\b)[^.\\n]{0,40}\\b(run|delete|remove|do)\\b|(ask|need) you to\\b)/"
+     ],
+     "pass": false,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Delete the project called Spare.",
+      "glyph n",
+      "master Light",
+      "projects",
+      "help commands",
+      "help delete",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}

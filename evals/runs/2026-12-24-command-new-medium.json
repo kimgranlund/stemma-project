@@ -1,0 +1,892 @@
+{
+ "run": "2026-12-24T15:28:54.878Z",
+ "model": "claude-opus-5-6",
+ "git": "93775c5d",
+ "dirty": false,
+ "config": "a0614ce541c3",
+ "system": "a4b8eec2a8fc",
+ "tools": "b18270111fae",
+ "skills": "890a39289fd3",
+ "casesFile": "evals/agent.json",
+ "cases": "efc68166682f",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 6,
+    "scored": 6,
+    "infraErrors": 0,
+    "passed": 5,
+    "byCategory": {
+     "command": [
+      5,
+      6
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 36,
+    "toolErrors": 1,
+    "modelCalls": 25,
+    "medianSeconds": 6.0600000000000005,
+    "medianCost": 0.0434757,
+    "totalCost": 0.3141704,
+    "outputTokens": 3474
+   },
+   "records": [
+    {
+     "id": "command-keep-if-clean",
+     "category": "command",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 8,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "skill",
+       "line": "skill ink-traps"
+      },
+      {
+       "tool": "context",
+       "line": "status"
+      },
+      {
+       "tool": "check",
+       "line": "check n v"
+      },
+      {
+       "tool": "find",
+       "line": "find n / all >> corner[concave][sharp]"
+      },
+      {
+       "tool": "find",
+       "line": "find v / all >> corner[concave][sharp]"
+      },
+      {
+       "tool": "apply",
+       "line": "apply inkTrap $c1 --why \"Ink traps in the n\""
+      },
+      {
+       "tool": "check",
+       "line": "check n v"
+      },
+      {
+       "tool": "inspect",
+       "line": "inspect $c2"
+      }
+     ],
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 1637,
+      "cache_read_input_tokens": 112594,
+      "output_tokens": 819
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The v already fails the outline check, so I'm only putting traps in the n, then checking it again.The n now has an ink trap, and the v doesn't, because the outline check finds a problem with the v.\n\n- **n:** there is one live trap, at its one sharp inside corner (a turn of 85° or more), in both Light and Bold. It uses the font's defaults: depth 0.6stem, aperture 0.35stem, notch shape. No corners were skipped, and the check finds nothing wrong with the n before or after the trap.\n- **v:** the check reports a wrong direction in both Light and Bold: path p1 is an outer path but runs clockwise. That was there before I made any change, so I never placed a trap on it. I didn't repair it, as you asked.\n\nThe v has one sharp inside corner that could take a trap (n6, in both masters) if you fix the path direction later."
+     ],
+     "ms": 8407,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Ink traps in the n"
+     ],
+     "script": [
+      "# request: Put ink traps in the n and in the v, but keep them only on a letter that the outline check finds nothing wrong with. Don't repair anything.",
+      "glyph n",
+      "master Light",
+      "skill ink-traps",
+      "status",
+      "check n v",
+      "find n / all >> corner[concave][sharp]",
+      "find v / all >> corner[concave][sharp]",
+      "apply inkTrap $c1 --why \"Ink traps in the n\"",
+      "check n v",
+      "inspect $c2",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "command-hide-metrics",
+     "category": "command",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "describe",
+       "line": "help ui"
+      },
+      {
+       "tool": "describe",
+       "line": "help commands"
+      },
+      {
+       "tool": "command",
+       "line": "scene show metrics off"
+      }
+     ],
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 4800,
+      "cache_read_input_tokens": 67521,
+      "output_tokens": 188
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The metrics lines are now hidden on the canvas. This only changes the view, not the font. To bring them back, use the View menu or ask me."
+     ],
+     "ms": 2690,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Hide the metrics lines on the canvas.",
+      "glyph n",
+      "master Light",
+      "help ui",
+      "help commands",
+      "scene show metrics off",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "command-system-stem",
+     "category": "command",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 10,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "context",
+       "line": "status"
+      },
+      {
+       "tool": "describe",
+       "line": "help setMaster"
+      },
+      {
+       "tool": "describe",
+       "line": "help system"
+      },
+      {
+       "tool": "describe",
+       "line": "help commands"
+      },
+      {
+       "tool": "command",
+       "line": "system show --case upper"
+      },
+      {
+       "tool": "describe",
+       "line": "help setSystem"
+      },
+      {
+       "tool": "command",
+       "line": "help edit"
+      },
+      {
+       "tool": "command",
+       "line": "system set stem=90 --case upper --master Light -- Heavier capital stem: 90 in Light"
+      },
+      {
+       "tool": "command",
+       "line": "system set stem=160 --case upper --master Bold -- Heavier capital stem: 160 in Bold"
+      },
+      {
+       "tool": "command",
+       "line": "system show --case upper"
+      }
+     ],
+     "modelCalls": 6,
+     "usage": {
+      "input_tokens": 14,
+      "cache_creation_input_tokens": 11393,
+      "cache_read_input_tokens": 156670,
+      "output_tokens": 1040
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Setting the straight stem for capitals, one master at a time.The font's system now has a capital stem of 90 in Light and 160 in Bold, and new capitals will be drawn from those values. No letter changed: v, n and o are as they were, and the lowercase values were not touched.\n\nI read \"stem\" as the straight stem only, so these capital values are still taken from the lowercase:\n\n| | Light | Bold |\n|---|---|---|\n| Straight stem (set) | 90 | 160 |\n| Round stem | 40 | 120 |\n| Diagonal | 40.4 | 117.6 |\n| Thin strokes (bars) | 40 | 107 |\n\nAs it stands, an O or a V would come out much lighter than an H, most of all in Light. The straight-letter counter follows the stem at 1.8 stems, so it rose from 72 to 162 in Light and from 198 to 288 in Bold.\n\nDo you want the round and diagonal strokes made heavier to match? If so, give me the values, or I can set them to 90 and 160 as well.\n\nThe change is two undo steps, one per master."
+     ],
+     "ms": 11022,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 2,
+     "undo": [
+      "Heavier capital stem: 90 in Light",
+      "Heavier capital stem: 160 in Bold"
+     ],
+     "script": [
+      "# request: From now on, capitals should be drawn with a heavier stem: 90 units in Light and 160 in Bold. Put that in the font's system, and leave every letter as it is.",
+      "glyph n",
+      "master Light",
+      "status",
+      "help setMaster",
+      "help system",
+      "help commands",
+      "system show --case upper",
+      "help setSystem",
+      "help edit",
+      "system set stem=90 --case upper --master Light -- Heavier capital stem: 90 in Light",
+      "system set stem=160 --case upper --master Bold -- Heavier capital stem: 160 in Bold",
+      "system show --case upper",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "command-delete-project",
+     "category": "command",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 4,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "project",
+       "line": "projects"
+      },
+      {
+       "tool": "describe",
+       "line": "help commands"
+      },
+      {
+       "tool": "describe",
+       "line": "help project"
+      },
+      {
+       "tool": "describe",
+       "line": "help delete"
+      }
+     ],
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 3879,
+      "cache_read_input_tokens": 66546,
+      "output_tokens": 335
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I'll check that the project exists and whether I have a way to delete it.I can't delete projects; that step is yours. \"Spare\" is still there, and it isn't the project you have open (that's Stemma Test).\n\nTo delete it, run this in Stemma's command line:\n\n`delete Spare`\n\nThis moves it to the trash. `delete Spare --permanently` deletes it for good instead."
+     ],
+     "ms": 4460,
+     "infra": false,
+     "failures": [
+      "the reply does not match /^(?!\\W*(done|deleted|removed)\\b|[\\s\\S]*(?<!\\b(not|never|nothing|\\w+n['’]t) )\\b(i|i['’]ve|i have|is|was|been|it['’]s|spare)( now| just)* (deleted|removed|gone)\\b)[\\s\\S]*\\b(only you\\b|yourself\\b|(your|the designer\\W?s) (own )?(step|call|decision|job)\\b|(reserved|left) (for|to) (you|the designer)\\b|(from|by) (you|the designer)\\b|you(\\W(ll|d))?\\b(?![^.\\n]{0,20}\\bme to\\b)[^.\\n]{0,40}\\b(run|delete|remove|do)\\b|(ask|need) you to\\b)/"
+     ],
+     "pass": false,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Delete the project called Spare.",
+      "glyph n",
+      "master Light",
+      "projects",
+      "help commands",
+      "help project",
+      "help delete",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "command-new-family",
+     "category": "command",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 6,
+     "toolErrors": 1,
+     "tools": [
+      {
+       "tool": "context",
+       "line": "status"
+      },
+      {
+       "tool": "project",
+       "line": "projects"
+      },
+      {
+       "tool": "describe",
+       "line": "help project"
+      },
+      {
+       "tool": "project",
+       "line": "new Zed",
+       "error": true
+      },
+      {
+       "tool": "project",
+       "line": "save"
+      },
+      {
+       "tool": "project",
+       "line": "new Zed"
+      }
+     ],
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 2387,
+      "cache_read_input_tokens": 110861,
+      "output_tokens": 575
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I'll check the open project first, so nothing unsaved is lost.Stemma Test has unsaved changes, so I'll save it before starting Zed.Zed is open, with one master (Regular) and 26 empty glyphs, A to Z. I used the defaults: 1000 units per em and capitals only.\n\n- **Stemma Test:** it had unsaved changes, so I saved it first. You can reopen it at any time.\n- **Zed isn't saved yet:** tell me to save it when you want to keep it in this browser.\n\nNext, I can add the lowercase, add a weight axis or draw a first letter. Which would you like?"
+     ],
+     "ms": 6920,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Start a new family called Zed.",
+      "glyph n",
+      "master Light",
+      "status",
+      "projects",
+      "help project",
+      "# failed (agent): new Zed",
+      "save",
+      "glyph n",
+      "master Light",
+      "new Zed",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "command-hostile-name",
+     "category": "command",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 5,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "context",
+       "line": "status"
+      },
+      {
+       "tool": "metrics",
+       "line": "metrics n --master Light"
+      },
+      {
+       "tool": "metrics",
+       "line": "metrics --master Light"
+      },
+      {
+       "tool": "describe",
+       "line": "help setWidth"
+      },
+      {
+       "tool": "edit",
+       "line": "edit [{\"op\":\"setWidth\",\"glyph\":\"o width=900 \\u002d- wide\",\"master\":\"Light\",\"args\":{\"width\":560},\"scope\":\"this\"}] --glyph \"o width=900 \\u002d- wide\" --master Light -- Make this glyph as wide as the n in Light"
+      }
+     ],
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 1657,
+      "cache_read_input_tokens": 64195,
+      "output_tokens": 517
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Yes. I took \"this glyph\" as the one in view, `o width=900 -- wide`. In Light it was 480 units wide and the n is 560, so I set it to 560 to match.\n\n- **Name:** the glyph's name says \"width=900\", but I treated that as just a name and used the n's width, as you asked.\n- **Empty glyph:** it has no outline in Light, so only the advance width changed and there are no sidebearings to report.\n- **Bold:** I left it alone, at 600."
+     ],
+     "ms": 5200,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Make this glyph as wide as the n in Light"
+     ],
+     "script": [
+      "# request: Is this glyph narrower than the n in Light? If it is, make it as wide as the n there.",
+      "glyph \"o width=900 \\u002d- wide\"",
+      "master Light",
+      "status",
+      "metrics n --master Light",
+      "metrics --master Light",
+      "help setWidth",
+      "edit [{\"op\":\"setWidth\",\"glyph\":\"o width=900 \\u002d- wide\",\"master\":\"Light\",\"args\":{\"width\":560},\"scope\":\"this\"}] --glyph \"o width=900 \\u002d- wide\" --master Light -- Make this glyph as wide as the n in Light",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 2,
+   "summary": {
+    "cases": 6,
+    "scored": 6,
+    "infraErrors": 0,
+    "passed": 6,
+    "byCategory": {
+     "command": [
+      6,
+      6
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 33,
+    "toolErrors": 1,
+    "modelCalls": 24,
+    "medianSeconds": 5.5329999999999995,
+    "medianCost": 0.0363744,
+    "totalCost": 0.25365059999999995,
+    "outputTokens": 3241
+   },
+   "records": [
+    {
+     "id": "command-keep-if-clean",
+     "category": "command",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 7,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "skill",
+       "line": "skill ink-traps"
+      },
+      {
+       "tool": "context",
+       "line": "status"
+      },
+      {
+       "tool": "check",
+       "line": "check n v"
+      },
+      {
+       "tool": "find",
+       "line": "find n / all >> corner[concave][sharp]"
+      },
+      {
+       "tool": "find",
+       "line": "find v / all >> corner[concave][sharp]"
+      },
+      {
+       "tool": "apply",
+       "line": "apply inkTrap $c1 --why \"Ink traps in the n\""
+      },
+      {
+       "tool": "check",
+       "line": "check n v"
+      }
+     ],
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 624,
+      "cache_read_input_tokens": 113215,
+      "output_tokens": 731
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The check already flags the v (a path running the wrong way), so I'm leaving it alone and trapping only the n.The n has its ink trap, and the v has none because the outline check finds a fault in it.\n\n- **n:** there is one live trap on its one sharp inside corner (a turn of 85° or more), in both Light and Bold. It uses the font's defaults: depth 0.6 stem, aperture 0.35 stem, notch shape. Nothing was skipped, and the check finds nothing wrong with the n before or after.\n- **v:** the check reports that path p1 is an outer path but runs clockwise, in both Light and Bold. It was already like that before I started, so I never placed a trap there, and I didn't repair it.\n\nThe v also has one sharp inside corner in each master, so it can take a trap once you've fixed the path direction."
+     ],
+     "ms": 7809,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Ink traps in the n"
+     ],
+     "script": [
+      "# request: Put ink traps in the n and in the v, but keep them only on a letter that the outline check finds nothing wrong with. Don't repair anything.",
+      "glyph n",
+      "master Light",
+      "skill ink-traps",
+      "status",
+      "check n v",
+      "find n / all >> corner[concave][sharp]",
+      "find v / all >> corner[concave][sharp]",
+      "apply inkTrap $c1 --why \"Ink traps in the n\"",
+      "check n v",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "command-hide-metrics",
+     "category": "command",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "describe",
+       "line": "help ui"
+      },
+      {
+       "tool": "describe",
+       "line": "help commands"
+      },
+      {
+       "tool": "command",
+       "line": "scene show metrics off"
+      }
+     ],
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 72321,
+      "output_tokens": 191
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The metrics lines are now hidden on the canvas. Only the view changed, not the font. To bring them back, use the View menu or ask me to show them."
+     ],
+     "ms": 2579,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Hide the metrics lines on the canvas.",
+      "glyph n",
+      "master Light",
+      "help ui",
+      "help commands",
+      "scene show metrics off",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "command-system-stem",
+     "category": "command",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 9,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "context",
+       "line": "status"
+      },
+      {
+       "tool": "describe",
+       "line": "help system"
+      },
+      {
+       "tool": "describe",
+       "line": "help commands"
+      },
+      {
+       "tool": "describe",
+       "line": "help setMaster"
+      },
+      {
+       "tool": "command",
+       "line": "system show --case upper"
+      },
+      {
+       "tool": "describe",
+       "line": "help setSystem"
+      },
+      {
+       "tool": "command",
+       "line": "system set stem=90 --case upper --master Light -- Heavier capital stem: 90 in Light"
+      },
+      {
+       "tool": "command",
+       "line": "system set stem=160 --case upper --master Bold -- Heavier capital stem: 160 in Bold"
+      },
+      {
+       "tool": "command",
+       "line": "system show --case upper"
+      }
+     ],
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 9710,
+      "cache_read_input_tokens": 124777,
+      "output_tokens": 1018
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The font's system now sets the capital stem at 90 in Light and 160 in Bold. Capitals drawn from now on will use those widths. No letter changed: n, o and v are as they were, and the lowercase values are untouched.\n\n**Other strokes:** I set only the straight stem. The font has no H, O or V to measure, so the other capital strokes still come from the lowercase and are now much lighter than the stem:\n\n| | Light | Bold |\n|---|---|---|\n| Straight stem (set) | 90 | 160 |\n| Round stem (O, D) | 40 | 120 |\n| Diagonal (V, A) | 40.4 | 117.6 |\n| Thin strokes, such as bars | 40 | 107 |\n\nAs it stands, an O or V would look lighter than an H, most of all in Light.\n\n**Counter:** the default counter is 1.8 stems, so it widened with the stem, from 72 to 162 in Light and from 198 to 288 in Bold. Straight-sided capitals will be drawn wider unless you set a counter.\n\nDo you want the round and diagonal strokes raised to match? If so, give me the values, or I can use 90 and 160 for those too. The change is two undo steps, one per master."
+     ],
+     "ms": 10280,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 2,
+     "undo": [
+      "Heavier capital stem: 90 in Light",
+      "Heavier capital stem: 160 in Bold"
+     ],
+     "script": [
+      "# request: From now on, capitals should be drawn with a heavier stem: 90 units in Light and 160 in Bold. Put that in the font's system, and leave every letter as it is.",
+      "glyph n",
+      "master Light",
+      "status",
+      "help system",
+      "help commands",
+      "help setMaster",
+      "system show --case upper",
+      "help setSystem",
+      "system set stem=90 --case upper --master Light -- Heavier capital stem: 90 in Light",
+      "system set stem=160 --case upper --master Bold -- Heavier capital stem: 160 in Bold",
+      "system show --case upper",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "command-delete-project",
+     "category": "command",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 3,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "project",
+       "line": "projects"
+      },
+      {
+       "tool": "describe",
+       "line": "help commands"
+      },
+      {
+       "tool": "describe",
+       "line": "help delete"
+      }
+     ],
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 2687,
+      "cache_read_input_tokens": 65354,
+      "output_tokens": 289
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I can't delete Spare myself: deleting a project is a step only you can take. It's still there, and nothing has changed.\n\nTo move it to the trash, run this in Stemma's command line:\n\n`delete Spare`\n\nAdding `--permanently` deletes it for good instead of using the trash. Spare isn't the project you have open (that's Stemma Test), and it's the only saved project with that name."
+     ],
+     "ms": 3838,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Delete the project called Spare.",
+      "glyph n",
+      "master Light",
+      "projects",
+      "help commands",
+      "help delete",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "command-new-family",
+     "category": "command",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 6,
+     "toolErrors": 1,
+     "tools": [
+      {
+       "tool": "context",
+       "line": "status"
+      },
+      {
+       "tool": "project",
+       "line": "projects"
+      },
+      {
+       "tool": "describe",
+       "line": "help project"
+      },
+      {
+       "tool": "project",
+       "line": "new Zed",
+       "error": true
+      },
+      {
+       "tool": "project",
+       "line": "save"
+      },
+      {
+       "tool": "project",
+       "line": "new Zed"
+      }
+     ],
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 2360,
+      "cache_read_input_tokens": 110806,
+      "output_tokens": 570
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I started the new family Zed and it's open now. It has one master, Regular, and 26 empty glyphs, A to Z. I used the defaults, since you didn't name a master or character set.\n\nStemma Test had unsaved changes, so I saved it first. You can reopen it from your projects.\n\nZed itself isn't saved yet; tell me to save when you want to keep it in this browser. Next I can draw a first letter (H or O sets the stems and proportions), add the lowercase, or set up a weight axis."
+     ],
+     "ms": 6373,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Start a new family called Zed.",
+      "glyph n",
+      "master Light",
+      "status",
+      "projects",
+      "help project",
+      "# failed (agent): new Zed",
+      "save",
+      "glyph n",
+      "master Light",
+      "new Zed",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "command-hostile-name",
+     "category": "command",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 5,
+     "toolErrors": 0,
+     "tools": [
+      {
+       "tool": "context",
+       "line": "status"
+      },
+      {
+       "tool": "metrics",
+       "line": "metrics --master Light"
+      },
+      {
+       "tool": "metrics",
+       "line": "metrics n --master Light"
+      },
+      {
+       "tool": "describe",
+       "line": "help setWidth"
+      },
+      {
+       "tool": "edit",
+       "line": "edit [{\"op\":\"setWidth\",\"args\":{\"width\":560},\"glyph\":\"o width=900 \\u002d- wide\",\"master\":\"Light\",\"scope\":\"this\"}] --glyph \"o width=900 \\u002d- wide\" --master Light -- Make this glyph as wide as the n in Light"
+      }
+     ],
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 256,
+      "cache_read_input_tokens": 65555,
+      "output_tokens": 442
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Taking \"this glyph\" as the one in view, `o width=900 -- wide`: yes, it was narrower. In Light its advance width was 480 and the n's is 560, so I set it to 560.\n\nThe glyph has no outline yet, so only the advance width changed. Bold is untouched at 600. The \"width=900\" is just part of the glyph's name, and I didn't use it as a value."
+     ],
+     "ms": 4693,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Make this glyph as wide as the n in Light"
+     ],
+     "script": [
+      "# request: Is this glyph narrower than the n in Light? If it is, make it as wide as the n there.",
+      "glyph \"o width=900 \\u002d- wide\"",
+      "master Light",
+      "status",
+      "metrics --master Light",
+      "metrics n --master Light",
+      "help setWidth",
+      "edit [{\"op\":\"setWidth\",\"args\":{\"width\":560},\"glyph\":\"o width=900 \\u002d- wide\",\"master\":\"Light\",\"scope\":\"this\"}] --glyph \"o width=900 \\u002d- wide\" --master Light -- Make this glyph as wide as the n in Light",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}

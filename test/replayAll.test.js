@@ -57,6 +57,7 @@ const CASES = {
   view: [{ input: { scene: 'proof', proofText: 'nov', glyph: 'o', master: 'Bold', select: ['n2'], kerning: false } }],
   words: [{ input: {} }, { input: { all: true } }],
   lookupReference: [{ input: { action: 'search', characters: ['2'] } }], // no installed collection
+  command: [{ input: { line: 'system set stem=90 --case upper --master Light -- Lighter capitals' } }, { input: { line: 'find n / all >> corner | inspect' } }, { input: { line: 'check n --strict --nope' } }],
   ticket: [{ input: { kind: 'feature', title: 'Line-fill treatment', fields: { problem: 'Strands are drawn by hand.', proposal: 'Fill a glyph with lines that follow the stroke.' }, labels: ['enhancement', 'area:treatments'] } }],
 };
 

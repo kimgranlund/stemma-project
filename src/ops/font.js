@@ -163,8 +163,8 @@ export function register(registry) {
     name: 'setSystem',
     namespace: 'font',
     scope: 'font',
-    // CLI and API only until a keyed run adds it to the model's tool list (rule X10).
-    agent: false,
+    // The chat's agent runs it in a command line (docs/design/chat-commands.md, "The system through a line").
+    agent: 'line',
     summary: 'Set the system spec that draw builds letters from: stem, thin, round stem, diagonal, overshoot, spur, counter, width factor and sidebearings per case and master, plus curve fullness, terminal, named parts, named values (heights and widths letters share) and letter recipes. null clears a value, so draw measures it again. No outline moves.',
     args: {
       type: 'object',

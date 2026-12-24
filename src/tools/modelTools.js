@@ -169,7 +169,7 @@ function specs(registry) {
             items: {
               type: 'object',
               properties: {
-                op: { type: 'string', enum: registry.names().filter((/** @type {string} */ n) => registry.get(n)?.agent !== false), description: 'The operation.' },
+                op: { type: 'string', enum: registry.names().filter((/** @type {string} */ n) => !registry.get(n)?.agent), description: 'The operation.' },
                 args: { type: 'object', description: "The operation's arguments, as describe(op) shows them." },
                 glyph: { type: 'string', description: 'The glyph the step edits. Default: the glyph this edit created last, else the glyph in view. Glyph operations (createGlyph ...) name theirs in args.' },
                 master: { type: 'string', description: 'The master this step edits, by name, for operations that edit one master (moves, metrics). Default: the master in view.' },
@@ -678,6 +678,20 @@ function specs(registry) {
       run: (/** @type {any} */ s, /** @type {any} */ i) => s.tools.lookupReference(i),
       cli: (/** @type {any} */ i) => `lookupReference ${jsonBody(i)}`,
     },
+    {
+      // Last, so the earlier tool definitions keep their cache prefix. A fixed text: made from the command table, or naming
+      // a command, it would change with each new one, and what the model sees needs a paid run (test/commandSpecs.test.js).
+      name: 'command',
+      effect: 'changes the font',
+      // The line writes itself in the script (runToolLine in src/agent/cli.js), as a typed one does.
+      writesItself: true,
+      // The chat's alone until stemma mcp gets it (docs/design/chat-commands.md, step 7); src/doors/ leaves it out.
+      chatOnly: true,
+      description: 'Run one line of Stemma\'s command line: a command, or a pipeline joined with |. Use it only when no other tool does the act. describe("commands") lists the commands, describe(<command>) its flags. Quote a name that holds spaces or symbols. End an edit, but no other command, with -- and why.',
+      input_schema: { type: 'object', properties: { line: { type: 'string' } }, required: ['line'], additionalProperties: false },
+      run: (/** @type {any} */ s, /** @type {{ line: string }} */ i) => s.tools.command(i.line),
+      cli: (/** @type {{ line: string }} */ i) => i.line,
+    },
   ];
 }
 
@@ -706,7 +720,7 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
     try { return !!refusal(needs(name)); } catch { return false; }
   }
 
-  // A pane's button may run an operation kept out of the model's list (agent: false), so a person's
+  // A pane's button may run an operation kept out of the model's list (agent: 'line'), so a person's
   // edit is checked against every operation there is.
   const edit = /** @type {any} */ (byName.get('edit')?.input_schema);
   const personEdit = edit && structuredClone(edit);
@@ -724,6 +738,8 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
     if (no) return `${name}: ${no.problem}`;
     if (input === null || typeof input !== 'object' || Array.isArray(input)) return `${name}: input must be a JSON object.`;
     const problems = validate(/** @type {Schema} */ (by === 'person' && name === 'edit' ? personEdit : t.input_schema), input, 'input');
+    // The other tools have a field for it.
+    if (name === 'command' && 'why' in input) return 'command: leave out why; an edit says it in its line, after -- at the end, as in edit setWidth width=700 -- Wider.';
     // Unknown property names can contain private source text.
     if (problems.length && name === 'lookupReference') return 'lookupReference: invalid input. Use describe lookupReference for the accepted fields.';
     return problems.length ? `${name}: ${problems.join('; ')}` : null;
@@ -755,6 +771,7 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
    * @param {any} session @param {string} name @param {unknown} input
    */
   function callLine(session, name, input) {
+    if (writesItself(name)) return session.lineEcho(String(/** @type {{ line: string }} */ (input).line));
     let cli;
     try { cli = recordedLine(session, name, input); } catch (err) {
       if (!(err instanceof ParameterName)) throw err;
@@ -765,8 +782,12 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
     return cli;
   }
 
-  /** @param {any} session @param {string|null} cli @param {object} options */
-  function record(session, cli, options) {
+  /** Whether a call of the tool runs a line that is written in the script as it runs. @param {string} name */
+  const writesItself = (name) => /** @type {{ writesItself?: boolean } | undefined} */ (byName.get(name))?.writesItself === true;
+
+  /** @param {any} session @param {string} name @param {string|null} cli @param {object} options */
+  function record(session, name, cli, options) {
+    if (writesItself(name)) return;
     if (cli === LOOKUP_SUMMARY) session.noteLine?.(cli);
     else session.recordLine?.(cli, options);
   }
@@ -782,6 +803,8 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
     try { problem = checkInput(name, input); } catch (err) { problem = String(/** @type {any} */ (err)?.message ?? err); }
     // surface: the surface refused it (src/surfaces/), so the chat counts it apart from a malformed call.
     if (problem) {
+      // A field's name can hold the words of a lookup, and the message would repeat it.
+      if (name === 'command' && session.holdsLookup?.(input)) problem = 'command: invalid input. It takes one field, line, and runs no lookup; call the lookupReference tool.';
       const surface = surfaceRefused(name);
       const cli = !surface && name === 'lookupReference' ? LOOKUP_SUMMARY : null;
       if (cli) session.noteLine?.(cli);
@@ -801,7 +824,7 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
       // person's line through (src/core/policy.js). Any tool can reach edit (tune, spacing, restore…), so
       // the mark is on the script line, "# by agent" (or mcp, web), and a replay holds the act again.
       const held = by !== 'person' && !input?.propose && [...(session.state?.proposals?.keys?.() ?? [])].some((id) => !open.has(id));
-      record(session, cli, { by, before, held });
+      record(session, name, cli, { by, before, held });
       return { isError: false, content: serialize(result), cli };
     } catch (err) {
       const content = String(err?.message ?? err);
@@ -809,7 +832,7 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
       if (err instanceof SurfaceRefusal) return { isError: true, content, cli: null, surface: true };
       // stopped: the edit would have written over a change the agent had not been told of, so it never ran (src/agent/unseen.js).
       const stopped = /** @type {any} */ (err)?.name === 'UnseenChange';
-      record(session, cli, { by, before, error: content, ...(stopped ? { stopped } : {}) });
+      record(session, name, cli, { by, before, error: content, ...(stopped ? { stopped } : {}) });
       return { isError: true, content, cli, ...(stopped ? { stopped } : {}) };
     }
   }
@@ -830,12 +853,12 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
     if (problem) throw new Error(problem);
     const cli = callLine(session, name, input);
     const before = session.scriptBegin?.();
-    const failed = (/** @type {any} */ err) => { if (!(err instanceof SurfaceRefusal)) record(session, cli, { by: 'person', before, error: String(err?.message ?? err) }); throw err; };
+    const failed = (/** @type {any} */ err) => { if (!(err instanceof SurfaceRefusal)) record(session, name, cli, { by: 'person', before, error: String(err?.message ?? err) }); throw err; };
     let result;
     try { result = /** @type {any} */ (byName.get(name)).run(session, input); } catch (err) { return failed(err); }
     // A synchronous tool (edit, commit) answers at once, so a pane keeps its synchronous code.
-    if (result && typeof result.then === 'function') return result.then((r) => { record(session, cli, { by: 'person', before }); return r; }, failed);
-    record(session, cli, { by: 'person', before });
+    if (result && typeof result.then === 'function') return result.then((r) => { record(session, name, cli, { by: 'person', before }); return r; }, failed);
+    record(session, name, cli, { by: 'person', before });
     return result;
   }
 
@@ -862,7 +885,10 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
     return !!t && (t.writes === true || t.effect !== 'read-only');
   };
 
-  return { names: () => [...byName.keys()], definitions, checkInput, cliLine, dispatch, act, effect: (n) => byName.get(n)?.effect, writes, needs };
+  /** Whether a tool is the chat's alone, so that no door (src/doors/) offers it. @param {string} n */
+  const chatOnly = (n) => /** @type {{ chatOnly?: boolean } | undefined} */ (byName.get(n))?.chatOnly === true;
+
+  return { names: () => [...byName.keys()], definitions, checkInput, cliLine, dispatch, act, effect: (n) => byName.get(n)?.effect, writes, needs, chatOnly };
 }
 
 /**
