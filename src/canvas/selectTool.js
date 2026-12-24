@@ -484,13 +484,16 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   /** Cmd-V: the copied runs as new paths with fresh ids, in every master, as one undo step; the paste is selected. */
   function paste() {
     const before = new Set(layer().paths.map((p) => p.id));
+    // Counted in every master: one added since the copy gets no path, though the others do.
+    const counts = () => Object.values(session.glyph.layers).map((/** @type {any} */ l) => l.paths.length), had = counts();
     try {
       const r = session.canvas.commitSteps(clipboard.copied.steps, `Paste from ${clipboard.copied.from}`);
       const added = layer().paths.filter((p) => !before.has(p.id));
       session.canvas.setSelection(added.flatMap((p) => p.points.map((q) => q.id)));
-      const done = `Pasted ${added.length} ${added.length > 1 ? 'paths' : 'path'} into ${session.state.glyph}`, warnings = r.warnings ?? [];
+      const n = Math.max(added.length, ...counts().map((c, i) => c - had[i]));
+      const done = `Pasted ${n} ${n > 1 ? 'paths' : 'path'} into ${session.state.glyph}`, warnings = r.warnings ?? [];
       say(warnings.length ? { warnings } : { error: done }, [done, ...warnings.map((/** @type {any} */ w) => w.message)].join(' · '));
-    } catch (err) { say({ error: `Paste: ${err.message}` }, `Paste into ${session.state.glyph}: ${err.message}`); }
+    } catch (err) { say({ error: `Paste: ${err.message}` }, `Paste into ${session.state.glyph}: ${err.message.split('\n')[0]}`); }
   }
 
   /**

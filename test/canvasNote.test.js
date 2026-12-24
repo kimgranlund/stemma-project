@@ -54,8 +54,8 @@ test('closing a passing message closes only that one; a new waiting one shows at
     n.show('Copied 1 run from n', { ms: 6000 });
     n.close();
     assert.equal(n.up(), 'Kept in originals/');
-    n.show('Copied 1 run from n', { ms: 6000 });
-    assert.equal(n.said.at(-1), 'Copied 1 run from n', 'read, though the waiting one came back just before');
+    n.show('Copied 2 runs from o', { ms: 6000 });
+    assert.equal(n.said.at(-1), 'Copied 2 runs from o', 'read, though the waiting one came back just before');
     n.show('This zip holds 1 file');
     assert.equal(n.up(), 'This zip holds 1 file');
     mock.timers.tick(60000);
@@ -130,9 +130,25 @@ test('a refused copy or paste, and one with warnings, names the glyph over the c
     t.pick();
     t.press('c');
     t.said();
-    canvas.commitSteps = () => { throw new Error('no room'); };
-    assert.deepEqual(both(() => t.press('v')), ['Paste: no room', 'Paste into n: no room']);
+    canvas.commitSteps = () => { throw new Error('no room\nExample: more'); };
+    assert.deepEqual(both(() => t.press('v')), ['Paste: no room\nExample: more', 'Paste into n: no room'], 'without the example over the canvas');
     canvas.commitSteps = (/** @type {any[]} */ ...a) => ({ .../** @type {any} */ (commit)(...a), warnings: [{ code: 'x', message: 'kink at n3', ids: [] }] });
     assert.deepEqual(both(() => t.press('v')), ['kink at n3', 'Pasted 1 path into n · kink at n3']);
   } finally { canvas.commitSteps = commit; t.dispose(); }
+});
+
+test('a paste counts the paths that landed, also where the master in view got none', () => {
+  const t = selectTool(), { canvas, tools } = t.session;
+  try {
+    t.pick();
+    t.press('c');
+    tools.edit([{ op: 'addMaster', args: { name: 'Black', location: { wght: 900 } } }], { why: 'A master the copy does not have' });
+    canvas.setMaster('Black');
+    canvas.setScene('grid');
+    t.said();
+    const had = t.session.layer.paths.length;
+    t.press('v');
+    assert.equal(t.session.layer.paths.length, had, 'none in Black');
+    assert.match(t.said().told[0][0], /^Pasted 1 path into n · addPath did not run in Black/);
+  } finally { t.dispose(); }
 });
