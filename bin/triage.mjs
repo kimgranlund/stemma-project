@@ -43,6 +43,7 @@ const FIX = {
   empty: `There is nothing in it to mend: ${GOOD_COPY}.`,
   missing: 'Put it back, from a backup or from git, or mend its name in the file that lists it.',
   manifest: 'Put it back, from a backup or from git, or bring the sources into a new project: stemma New.stemma --from FOLDER.',
+  designspace: 'Put it back, from a backup or from git, or mend its name in stemma.json (sources.designspace).',
   encoding: 'Save it again as UTF-8, in a text editor.',
   allowed: 'Give yourself permission to read it (chmod u+r, and u+rx for a folder).',
   entry: 'Put a file of that name there, with what belongs in it.',
@@ -80,7 +81,7 @@ function stopOf(file, error, data, entry) {
   if (entry) return { file, problem: entryText(entry), fix: FIX.entry };
   if (['EACCES', 'EPERM'].includes(error.code)) return { file, problem: 'may not be read: permission denied', fix: FIX.allowed };
   if (error.code || error instanceof RangeError) return { file, problem: said, fix: FIX.unread };
-  if (data == null) return { file, problem: said, fix: file === 'stemma.json' ? FIX.manifest : FIX.missing };
+  if (data == null) return { file, problem: said, fix: error.fix ?? (file === 'stemma.json' ? FIX.manifest : FIX.missing) };
   const bytes = toBytes(data);
   if (!bytes.length) return { file, problem: 'is empty', fix: FIX.empty };
   if ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)) return { file, problem: 'is written in UTF-16, and Stemma reads UTF-8', fix: FIX.encoding };
@@ -142,7 +143,7 @@ async function readAll({ tree: given, faults: refused }, { project }) {
     } catch (err) {
       const { file } = /** @type {any} */ (err);
       if (!file) return { faults: now, problems: [], notes, other: err };
-      if (!faults.has(file)) faults.set(file, /** @type {Error} */ (err));
+      if (!faults.has(file)) faults.set(file, tree.has(file) ? /** @type {Error} */ (err) : Object.assign(/** @type {Error} */ (err), { fix: FIX.designspace }));
       const isManifest = /(^|\/)stemma\.json$/.test(file), text = stood.has(file) ? null : isManifest ? manifest(dirname(file)) : standIn(paths, file);
       for (const [f, e] of now) if (!faults.has(f) && text == null) faults.set(f, e);
       if (text == null) return { faults, problems: [], notes: [...notes, `Nothing that ${file} leads to could be read without it, so there may be more.`], other: null };
