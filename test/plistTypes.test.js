@@ -346,6 +346,20 @@ test('an intermediate layer with the name of the layer taken for the drawing lea
   }
 });
 
+test('a layer named like a smart layer leaves the folder of a row with that name as it is, and two layers of one name keep their folders in every store', async () => {
+  const smart = await inStore(await projectWith({ 'layercontents.plist': plist(`<array>${row('public.default', 'glyphs')}${row('com.stemma.smart.1', 'glyphs.mine')}</array>`), 'glyphs.mine/contents.plist': LISTS_N, 'glyphs.mine/n.glif': GLIF }));
+  await smart.store.save({ font: called(intermediate(smart.font), 'com.stemma.smart.1') });
+  assert.deepEqual([smart.light().get('glyphs.mine/n.glif'), smart.light().get('glyphs.mine/contents.plist')], [GLIF, LISTS_N]);
+
+  const s = await inStore(await projectWith({}));
+  const one = intermediate(s.font), [first] = one.designspace.intermediates, font = { ...one, designspace: { ...one.designspace, intermediates: [{ ...first, name: 'same' }, { ...first, id: 'i2', name: 'same', location: { wght: 600 } }] } };
+  await s.store.save({ font });
+  const had = folders(s.light());
+  assert.equal(had.length, 2);
+  for (const k of [1, 2]) await anotherStore(s).save({ font: { ...font, rev: k } });
+  assert.deepEqual(folders(s.light()), had);
+});
+
 test('a folder whose name only starts like a new layer\'s does not take its place', async () => {
   const s = await inStore(await projectWith({ 'glyphs.{500}.old/n.glif': GLIF }));
   await s.store.save({ font: intermediate(s.font) });

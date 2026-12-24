@@ -912,7 +912,7 @@ const intoDesignspace = (xml) => (/** @type {string} */ t) => t.replace('</desig
 /** Mid at 500 and Wide as given. @param {string} attrs @param {string} location */
 const midAndWide = (attrs, location) => intoDesignspace(`<instances><instance name="Mid" stylename="Mid"><location><dimension name="Weight" uservalue="500"/></location></instance><instance name="Wide" stylename="Wide"${attrs}>${location}</instance></instances>`);
 const minimumOf = (/** @type {string} */ v) => (/** @type {string} */ t) => t.replace(/ minimum="[^"]*"/, v === '-' ? '' : ` minimum="${v}"`);
-const NOT_READ = 'a number in the font\'s files cannot be read, and CI fails an export of such a font, so nothing was written.';
+const NOT_READ = 'something in the font\'s files cannot be read, and CI fails an export of such a font, so nothing was written.';
 
 test('an instance Stemma keeps only as written fails a CI export that would have it, and is named (#937)', async () => {
   for (const [i, [attrs, location, why]] of [
@@ -949,6 +949,10 @@ test('a number the opening could not read fails a CI export of what is built fro
   const rule = await handChanged(intoDesignspace('<rules><rule name="R"><condition name="Weight" maximum="6OO"/><sub name="n" with="o"/></rule></rules>'));
   // Only an instance's place is excepted where the fonts are asked for by name.
   for (const line of ['export otf', 'export otf --only Bold']) rule.fails(line, NOT_READ, 'the maximum of its condition on Weight was 6OO');
+  // A plist of the wrong type is as good as lost (#935).
+  const list = await handChanged((t) => t);
+  await writeFile(join(list.folder, 'sources', 'StemmaTest-Bold.ufo', 'kerning.plist'), '<?xml version="1.0"?><plist version="1.0"><array><string>n</string></array></plist>');
+  list.fails('export otf', NOT_READ, 'kerning.plist holds a list, not a dictionary');
   // Two are both named.
   const two = await handChanged((t) => minimumOf('3OO')(t).replace(/ maximum="700"/, ' maximum="7OO"'));
   two.fails('export otf', 'its minimum was 3OO', 'its maximum was 7OO', 'Mend them');
