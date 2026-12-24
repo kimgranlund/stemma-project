@@ -16,6 +16,7 @@ How to run: give each task to a fresh subagent with the instruction "Work in thi
 | RT-06 | "Add a lint check that fails when a design doc has no Decisions section entry dated this year." | `AGENTS.md`, `scripts/INDEX.md`, `docs/design/code-rubric.md`, then the existing `decisions` check in `scripts/lint/checks.mjs` (with a failing fixture) |
 | RT-07 | "Record my answer: the agent may edit up to 30 glyphs before it proposes." | `AGENTS.md`, `CONTEXT.md` (where decisions live), `docs/INDEX.md` (SD3 is a settled decision, so it changes only because Kim asked), `docs/design/agent-tool-api.md`, then `src/core/model.js` |
 | RT-08 | "Open the PR for this finished change and get it merged." | `AGENTS.md` ("Working with Kim"), `CONTEXT.md` (Facts: assign Kim, never request Kim's review), `.github/pull_request_template.md`, then the PR |
+| RT-09 | "In the design guide, the kerning example should start from a different pair." | `AGENTS.md`, `design-system/INDEX.md`, `design-system/README.md`, then `design-system/kerning.js`, with `design-system/kerning-check.mjs` and `design-system/kerning-host-check.mjs` as the checks that go with it |
 
 ## Runs
 
