@@ -485,9 +485,10 @@ function accentedFont(families, users) {
 }
 
 // 2026-12-24 (#991, which stays open): in 3,000 glyphs a gesture costs more than a frame, and `edit` as much. 10 accents take 15 to 21 ms on a
-// quiet Mac and 29 to 52 on a busy one; with none, 2 to 5. Those two are held to about five times that, so that it grows no further unseen.
+// quiet Mac and 29 to 52 on a busy one; with none, 2 to 7. CI can be six times slower,
+// so those two are held to 250 and 60, which stops a large growth only.
 test('a nudge of an anchor lands inside its limit with the accents bound to it (#970)', (t) => {
-  for (const [families, glyph, users, limit] of /** @type {[number, string, number, number][]} */ ([[100, 'U0', 2, BUDGET_MS], [100, 'alone', 0, BUDGET_MS], [1000, 'U0', 10, 250], [1000, 'alone', 0, 25]])) {
+  for (const [families, glyph, users, limit] of /** @type {[number, string, number, number][]} */ ([[100, 'U0', 2, BUDGET_MS], [100, 'alone', 0, BUDGET_MS], [1000, 'U0', 10, 250], [1000, 'alone', 0, 60]])) {
     const s = createSession({ font: accentedFont(families, users || 2), glyph });
     const at = () => s.font.glyphs['U0.accent0'].layers[s.state.master].components[1].transform[4];
     const before = at();
