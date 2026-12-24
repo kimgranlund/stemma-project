@@ -57,14 +57,21 @@ export function designAxes(font) {
 /**
  * The designspace's instances as export targets, from the instance records (each coordinate in
  * the space it was written in, or following a linked master). An instance Stemma keeps only as
- * written (a location label, a yvalue) is reported and not exported.
+ * written (a location label, a yvalue) is reported and not exported: unread has its name and that line.
  */
 export function readInstances(font, axes = designAxes(font)) {
   const out = [];
   const problems = [];
+  /** @type {{ styleName: string, problem: string }[]} */
+  const unread = [];
   for (const inst of instancesOf(font, axes)) {
     const styleName = inst.styleName ?? inst.name ?? 'Instance';
-    if (inst.unsupported) { problems.push(`Instance ${styleName} uses ${inst.unsupported}, which Stemma does not read yet, so it is not exported.`); continue; }
+    if (inst.unsupported) {
+      const problem = `Instance ${styleName} uses ${inst.unsupported}, which Stemma does not read yet, so it is not exported.`;
+      problems.push(problem);
+      unread.push({ styleName, problem });
+      continue;
+    }
     const linked = inst.linkedMaster ? font.masters.find((m) => m.id === inst.linkedMaster) : null;
     const loc = Object.fromEntries(axes.map((a) => {
       if (linked) return [a.tag, linked.location?.[a.tag] ?? a.default];
@@ -104,7 +111,7 @@ export function readInstances(font, axes = designAxes(font)) {
       ...(outside.length ? { outside: `${outside.join('; ')}; drawn at the axis end` } : {}),
     });
   }
-  return { instances: out, problems };
+  return { instances: out, problems, unread };
 }
 
 /**

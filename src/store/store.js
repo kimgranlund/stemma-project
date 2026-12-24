@@ -406,7 +406,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     },
 
     /** A file to hand to the person, built from the saved project (storeExport.js, buildExportFile). */
-    async exportFile({ projectId, format = 'zip', options = {} }) { return buildExportFile(projectFS(projectId), projectId, { format, options }); },
+    async exportFile({ projectId, format = 'zip', options = {}, strict = false }) { return buildExportFile(projectFS(projectId), projectId, { format, options, strict }); },
 
     /** A sample text in the saved source against the exact bytes of a build (storeExport.js, compareSavedSample). */
     async compareSample({ projectId, text, bytes, targetId = null, active = null }) { return compareSavedSample(projectFS(projectId), { text, bytes, targetId, active }); },

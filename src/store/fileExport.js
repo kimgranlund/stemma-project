@@ -41,6 +41,13 @@ export function plannedExportFiles(font, format, options = {}) {
 /** Why each instance with no place is not in the fonts an export builds; --only picks a whole font of a variable export. @param {any} font @param {string} format @param {{ only?: string | null, masters?: boolean }} options */
 const leftOutBy = (font, format, options) => (EXPORT_FORMATS[format]?.variable ? exportTargets(font).leftOut : EXPORT_FORMATS[format]?.fonts ? leftOutOf(exportTargets(font).leftOut, options) : []).map((t) => t.problem);
 
+/** Why each instance Stemma keeps only as written is not in what an export builds, a Glyphs file too. @param {any} font @param {string} format @param {{ only?: string | null, masters?: boolean }} options */
+function unreadBy(font, format, options) {
+  if (format === 'zip' || format === 'ufo') return []; // copies of the files, which have it
+  const { unread } = exportTargets(font);
+  return (EXPORT_FORMATS[format]?.fonts ? leftOutOf(unread, options) : unread).map((t) => t.problem);
+}
+
 /** How many broken placements one export note names before it only counts the rest. */
 const NAMED = 5;
 
@@ -146,7 +153,8 @@ export function exportTools({ store, session, download, now, saved, proof, proje
    * after, so no build receipt goes into proof/, and the result carries each font's digest straight
    * from the build. For that caller an export that built only some of its fonts is a failure, and
    * nothing is handed over: a CI run has nobody to read "Not built" in a result, and half the fonts in
-   * its artifact would pass for all of them. Any other caller gets the fonts that were built, with the
+   * its artifact would pass for all of them. So is one that leaves out an instance, or is built from a file
+   * with a number that is none (refuseBadNumbers in unreadable.js). Any other caller gets the fonts that were built, with the
    * ones that were not in `failed`, as before.
    * @param {string} format @param {Record<string, any>} [options]
    * @param {{ keep?: boolean, onSave?: (r: any, before: boolean) => void }} [opts]
@@ -155,8 +163,12 @@ export function exportTools({ store, session, download, now, saved, proof, proje
     if (keep && (!projectId() || dirty())) onSave(await save({ quiet: true }), true);
     else if (!keep && (!projectId() || dirty())) throw new Error('export: CI builds from the project as it is saved, and this session has none saved to build from. Run it on a .stemma folder: stemma Font.stemma --ci -e "export otf".');
     const leftOut = keep ? [] : leftOutBy(session.font, format, options);
-    if (leftOut.length) throw new Error(`export ${format}: CI fails an export that is not whole, so nothing was written. ${leftOut.join(' ')} Set the place in Stemma, or with the stemma binary without --ci, and commit the result.`);
-    const { bytes, fileName, files, notes, fonts, failed, builds } = await store.exportFile({ projectId: projectId(), format, options });
+    const unread = keep ? [] : unreadBy(session.font, format, options);
+    if (leftOut.length || unread.length) {
+      const why = [...(leftOut.length ? [...leftOut, 'Set the place in Stemma, or with the stemma binary without --ci, and commit the result.'] : []), ...(unread.length ? [...unread, 'Give it a place Stemma reads, an xvalue or a uservalue for each axis, in the designspace file, and commit the result.'] : [])];
+      throw new Error(`export ${format}: CI fails an export that is not whole, so nothing was written. ${why.join(' ')}`);
+    }
+    const { bytes, fileName, files, notes, fonts, failed, builds } = await store.exportFile({ projectId: projectId(), format, options, ...(keep ? {} : { strict: true }) });
     if (!keep && failed?.length) {
       const built = fonts?.length ?? 0;
       throw new Error(`export ${format}: ${failed.length} of ${built + failed.length} fonts ${failed.length === 1 ? 'was' : 'were'} not built, and CI fails an export that is not whole, so nothing was written. ${failed.map((/** @type {{ font: string, reason: string }} */ f) => `${f.font}: ${f.reason}`).join(' ')} Fix ${failed.length === 1 ? 'it' : 'them'} in Stemma, or with the stemma binary without --ci, and commit the result.`);
