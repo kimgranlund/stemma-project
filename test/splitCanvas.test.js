@@ -443,6 +443,36 @@ test('a drag let go with another glyph in view is the edit it would have been, i
   assert.equal(glyphs[1], glyphs[0]);
 });
 
+test('an accent bound to a dragged anchor follows at the release, whether another glyph came into view or not (issue #970)', () => {
+  for (const all of [false, true]) {
+    const fonts = [];
+    for (const away of [false, true]) {
+      const { s, light, bold, layer, undone, send, at, dispose } = letterRig();
+      try {
+        const font = structuredClone(s.font);
+        for (const l of Object.values(font.glyphs.v.layers)) { l.components = [{ id: 'c1', base: 'n', transform: [1, 0, 0, 1, 0, 0] }, { id: 'c2', base: 'o', transform: [1, 0, 0, 1, 800, 650], bind: { mode: 'live', anchor: 'top' } }]; }
+        for (const l of Object.values(font.glyphs.o.layers)) l.anchors = [{ id: 'a1', name: '_top', x: 100, y: 0 }];
+        s.loadFont(font);
+        s.canvas.setAllMasters(all);
+        const accent = () => [light, bold].map((m) => layer('v', m).components[1].transform.slice(4)), was = accent();
+        const { x, y } = at(900, 650);
+        send('pointerdown', x, y); send('pointermove', x + 20, y + 10);
+        assert.deepEqual(accent(), was, 'not before the release');
+        if (away) s.canvas.setGlyph('o');
+        send('pointerup', x + 20, y + 10);
+        const { x: ax, y: ay } = layer('n', light).anchors[0];
+        assert.notEqual(ax, 900);
+        assert.deepEqual(accent(), [[ax - 100, ay], all ? [ax - 100, ay] : was[1]], `all masters ${all}, away ${away}`);
+        fonts.push(JSON.stringify(Object.values(s.font.glyphs).map((g) => g.layers)));
+        assert.equal(undone(), 1);
+        s.tools.history('undo');
+        assert.deepEqual(accent(), was, 'one undo');
+      } finally { dispose(); }
+    }
+    assert.equal(fonts[1], fonts[0]);
+  }
+});
+
 test('a drag whose glyph, master or font is gone by the release writes nothing (issue #963)', () => {
   const GONE = {
     'glyph deleted': (/** @type {any} */ s) => s.tools.edit([{ op: 'deleteGlyph', args: { glyph: 'n' } }], { why: 'gone' }),

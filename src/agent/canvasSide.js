@@ -3,7 +3,8 @@
 // through the same operations as the agent's edits.
 
 import { registry } from '../kernel/index.js';
-import { runStepsOnGlyph } from '../core/compose.js';
+import { runStepsOnFont } from '../core/compose.js';
+import { resolveBindings } from '../core/bindings.js';
 import { masterById, defaultMasterOf, splitTarget, layerInView, glyphNamed } from '../core/model.js';
 import { SCENES, sceneById, VIEW_PARTS } from '../core/scenes.js';
 import { glyphIdOf } from '../core/ids.js';
@@ -18,10 +19,21 @@ const RECENT_FINDS = 8;
 /** shared: the session's state and helpers, built by createSession in session.js. */
 
 export function canvasSide(shared) {
-  const { s, emit, currentGlyph, keepMasterInView, finish, replaceGlyph, summarizeWarnings, pruneSelection, proofRuns, proofGapNow: currentGap } = shared;
+  const { s, emit, currentGlyph, keepMasterInView, finish, diffGlyphs, applyGlyphChanges, summarizeWarnings, pruneSelection, proofRuns, proofGapNow: currentGap } = shared;
 
   /** The page's handler for requestUi, or null outside the page. */
   let pageHandler = null;
+
+  /**
+   * A gesture's warnings without the placements that could not follow before it either: edit says those each time, and
+   * a drag would repeat them at every release. Asked before the gesture lands.
+   * @param {{ code: string, message: string, glyph?: string }[]} warnings
+   */
+  function newWarnings(warnings) {
+    if (!warnings.some((w) => w.code === 'bindingUnresolved')) return warnings;
+    const before = resolveBindings(s.font, [s.glyph]).problems;
+    return warnings.filter((w) => w.code !== 'bindingUnresolved' || !before.some((p) => w.glyph === p.glyph && w.message.startsWith(`${p.glyph} ${p.id}: ${p.reason};`)));
+  }
 
   const side = {
     /** Show a transient glyph during a drag; nothing reaches history. */
@@ -32,6 +44,7 @@ export function canvasSide(shared) {
     /**
      * Run steps from the canvas as one undo step (a gesture). Same operations, same log, and a
      * `gesture` line in the session script (record: false when the gesture command itself runs it).
+     * Placements in other glyphs bound live to what moved follow in the same step, as with edit (#970).
      * @param {any[]} steps @param {string} label @param {{ allMasters?: boolean, record?: boolean }} [opts]
      */
     commitSteps(steps, label, { allMasters = s.allMasters || undefined, record = true } = {}) {
@@ -41,13 +54,20 @@ export function canvasSide(shared) {
       const before = shared.script.begin();
       const given = label;
       const g = currentGlyph();
-      const r = runStepsOnGlyph(registry, g, s.master, steps, { allMasters, env: { font: s.font } });
+      const onFont = steps.find((step) => registry.has(step?.op) && registry.get(step.op).scope === 'font');
+      if (onFont) throw new Error(`gesture: ${onFont.op} works on the font, and a gesture on the glyph in view; run it with edit.`);
+      // Each step runs on the glyph in view, whatever glyph it names.
+      const r = runStepsOnFont(registry, s.font, s.master, steps.map((step) => ({ ...step, glyph: s.glyph })), { allMasters });
       shared.script.useOps(steps.map((step) => step.op));
-      const next = finish(g, r.glyph);
+      const { before: was, after } = diffGlyphs(s.font, r.font);
+      /** @type {Record<string, { before: any, after: any }>} */
+      const glyphs = { [s.glyph]: { before: g, after: g } };
+      for (const name of Object.keys(after)) glyphs[name] = { before: was[name], after: finish(was[name], after[name]) };
+      const warnings = newWarnings(r.warnings);
       s.preview = null;
-      replaceGlyph(s.glyph, next);
+      applyGlyphChanges(Object.fromEntries(Object.entries(glyphs).map(([name, x]) => [name, x.after])));
       if (allMasters && registry.get(steps[0]?.op)?.masters !== 'all') label = `${label} (all masters)`;
-      const entry = { label, ...shared.stepAuthor(shared.callerNow()), glyphs: { [s.glyph]: { before: g, after: next } } };
+      const entry = { label, ...shared.stepAuthor(shared.callerNow()), glyphs };
       s.undoStack.push(entry);
       shared.unseen.moved(entry, 'redo', false);
       s.redoStack = [];
@@ -57,7 +77,7 @@ export function canvasSide(shared) {
       const scope = allMasters === true ? ' --all-masters' : allMasters === false ? ' --this-master' : '';
       if (record) shared.script.record(`gesture ${jsonBody(steps, `${scope} -- ${given}`)}${scope} -- ${given}`, { by: 'person', before });
       emit('gesture');
-      return { warnings: summarizeWarnings(r.warnings) };
+      return { warnings: summarizeWarnings(warnings) };
     },
     /**
      * Treatment editing mode: the canvas marks treatment targets (cuts) and a click picks one

@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { setup } from './support/files.js';
 import { componentPaths } from '../src/core/model.js';
 import { liveGlyphs } from '../src/core/bindings.js';
+import { runCommand } from '../src/agent/cli.js';
 
 const L = 'm-light', B = 'm-bold';
 const comps = (s, g, mid = L) => s.font.glyphs[g].layers[mid].components.map((c) => [c.base, c.transform[4], c.transform[5]]);
@@ -172,4 +173,94 @@ test('two lines that build the same glyph are both blocked, and a build builds o
   assert.deepEqual(r.recipes.map((p) => p.status), ['duplicate', 'duplicate', 'ready']);
   assert.deepEqual(r.built, ['Udieresis']);
   assert.equal(s.font.glyphs.Q, undefined);
+});
+
+/** The fixture's font with both stacks built and an intermediate layer in U: one font, so two sessions on it can be compared, ids and all. */
+const built = (() => {
+  const { session: s } = fixture();
+  s.tools.edit([{ op: 'addIntermediate', args: { glyph: 'U', master: 'Light', location: { wght: 500 } } }], { why: 'Brace' });
+  s.tools.recipes(RECIPES, { build: true });
+  return s.font;
+})();
+/** A session on it with a glyph in view. half: the dieresis attaches half a unit off the grid. */
+function stacks(glyph = 'U', { half = false } = {}) {
+  const s = setup().session, font = structuredClone(built);
+  if (half) font.glyphs.dieresiscomb.layers[L].anchors.find((a) => a.name === '_top').x = 100.5;
+  s.loadFont(font);
+  s.canvas.setGlyph(glyph);
+  return s;
+}
+const drawn = (s) => JSON.stringify(s.font.glyphs);
+const idIn = (s, name) => s.layer.anchors.find((a) => a.name === name).id;
+
+test('a gesture leaves the font as the same edit does, with the glyphs that follow in its one undo step (issue #970)', () => {
+  const move = (name, dx, dy) => (s) => [{ op: 'moveAnchor', args: { id: idIn(s, name), dx, dy } }];
+  const both = ['Udieresis', 'Udieresisacute'];
+  /** @type {[string, string, (s: any) => any[], string[], { all?: boolean, master?: string, half?: boolean }?][]} */
+  const cases = [
+    ['a drag', 'U', move('top', 20, 30), both],
+    ['a drag off the grid', 'U', move('top', 10.8, 0.4), both, { half: true }],
+    ['a drag in all masters', 'U', move('top', 20, 30), both, { all: true }],
+    ['a drag in Bold', 'U', move('top', 20, 30), both, { master: B }],
+    ['a drag in an intermediate layer', 'U', move('top', 20, 30), [], { master: `${L}~i1` }],
+    ['a drag in an intermediate layer, all masters', 'U', move('top', 20, 30), both, { all: true, master: `${L}~i1` }],
+    ['an accent on an accent', 'dieresiscomb', move('top', 12, 5), ['Udieresisacute']],
+    ['the anchor the mark attaches by', 'dieresiscomb', move('_top', 12, 5), both],
+    ['an anchor nothing follows', 'U', move('bottom', 12, 5), []],
+    ['a width', 'U', () => [{ op: 'setWidth', args: { width: 640 } }], both],
+    ['an anchor deleted', 'dieresiscomb', (s) => [{ op: 'deleteAnchor', args: { id: idIn(s, 'top') } }], ['Udieresisacute']],
+    ['an anchor renamed', 'dieresiscomb', (s) => [{ op: 'renameAnchor', args: { id: idIn(s, 'top'), name: 'above' } }], ['Udieresisacute']],
+  ];
+  for (const [what, glyph, stepsFor, follow, { all = false, master = L, half = false } = {}] of cases) {
+    const [gesture, edit] = [stacks(glyph, { half }), stacks(glyph, { half })];
+    for (const s of [gesture, edit]) { s.canvas.setMaster(master); s.canvas.setAllMasters(all); }
+    const before = drawn(gesture), steps = stepsFor(gesture);
+    gesture.canvas.commitSteps(steps, 'Move');
+    edit.tools.edit(steps, { why: 'Move', ...(all ? { allMasters: true } : {}) });
+    const after = drawn(gesture);
+    assert.notEqual(after, before, what);
+    assert.equal(after, drawn(edit), `${what}: as edit has it`);
+    const step = (s) => Object.keys(s.state.undoStack.at(-1).glyphs).sort();
+    assert.deepEqual(step(gesture), [glyph, ...follow].sort(), what);
+    assert.deepEqual(step(gesture), step(edit), `${what}: the step names what edit's does`);
+    assert.equal(gesture.state.undoStack.length, 1, what);
+    gesture.tools.history('undo');
+    assert.equal(drawn(gesture), before, `${what}: one undo`);
+    gesture.tools.history('redo');
+    assert.equal(drawn(gesture), after, `${what}: redo`);
+  }
+});
+
+test('a gesture says once that a placement can no longer follow, not at every one after it (issue #970)', () => {
+  const s = stacks('acutecomb');
+  const { warnings } = s.canvas.commitSteps([{ op: 'deleteAnchor', args: { id: idIn(s, '_top') } }], 'Delete anchor');
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0].message, /^Udieresisacute c\d+: acutecomb has no _top anchor; it stays where it is$/);
+  s.canvas.setGlyph('U');
+  const move = [{ op: 'moveAnchor', args: { id: idIn(s, 'top'), dx: 5, dy: 0 } }];
+  assert.deepEqual(s.canvas.commitSteps(move, 'Move anchor').warnings, []);
+  assert.match(JSON.stringify(s.tools.edit(move, { why: 'Move' }).warnings), /no _top anchor/);
+  // A second one is said, though the first still stands.
+  s.canvas.setGlyph('dieresiscomb');
+  const more = s.canvas.commitSteps([{ op: 'deleteAnchor', args: { id: idIn(s, '_top') } }], 'Delete anchor').warnings;
+  assert.deepEqual(more.map((w) => w.message.split(' ')[0]).sort(), ['Udieresis', 'Udieresisacute']);
+  assert.ok(more.every((w) => /dieresiscomb has no _top/.test(w.message)), JSON.stringify(more));
+});
+
+test('a gesture stays on the glyph in view: a step that names another is run there, a font operation is refused (issue #970)', async () => {
+  const s = stacks(), id = idIn(s, 'top');
+  s.canvas.commitSteps([{ op: 'moveAnchor', glyph: 'dieresiscomb', args: { id, dx: 20, dy: 0 } }], 'Move anchor');
+  assert.equal(s.layer.anchors.find((a) => a.id === id).x, 320);
+  const font = s.font;
+  await assert.rejects(runCommand(s, 'gesture [{"op":"deleteGlyph","args":{"glyph":"n"}}] -- Drop'), /deleteGlyph works on the font/);
+  assert.equal(s.font, font);
+});
+
+test('a script line of a gesture moves the accents again on replay (issue #970)', async () => {
+  const s = stacks(), t = stacks();
+  s.canvas.commitSteps([{ op: 'moveAnchor', args: { id: idIn(s, 'top'), dx: 20, dy: 30 } }], 'Move anchor');
+  const line = s.scriptText().split('\n').find((x) => x.startsWith('gesture '));
+  await runCommand(t, line, { record: false });
+  assert.equal(drawn(t), drawn(s));
+  assert.deepEqual(comps(t, 'Udieresisacute').at(-1), ['acutecomb', 280, 850]);
 });
