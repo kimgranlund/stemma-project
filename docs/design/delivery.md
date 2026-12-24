@@ -73,17 +73,19 @@ One each week, when main has something a designer would notice.
 1. The lead opens a pull request that raises the version and adds the notes to a file for releases in `docs/`, which the first one makes. It touches `package.json`, one of Kim's paths, so Kim's `kim-approved` is what releases it. The version is also written in `package-lock.json`, `src/store/project.js`, `src/app.js` and `src/doors/mcp.js`; the first release makes the last three follow one source, with a test.
 2. The notes are plain sentences on what a designer can do now, what was mended, and what is known to be wrong. They come from the merged pull requests, not from commit titles.
 3. `npm run check` and `npm run smoke:timing` pass on the pull request's head.
-4. After the merge, the lead waits for the checks of that commit on main, tags it `v<version>` and makes a GitHub release that links to them.
+4. After the merge, the lead waits for the checks of that commit on main, tags it `v<version>` and makes a GitHub release that links to the notes.
 
 While the version is below 1, a week with a new ability raises the middle number, and a week of fixes the last.
 
 ## Not solved yet
 
-- **An agent's approval cannot be told from Kim's.** Every session works under Kim's GitHub login, so the guard can check that the owner's account wrote a review line, but not whether that was Kim, and it does not check who added a label. An account for the agents is to be made; until then this stays a convention (`scripts/pr-guard.mjs`).
-- **Nothing compares a change with the paths its brief named,** and nothing marks a pull request that loosens a limit or the lint baseline. Review has to see both.
+- **An agent's approval cannot be told from Kim's.** Every session works under Kim's GitHub login, so the guard can check that the owner's account wrote a review line, but not whether that was Kim, and it does not check who added a label. Kim decided against an account of their own for the agents, so this stays a convention (`scripts/pr-guard.mjs`).
+- **Nothing compares a change with the paths its brief named,** and nothing marks a pull request that loosens a limit or the lint baseline. Review has to see both. The guard is to ask for Kim's label on the second (24 December 2026, below).
 - **Whether more than one builder saves time** has not been measured. A trial would compare the time to a merge, the review rounds and the faults found afterwards.
 
 ## Decisions
 
+- **2026-12-24. The agents get no GitHub account of their own (Kim).** It was one of the seven recommendations below, and Kim dropped it the same day. An agent's approval still cannot be told from Kim's.
+- **2026-12-24. Three things that were only written down are to be enforced (Kim).** The guard asks for Kim's label when a pull request loosens a time limit, an eval case or the lint baseline. A paid run refuses Fable in code. The lead's scripts for the full check, for opening a pull request and for watching it move into `scripts/`. Each follows in its own pull request, after the branches that wait now.
 - **2026-12-24. How work is delivered (Kim took all seven recommendations).** One builder by default; the builder's rules and a brief in the repo; issues sorted by risk and readiness, with a fault found twice in reviews made a check; each branch tested with the latest main; an account of their own for the agents; the browser timing job made a required check, which its own pull request records in [code-rubric.md](code-rubric.md); and a weekly release. Up to three builders had run at once. On that morning ten branches waited on the Mac where they were built, three of them with a pull request, and two unmerged ones had changed the same save code and were joined by hand. Of the last 200 merged pull requests half merged within about 6 minutes of opening, so the wait is before that, in review. 39 of 44 open issues had no label, and the repo had no tag and no release. The builder's rules were in a temporary folder of one session.
 - **2026-12-24. The brief and the report follow Kim's own spec for work with several agents (22 December 2026).** Taken from it: exact paths in a brief, a `blocked` report that never merges, evidence in place of "all tests pass", `untested` for what was not tried, and that a builder does not loosen what judges it. Not taken: briefs and results as JSON files read by a merge script. The guard here reads GitHub, where the review and the checks already are, so the files would be a second record of the same thing.
