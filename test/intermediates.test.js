@@ -1187,6 +1187,16 @@ test('fill lines: two parts whose boxes nearly coincide are not refused for a fe
   // A true swap of two such wedges is refused.
   const wedges = (/** @type {number} */ w, /** @type {number} */ g) => [[[0, 0], [w - g, 0], [0, 400 - g]], [[w, 400], [g, 400], [w, g]]];
   assert.match(flowSession([wedges(300, 40), wedges(320, 40).reverse()], ['*'], undefined, 'concentric').why('Bold'), /in another order in Bold/);
+  // Nor do nodes crowded at one end of a long side in one layer, and at the other end in the next, hide it: those move the
+  // middle of the nodes, and not that of the area. Both drew, the ring and the strand of each part crossing to the other's.
+  const crowded = {
+    concentric: [[[[-2, -4], [453, -1], [74, 230], [60, 238], [47, 246], [34, 254], [20, 262], [7, 270]], [[490, 312], [44, 323], [424, 86], [438, 78], [451, 69], [464, 61], [478, 53], [491, 44]]], [[[518, 317], [33, 317], [48, 309], [63, 300], [77, 292], [92, 284], [107, 275], [522, 37]], [[-3, -3], [477, 4], [462, 12], [448, 21], [433, 29], [419, 38], [405, 46], [-4, 287]]]],
+    flow: [[[[-1, 5], [195, 3], [189, 14], [183, 24], [177, 35], [171, 46], [-1, 358]], [[229, 389], [35, 393], [41, 382], [47, 372], [53, 361], [58, 351], [227, 42]]], [[[261, 476], [36, 477], [228, 88], [234, 75], [241, 61], [247, 48], [254, 35]], [[3, -7], [224, 3], [32, 392], [26, 406], [19, 419], [13, 432], [6, 446]]]],
+  };
+  for (const [pattern, [light, bold]] of Object.entries(crowded)) {
+    assert.match(flowSession([light, bold], ['*'], undefined, pattern).why('Bold'), /in another order in Bold/, pattern);
+    assert.equal(flowSession([light, [...bold].reverse()], ['*'], undefined, pattern).why('Bold')?.includes('another order') ?? false, false, `${pattern}, in step`);
+  }
   // A path and its counter lie round one middle, so the ink says nothing and the boxes stand: this swap was refused, and is.
   const o = (/** @type {number} */ w, /** @type {number} */ x) => [boxAt(0, 0, w, 390), [...boxAt(x, 50, w - 100, 290)].reverse()];
   assert.match(flowSession([o(480, 40), o(460, 55).reverse()]).why('Bold'), /in another order in Bold/);
@@ -1195,6 +1205,9 @@ test('fill lines: two parts whose boxes nearly coincide are not refused for a fe
   const top = (/** @type {number} */ l, /** @type {number} */ b, /** @type {number} */ w, /** @type {number} */ h) => [[l, b], [l + w, b], [l + w, b + h], [l + w - 10, b + h], [l + w - 20, b + h], [l + w - 30, b + h], [l, b + h]];
   const paths = (/** @type {number[][][]} */ loops) => makeLayer('b', 'Light', 600, loops.map((points) => ({ closed: true, points }))).paths;
   assert.equal(movedPaths(paths([crowd(150, 190, 60, 230, 10), top(0, 300, 70, 250)]), paths([crowd(120, 590, 72, 460, 12), top(230, 780, 70, 475)])).size, 2);
+  // A path that crosses itself has loops that cancel out, and an area whose middle can lie anywhere: there the boxes stand.
+  const bows = [[[[5, 7], [338, 398], [339, 4], [2, 399]], [[381, 459], [53, 49], [49, 455], [387, 58]]], [[[335, 529], [49, 53], [52, 528], [329, 47]], [[-6, -4], [290, 476], [291, -2], [-5, 481]]]];
+  assert.equal(movedPaths(paths(bows[0]), paths(bows[1])).size, 2);
   // So are two whose boxes lie apart in only one of the two layers, or share under half their ground in one, and three that go round.
   const apart = {
     'in the first': [[[[70, 100], [420, 100], [70, 380]], [[410, 270], [50, 270], [410, 60]]], [[[10, 0], [380, 0], [10, 200]], [[430, 240], [40, 240], [430, 20]]]],
