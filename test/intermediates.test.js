@@ -1208,6 +1208,9 @@ test('fill lines: two parts whose boxes nearly coincide are not refused for a fe
   // A path that crosses itself has loops that cancel out, and an area whose middle can lie anywhere: there the boxes stand.
   const bows = [[[[5, 7], [338, 398], [339, 4], [2, 399]], [[381, 459], [53, 49], [49, 455], [387, 58]]], [[[335, 529], [49, 53], [52, 528], [329, 47]], [[-6, -4], [290, 476], [291, -2], [-5, 481]]]];
   assert.equal(movedPaths(paths(bows[0]), paths(bows[1])).size, 2);
+  // The middle is that of the curved outline: two parts on much the same four nodes, one hollowed from above and one from below.
+  const hollow = (/** @type {number} */ x, /** @type {boolean} */ up) => ({ closed: true, points: [[x, 0], ...(up ? [[x + 100, 300, 1], [x + 200, 300, 1]] : []), [x + 300, 0], [x + 300, 300], ...(up ? [] : [[x + 200, 0, 1], [x + 100, 0, 1]]), [x, 300]].map(([px, y, h], i) => ({ id: `n${i}`, kind: h ? 'handle' : 'node', x: px, y })) });
+  assert.equal(movedPaths([hollow(0, false), hollow(10, true)], [hollow(10, false), hollow(0, true)]).size, 0);
   // So are two whose boxes lie apart in only one of the two layers, or share under half their ground in one, and three that go round.
   const apart = {
     'in the first': [[[[70, 100], [420, 100], [70, 380]], [[410, 270], [50, 270], [410, 60]]], [[[10, 0], [380, 0], [10, 200]], [[430, 240], [40, 240], [430, 20]]]],
@@ -1250,19 +1253,20 @@ test('fill lines: a refusal that names the odd one out is read again when anothe
   for (const [other, before, after] of /** @type {const} */ ([
     [swapped, /in another order in Light, the first master, than in Black/, /in another order in Black than in the first master/],
     [started, /pair with those of Black and most other masters from another start node in Light, the first master/, /pair with the first master's from another start node in Black/],
-  ])) for (const joined of [true, false]) {
+  ])) for (const joined of [true, false]) for (const fill of [{ type: 'fillLines', params: { pattern: 'flow', count: 1, weight: 6 } }, { type: 'inline', params: { width: 8 } }]) {
+    const what = `${other.name}, ${fill.type}, ${joined ? 'with' : 'without'} a junction treatment`;
     const layers = (/** @type {number[][][]} */ bold) => Object.fromEntries(Object.entries({ Light: right(80), Bold: bold, Black: other(100) }).map(([m, loops]) => {
       const layer = /** @type {any} */ (makeLayer('b', m, 700, loops.map((points) => ({ closed: true, points }))));
       const junction = [...inkOutline(layer).source.keys()].find((id) => id.startsWith('nx'));
-      layer.treatments = [...(joined ? [{ id: 't1', type: 'inkTrap', target: { junction }, params: { depth: 10, aperture: 5 } }] : []), { id: 't2', type: 'fillLines', target: { shape: layer.paths[0].id }, params: { pattern: 'flow', count: 1, weight: 6 } }];
+      layer.treatments = [...(joined ? [{ id: 't1', type: 'inkTrap', target: { junction }, params: { depth: 10, aperture: 5 } }] : []), { id: 't2', target: { shape: layer.paths[0].id }, ...fill }];
       return [m, layer];
     }));
     const drawn = layers(other(90)), black = drawn.Black;
     const env = { unitsPerEm: 1000, layer: 'Black', master: { id: 'Black', name: 'Black' }, glyphs: { b: { name: 'b', layers: drawn } } };
     const why = () => liveLayer(black, env).skipped.find((/** @type {any} */ x) => x.id === 't2')?.reason;
-    assert.match(why(), before, `${other.name}, ${joined ? 'with' : 'without'} a junction treatment`);
+    assert.match(why(), before, what);
     env.glyphs = { b: { name: 'b', layers: { ...drawn, Bold: layers(right(90)).Bold } } };
-    assert.match(why(), after, `${other.name}, ${joined ? 'with' : 'without'} a junction treatment`);
+    assert.match(why(), after, what);
   }
 });
 
@@ -1317,6 +1321,12 @@ test('inline: refused by name where a layer\'s path starts at another node than 
   const [thin, thinMoved] = [0, 3].map((k) => inlined([[bar], [from(boxAt(0, 0, 10, 600), k)]]).why('Bold'));
   assert.ok(thin);
   assert.equal(thinMoved, thin);
+  // More than a hundredth of the em is another channel, as in a dot whose short channel runs the other way.
+  assert.match(inlined([[boxAt(0, 0, 40, 90)], [from(boxAt(0, 0, 44, 96), 3)]]).why('Bold'), /from another start node in Bold/);
+  // A path whose id the first master lacks has nothing to pair with: the words for that stand.
+  const own = inlined([[bar], [from(wide, 3)]]);
+  own.land([{ op: 'renamePoints', glyph: 'b', master: 'Bold', scope: 'this', args: { map: {}, paths: { [own.layer('Bold').paths[0].id]: 'p9' } } }]);
+  assert.match(own.why('Bold'), /its paths are not the same as this master's; make the masters compatible first/);
   // Two bars in the other order: with the ids a file gives, by place, and with their own. Both drew, each channel blending into the other bar's.
   const bars = (/** @type {number} */ h) => [boxAt(50, 100, 400, h), boxAt(50, 300, 400, h)], swapped = inlined([bars(60), bars(100).reverse()]);
   assert.match(swapped.why('Bold'), /^the paths of the glyph come in another order in Bold than in the first master, so its channel would pair with another part's; give them the first master's order and ids, with setPathOrder and renamePoints on that layer alone \(scope "this"\); landmarks with Light as its reference shows the order$/);

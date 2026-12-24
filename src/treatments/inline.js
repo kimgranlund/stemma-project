@@ -144,7 +144,7 @@ function towardFirst(layer, env) {
 function plan(layer, target, params, env = {}, stored = layer) {
   const now = channelOf(layer, target, params, env), ref = firstLayer(layer, env);
   const shape = target.startsWith('shape:') ? target.slice(6) : target, covered = ref ? shapePaths(layer, shape) : null;
-  if (!covered || 'reason' in covered || tooLarge(covered.paths, unitsPerEmOf(env) / SKELETON_SPACING)) return now;
+  if (!covered || 'reason' in covered) return now;
   const right = putRight(layer, ref, covered.paths);
   if (!right) return now;
   const then = channelOf(right.layer, target, params, env);
