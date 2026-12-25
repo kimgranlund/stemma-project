@@ -44,6 +44,7 @@ import { readInstance } from '../formats/designspace.js';
 import { drain } from '../core/slices.js';
 import { soundEntries, textOfNumber, unreadableProblem } from './unreadable.js';
 import { sourcesAtDefault, defaultByPlace, defaultByIds, soundAxis, soundPlace, instanceProblems, ruleProblems, namedDefault, sayMapFirst, wayTo } from './designspaceNumbers.js';
+import { designspaceLibProblems } from './designspaceLib.js';
 import { unlistedGlyphFiles } from './glyphFiles.js';
 import { fileError, passFault, readOf } from './fileFaults.js';
 import { DEFAULT_FOLDER, DEFAULT_NAME, SMART_LAYER, inListOrder, isSmartLayer, looksSmart, settleLayers, unreadBackground, unreadSource } from './ufoLayers.js';
@@ -474,7 +475,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
       ...(el.attrs.hidden === '1' || el.attrs.hidden === 'true' ? { hidden: true } : {}),
     };
   });
-  report.problems.push(...ruleProblems(designspacePath, root));
+  report.problems.push(...ruleProblems(designspacePath, root), ...designspaceLibProblems(designspacePath, root));
   let instances = [], instanceEls = [];
   const extra = elements(root).filter((el) => el.name !== 'axes' && el.name !== 'sources').map((el) => {
     if (el.name !== 'instances') return sourceOf(text, el);
@@ -819,7 +820,7 @@ function* readUFO(tree, ufo, report, parsed, styleName, faults, /** @type {strin
     asked.add(file);
     const own = /** @type {import('./fileFaults.js').FileFaults} */ (new Map()), value = plistAt(tree, file, parsed, own), wrong = /** @type {import('./plistTypes.js').WrongType[]} */ ([]);
     if (value !== undefined) filesListed(value, wrong);
-    const why = own.get(file)?.message ?? (wrong.length ? saidOfWrong(wrong) : undefined);
+    const why = own.get(file)?.message ?? (wrong.length ? saidOfWrong(wrong).text : undefined);
     if (why !== undefined) report.problems.push(unreadBackground(file, name, why, wrong.some((w) => w.at.length)));
   }
   const asListed = { ...(drawing[0] && drawing[0] !== DEFAULT_NAME ? { defaultLayer: drawing[0] } : {}), ...(rows && others.length && rows.some(([, folder]) => folder === DEFAULT_FOLDER) ? { layerOrder: [...new Set(rows.map(([, folder]) => folder))] } : {}) };

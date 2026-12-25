@@ -65,9 +65,9 @@ export function unreadableText(list) {
  * @returns {import('./openingReport.js').OpeningProblem}
  */
 export function unreadableProblem(glyph, where, list, file, master) {
-  const some = list.slice(0, 3).map(({ what, value, used }) => `${what} was ${value === '' ? 'empty' : value} and ${used === undefined ? 'was left out' : `is now ${used}`}`).join('; ');
+  const each = list.map(({ what, value, used }) => `${what} was ${value === '' ? 'empty' : value} and ${used === undefined ? 'was left out' : `is now ${used}`}`), some = each.slice(0, 3).join('; ');
   return {
-    glyph, problem: `in ${where} had ${list.length === 1 ? 'a number' : 'numbers'} that cannot be read: ${some}${list.length > 3 ? `; and ${list.length - 3} more` : ''}. Set ${list.length === 1 ? 'it' : 'them'} again in ${glyph}`,
+    ...(list.length > 3 ? { more: each.slice(3).join('; ') } : {}), glyph, problem: `in ${where} had ${list.length === 1 ? 'a number' : 'numbers'} that cannot be read: ${some}${list.length > 3 ? `; and ${list.length - 3} more` : ''}. Set ${list.length === 1 ? 'it' : 'them'} again in ${glyph}`,
     fix: `Look at ${glyph} in ${where} and set the values named; the next save writes them.`, altered: true,
     places: list.map(({ at, was, used, on, id }) => {
       /** @type {import('../core/problemIds.js').ProblemPlace} */
@@ -93,7 +93,7 @@ const isDamage = ({ places = [] }) => places.some((x) => DAMAGE.includes(x.kind)
  * @param {string} format @param {OpeningProblem[]} problems what the open of the files it is built from says @param {{ some?: boolean }} [opts]
  */
 export function refuseDamage(format, problems, { some = false } = {}) {
-  const lines = problems.filter((p) => isDamage(p) && !(some && !p.altered && p.places?.[0].at[0] === 'instances')).map(problemLine);
+  const lines = problems.filter((p) => isDamage(p) && !(some && !p.altered && p.places?.[0].at[0] === 'instances')).map((p) => (p.more ? `${problemLine(p)}. The others: ${p.more}` : problemLine(p)));
   if (!lines.length) return;
   const rest = lines.length - NAMED;
   throw new Error(`export ${format}: the font's files are damaged, and CI fails an export of such a font, so nothing was written. ${lines.slice(0, NAMED).join('. ')}.${rest > 0 ? ` And ${rest} more, which opening the font lists.` : ''} Mend ${lines.length === 1 ? 'it' : 'them'} in the file, in Stemma, or with the stemma binary without --ci, and commit the result.`);

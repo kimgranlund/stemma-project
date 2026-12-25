@@ -65,6 +65,9 @@ export function infoFromParams(params, info) {
 /** fontinfo.plist key -> the Glyphs parameter that writes it (the first name, where two Glyphs names map to one key). */
 const INFO_PARAM = Object.fromEntries(Object.entries(PARAM_INFO).reverse().map(([param, key]) => [key, param]));
 
+/** The custom parameter that a fontinfo.plist key comes from, or the key. @param {string} key @returns {string} */
+export const paramOfInfo = (key) => INFO_PARAM[key] ?? key;
+
 const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
