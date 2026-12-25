@@ -154,6 +154,15 @@ test('anchors stay while the left edge does, on a coarse grid and with rounding 
       for (const x of at()) assert.ok(Math.abs(x - 300) < 1e-6, `${letter} ${value}, grid ${rounding.enabled ? rounding.grid : 'off'}: ${at()}`);
     }
   }
+  // The spec asks for 84, the edge lands on 80 where it was, so an anchor off the grid (from before the grid was set) stays.
+  const s = fresh();
+  await runCommand(s, 'system set sbDiagonal=80 --case upper');
+  await runCommand(s, 'draw V');
+  await runCommand(s, 'edit addAnchor name=top x=303 y=700 --glyph V --every-master -- Anchor');
+  const t = createSession({ font: { ...s.font, settings: { ...s.font.settings, font: { ...s.font.settings.font, rounding: { enabled: true, grid: 10 } } } }, glyph: 'n' });
+  await runCommand(t, 'system set sbDiagonal=84 --case upper');
+  await runCommand(t, 'draw V --replace');
+  assert.deepEqual(t.font.masters.map((/** @type {any} */ m) => t.font.glyphs.V.layers[m.id].anchors[0].x), [303, 303]);
 });
 
 test('system redraw skips a glyph with live treatments, and refuses one named', async () => {
