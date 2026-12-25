@@ -48,19 +48,19 @@ const axis = (/** @type {string} */ attrs, inner = '') => (/** @type {string} */
 const FULL = 'minimum="100" maximum="900" default="100"';
 
 test('open, save, open, save: the default master, the glyphs\' ids and their axes stay, whatever number is none', () => {
-  // The default master of each is the one main gave before #917, also after its own saves (compared on 23 December 2026).
+  // The default master is Light in each, by its place or, where the numbers do not tell, by the id in its file (#946).
   /** @type {[string, string, (text: string) => string][]} */
   const rows = [
     ...['7OO', '', 'NaN', '1e999'].flatMap((v) => /** @type {[string, string, any][]} */ ([
-      ['BML', 'm-light', place('Bold', at(v))], ['MBL', 'm-light', place('Medium', at(v))], ['LMB', 'm-light', place('Light', at(v))], ['BML', 'm-bold', place('Light', at(v))],
+      ['BML', 'm-light', place('Bold', at(v))], ['MBL', 'm-light', place('Medium', at(v))], ['LMB', 'm-light', place('Light', at(v))], ['BML', 'm-light', place('Light', at(v))],
     ])),
     ['BML', 'm-light', place('Bold', '<dimension name="Weight"/>')],
     ['BML', 'm-light', place('Bold', `${at('650')}${at('7OO')}`)],
-    ['BML', 'm-bold', (t) => axis(FULL, MAP)(place('Light', at('3OO'))(t))], // with a map the default stays 300, where Light is put
-    ['MLB', 'Medium', (t) => t.replace('default="300"', 'default="5OO"')],
+    ['BML', 'm-light', (t) => axis(FULL, MAP)(place('Light', at('3OO'))(t))], // with a map the default stays 300, where Light is put
+    ['MLB', 'm-light', (t) => t.replace('default="300"', 'default="5OO"')],
     ['LMB', 'm-light', (t) => t.replace(' default="300"', '')],
-    ['MLB', 'Medium', axis('minimum="100" maximum="900" default="4OO"', MAP.replace('"700"', '"800"'))],
-    ['LMB', 'm-bold', axis('minimum="100" maximum="900" default="1OO"', MAP)], // past the last point is that point, so the master there
+    ['MLB', 'm-light', axis('minimum="100" maximum="900" default="4OO"', MAP.replace('"700"', '"800"'))],
+    ['LMB', 'm-light', axis('minimum="100" maximum="900" default="1OO"', MAP)], // past the last point is that point, where Bold is
     ...['1OO', '4OO', '9OO'].map((v) => /** @type {[string, string, any]} */ (['LMB', 'm-light', axis(FULL, MAP.replace(v.replace(/O/g, '0'), v))])),
     ['LMB', 'm-light', (t) => t.replace('maximum="700"', 'maximum="7OO"')],
     ['LMB', 'm-light', (t) => t.replace('xvalue="400"', 'xvalue="4OO"')],
@@ -72,13 +72,130 @@ test('open, save, open, save: the default master, the glyphs\' ids and their axe
   ];
   for (const [k, [order, want, change]] of rows.entries()) {
     let { files, designspace } = family(order, change);
-    const has = want === 'm-light' ? ['gN', 1] : [undefined, undefined];
     for (const round of [1, 2, 3, 4]) {
       const { font } = readSources(files, designspace);
-      assert.deepEqual([font.defaultMaster, font.glyphs.n.id, font.glyphs.n.axes?.length], [want, ...has], `row ${k + 1}, open ${round}`);
+      assert.deepEqual([font.defaultMaster, font.glyphs.n.id, font.glyphs.n.axes?.length], [want, 'gN', 1], `row ${k + 1}, open ${round}`);
       ({ files, designspace } = writeSources(font, 'S'));
     }
   }
+});
+
+/** Files with no glyph's id, but n's in the files of these masters. @param {{ files: any, designspace: string }} saved @param {string[]} [into] */
+function idsOnly({ files, designspace }, into = []) {
+  const row = '<key>com.stemma.glyphId</key><string>gN</string>';
+  let had = 0;
+  for (const [p, text] of files) if (p.endsWith('.glif')) files.set(p, text.replace(/\s*<key>com\.stemma\.glyphId<\/key>\s*<string>[^<]*<\/string>/, () => { had++; return ''; }));
+  assert.ok(had > 1);
+  for (const m of into) {
+    const path = [...files.keys()].find((p) => p.includes(`-${m}.ufo/glyphs/n.glif`)) ?? '', was = files.get(path);
+    files.set(path, was.includes('<lib>') ? was.replace(/<lib>\s*<dict>/, `$&${row}`) : was.replace('</glyph>', `<lib><dict>${row}</dict></lib></glyph>`));
+  }
+  return { files, designspace };
+}
+const BY_IDS = 'the numbers do not tell which master is the default, so it is Light, whose files hold the ids of the glyphs. To take another, make it the default in the Masters pane';
+
+test('where the numbers do not tell the default master, the one whose files hold the glyphs\' ids is it, and an open says so (#946)', () => {
+  const open = (/** @type {{ files: any, designspace: string }} */ { files, designspace }) => { const { font, report } = readSources(files, designspace); return { font, said: report.problems.map((p) => p.problem), byIds: report.problems.filter((p) => p.problem === BY_IDS), saved: writeSources(font, 'S') }; };
+  // An axis's default is none, and Bold is at the last point of the map, where it falls.
+  const none = axis('minimum="100" maximum="900" default="1OO"', MAP), s = open(family('LMB', none));
+  assert.deepEqual([s.font.defaultMaster, limits(s.font), s.byIds], ['m-light', [100, 100, 900], [{ file: 'S/StemmaTest.designspace', problem: BY_IDS, fix: 'A save keeps it the default.', places: [{ kind: 'changed', file: 'S/StemmaTest.designspace', at: ['sources', 'source', 'place', '1'], used: 'm-light' }] }]]);
+  assert.match(s.said[0], /its default was 1OO, .*and is now 100, the place of Light, the default master\./);
+  const again = open(s.saved);
+  assert.deepEqual([again.font.defaultMaster, again.said, limits(again.font)], ['m-light', [], [100, 100, 900]]);
+  // No master is at the default, and none has a bad place.
+  const off = open(family('BML', limit('default', '350')));
+  assert.deepEqual([off.font.defaultMaster, off.font.glyphs.n.id, off.said], ['m-light', 'gN', [BY_IDS]]);
+  // With a bad map the step says to set the map first, as the others do.
+  assert.ok(open(family('LMB', axis('minimum="100" maximum="900" default="1OO"', MAP.replace('"400"', '"4OO"')))).said.includes(`${BY_IDS}, after the map is set again there`));
+
+  // The ids say nothing: the first master is taken, as before, where two others have them, or none does.
+  for (const into of [['Medium', 'Light'], []]) {
+    const { files, designspace } = idsOnly(family('BML', limit('default', '350')), into);
+    const two = open({ files, designspace });
+    assert.deepEqual([two.font.defaultMaster, two.byIds], ['m-bold', []], `${into}`);
+  }
+  // Nor is it said where the one taken has them.
+  for (const into of [['Bold', 'Light'], ['Bold']]) {
+    const own = open(idsOnly(family('BML', limit('default', '350')), into));
+    assert.deepEqual([own.font.defaultMaster, own.said.filter((x) => /do not tell/.test(x))], ['m-bold', []], `${into}`);
+  }
+});
+
+test('a default master that does not draw every glyph is found by its ids too, with two numbers that are none (#946)', () => {
+  // Light draws no v, whose id is then in the file of another master.
+  const sparse = (/** @type {string} */ order, /** @type {(t: string) => string} */ change) => {
+    const font = structuredClone(FAMILY);
+    delete font.glyphs.v.layers['m-light'];
+    font.glyphs.v.id = 'gV';
+    const { files, designspace } = writeSources(font, 'S'), text = files.get(designspace), all = text.match(/ *<source [^]*?<\/source>\n/g).slice(0, 3);
+    const listed = [...order].map((k) => all.find((/** @type {string} */ x) => x.includes(`stylename="${NAMES[k]}"`)));
+    assert.ok([...files].some(([p, x]) => /-(Medium|Bold)\.ufo\/glyphs\/v\.glif$/.test(p) && x.includes('gV')));
+    files.set(designspace, change(text.replace(all.join(''), listed.join(''))));
+    return { files, designspace };
+  };
+  for (const order of ['LMB', 'BML', 'MLB']) for (const dflt of [limit('default', '350'), limit('default', '3OO'), limit('default')]) for (const bad of ['Light', 'Medium', 'Bold', '']) {
+    let { files, designspace } = sparse(order, (t) => dflt(bad ? place(bad, at('5OO'))(t) : t));
+    for (const round of [1, 2, 3]) {
+      const { font } = readSources(files, designspace);
+      assert.deepEqual([font.defaultMaster, font.glyphs.n.id, font.glyphs.n.axes?.length], ['m-light', 'gN', 1], `${order} ${bad}, open ${round}`);
+      ({ files, designspace } = writeSources(font, 'S'));
+    }
+  }
+});
+
+test('ids that do not single out a master leave the first one the default, and only an id with a value counts', () => {
+  const off = (/** @type {string} */ order, /** @type {string} */ bad) => family(order, (t) => limit('default', '350')(place(bad, at('5OO'))(t)));
+  // Two have the id of one glyph: Medium, whose bad place stands in at the default, is not taken for it.
+  assert.equal(readSources(...Object.values(idsOnly(off('BML', 'Medium'), ['Light', 'Medium']))).font.defaultMaster, 'm-bold');
+  // Bold draws no n here, so nothing rules it out but that its files hold no id; with one of its own there are two.
+  for (const [own, want] of [['', 'm-light'], ['gV', 'Medium']]) {
+    const { files, designspace } = idsOnly(family('MBL', limit('default', '350')), ['Light']);
+    const path = (/** @type {string} */ end) => [...files.keys()].find((p) => p.includes(`-Bold.ufo/glyphs/${end}`)) ?? '';
+    files.set(path('contents.plist'), files.get(path('contents.plist')).replace(/\s*<key>(n|o)<\/key>\s*<string>\1\.glif<\/string>/g, ''));
+    if (own) files.set(path('v.glif'), files.get(path('v.glif')).replace(/<lib>[^]*<\/lib>/, '').replace('</glyph>', `<lib><dict><key>com.stemma.glyphId</key><string>${own}</string></dict></lib></glyph>`));
+    if (own) for (const [p, x] of files) if (p.endsWith('-Light.ufo/glyphs/contents.plist')) files.set(p, x.replace(/\s*<key>v<\/key>\s*<string>v\.glif<\/string>/, ''));
+    assert.equal(readSources(files, designspace).font.defaultMaster, want, own);
+  }
+  const { files, designspace } = idsOnly(family('BML', limit('default', '350')), ['Light']);
+  for (const [p, text] of files) files.set(p, text.replace('<string>gN</string>', '<string></string>'));
+  const { font, report } = readSources(files, designspace);
+  assert.deepEqual([font.defaultMaster, report.problems.some((p) => p.problem === BY_IDS)], ['m-bold', false]);
+});
+
+test('with no ids and an axis\'s default none, the first master is the default at its own place, not the one with no place', () => {
+  const { files, designspace } = idsOnly(family('BML', (t) => limit('default', '3OO')(place('Medium', at('5OO'))(t))));
+  const { font } = readSources(files, designspace);
+  assert.deepEqual([font.defaultMaster, limits(font)[1]], ['m-bold', 700]);
+});
+
+test('a master the file\'s lib names by the id it gets, not the one in its UFO, is not said to hold the ids', () => {
+  const key = inLib('<key>defaultMaster</key><string>m-bold*</string>');
+  const { files, designspace } = family('BML', (t) => key(limit('default', '350')(t.replace(/( *<source [^>]*stylename="Bold"[^]*?<\/source>\n)/, (_, x) => x + x.replace('stylename="Bold"', 'stylename="Twin"').replace('name="Bold"', 'name="Twin"')))));
+  const { font, report } = readSources(files, designspace);
+  assert.equal(font.defaultMaster, 'm-bold*');
+  assert.deepEqual(report.problems.filter((p) => /do not tell/.test(p.problem)), []);
+});
+
+test('a file whose numbers tell the default master is taken at its word, whatever the ids say', () => {
+  for (const change of [limit('default', '700'), (/** @type {string} */ t) => limit('default', '700')(place('Light', at('3OO'))(t))]) {
+    const { files, designspace } = family('LMB', change), { font, report } = readSources(files, designspace);
+    assert.deepEqual([font.defaultMaster, report.problems.some((p) => p.problem === BY_IDS)], ['m-bold', false]);
+  }
+});
+
+test('with no ids to tell, the one master whose bad place stands in at the default is it, so a second save moves nothing', () => {
+  for (const [order, change] of /** @type {[string, (t: string) => string][]} */ ([['BML', place('Light', at('3OO'))], ['BML', place('Light', '<dimension name="Weight"/>')], ['BML', (t) => axis(FULL, MAP)(place('Light', at('3OO'))(t))]])) {
+    let { files, designspace } = idsOnly(family(order, change));
+    const { font: first } = readSources(files, designspace), want = limits(first);
+    for (const round of [1, 2, 3]) {
+      const { font, report } = readSources(files, designspace);
+      assert.deepEqual([font.defaultMaster, limits(font), report.problems.length], ['m-light', want, round === 1 ? 1 : 0], `open ${round}`);
+      ({ files, designspace } = writeSources(font, 'S'));
+    }
+  }
+  // Two such say nothing, and the first is taken.
+  const { files, designspace } = idsOnly(family('BML', (t) => place('Light', at('3OO'))(place('Medium', at('5OO'))(t))));
+  assert.equal(readSources(files, designspace).font.defaultMaster, 'm-bold');
 });
 
 test('a save names the default master only where its place does not tell', () => {

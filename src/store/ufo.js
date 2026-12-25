@@ -29,7 +29,7 @@
 
 import { escapeAttr, parseXML, elements, firstElement, sourceOf, attrString, formatNumber } from '../formats/xml.js';
 import { parsePlist, writePlist, num } from '../formats/plist.js';
-import { readGlif, writeGlif, glyphFileName, sortKeys, glyphSourceMaster, dropGlyphOwned } from './glif.js';
+import { LIB, readGlif, writeGlif, glyphFileName, sortKeys, glyphSourceMaster, dropGlyphOwned } from './glif.js';
 import { join, dirname, basename, safeName, toText } from '../formats/filePaths.js';
 import { mapToDesign } from '../formats/designspace.js';
 
@@ -43,7 +43,7 @@ import { fromElement, toPlistLines } from '../formats/plist.js';
 import { readInstance } from '../formats/designspace.js';
 import { drain } from '../core/slices.js';
 import { soundEntries, textOfNumber, unreadableProblem } from './unreadable.js';
-import { sourcesAtDefault, soundAxis, soundPlace, instanceProblems, ruleProblems, namedDefault, sayMapFirst, wayTo } from './designspaceNumbers.js';
+import { sourcesAtDefault, defaultByPlace, defaultByIds, soundAxis, soundPlace, instanceProblems, ruleProblems, namedDefault, sayMapFirst, wayTo } from './designspaceNumbers.js';
 import { unlistedGlyphFiles } from './glyphFiles.js';
 import { fileError, passFault, readOf } from './fileFaults.js';
 import { DEFAULT_FOLDER, DEFAULT_NAME, SMART_LAYER, inListOrder, isSmartLayer, looksSmart, settleLayers, unreadSource } from './ufoLayers.js';
@@ -438,9 +438,11 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
   if (!masterEls.length) throw stop(`${designspacePath} names no sources.`);
   const axisEls = axesEl ? elements(axesEl, 'axis') : [];
   const atDefault = sourcesAtDefault(text, axisEls, masterEls);
-  // The default master as it will be: the one a save named, by the id in its UFO, or the first at the default.
+  // The default master as it will be: the one a save named, by the id in its UFO, or as its place or the glyphs' ids tell.
   const idIn = (/** @type {any} */ el) => { const lib = plistAt(tree, join(dsDir, el.attrs.filename, 'lib.plist'), parsed, faults), id = isDict(lib) ? lib[MASTER_ID_KEY] : undefined; return isText(id) ? id : el.attrs.name; };
-  const home = (ids.defaultMaster === undefined ? undefined : masterEls.find((el) => idIn(el) === ids.defaultMaster)) ?? atDefault[0] ?? masterEls[0];
+  const chosen = ids.defaultMaster === undefined ? undefined : masterEls.find((el) => idIn(el) === ids.defaultMaster), byPlace = defaultByPlace(text, axisEls, masterEls);
+  const ofIds = chosen || byPlace.isTold ? undefined : masterByIds(tree, dsDir, masterEls, parsed, faults);
+  const home = chosen ?? ofIds?.el ?? (ofIds && !ofIds.hasIds ? byPlace.standsIn : undefined) ?? byPlace.el;
   const axes = axisEls.map((el, i) => {
     const id = ids.axisIds?.[i] ?? `axis${i + 1}`;
     return {
@@ -459,6 +461,8 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
   });
   const extraSources = [];
 
+  /** @type {string | undefined} */
+  let homeId;
   const sources = [], layerSources = [];
   for (const el of sourceEls) {
     const { location, unread } = soundPlace(designspacePath, root, el, axes);
@@ -499,11 +503,14 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
       ...(r.kerning ? { kerning: r.kerning } : {}),
     };
     font.masters.push(master);
+    if (s.el === home) homeId = id;
     perMaster.push({ master, order: order ?? [], glyphs: r.glyphs, smart: r.smart, filename: s.filename, ufo, misnamed: r.misnamed });
     if (s.atDefault) defaultId ??= id;
   }
   // A save names it where its place does not tell (writeDesignspace).
-  font.defaultMaster = font.masters.find((m) => m.id === ids.defaultMaster)?.id ?? defaultId ?? font.masters[0].id;
+  font.defaultMaster = font.masters.find((m) => m.id === ids.defaultMaster)?.id ?? homeId ?? font.masters[0].id;
+  // Nothing to say where the numbers come to the same master, or the lib names another by an id of its own.
+  if (ofIds?.el && ofIds.el !== byPlace.el && font.defaultMaster === homeId) report.problems.push(defaultByIds(designspacePath, root, ofIds.el, font.defaultMaster, defaultMasterOf(font).name));
   const named = namedDefault(designspacePath, root, axisEls, axes, ids.defaultMaster, font, defaultId);
   if (named) report.problems.push(named);
   sayMapFirst(report.problems, axes, font.defaultMaster);
@@ -663,6 +670,25 @@ function contentsAt(tree, folder, report, parsed, master, faults) {
   const listed = value === undefined ? {} : filesListed(value, wrong);
   if (wrong.length) report.problems.push(wrongTypeProblem(path, wrong, master));
   return listed;
+}
+
+/**
+ * The master that was the default at the last save, by its files, and whether any file holds a glyph's id. The id is in the
+ * default master's file, and in another's only for a glyph the default does not draw (glyphSourceMaster). So a master is not
+ * it when it holds none, or another holds the id of a glyph it draws, and it is the only one left. The text is searched and not read, as a
+ * large font has many files.
+ * @param {Map<string, any>} tree @param {string} dsDir @param {any[]} masterEls their sources @param {Map<string, any> | null} parsed @param {import('./fileFaults.js').FileFaults} [faults]
+ * @returns {{ el?: any, hasIds: boolean }}
+ */
+function masterByIds(tree, dsDir, masterEls, parsed, faults) {
+  const id = new RegExp(`<key>${LIB.glyphId.replaceAll('.', '\\.')}</key>\\s*<string>[^<]`);
+  const masters = masterEls.map((el) => {
+    const at = join(dsDir, el.attrs.filename, DEFAULT_FOLDER), files = Object.entries(contentsAt(tree, at, { problems: [] }, parsed, undefined, faults));
+    const held = files.filter(([, file]) => { const data = tree.get(join(at, file)); return data != null && id.test(toText(data)); });
+    return { el, drawn: new Set(files.map(([name]) => name)), held: held.map(([name]) => name) };
+  });
+  const left = masters.filter((m) => m.held.length && !masters.some((o) => o !== m && o.held.some((name) => m.drawn.has(name))));
+  return { el: left.length === 1 ? left[0].el : undefined, hasIds: masters.some((m) => m.held.length > 0) };
 }
 
 /** The glyphs of one UFO layer folder: name -> readGlif result. where: what the report calls the layer; master: its id. */

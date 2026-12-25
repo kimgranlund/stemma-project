@@ -9,10 +9,11 @@
 //                                         that follows a master has that one's place
 //
 // The default master is found from the file's own numbers, before any stands in (sourcesAtDefault): it holds the glyphs'
-// ids and axes, so a stand-in must not take its place. Where a save named it, it wins over the places, and a line says when they disagree.
+// ids and axes, so a stand-in must not take its place. Where those numbers do not tell, the master whose files hold the ids is
+// it (#946), or in a file with no ids the one whose bad place stands in at the default. Where a save named it, it wins over the places, and a line says when they disagree.
 // Each line ends with a step that works, also with other faults there (test/designspaceNumbers.test.js runs them all).
 //
-// Exports: wayTo, sourcesAtDefault, soundAxis, soundPlace, instanceProblems, ruleProblems, namedDefault, sayMapFirst.
+// Exports: wayTo, sourcesAtDefault, defaultByPlace, defaultByIds, soundAxis, soundPlace, instanceProblems, ruleProblems, namedDefault, sayMapFirst.
 
 import { elements, firstElement, formatNumber, numberOfText, writableNumber } from '../formats/xml.js';
 import { mapToDesign, mapToUser } from '../formats/designspace.js';
@@ -66,15 +67,37 @@ const axisInner = (text, el) => (el.children.length ? text.slice(text.indexOf('>
 /**
  * The sources at the default of every axis by the numbers as they are written: one that is none is at no place, and empty
  * text is 0. With a map a default that is none is at the last point, and without one no source is there.
- * @param {string} text the file's @param {any[]} axisEls @param {any[]} sourceEls the masters' @returns {any[]}
+ * @param {string} text the file's @param {any[]} axisEls @param {any[]} sourceEls the masters'
+ * @param {boolean} [orNone] a place that is no number, or has no value, counts as the default, which stands in for it @returns {any[]}
  */
-export function sourcesAtDefault(text, axisEls, sourceEls) {
+export function sourcesAtDefault(text, axisEls, sourceEls, orNone = false) {
   const axes = axisEls.map((el) => ({ name: el.attrs.name, tag: el.attrs.tag, at: mapToDesign({ inner: axisInner(text, el) }, Number(el.attrs.default)) }));
   return sourceEls.filter((s) => axes.every((a) => {
     const own = writtenPlaces(s).filter((w) => isOn(w.name, a)).pop();
-    return (own ? Number(own.raw ?? 0) : a.at) === a.at;
+    return (own ? Number(own.raw ?? 0) : a.at) === a.at || (orNone && !!own && Number.isNaN(writableNumber(own.raw)));
   }));
 }
+
+/**
+ * The default master by the places alone: the first at the default, or else the first. isTold: whether the file's own numbers
+ * tell it, which they do not when an axis's default is none or no master is there. standsIn: where every default is a number
+ * and no master is there, the one master whose bad place stands in there.
+ * @param {string} text the file's @param {any[]} axisEls @param {any[]} sourceEls the masters' @returns {{ el: any, isTold: boolean, standsIn?: any }}
+ */
+export function defaultByPlace(text, axisEls, sourceEls) {
+  const [there] = sourcesAtDefault(text, axisEls, sourceEls), isSound = axisEls.every((a) => !Number.isNaN(writableNumber(a.attrs.default)));
+  const near = there || !isSound ? [] : sourcesAtDefault(text, axisEls, sourceEls, true);
+  return { el: there ?? sourceEls[0], isTold: !!there && isSound, standsIn: near.length === 1 ? near[0] : undefined };
+}
+
+/**
+ * The line where the ids of the glyphs, and not the numbers, tell the default master.
+ * @param {string} file @param {any} root @param {any} el its source @param {string} id @param {string} name @returns {OpeningProblem}
+ */
+export const defaultByIds = (file, root, el, id, name) => ({
+  file, problem: `the numbers do not tell which master is the default, so it is ${name}, whose files hold the ids of the glyphs. To take another, make it the default in the Masters pane`,
+  fix: 'A save keeps it the default.', places: [{ kind: 'changed', file, at: wayTo(root, el), used: id }],
+});
 
 /** The last finite place a source gives on an axis, or none. @param {any} el @param {any} axis its element @returns {number[]} */
 const placeOn = (el, axis) => writtenPlaces(el).filter((w) => isOn(w.name, axis.attrs)).slice(-1).map((w) => writableNumber(w.raw)).filter(Number.isFinite);
@@ -219,6 +242,6 @@ export function sayMapFirst(problems, axes, defaultMaster) {
   if (axes.every((a) => axisMap(a).flat().every(Number.isFinite))) return;
   for (const p of problems) {
     const place = p.places?.[0], [top] = place?.at ?? [], last = place?.at.at(-1);
-    if ((top === 'axes' && last === 'default') || (top === 'lib' && last === 'defaultMaster') || (top === 'sources' && place?.master === defaultMaster)) p.problem += ', after the map is set again there';
+    if ((top === 'axes' && last === 'default') || (top === 'lib' && last === 'defaultMaster') || (top === 'sources' && (place?.master === defaultMaster || (place?.kind === 'changed' && place.used === defaultMaster)))) p.problem += ', after the map is set again there';
   }
 }
