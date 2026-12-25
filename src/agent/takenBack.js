@@ -8,7 +8,8 @@
 // and before that, since what a value rounds to depends on what is beside it: a handle the edit put level with a node off
 // the grid rounds with it, and by itself once the node has moved. An edit that lands as the designer has it takes nothing back.
 //
-// Exports: takenBack, takenBackText.
+// Exports: takenBack, withUnshown, takenBackText.
+import { registry } from '../kernel/index.js';
 
 /** @typedef {{ name: string, shown: string[], deleted: boolean, what: string[] }} TakenBack name: the glyph's now, or the one it had; shown: its names in the proposal; what: in words */
 
@@ -17,6 +18,8 @@ const OWN = new Set(['id', 'seq', 'idEpoch']), LAYER_OWN = new Set([...OWN, 'gly
 /** @type {Record<string, string>} what a glyph's fields and a layer's are called; any other is one of its settings */
 const WORDS = { name: 'name', unicodes: 'code points', width: 'width', paths: 'drawing', components: 'components', anchors: 'anchors', treatments: 'treatments', alternates: 'alternates', metricsKeys: 'spacing links', backgroundImage: 'background image', tags: 'tags', note: 'note', label: 'colour label', skeleton: 'drawing', anatomy: 'stroke tags' };
 const LAYERS = new Set(['layers', 'intermediates', 'smartLayers']);
+/** @type {Record<string, string>} what layers that the designer added are called */
+const ADDED = { intermediates: 'intermediate layers', smartLayers: 'part layers' };
 
 /** @param {any} a @param {any} b */
 const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -89,7 +92,8 @@ function lostWords(was, edit, now, next, editLands, nextLands) {
         for (const id of new Set(sets.flatMap(Object.keys))) {
           const at = sets.map((s) => s[id]);
           // One layer, or the part layers of a master.
-          if (at.some(Array.isArray)) { const [a, b, c, d, f, g] = at.map(parts); if (lost(a, b, c, d, f, g)) out.add('drawing'); } else fields(at, true);
+          if (ADDED[k] && at[0] === undefined && at[3] === undefined && at[2] !== undefined) out.add(ADDED[k]);
+          else if (at.some(Array.isArray)) { const [a, b, c, d, f, g] = at.map(parts); if (lost(a, b, c, d, f, g)) out.add('drawing'); } else fields(at, true);
         }
       } else if (lost(w[k], e[k], n[k], x[k], el[k], xl[k])) out.add(WORDS[k] ?? 'settings');
     }
@@ -106,14 +110,69 @@ function namesById(glyphs) {
 }
 
 /**
+ * The proposal with the glyphs that land and that it does not show (#1014). A step on the whole font, such as the one rule for alternates
+ * or the delete of an intermediate layer, changes each glyph that has the thing by then. It showed no change to one, so it showed it as it
+ * was. One that was not in the font then had no alternates and no intermediate layers.
+ * @param {{ before: Record<string, any>, after: Record<string, any>, glyphsThen: Record<string, any>, steps?: any[] }} p glyphsThen: every glyph as it was
+ * @param {any} font the font now @param {Record<string, any>} next the glyphs that land @returns {typeof p}
+ */
+export function withUnshown(p, font, next) {
+  const { before, after, glyphsThen, steps = [] } = p;
+  const shown = new Set(Object.values(before).map((g) => g?.id)), names = Object.keys(next).filter((name) => font.glyphs[name] && !shown.has(font.glyphs[name].id));
+  if (!names.length) return p;
+  const had = namesById(glyphsThen), made = namesById(after);
+  // What the edit puts back, by id: a glyph the designer has brought back since is compared with that.
+  const back = new Map(steps.flatMap(({ op, args }) => (op === 'restoreGlyphs' ? Object.values(args.glyphs ?? {}) : [])).flatMap((g) => (g?.id && made.has(g.id) ? [[g.id, g]] : [])));
+  // Under a key that is no glyph's name, as its name can be that of one the proposal shows. A glyph is found by its id.
+  const unshown = names.map((name) => {
+    const now = font.glyphs[name], [then] = had.get(now.id) ?? [], put = then === undefined ? back.get(now.id) : undefined;
+    const was = put ?? (then === undefined ? { ...now, alternates: undefined, intermediates: undefined } : glyphsThen[then]);
+    return { key: `${name} (not shown)`, was, edit: put ? after[/** @type {string[]} */ (made.get(now.id))[0]] : was };
+  });
+  return { ...p, before: { ...before, ...Object.fromEntries(unshown.map((u) => [u.key, u.was])) }, after: { ...after, ...Object.fromEntries(unshown.map((u) => [u.key, u.edit])) } };
+}
+
+/**
+ * A glyph with the values of the parts it places under the names their axes have after the edit, so each is compared with what became
+ * of it (#1014).
+ * @param {{ steps?: any[], naming?: { ids?: Record<string, string | undefined> }[], glyphsThen?: Record<string, any> }} p naming: the names each font step gives, with the glyph each meant then
+ * @returns {(glyph: any, glyphs: Record<string, any>) => any} glyphs: those of the font the glyph is in, which tell a part by the name it has there
+ */
+function withAxesOf({ steps = [], naming = [], glyphsThen = {} }) {
+  /** @type {Map<string, [string, string][]>} a part's id -> its axes' names, as the steps change them */
+  const by = new Map();
+  /** @type {Map<string, string | undefined>} the id behind each name that the steps so far gave: a step names a part as they left it */
+  const given = new Map(), idOf = (/** @type {string} */ name) => (given.has(name) ? given.get(name) : glyphsThen[name]?.id);
+  let fontStep = 0;
+  for (const { op, args } of steps) {
+    if (registry.get(op).scope !== 'font') continue;
+    const { ids = {} } = naming[fontStep++] ?? {};
+    const to = op === 'setGlyphAxis' ? args.rename : undefined, id = idOf(args.glyph);
+    if (id && to !== undefined) by.set(id, [...by.get(id) ?? [], [args.name, to]]);
+    for (const [name, its] of Object.entries(ids)) given.set(name, its);
+  }
+  if (!by.size) return (glyph) => glyph;
+  return (glyph, glyphs) => {
+    // A value already under the new name, of an axis the edit deletes or one the designer named so since, stays apart: folded into one, its loss would not be seen. Always, so that the glyph as it was and as it is now are read alike.
+    const placed = (/** @type {any} */ c) => {
+      const names = c.values && by.get(glyphs[c.base]?.id);
+      return names ? { ...c, values: names.reduce((v, [from, to]) => Object.fromEntries(Object.entries(v).map(([k, x]) => [k === from ? to : k === to ? `${to} (another)` : k, x])), c.values) } : c;
+    };
+    // In the masters' layers, where the edit changes them (src/ops/smart.js).
+    return { ...glyph, layers: Object.fromEntries(Object.entries(glyph.layers).map(([id, l]) => [id, l.components ? { ...l, components: l.components.map(placed) } : l])) };
+  };
+}
+
+/**
  * The glyphs whose later changes an accept would take back. A glyph the edit deletes is not one: what was done to it goes with it.
  * Two glyphs can have one id, so a glyph is the one that keeps its name, and else one whose name is not the other's.
- * @param {{ before: Record<string, any>, after: Record<string, any> }} p the proposal, with each glyph as it was and as it is shown
+ * @param {{ before: Record<string, any>, after: Record<string, any>, steps?: any[], naming?: { ids?: Record<string, string | undefined> }[], glyphsThen?: Record<string, any> }} p the proposal, with each glyph as it was and as it is shown
  * @param {any} font the font now @param {Record<string, any>} next the glyphs as the accept makes them, not yet rounded; one it leaves alone can be missing
  * @param {(before: any, after: any) => any} landed a glyph as it lands, which can be rounded @param {(name: string) => boolean} [wanted] whether a name the proposal shows is picked
  * @returns {TakenBack[]}
  */
 export function takenBack(p, font, next, landed, wanted = () => true) {
+  const axes = withAxesOf(p);
   const ids = new Map([p.before, p.after, font.glyphs, next].map((m) => [m, /** @type {Map<string, string[]> | null} */ (null)]));
   const named = (/** @type {Record<string, any>} */ glyphs, /** @type {string} */ id) => {
     if (!ids.get(glyphs)) ids.set(glyphs, namesById(glyphs));
@@ -130,7 +189,7 @@ export function takenBack(p, font, next, landed, wanted = () => true) {
     const end = find(next, was.id, [at, to], font.glyphs), shown = [name, to];
     if (end === undefined || next[end] === now) return [];
     if (!now) return [{ name, shown, deleted: true, what: [] }];
-    const what = lostWords(was, p.after[to], now, next[end], landed(was, p.after[to]), landed(now, next[end]));
+    const what = lostWords(axes(was, p.glyphsThen ?? {}), p.after[to], axes(now, font.glyphs), next[end], landed(was, p.after[to]), landed(now, next[end]));
     return what.length ? [{ name: at ?? name, shown, deleted: false, what }] : [];
   });
 }

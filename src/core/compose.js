@@ -320,6 +320,8 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
   const renamed = /** @type {Record<string, string>} */ ({});
   /** @type {Record<string, any>[]} */
   const results = [];
+  /** @type {Record<string, string | undefined>[]} */
+  const gave = [];
   /** @type {string | null} */
   let lastCreated = null;
   for (const step of steps) {
@@ -332,6 +334,7 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
         current = r.font;
         warnings.push(...r.warnings);
         results.push({ op: step.op, ...r.info });
+        gave.push(Object.fromEntries([r.info.created, Object.values(r.info.renamed ?? {}), r.info.restored].flatMap((names) => (Array.isArray(names) ? names : [])).map((n) => [n, glyphNamed(current, n)?.id])));
         for (const name of r.info.created ?? []) { created.push(name); lastCreated = name; }
         for (const [from, to] of /** @type {[string, string][]} */ (Object.entries(r.info.renamed ?? {}))) {
           renamed[from] = to;
@@ -364,5 +367,5 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
     current = b.font;
     for (const p of b.problems) warnings.push({ code: 'bindingUnresolved', message: `${p.glyph} ${p.id}: ${p.reason}; it stays where it is`, glyph: p.glyph });
   }
-  return { font: current, warnings, created, renamed, results };
+  return { font: current, warnings, created, renamed, results, gave };
 }
