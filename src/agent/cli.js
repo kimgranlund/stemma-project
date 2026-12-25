@@ -13,7 +13,7 @@
 //   edit createGlyph char=K -- New K            edit setSidebearings left=60 right=60 --glyph K
 //   accept            reject            accept $p2 --glyphs n,o
 //   masters all       masters current   (gestures move every master, or only the current one)
-//   glyph o           master Bold       (the glyph and master in view)
+//   glyph o           master Bold       master Light~i1     (the glyph and master in view, or an intermediate layer of it)
 //   view --scene proof --proof HOH --kerning off --glyph o --master Bold --pane zones --zoom fit   (the model's view tool)
 //   view --offer open-folder --why "To bring in your UFOs"   (a button in the chat the person clicks; a file picker needs their click)
 //   report            diagnostics export   (the Report a problem form and the diagnostics bundle; browser steps, never replayed)
@@ -80,7 +80,7 @@ import { namesForText } from '../core/text.js';
 import { wordsOf, isFlag, unquote, takeOption, hideQuoted, LINE_END } from '../core/words.js';
 import { asksDesigner, changesNothing } from './commitTools.js';
 import { inspectionInView } from '../core/inspection.js';
-import { isInkAddress, masterOfTarget, glyphNamed } from '../core/model.js';
+import { isInkAddress, masterOfTarget, glyphNamed, targetSpelling } from '../core/model.js';
 import { parseSystemValues, parseSystemNames } from './systemTools.js';
 
 export { COMMANDS };
@@ -400,15 +400,17 @@ export const COMMAND_TABLE = {
     return { glyph: session.state.glyph };
   },
   master({ session, rest }) {
-    // master NAME: the master in view, by name or id. No name: which one it is.
+    // master NAME: the master in view, by name or id, or one of its intermediate layers, Light~i1. No name: which one it is.
     const name = tokenize(rest).join(' ');
     if (name) {
       const ms = session.font.masters;
-      const m = ms.find((/** @type {any} */ x) => x.name === name || x.id === name) ?? ms.find((/** @type {any} */ x) => x.name.toLowerCase() === name.toLowerCase());
+      const named = (/** @type {string} */ n) => ms.find((/** @type {any} */ x) => x.name === n || x.id === n) ?? ms.find((/** @type {any} */ x) => x.name.toLowerCase() === n.toLowerCase());
+      const cut = name.lastIndexOf('~'), whole = named(name), m = whole ?? (cut > 0 ? named(name.slice(0, cut)) : undefined);
       if (!m) throw new Error(`master: no master ${name}. Masters: ${ms.map((/** @type {any} */ x) => x.name).join(', ')}.`);
-      session.canvas.setMaster(m.id);
+      session.canvas.setMaster(whole ? m.id : `${m.id}${name.slice(cut)}`);
     }
-    return { master: masterNameOf(session) };
+    const at = targetSpelling(session.font, session.state.master), master = masterNameOf(session);
+    return { master, ...(at === master ? {} : { layer: at }) };
   },
   gesture({ session, rest }) {
     // gesture [steps] [--all-masters|--this-master] -- Label: a canvas gesture as the script writes it; one undo

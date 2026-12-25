@@ -131,9 +131,9 @@ test('a refused copy or paste, and one with warnings, names the glyph over the c
     t.press('c');
     t.said();
     canvas.commitSteps = () => { throw new Error('no room\nExample: more'); };
-    assert.deepEqual(both(() => t.press('v')), ['Paste: no room\nExample: more', 'Paste into n: no room'], 'without the example over the canvas');
-    canvas.commitSteps = (/** @type {any[]} */ ...a) => ({ .../** @type {any} */ (commit)(...a), warnings: [{ code: 'x', message: 'kink at n3', ids: [] }] });
-    assert.deepEqual(both(() => t.press('v')), ['kink at n3', 'Pasted 1 path into n · kink at n3']);
+    assert.deepEqual(both(() => t.press('v')), ['Paste: no room', 'Paste into n: no room'], 'without the example, which is for one who types the operation');
+    canvas.commitSteps = (/** @type {any[]} */ ...a) => ({ .../** @type {any} */ (commit)(...a), warnings: [{ code: 'x', message: 'kink at n3\nExample: more', ids: [] }] });
+    assert.deepEqual(both(() => t.press('v')), ['Pasted 1 path into n · kink at n3', 'Pasted 1 path into n · kink at n3']);
   } finally { canvas.commitSteps = commit; t.dispose(); }
 });
 
