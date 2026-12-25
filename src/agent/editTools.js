@@ -330,7 +330,7 @@ export function editTools(shared) {
         // The exact project leaves the edit writes, and a hash of each as it was (issue #60).
         ...fieldRecord(font, r.font),
         before, after, order: Object.keys(r.font.glyphs), created: r.created, renamed: r.renamed, naming: namingOf(r.results),
-        warnings: summarizeWarnings(warnings), warned: warningKeys(font, warnings), fontRev: font.rev,
+        warnings: summarizeWarnings(warnings), warned: warningKeys(font, after, warnings), fontRev: font.rev,
         // Which renaming of point ids each glyph's layers were at (#65): ids the steps name mean other points after one.
         idEpochs: idEpochsOf(font, Object.keys(after)),
         // The glyphs its arguments name, by id, so commit follows a rename made meanwhile (I2).

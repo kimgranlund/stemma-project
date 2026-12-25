@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSession } from '../src/agent/session.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
+import { warningKeys } from '../src/agent/acceptWarnings.js';
 import { decisionReply } from '../src/ui/decisions.js';
 
 const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
@@ -175,4 +176,48 @@ test('each glyph has its own warnings, whether the glyphs or the whole edit are 
   const p = edit(s, 'restoreGlyphs', { glyphs: { n: one('n'), o: one('o') } }, { propose: true });
   edit(s, 'addMaster', { name: 'Medium', location: { wght: 500 }, copy: 'interpolate' });
   assert.match(s.tools.commit(p.proposal, { byPerson: true, glyphs: ['n'] }).warnings.join(), /masterNotInSource: n has no Medium layer/);
+});
+
+test('a mismatch that is new in a glyph the edit renames is said, whatever it showed for another', () => {
+  for (const [was, since] of [['n', 'v'], ['v', 'n']]) {
+    const s = fresh(), to = (/** @type {string} */ glyph) => ({ op: 'renameGlyph', args: { glyph, to: `${glyph}.alt` } });
+    s.state.font = { ...s.font, glyphs: { ...s.font.glyphs, v: { ...s.font.glyphs.v, layers: s.font.glyphs.n.layers } } };
+    unmatch(s, was);
+    const p = s.tools.edit([to('n'), to('v')], { propose: true });
+    assert.equal(p.warnings.length, 1);
+    unmatch(s, since);
+    assert.deepEqual(s.tools.commit(p.proposal, { byPerson: true }).warnings, [`${p.warnings[0]} (${since}.alt)`]);
+  }
+  // Two that an edit makes are known by their names.
+  const w = { code: 'incompatible', message: 'x' };
+  assert.deepEqual(warningKeys(fresh().font, { q: { id: 'g1' }, r: { id: 'g2' } }, [{ ...w, glyph: 'q' }, { ...w, glyph: 'r' }]), ['q|incompatible: x', 'r|incompatible: x']);
+});
+
+test('a step under a name the edit changes later warns, by the name the glyph lands with, and by none where that could be another', () => {
+  const off = (/** @type {any} */ s, /** @type {string} */ of, glyph = of) => ({ op: 'setComponentValues', args: { id: s.font.glyphs[of].layers['m-light'].components[0].id, values: { Height: 200 } }, glyph });
+  const to = (/** @type {string} */ glyph, /** @type {string} */ name) => ({ op: 'renameGlyph', args: { glyph, to: name } });
+  for (const [steps, end] of /** @type {[(s: any) => any[], RegExp][]} */ ([
+    [(s) => [off(s, 'n'), to('n', 'en')], / \(en\)$/],
+    [(s) => [to('n', 'tmp'), off(s, 'n', 'tmp'), to('o', 'n'), to('tmp', 'o')], /[^)]$/],
+    [(s) => [off(s, 'n'), to('n', 'tmp'), to('o', 'n'), to('tmp', 'o')], /[^)]$/],
+  ])) {
+    const s = fresh();
+    s.tools.edit([{ op: 'createGlyph', args: { glyph: 'part' } }, { op: 'addGlyphAxis', args: { glyph: 'part', name: 'Height', min: 0, max: 300 } }]);
+    for (const glyph of ['n', 'o']) edit(s, 'addComponent', { base: 'part' }, { glyph });
+    const p = s.tools.edit(steps(s), { propose: true });
+    edit(s, 'setGlyphAxis', { glyph: 'part', name: 'Height', max: 100 });
+    const { warnings } = s.tools.commit(p.proposal, { byPerson: true });
+    assert.equal(warnings?.length, 1);
+    assert.match(warnings[0], /^outsideAxis: Height = 200 /);
+    assert.match(warnings[0], end);
+  }
+});
+
+test('a mismatch in a glyph that takes the name another had is said of the name it lands with', () => {
+  const s = fresh(), to = (/** @type {string} */ glyph, /** @type {string} */ name) => ({ op: 'renameGlyph', args: { glyph, to: name } });
+  const p = s.tools.edit([to('n', 'tmp'), to('o', 'n'), to('tmp', 'o')], { propose: true });
+  unmatch(s, 'o');
+  const { warnings } = s.tools.commit(p.proposal, { byPerson: true });
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /^incompatible: .* \(n\)$/);
 });

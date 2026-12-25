@@ -797,6 +797,8 @@ export function commitTools(shared) {
       // Masters copied with nothing in them changed are no change, and leave no empty undo step (#731).
       if (mastersAfter && JSON.stringify(mastersAfter) === JSON.stringify(s.font.masters)) mastersAfter = null;
       const fontWas = s.font, viewId = glyphIdOf(fontWas, s.glyph);
+      // A whole accept takes a name the edit used on the way as well, which is none that lands.
+      const takes = (/** @type {string} */ n) => (!glyphs && !exceptGlyphs) || names.includes(n);
       const viewEpoch = viewIdEpoch();
       // A proposal that waited has its maker in by (author, once reopened from a file); a direct edit is its caller's.
       const entry = { label: p.why, ...(p.by ? shared.stepAuthor(p.author ?? p.by, { acceptedBy: who, turn }) : shared.stepAuthor(who, { turn })), ...(p.proposedIn != null ? { proposedIn: p.proposedIn } : {}), glyphs: {} };
@@ -882,7 +884,7 @@ export function commitTools(shared) {
       emit('commit');
       if (viewChanged || entry.order || entry.meta || entry.masters) emit('glyph');
       // No step landed, no label: an undo would take back the step before it.
-      const warnings = said && lands ? acceptWarnings(summarizeWarnings, p, fontWas, said, changes, (n) => names.includes(n)) : [];
+      const warnings = said && lands ? acceptWarnings(summarizeWarnings, p, fontWas, said, changes, takes) : [];
       return { accepted, stale, ...(warnings.length ? { warnings } : {}), undoLabel: lands ? p.why : null, kerningChanged: !!entry.masters && kerningDiffers(entry.masters.before, entry.masters.after), changed: [...(entry.order && !accepted.length ? ['glyph order'] : []), ...(entry.masters && entry.meta ? ['masters'] : []), ...(entry.meta?.keys ?? [])], ...(entry.fields ? { fields: labelledFields(s.font, entry.fields) } : {}) };
     },
     /**
