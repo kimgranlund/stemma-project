@@ -291,10 +291,22 @@ test('a letter drawn over loses the live treatments of the outline that went, in
   }
   const s = createSession({ font: createSampleFont(), glyph: 'v' });
   s.tools.edit([trap('n6')], { why: 'Trap' });
-  assert.equal('detached' in await runCommand(s, 'draw v --replace --propose'), false, 'a proposal has detached nothing yet');
+  const open = await runCommand(s, 'draw v --replace --propose');
+  assert.deepEqual([open.detached, open.detaches], [undefined, ['t1']], 'a proposal has detached nothing yet');
   await runCommand(s, 'reject');
   await runCommand(s, 'undo');
   assert.equal('detached' in await runCommand(s, 'draw v --replace'), false, 'nothing to say');
+});
+
+test('a drawing on an intermediate layer alone is drawn over only with replace', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'v' });
+  s.tools.edit([{ op: 'addIntermediate', args: { glyph: 'v', master: 'Light', location: { wght: 500 }, copy: 'master' } }, ...['Light', 'Bold'].map((master) => ({ op: 'deletePath', glyph: 'v', args: { path: 'p1' }, master, allMasters: false }))], { why: 'Only the intermediate' });
+  const before = s.font;
+  assert.deepEqual(everyLayer(before.glyphs.v).map(([, l]) => l.paths.length), [0, 0, 1]);
+  await assert.rejects(runCommand(s, 'draw v'), /already has an outline/);
+  assert.equal(s.font, before);
+  await runCommand(s, 'draw v --replace');
+  assert.deepEqual(everyLayer(s.font.glyphs.v).map(([, l]) => l.paths.length), [2, 2, 2]);
 });
 
 test('a letter whose masters hold different paths and components is drawn over in all of them', async () => {

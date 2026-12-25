@@ -61,6 +61,14 @@ test('the plan classifies ready, empty, missing, cycle, custom and dotless recip
   assert.deepEqual(shape(), [[0, 1, 0], [0, 2, 1]], 'undo');
 });
 
+test('a drawing on an intermediate layer alone is the glyph\'s own, and is replaced only when asked', () => {
+  const { session: s } = fixture();
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'Udieresis' } }, { op: 'addIntermediate', args: { glyph: 'Udieresis', master: 'Light', location: { wght: 500 }, copy: 'master' } }], { why: 'Empty' });
+  assert.equal(s.tools.recipes(['U+dieresiscomb=Udieresis']).recipes[0].status, 'ready');
+  s.tools.edit([{ op: 'addRectangle', glyph: 'Udieresis', args: { x: 0, y: 0, width: 10, height: 10 }, master: 'Light~i1', allMasters: false }], { why: 'Own drawing' });
+  assert.equal(s.tools.recipes(['U+dieresiscomb=Udieresis']).recipes[0].status, 'custom');
+});
+
 test('a dotless base is required under a top mark', () => {
   const { session: s } = fixture();
   s.tools.edit([{ op: 'createGlyph', args: { char: 'i' } }, { op: 'addRectangle', args: { x: 60, y: 0, width: 80, height: 500 } }, { op: 'addAnchor', args: { name: 'top', x: 100, y: 500 } }], { why: 'i' });

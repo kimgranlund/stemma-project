@@ -5,7 +5,7 @@
 
 import { registry } from '../kernel/index.js';
 import { runStepsOnFont, checkStep } from '../core/compose.js';
-import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerInView, glyphNamed } from '../core/model.js';
+import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerInView, glyphNamed, everyLayer } from '../core/model.js';
 import { inkTargetsInPool, dryRunInPool } from '../workers/jobs.js';
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync, scopeGlyphs, refuseComponents } from '../select/selector.js';
@@ -591,15 +591,15 @@ export function editTools(shared) {
       sk ??= Object.hasOwn(SKELETONS, name) ? SKELETONS[name] : undefined;
       if (!sk) throw new Error(`draw: there is no built-in skeleton for ${name}. Built in: ${Object.keys(SKELETONS).join(' ')}. Pass one as skeleton: { case: "upper", width: 0.7, sides: ["straight", "round"], strokes: [{ points: [["stem/2", 0], ["stem/2", "H"]], width: "stem", cap: "horizontal" }] } (expressions use W, H, stem, roundStem, thin, diag, os, xh, cap, asc).`);
       const g = glyphNamed(s.font, name);
-      if (g && !replace && Object.values(g.layers).some((l) => l.paths.length || l.components?.length)) throw new Error(`draw: ${name} already has an outline. Draw over it with replace: true (CLI: draw ${target} --replace), or edit it instead.`);
+      if (g && !replace && everyLayer(g).some(([, l]) => l.paths.length || l.components?.length)) throw new Error(`draw: ${name} already has an outline. Draw over it with replace: true (CLI: draw ${target} --replace), or edit it instead.`);
       const cp = chars.length === 1 ? chars[0].codePointAt(0) : codePointForName(name);
       const { steps, compiled } = drawSteps(s.font, name, sk, { codePoint: cp });
       const list = (k) => s.font.masters.map((m) => compiled.report[m.name][k]).join('/');
       const label = why ?? `Draw ${name} from ${skeleton ? 'a given skeleton' : source === 'recipe' ? 'its recipe' : 'its skeleton'}: stem ${list('stem')}, diagonal ${list('diagonal')}, thin ${list('thin')}`;
       const r = shared.tools.edit(steps, { toolSteps: true, why: label, glyph: name, propose, plan });
       if (!plan) s.log.push({ tool: 'draw', glyph: name, skeleton: source });
-      const detached = r.applied ? treatmentsOf(g) : []; // a plan and a proposal name them in their text
-      return { ...r, glyph: name, skeleton: source, ...(detached.length ? { detached } : {}), ...(compiled.parts.length ? { parts: compiled.parts } : {}), measurements: compiled.report, measuredOn: compiled.from, assumed: compiled.assumed };
+      const taken = treatmentsOf(g);
+      return { ...r, glyph: name, skeleton: source, ...(taken.length ? { [r.applied ? 'detached' : 'detaches']: taken } : {}), ...(compiled.parts.length ? { parts: compiled.parts } : {}), measurements: compiled.report, measuredOn: compiled.from, assumed: compiled.assumed };
     },
   };
 }
