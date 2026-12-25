@@ -68,3 +68,10 @@ test('ids, glyph names and point names that need escaping, or are past ASCII, ar
     same(c.glyph, c.layer, {}, `id ${JSON.stringify(n)}`);
   }
 });
+
+test('a glyph file has one glyph: another after it is refused, a comment or empty space after it is not (#1093)', () => {
+  const one = (/** @type {string} */ name) => `<?xml version="1.0" encoding="UTF-8"?>\n<glyph name="${name}" format="2"><advance width="500"/></glyph>\n`;
+  assert.equal(readGlif(`${one('n')}<!-- end -->\n\n`, 'm').name, 'n');
+  for (const text of [one('n') + one('ntilde'), one('n') + one('n'), `${one('n')}<glyph name="o"/>`]) assert.throws(() => readGlif(text, 'm'), /^Error: holds more than one glyph.*drawings are still in them/);
+  assert.throws(() => readGlif(one('n').slice(0, -10), 'm'), /^Error: XML: /, 'another fault keeps its own words');
+});

@@ -8,7 +8,7 @@ import { createSession } from '../src/agent/session.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
 import { saveProject } from '../src/store/project.js';
-import { zipTree } from '../src/store/zip.js';
+import { unzipTree, zipTree } from '../src/store/zip.js';
 import { mountFileControls } from '../src/ui/fileMenu.js';
 
 /** Just enough of an element for the menu: a selector finds the same bare element each time, and nothing is parsed or drawn. */
@@ -30,17 +30,18 @@ function globals(t, values) {
   }
 }
 
+/** The store worker the menu starts, in this thread. @param {any} store */
+const workerOf = (store) => class {
+  async postMessage(/** @type {any} */ msg) {
+    const { id, method, args } = structuredClone(msg);
+    const data = await store.request(method, args).then((/** @type {any} */ result) => ({ id, ok: true, result }), (/** @type {any} */ error) => ({ id, ok: false, error: { message: error.message, name: error.name } }));
+    /** @type {any} */ (this).onmessage({ data: structuredClone(data) });
+  }
+};
+
 test('a zip opened from the File menu puts what the open found in the status line (#731)', async (t) => {
   const store = createProjectStore(createMemoryFS());
-  /** The store worker the menu starts, in this thread. */
-  class StoreWorker {
-    async postMessage(/** @type {any} */ msg) {
-      const { id, method, args } = structuredClone(msg);
-      const data = await store.request(method, args).then((/** @type {any} */ result) => ({ id, ok: true, result }), (/** @type {any} */ error) => ({ id, ok: false, error: { message: error.message, name: error.name } }));
-      /** @type {any} */ (this).onmessage({ data: structuredClone(data) });
-    }
-  }
-  globals(t, { window: new EventTarget(), document: Object.assign(new EventTarget(), { documentElement: fakeElement() }), Worker: StoreWorker });
+  globals(t, { window: new EventTarget(), document: Object.assign(new EventTarget(), { documentElement: fakeElement() }), Worker: workerOf(store) });
   t.mock.method(console, 'info', () => {}); // the menu logs each open's report
 
   // A project whose o.glif holds n's id, as an editor that copies a glyph leaves it.
@@ -71,4 +72,58 @@ test('a zip opened from the File menu puts what the open found in the status lin
   assert.match(told.filter(Boolean).join('|'), /^1 thing changed or left out on opening is now saved that way\. 1 file is kept as it was in originals\/[^|]*$/, 'the page is told once, whole');
   await el.querySelector('[data-act="save"]').onclick();
   assert.doesNotMatch(said[2], /saved that way/);
+});
+
+test('a saved project that the browser cannot read keeps the browser\'s own reason beside the download (#1093)', async (t) => {
+  const store = createProjectStore(createMemoryFS());
+  await store.save({ font: createSampleFont() });
+  // With no worker the store runs on the page, and its errors arrive as they are: a DOMException's message cannot be set.
+  const failed = /** @type {any[]} */ ([]), said = /** @type {string[]} */ ([]), el = fakeElement(), list = el.querySelector('[data-act="projects"]');
+  globals(t, { window: new EventTarget(), document: Object.assign(new EventTarget(), { documentElement: fakeElement() }), Worker: workerOf(store) });
+  const row = { dataset: { project: '' }, textContent: 'Stemma Test', onclick: async () => {} };
+  list.querySelectorAll = (/** @type {string} */ sel) => (sel === '[data-project]' ? [row] : []);
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const menu = mountFileControls({ session, el, onStatus: (m) => said.push(m), onFailed: (f) => failed.push(f) });
+  t.after(() => menu.dispose());
+  const settled = async () => { for (let i = 0; i < 50; i++) await new Promise((done) => setImmediate(done)); };
+  await settled();
+  row.dataset.project = 'some-project';
+  t.mock.method(session.tools, 'project', async () => { throw new DOMException('The file could not be read.', 'NotReadableError'); });
+  await row.onclick(); await settled();
+  const reason = 'The file could not be read. The Stemma menu now has Download Stemma Test, which hands over its files as they are';
+  assert.equal(said.at(-1), reason);
+  assert.deepEqual([failed[0].error.message, failed[0].error.name, failed[0].error.cause.name], [reason, 'NotReadableError', 'NotReadableError']);
+});
+
+test('a saved project that does not open can be downloaded as it is, and one that opens has no such row (#1093)', async (t) => {
+  const fs = createMemoryFS(), store = createProjectStore(fs);
+  const { projectId } = await store.save({ font: createSampleFont() });
+  const glif = (await fs.list()).find((/** @type {string} */ p) => p.endsWith('/glyphs/n.glif')) ?? '';
+  const damaged = new TextDecoder().decode(await fs.read(glif)).repeat(2);
+  await fs.write(glif, damaged);
+  globals(t, { window: new EventTarget(), document: Object.assign(new EventTarget(), { documentElement: fakeElement(), createElement: () => ({ click() { files.push(this); } }) }), Worker: workerOf(store) });
+  t.mock.method(console, 'info', () => {});
+  const files = /** @type {any[]} */ ([]), failed = /** @type {any[]} */ ([]), said = /** @type {string[]} */ ([]), blobs = /** @type {Blob[]} */ ([]);
+  t.mock.method(URL, 'createObjectURL', (/** @type {Blob} */ b) => { blobs.push(b); return 'blob:x'; });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const el = fakeElement(), list = el.querySelector('[data-act="projects"]');
+  // The rows are only text here, so make a button of each.
+  const rows = () => [...list.innerHTML.matchAll(/data-(project|download)="([^"]*)"[^>]*>([^<]*)</g)].map(([, kind, id, textContent]) => ({ dataset: { [kind]: id }, textContent }));
+  let made = /** @type {any[]} */ ([]);
+  list.querySelectorAll = (/** @type {string} */ sel) => { if (sel === '[data-project]') made = rows(); return made.filter((b) => sel.slice(6, -1) in b.dataset); };
+  const settled = async () => { for (let i = 0; i < 50; i++) await new Promise((done) => setImmediate(done)); };
+  const menu = mountFileControls({ session: createSession({ font: createSampleFont(), glyph: 'n' }), el, onStatus: (m) => said.push(m), onFailed: (f) => failed.push(f) });
+  t.after(() => menu.dispose());
+  await settled();
+  assert.deepEqual(made.map((b) => b.textContent), ['Stemma Test'], 'nothing to download before an open fails');
+  await made[0].onclick(); await settled();
+  assert.match(failed[0].error.message, /n\.glif: holds more than one glyph.*as it is\. The Stemma menu now has Download Stemma Test, which/);
+  assert.deepEqual(made.map((b) => b.textContent), ['Stemma Test', 'Download Stemma Test']);
+  await made[1].onclick(); await settled();
+  assert.equal(said.at(-1), 'Downloaded StemmaTest.stemma.zip');
+  const tree = await unzipTree(new Uint8Array(await blobs[0].arrayBuffer()));
+  assert.equal(new TextDecoder().decode([...tree].find(([p]) => p.endsWith('/glyphs/n.glif') && glif.endsWith(p))?.[1]), damaged, 'the file as it was');
+  await fs.write(glif, damaged.slice(0, damaged.length / 2));
+  await made[0].onclick(); await settled();
+  assert.deepEqual(made.map((b) => b.textContent), ['Stemma Test (open)'], 'it opens again, and the row goes');
 });
