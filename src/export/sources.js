@@ -262,11 +262,39 @@ export function fileStemOf(target) {
   return { stem };
 }
 
+/** The font with the masters that draw a glyph, as it varies between those alone; the font itself where all do, or the default master does not. @param {any} font @param {string} name */
+function withMastersOf(font, name) {
+  const masters = font.masters.filter((/** @type {any} */ m) => font.glyphs[name].layers?.[m.id]);
+  return masters.length === font.masters.length || !masters.includes(defaultMasterOf(font)) ? font : { ...font, masters };
+}
+
+/** A glyph at a place, blended between the masters that draw it; null where that cannot be. @param {any} font @param {string} name @param {Record<string, number>} location @param {any[]} axes @param {any} draw @returns {any} */
+export function blendedBetween(font, name, location, axes, draw) {
+  const some = withMastersOf(font, name);
+  return glyphAt(some, name, location, { axes, used: mastersAt(some, location, axes), draw }).layer ?? null;
+}
+
+/**
+ * The glyphs that a master has no drawing of, as they vary there between the masters that have one: a composite drawn out of its
+ * components has a place wherever one of those is drawn, and needs the others there too.
+ * @param {any} font @param {string} id the master @param {any[]} axes @returns {Record<string, any>}
+ */
+export function glyphsWithout(font, id, axes) {
+  const location = font.masters.find((/** @type {any} */ m) => m.id === id).location ?? {};
+  return Object.fromEntries(Object.entries(font.glyphs).flatMap(([name, g]) => {
+    if (!g.layers || g.layers[id]) return [];
+    const layer = blendedBetween(font, name, location, axes, (/** @type {any} */ l, /** @type {string} */ mid, /** @type {string} */ at) => drawn(font, l, at ?? mid, [], name));
+    return layer ? [[name, layer]] : [];
+  }));
+}
+
 /**
  * The layers, metrics, info and kerning of one target. Layers carry no
  * treatments (they are drawn in) and masterId 'export'.
+ * sparse: the place of an intermediate layer, as a source of a variable font and not an instance: the glyphs keep their own
+ * drawings, since the rules swap them in the font itself, and one that some masters lack is blended from those that have it.
  */
-export function resolveExportTarget(font, target, { tree = null, srcDir = '', axes = designAxes(font) } = {}) {
+export function resolveExportTarget(font, target, { tree = null, srcDir = '', axes = designAxes(font), sparse = false } = {}) {
   const problems = [];
   const def = defaultMasterOf(font);
   if (target.kind === 'master') {
@@ -284,8 +312,8 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
   const weights = used.map((u) => u.w);
   const layers = {}, skipped = [], hints = [];
   for (const name of Object.keys(font.glyphs)) {
-    const sources = [];
-    const r = glyphAt(font, name, target.location, { axes, used, draw: (l, mid, at) => { const d = drawn(font, l, at ?? mid, skipped, name); sources.push(d); return d; } });
+    const sources = [], some = sparse ? withMastersOf(font, name) : font;
+    const r = glyphAt(some, name, target.location, { axes, used: some === font ? used : mastersAt(some, target.location, axes), draw: (l, mid, at) => { const d = drawn(font, l, at ?? mid, skipped, name); sources.push(d); return d; } });
     if (r.problem) { problems.push({ glyph: name, problem: r.problem, ...(r.kind ? { kind: r.kind } : {}) }); continue; }
     const collapsed = collapsedContours(sources, r.layer, r.sources.map((x) => x.w), hints, name);
     if (collapsed.length) problems.push({ glyph: name, problem: collapsed.join('; '), collapse: true });
@@ -308,6 +336,7 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
   used.forEach(({ m }, i) => {
     for (const [k, v] of masterKerning(m, tree, srcDir)) kerning.set(k, (kerning.get(k) ?? 0) + weights[i] * v);
   });
+  if (sparse) return { layers, metrics, info, kerning, problems, skipped, hints };
   // Designspace rules swap glyphs at the instance's location, as fontmake's instantiator does.
   const swaps = ruleSwapsAt(readRules(font, axes).rules, target.location, new Set(Object.keys(layers)));
   const swapped = swaps.length ? swapRuleGlyphs(layers, kerning, swaps) : { layers, kerning, missing: [] };

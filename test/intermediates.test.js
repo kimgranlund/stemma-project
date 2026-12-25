@@ -1426,3 +1426,121 @@ test('the variable italic is the upright slanted at every weight, also a composi
     }
   }
 });
+
+/** Whether the italic is the upright slanted at each weight. @param {any} font @param {string[]} names @param {string} said */
+async function leans(font, names, said) {
+  const lean = Math.tan((10 * Math.PI) / 180), [upright, italic] = [await compileVariable(font), await compileVariable(font, { italic: true })].map((r) => /** @type {any} */ (r).font.bytes);
+  for (const wght of [300, 400, 500, 600, 700]) for (const name of names) {
+    const want = shaper(upright, { wght }).points(name), got = shaper(italic, { wght }).points(name);
+    assert.equal(got.length, want.length, `${said}: ${name} at ${wght}`);
+    want.forEach(([x, y], i) => assert.ok(Math.abs(got[i][0] - (x + y * lean)) <= 1.5 && Math.abs(got[i][1] - y) <= 1, `${said}: ${name} at ${wght}, point ${i} is at ${got[i]}, not ${[x + y * lean, y]}`));
+  }
+  return upright;
+}
+
+test('an intermediate layer is a source of the variable font and not an instance: the rules swap nothing in it, and a glyph some masters lack follows its base (#1066)', async () => {
+  // With a rule from n to o at 450, n at 500 has its own drawing, which the font then swaps.
+  const font = italicFont({ own: false }), plain = /** @type {any} */ (await compileVariable(italicFont({ own: false }))).font.bytes;
+  font.designspace.extra = ['<rules><rule name="r"><conditionset><condition name="Weight" minimum="450"/></conditionset><sub name="n" with="o"/></rule></rules>'];
+  const ruled = await leans(font, ['n', 'o', 'nn', 'ring', 'mix'], 'with a rule');
+  for (const wght of [300, 400, 500, 600, 700]) for (const name of ['n', 'o', 'nn', 'ring', 'mix']) assert.deepEqual(shaper(ruled, { wght }).points(name), shaper(plain, { wght }).points(name), `${name} at ${wght}`);
+  // A master between Light and Bold has no drawing of the composites: they vary between the other two, and n and o vary through all three.
+  for (const at of [400, 600]) for (const own of [true, false]) {
+    const some = italicFont({ own }), g = some.glyphs, mid = (/** @type {string} */ name, /** @type {number} */ dx) => ({ ...g[name].layers.Light, masterId: 'Mid', paths: g[name].layers.Light.paths.map((/** @type {any} */ p) => ({ ...p, points: p.points.map((/** @type {any} */ q) => ({ ...q, x: q.x + dx })) })) });
+    some.masters.splice(1, 0, { ...some.masters[0], id: 'Mid', name: 'Mid', location: { wght: at } });
+    g.n.layers.Mid = mid('n', 30);
+    g.o.layers.Mid = mid('o', 10);
+    await leans(some, ['n', 'o', 'nn', 'ring', 'mix'], `no composites in the master at ${at} (${own})`);
+    // One that the default master has no drawing of is left out as before.
+    const late = structuredClone(some);
+    late.glyphs.late = { ...structuredClone(g.nn), name: 'late', unicodes: [0x6c], intermediates: undefined, layers: { Mid: { ...g.nn.layers.Light, masterId: 'Mid' }, Bold: g.nn.layers.Bold } };
+    assert.ok(/** @type {any} */ (await compileVariable(late)).notes.some((/** @type {string} */ n) => /1 glyph is left out because the default master has no layer for it: late/.test(n)));
+    // Turned round, a composite is drawn out in the upright too, and has the place of its base there.
+    const turned = structuredClone(some);
+    for (const l of [...Object.values(turned.glyphs.nn.layers), ...Object.values(turned.glyphs.nn.intermediates ?? {})]) l.components[0].transform = [-1, 0, 0, 1, 400, 0];
+    const bytes = await leans(turned, ['nn'], 'turned round');
+    for (const wght of [300, 400, 500, 600, 700]) {
+      const n = shaper(bytes, { wght }).points('n').map(([x]) => x), first = shaper(bytes, { wght }).points('nn').slice(0, n.length).map(([x]) => 400 - x);
+      for (const end of [Math.min, Math.max]) assert.ok(Math.abs(end(...first) - end(...n)) <= 1.5, `turned at ${wght}: ${first}, not ${n}`);
+    }
+  }
+});
+
+test('the variable italic follows the layers of what a swapped drawing was made of, however deep, and those of every base it has in some master (#1066)', async () => {
+  const lean = Math.tan((10 * Math.PI) / 180), place = (/** @type {string} */ base, x = 0) => ({ id: 'c1', base, transform: [1, 0, 0, 1, x, 0] });
+  const made = (/** @type {any} */ font, /** @type {string} */ name, /** @type {number} */ code, /** @type {string[]} */ bases, x = 0) => { font.glyphs[name] = { name, unicodes: [code], layers: Object.fromEntries(['Light', 'Bold'].map((m, i) => [m, { ...makeLayer(name, m, 500, []), components: [place(bases[i % bases.length], x)] }])) }; };
+  // a places b, b places m and m places n, which has the intermediate layer. a changes places with n, and b with o: the drawing now under n still has the n it had.
+  const deep = (/** @type {string[][] | undefined} */ swaps) => { const font = italicFont({ own: false, swaps }); made(font, 'm', 0x6b, ['n'], 5); made(font, 'b', 0x62, ['m'], 7); made(font, 'a', 0x61, ['b'], 9); return font; };
+  for (const [swaps, pairs] of [[[['a', 'n'], ['b', 'o']], [['a', 'n'], ['n', 'a'], ['b', 'o']]], [[['b', 'o']], [['b', 'o'], ['o', 'b']]], [[['a', 'o'], ['m', 'n']], [['a', 'o'], ['m', 'n'], ['n', 'm']]]]) {
+    const [upright, italic] = [await compileVariable(deep(undefined)), await compileVariable(deep(swaps), { italic: true })].map((r) => /** @type {any} */ (r).font.bytes);
+    for (const wght of [300, 400, 500, 600, 700]) {
+      const at = (/** @type {any} */ bytes, /** @type {string} */ name) => shaper(bytes, { wght }).points(name);
+      for (const [name, was] of pairs) {
+        const want = at(upright, was), got = at(italic, name);
+        assert.equal(got.length, want.length);
+        want.forEach(([x, y], i) => assert.ok(Math.abs(got[i][0] - (x + y * lean)) <= 2, `${name}, drawn as ${was}, at ${wght} with ${swaps.join(' ')}: point ${i} is at ${got[i]}, not ${[x + y * lean, y]}`));
+      }
+      // o has the drawing of b, which places m, and m, in no swap, places what is under n by now.
+      if (swaps[0][0] === 'a' && swaps[1]?.[0] === 'b') at(italic, 'n').forEach(([x], i) => assert.ok(Math.abs(at(italic, 'o')[i][0] - x - 12) <= 2, `o at ${wght}`));
+    }
+  }
+  // A composite that places o in Light and n in Bold, which are alike enough to blend.
+  const mixed = italicFont({ own: false });
+  made(mixed, 'm', 0x6b, ['o', 'n']);
+  await leans(mixed, ['n', 'o', 'm'], 'other bases in Bold');
+  // A middle master that draws n alone: nn places n and o there, and o is blended as nn is. The same with a path of its own, and turned round.
+  for (const change of [() => {}, (/** @type {any} */ l) => { l.paths = structuredClone(mixed.glyphs.o.layers.Light.paths); }, (/** @type {any} */ l) => { l.components[0].transform = [-1, 0, 0, 1, 400, 0]; }]) {
+    const few = italicFont({ own: false });
+    few.masters.splice(1, 0, { ...few.masters[0], id: 'Mid', name: 'Mid', location: { wght: 600 } });
+    few.glyphs.n.layers.Mid = { ...structuredClone(few.glyphs.n.layers.Bold), masterId: 'Mid' };
+    Object.values(few.glyphs.nn.layers).forEach(change);
+    await leans(few, ['n', 'o', 'nn', 'ring', 'mix'], 'a master with n alone');
+    // o has the drawing of n, which Mid draws, and n that of o, which it does not.
+    few.settings.font.derivedStyles.Light.swaps = [['n', 'o']];
+    const [upright, italic] = [await compileVariable(few), await compileVariable(few, { italic: true })].map((r) => /** @type {any} */ (r).font.bytes);
+    for (const wght of [300, 400, 500, 600, 700]) for (const [name, was] of [['n', 'o'], ['o', 'n']]) shaper(upright, { wght }).points(was).forEach(([x, y], i) => assert.ok(Math.abs(shaper(italic, { wght }).points(name)[i][0] - (x + y * lean)) <= 1.5, `${name} at ${wght}, drawn as ${was}`));
+    // And ring placed in a master that has nn no more than o.
+    few.settings.font.derivedStyles.Light.swaps = undefined;
+    few.glyphs.ring.layers.Mid = { ...structuredClone(few.glyphs.ring.layers.Light), masterId: 'Mid' };
+    await leans(few, ['ring'], 'ring drawn where nn is not');
+  }
+  // A mark that sits live on an anchor follows the drawing the swap puts there, in a master that lacks the composite too.
+  const live = italicFont({ own: false, swaps: [['n', 'o']] });
+  live.masters.splice(1, 0, { ...live.masters[0], id: 'Mid', name: 'Mid', location: { wght: 500 } });
+  live.designspace.intermediates = [];
+  live.glyphs = { n: live.glyphs.n, o: live.glyphs.o };
+  live.glyphs.n.intermediates = undefined;
+  for (const [name, x] of /** @type {[string, number][]} */ ([['n', 100], ['o', 250]])) { const one = { ...live.glyphs[name].layers.Light, anchors: [{ id: 'a1', name: 'top', x, y: 500 }] }; live.glyphs[name].layers = Object.fromEntries(['Light', 'Mid', 'Bold'].map((m) => [m, { ...structuredClone(one), masterId: m }])); }
+  const dot = { ...structuredClone(live.glyphs.o.layers.Light), anchors: [{ id: 'a1', name: '_top', x: 30, y: 0 }] };
+  live.glyphs.dot = { name: 'dot', unicodes: [0x64], layers: Object.fromEntries(['Light', 'Mid', 'Bold'].map((m) => [m, { ...structuredClone(dot), masterId: m }])) };
+  live.glyphs.marked = { name: 'marked', unicodes: [0x6d], layers: Object.fromEntries(['Light', 'Bold'].map((m) => [m, { ...makeLayer('marked', m, 400, []), components: [{ id: 'c1', base: 'n', transform: [1, 0, 0, 1, 0, 0] }, { id: 'c2', base: 'dot', transform: [1, 0, 0, 1, 70, 500], bind: { mode: 'live', to: 'c1', anchor: 'top' } }] }])) };
+  // Nor does it matter which anchors Mid has, as a master or as an intermediate layer: marked is not drawn there.
+  for (const lacks of [[], ['n', 'o'], ['o'], ['n'], ['dot'], ['n', 'o', 'dot']]) for (const brace of [false, true]) {
+    const font = structuredClone(live), all = Object.values(font.glyphs);
+    for (const name of lacks) font.glyphs[name].layers.Mid.anchors = [];
+    if (brace) {
+      font.masters.splice(1, 1);
+      font.designspace.intermediates = [{ id: 'i1', name: '{500}', master: 'Light', location: { wght: 500 } }];
+      for (const g of all) if (g.layers.Mid) { g.intermediates = { i1: { ...g.layers.Mid, masterId: 'Light' } }; delete g.layers.Mid; }
+    }
+    const marked = /** @type {any} */ (await compileVariable(font, { italic: true })).font.bytes, first = shaper(marked, { wght: 300 }).points('marked');
+    assert.ok(Math.abs(first[5][0] - (20 + 220 + 500 * lean)) <= 1.5, `the dot sits on the anchor of o: ${first}`);
+    for (const wght of [400, 500, 600, 700]) assert.deepEqual(shaper(marked, { wght }).points('marked'), first, `marked at ${wght}, no anchors in ${lacks}, ${brace}`);
+  }
+  // An intermediate layer of marked itself counts in the blend: at 600, which Mid draws without anchors, all of it is halfway from 500 to 700.
+  const own = structuredClone(live);
+  own.masters[1].location = { wght: 600 };
+  for (const name of ['n', 'o']) own.glyphs[name].layers.Mid.anchors = [];
+  own.designspace.intermediates = [{ id: 'i1', name: '{500}', master: 'Light', location: { wght: 500 } }];
+  own.glyphs.marked.intermediates = { i1: structuredClone(own.glyphs.marked.layers.Light) };
+  for (const c of own.glyphs.marked.intermediates.i1.components) c.transform[4] += 60;
+  const bytes = /** @type {any} */ (await compileVariable(own, { italic: true })).font.bytes, [at5, at6, at7] = [500, 600, 700].map((wght) => shaper(bytes, { wght }).points('marked').map(([x]) => x));
+  assert.ok(at5[0] - at7[0] > 50);
+  at6.forEach((x, i) => assert.ok(Math.abs(x - (at5[i] + at7[i]) / 2) <= 1.5, `point ${i} at 600: ${x}, between ${at5[i]} and ${at7[i]}`));
+  // Two layers past the end of the axis have one place there.
+  const past = italicFont({ own: false });
+  past.masters[1].location = { wght: 600 };
+  past.designspace.intermediates = [{ id: 'i1', name: '{800}', master: 'Bold', location: { wght: 800 } }, { id: 'i2', name: '{900}', master: 'Bold', location: { wght: 900 } }];
+  past.glyphs.o.intermediates = { i2: { ...structuredClone(past.glyphs.o.layers.Bold) } };
+  assert.ok(await compileVariable(past, { italic: true }));
+});
