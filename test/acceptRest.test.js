@@ -60,6 +60,8 @@ test('one whose step no longer runs is left out as well, with all of its steps',
     // One the person leaves out themselves is not said to be.
     const part = await accept(steps, [drop('o'), rename('n', 'en')], opens, { exceptGlyphs: ['o'] });
     assert.deepEqual([part.r.accepted, part.r.stale], [['en'], []], `${opens} ${part.r.message}`);
+    const failing = await accept(steps, [{ op: 'deletePath', args: { path }, glyph: 'o' }, rename('n', 'en')], opens, { exceptGlyphs: ['o'] });
+    assert.deepEqual([failing.r.accepted, failing.r.stale], [['en'], []], `${opens} ${failing.r.message}`);
     // One undo step takes it back.
     s.tools.history('undo');
     assert.notEqual(w('en'), 640);

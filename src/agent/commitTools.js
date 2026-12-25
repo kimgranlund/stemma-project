@@ -681,7 +681,7 @@ export function commitTools(shared) {
         // The font changed while the proposal was open: run the whole edit again on it,
         // with the glyphs it names followed to their current names.
         try {
-          const { steps, relied, left } = followSteps(cannot.size ? { ...p, steps: p.steps.filter((/** @type {any} */ st) => !cannot.has(st.glyph ?? p.defaultGlyph)) } : p, s.font, renamedSince, gone, wanted);
+          const { steps, relied, left } = followSteps(p.hasFontOps ? p : { ...p, steps: p.steps.filter((/** @type {any} */ st) => { const on = st.glyph ?? p.defaultGlyph; return wanted(on) && !cannot.has(on); }) }, s.font, renamedSince, gone, wanted);
           const r = runAgain({ steps });
           said = [...r.warnings, ...hatchWarnings(r, steps, r.font.glyphs, p.defaultGlyph)];
           // A pair takes the names the edit gives its glyphs, stays under a name drawn over, and goes with either of its glyphs.
