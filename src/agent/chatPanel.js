@@ -6,6 +6,7 @@
 import { createChat, httpTransport } from './chat.js';
 import { createChatSettings, mountPickers, modelLabel, effortLabel } from './chatSettings.js';
 import { runCommand, commandEcho } from './cli.js';
+import { referencePhrase } from './chatReferences.js';
 import { isCommand } from '../tools/commands.js';
 import { renderInto } from './markdown.js';
 import { imageInfo } from './images.js';
@@ -47,9 +48,9 @@ export function traceSummary(c) {
  * (src/ui/chatImages.js fills it), and each one sent is kept on the shelf so a save writes it.
  */
 /**
- * @param {{ session: any, root: HTMLElement, statusUrl?: string, fetchImpl?: typeof fetch, transport?: any, status?: any, storage?: Storage | null, onSubmit?: (text: string) => void, diagnostics?: any, images?: any }} options
+ * @param {{ session: any, root: HTMLElement, statusUrl?: string, fetchImpl?: typeof fetch, transport?: any, status?: any, storage?: Storage | null, onSubmit?: (text: string) => void, diagnostics?: any, images?: any, references?: { show: (phrase:string) => void, close: () => void } }} options
  */
-export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl = globalThis.fetch, transport, status, storage, onSubmit = () => {}, diagnostics = null, images = null }) {
+export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl = globalThis.fetch, transport, status, storage, onSubmit = () => {}, diagnostics = null, images = null, references = null }) {
   const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
   const { signal } = ac;
   const log = /** @type {HTMLElement} */ (root.querySelector('[data-chat-log]'));
@@ -347,6 +348,17 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   async function submit(delivered = null, { quiet = false, typed = false, starter = false } = {}) {
     const text = delivered ?? input.value.trim();
     if ((!text && !images?.draft.size) || chat.busy) return;
+    // Keep reference requests out of diagnostics, chat history and model traffic. A queued image
+    // belongs to a normal model turn unless the person explicitly asks for the local command.
+    const phrase = references && !quiet && (starter || !images?.draft.size || /^\/references\b/i.test(text)) && referencePhrase(text);
+    if (phrase) {
+      if (!delivered) input.value = '';
+      onSubmit('/references');
+      line('user', text);
+      references.show(phrase);
+      return;
+    }
+    references?.close();
     // A message tagged /$q1 (or /q1) is about that question: its thread goes with it as context.
     const tag = text.match(/^\/\$?(q\d+)\b\s*/i);
     const thread = tag ? session.questionContext?.(`$${tag[1].toLowerCase()}`) ?? null : null;
@@ -436,6 +448,11 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   const inspect = /** @type {HTMLButtonElement | null} */ (start?.querySelector('[data-start="inspect"]'));
   const overview = /** @type {HTMLButtonElement | null} */ (start?.querySelector('[data-start="status"]'));
   start?.addEventListener('click', (event) => {
+    if (references && !chat.busy && /** @type {Element} */ (event.target).closest('[data-references]')) {
+      const example = 'Find a 2 with a ball terminal curling inward.';
+      submit(example, { starter: true });
+      return;
+    }
     const button = /** @type {Element} */ (event.target).closest('button[data-start]');
     const command = button?.getAttribute('data-start');
     if (!command || !isCommand(command) || chat.busy) return;

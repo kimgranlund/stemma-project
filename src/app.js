@@ -8,6 +8,7 @@ import { runCommand, findLine, commandEcho } from './agent/cli.js';
 import { registerWebMcp } from './doors/webmcp.js';
 import { createModelTools } from './tools/modelTools.js';
 import { registry } from './kernel/index.js';
+import { mountReferenceComparison } from './ui/referenceComparison.js';
 import { mountChat } from './agent/chatPanel.js';
 import { createImageDraft, createImageShelf } from './agent/images.js';
 import { mountChatImages } from './ui/chatImages.js';
@@ -744,7 +745,8 @@ requestAnimationFrame(() => fitAll());
 
 // Expose the agent tools for the console and for tests: stemma.tools.find(...), stemma.run('find ...').
 const chatOptions = await previewChat();
-const chat = mountChat({ session, root: $('chat'), onSubmit: () => decisions.userSent(), diagnostics, images: chatImages, ...chatOptions });
+const references = mountReferenceComparison({ session, layout, wrap: $('canvas-wrap'), root: $('chat') });
+const chat = mountChat({ session, references, root: $('chat'), onSubmit: () => decisions.userSent(), diagnostics, images: chatImages, ...chatOptions });
 mountChatImages({
   session, draft: chatImages.draft, row: $('chat').querySelector('[data-chat-images]'), input: $('chat').querySelector('textarea'),
   form: $('chat').querySelector('form'), pick: $('chat').querySelector('[data-chat-image]'),

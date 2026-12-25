@@ -27,6 +27,7 @@
     "acceptWarnings.js",
     "chat.js",
     "chatPanel.js",
+    "chatReferences.js",
     "cli.js",
     "designspacePreview.js",
     "glyphThumbs.js",

@@ -1,0 +1,273 @@
+// Chat owns the reference cards. The canvas borrows one card at a time, without changing the font or view.
+import { createReferenceReader } from '../agent/chatReferences.js';
+
+const example = 'Try “Find a 2 with a ball terminal curling inward” or “Find a 3 with an inline”.';
+const letters = 'ABCDEFGHI';
+// Visual notes keyed only to the bundled default instances. The circles are editorial callouts.
+/** @type {Map<string,[string,string,number,number]>} */
+const twos = new Map([
+  ['F054', ['Round return', 'A broad curve turns into a round ball with a pointed notch at the join.', .07, .308]],
+  ['F023', ['Fine neck', 'The arch thins to a hairline before curling around the ball.', .082, .248]],
+  ['F001', ['Flat cut', 'The heavy return ends in a short, flat shelf inside the curl.', .218, .173]],
+]);
+
+/** @param {any} item */
+function describe(item) {
+  const note = item.path && item.digit === '2' && twos.get(item.id);
+  const traits = item.witnesses.map((/** @type {any} */ w) => (w.state === 'absent' ? 'without ' : '') +
+    w.actual.split(':').pop().replaceAll('-', ' ')).join(', ');
+  const region = item.part?.id.replaceAll('-', ' ');
+  return { label: note?.[0] || region || 'Reviewed', note: note?.[1] || [region, traits].filter(Boolean).join(' · ') || item.family + ' · ' + item.digit,
+    title: item.family + (item.style && item.style !== 'Regular' && item.style !== item.id ? ' ' + item.style : ''),
+    join: note && [note[2], note[3]], traits };
+}
+
+/** A detail is a second view of the same specimen. Only the bundled artwork has font coordinates.
+ * @param {any} item @param {boolean} [detail] */
+function specimen(item, detail = false) {
+  if (!item.path) {
+    if (!item.image) return document.createTextNode('No preview');
+    const canvas = document.createElement('canvas');
+    const { width, height, rgba } = item.image;
+    canvas.width = width;
+    canvas.height = height;
+    canvas.setAttribute('aria-label', item.family + ' ' + item.digit);
+    canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba), width, height), 0, 0);
+    return canvas;
+  }
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  const [x, y, r, t] = item.box, h = t - y;
+  const { join } = describe(item);
+  let view = [x, -t, r - x, h];
+  if (detail && item.part) {
+    const [l, b, right, top] = item.part.box;
+    view = [l - h * .035, -top - h * .035, right - l + h * .07, top - b + h * .07];
+  }
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', item.family + ' ' + item.digit);
+  svg.setAttribute('viewBox', view.join(' '));
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('fill', 'currentColor');
+  path.setAttribute('transform', 'scale(1 -1)');
+  path.setAttribute('d', item.path);
+  svg.append(path);
+  if (detail && join) {
+    const ring = document.createElementNS(ns, 'circle');
+    ring.setAttribute('cx', String(x + h * join[0]));
+    ring.setAttribute('cy', String(-t + h * join[1]));
+    ring.setAttribute('r', String(h * .059));
+    ring.setAttribute('vector-effect','non-scaling-stroke');
+    ring.classList.add('study-mark');
+    svg.append(ring);
+  }
+  return svg;
+}
+
+/** @param {{session:any,layout:any,wrap:HTMLElement,root:HTMLElement}} options */
+export function mountReferenceComparison({ session, layout, wrap, root }) {
+  const ac = new AbortController(), { signal } = ac;
+  const read = createReferenceReader(session);
+  const input = root.querySelector('textarea');
+  const log = /** @type {HTMLElement} */ (root.querySelector('[data-chat-log]'));
+  const board = document.createElement('section');
+  board.className = 'study-board';
+  board.hidden = true;
+  board.setAttribute('aria-label','Read-only numeral comparison');
+  board.innerHTML = `<header><span class="study-kicker"></span><button data-return>Back to editor</button></header>
+    <div class="study-tools"><div role="group" aria-label="Comparison view"><button data-mode="all">Compare</button><button data-mode="detail">Detail</button><button data-mode="solo">Isolate</button></div></div>
+    <div class="study-sheet"></div>
+    <div class="study-foot"><span data-caption></span><label class="study-joins"><input type="checkbox" checked> Show joins</label><button data-chat>View in Chat</button></div>`;
+  wrap.append(board);
+  const sheet = board.querySelector('.study-sheet');
+  const cards = new WeakMap();
+  let active = null, mode = 'all', generation = 0;
+  let scope = session.numerals.cursorScope, font = session.font, rev = font.rev;
+
+  function close() {
+    generation++;
+    if (board.contains(document.activeElement)) input.focus();
+    board.hidden = true;
+    wrap.classList.remove('studying');
+    sheet.replaceChildren();
+    active = null;
+  }
+  function invalidate() {
+    close();
+    for (const card of log.querySelectorAll('.study-chat')) {
+      cards.delete(card);
+      card.className = 'msg muted';
+      card.textContent = 'References changed. Repeat the search to compare again.';
+    }
+    scope = session.numerals.cursorScope;
+    font = session.font;
+    rev = font.rev;
+  }
+  function current() {
+    if (signal.aborted) return false;
+    try {
+      if (session.font === font && rev === font.rev) { session.numerals.assertCursor(scope); return true; }
+    } catch { /* A revoked host approval also invalidates already displayed specimens. */ }
+    invalidate();
+    return false;
+  }
+  signal.addEventListener('abort', session.subscribe(() => {
+    if (session.font !== font || rev !== font.rev || session.numerals.cursorScope !== scope) invalidate();
+  }), { once: true });
+  window.addEventListener('storage', e => {
+    if (!e.key || e.key.startsWith('stemma.collection.')) invalidate();
+  }, { signal });
+
+  /** @param {any} row */
+  function highlight(row) {
+    for (const b of row.card.querySelectorAll('[data-pick]')) b.setAttribute('aria-pressed', String(Number(b.dataset.pick) === row.index));
+    row.card.querySelector('[data-note]').textContent = describe(row.items[row.index]).note;
+  }
+  /** @param {any} row */
+  function open(row) {
+    if (!current() || !row.card.isConnected) return;
+    active = row;
+    highlight(row);
+    if (layout.state.narrow) layout.setAgentOpen(false);
+    board.hidden = false;
+    wrap.classList.add('studying');
+    board.dataset.mode = mode;
+    board.querySelector('.study-kicker').textContent = 'References / ' + row.items[row.index].digit;
+    const detail = row.items.every((/** @type {any} */ i) => i.path && i.part && i.part.id !== 'body');
+    for (const b of board.querySelectorAll('button[data-mode]')) {
+      const key = b.getAttribute('data-mode');
+      b.toggleAttribute('hidden', key === 'detail' && !detail);
+      b.setAttribute('aria-pressed', String(key === mode));
+    }
+    board.querySelector('.study-joins').toggleAttribute('hidden', mode !== 'detail' || !row.items.some((/** @type {any} */ i) => describe(i).join));
+    board.querySelector('[data-caption]').textContent = mode === 'solo' ? describe(row.items[row.index]).note :
+      mode === 'detail' ? 'Reviewed areas · enlarged' : row.local ? 'Equal ink height · reference only' : 'Project references';
+    sheet.replaceChildren();
+    row.items.forEach((/** @type {any} */ item, /** @type {number} */ i) => {
+      if (mode === 'solo' && i !== row.index) return;
+      const { title, label } = describe(item);
+      const b = document.createElement('button');
+      b.className = 'study-column';
+      b.dataset.pick = String(i);
+      b.setAttribute('aria-pressed', String(i === row.index));
+      b.innerHTML = '<span class="study-label"><b></b></span><span class="study-ink"></span><span class="study-legend"></span>';
+      b.querySelector('b').textContent = letters[i];
+      b.querySelector('.study-label').append(title);
+      b.querySelector('.study-ink').append(specimen(item, mode === 'detail'));
+      b.querySelector('.study-legend').textContent = label;
+      sheet.append(b);
+    });
+  }
+
+  /** @param {string} phrase @param {string|null} [cursor] */
+  async function show(phrase, cursor = null) {
+    close();
+    const ticket = generation;
+    const card = document.createElement('section');
+    card.className = 'study-chat';
+    card.textContent = 'Finding references…';
+    log.append(card);
+    log.scrollTop = log.scrollHeight;
+    try {
+      if (phrase === 'help') { card.textContent = example; return; }
+      const answer = await read(phrase, cursor);
+      if (!current() || !card.isConnected || !card.classList.contains('study-chat')) return;
+      const { items } = answer;
+      if (!items.length) {
+        card.textContent = answer.question || answer.definition?.definition ||
+          (answer.unsupported ? example : 'No confirmed matches in ' + (answer.local ? 'the built-in set (2, 3 and 5).' : 'this collection.'));
+        return;
+      }
+      const row = { card, items, index: 0, local: answer.local, cursor: answer.cursor, phrase };
+      cards.set(card, row);
+      card.innerHTML = `<div class="study-kicker"></div><div class="study-strip"></div><div class="study-list"></div>
+        <p data-note></p><div class="study-actions"><button data-compare>Compare</button><button data-draft>Draft variation</button><button data-more>More</button></div>
+        <details><summary>Sources</summary></details>`;
+      card.querySelector('.study-kicker').textContent = answer.local ? 'Built-in references' : 'Project references';
+      if (!answer.cursor && answer.omitted) {
+        const limited = document.createElement('p');
+        limited.textContent = 'More examples exist. Specify a detail to narrow the search.';
+        card.append(limited);
+      }
+      card.querySelector('[data-more]').toggleAttribute('hidden', !answer.cursor);
+      card.querySelector('[data-draft]').toggleAttribute('hidden', !answer.local || !items.some(i => i.witnesses.length));
+      const visual = items.some(item => item.path || item.image);
+      card.querySelector('[data-compare]').toggleAttribute('hidden', !visual);
+      for (const [i,item] of items.entries()) {
+        const { title, label } = describe(item);
+        const thumb = document.createElement('button'), entry = document.createElement('button');
+        thumb.dataset.pick = entry.dataset.pick = String(i);
+        thumb.setAttribute('aria-label', 'Inspect ' + title);
+        thumb.append(specimen(item));
+        const letter = document.createElement('span');
+        letter.textContent = letters[i];
+        thumb.append(letter);
+        entry.innerHTML = '<b></b><span></span><small></small>';
+        entry.querySelector('b').textContent = letters[i];
+        entry.querySelector('span').textContent = title;
+        entry.querySelector('small').textContent = label;
+        card.querySelector('.study-strip').append(thumb);
+        card.querySelector('.study-list').append(entry);
+        const source = document.createElement('p');
+        source.textContent = [title, item.id, item.release, item.occurrence].join(' · ');
+        card.querySelector('details').append(source);
+      }
+      highlight(row);
+      if (ticket === generation && visual) { mode = 'all'; open(row); }
+    } catch (error) {
+      if (current() && card.classList.contains('study-chat')) card.textContent = 'Could not read the approved references. Check the collection and try again.';
+    } finally {
+      if (!signal.aborted) log.scrollTop = log.scrollHeight;
+    }
+  }
+
+  /** @param {MouseEvent} e */
+  function handle(e) {
+    const b = e.target instanceof Element && e.target.closest('button');
+    if (!b || !current()) return;
+    const row = board.contains(b) ? active : cards.get(b.closest('.study-chat'));
+    if (!row) return;
+    const d = b.dataset;
+    if ('return' in d) close();
+    if ('chat' in d) { layout.selectTab('chat'); row.card.querySelector('[aria-pressed=true]').focus(); }
+    if ('pick' in d) {
+      row.index = Number(d.pick);
+      if (active !== row) mode = 'all';
+      if (!row.items[row.index].image && !row.items[row.index].path) { highlight(row); close(); return; }
+      open(row);
+      /** @type {HTMLButtonElement} */ (sheet.querySelector('[aria-pressed=true]'))?.focus({preventScroll:true});
+    }
+    if ('mode' in d) { mode = d.mode; open(row); }
+    if ('compare' in d) { mode = 'all'; open(row); }
+    if ('more' in d && row.cursor) { b.disabled = true; void show(row.phrase, row.cursor); }
+    if ('draft' in d && row.local) {
+      const item = row.items[row.index], { traits, note } = describe(item);
+      const text = 'Propose an original ' + item.digit + (traits ? ' using ' + traits : ' with a different construction') + '. ' +
+        (twos.has(item.id) && item.digit === '2' ? note + ' ' : '') + 'Keep the advance width and show me the proposal before applying it.';
+      if (!input.value.includes(text)) input.value = [input.value, text].filter(Boolean).join('\n');
+      input.dispatchEvent(new Event('input', { bubbles:true }));
+      input.focus();
+    }
+  }
+  board.addEventListener('click', handle, { signal });
+  log.addEventListener('click', handle, { signal });
+  document.addEventListener('pointerdown', e => {
+    if (active && e.target instanceof Element && e.target.closest('#scenes,#split-toggle,.rail,.app-menu')) close();
+  }, { signal, capture:true });
+  window.addEventListener('keydown', e => {
+    if (!active || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || !(e.target instanceof Element)) return;
+    if (e.target.closest('dialog,.bar,.left-pane,.menu')) return;
+    if (e.key === 'Escape' && (!layout.state.narrow || !e.target.closest('.right-pane'))) {
+      e.preventDefault(); e.stopImmediatePropagation(); close(); return;
+    }
+    if (e.target.closest('.right-pane')) return;
+    if (['ArrowRight','ArrowLeft'].includes(e.key)) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const n = active.items.length;
+      active.index = (active.index + (e.key === 'ArrowRight' ? 1 : n - 1)) % n;
+      open(active);
+      /** @type {HTMLButtonElement} */ (sheet.querySelector('[aria-pressed=true]'))?.focus({preventScroll:true});
+    } else if (e.key.length === 1 || ['Delete','Backspace','ArrowUp','ArrowDown'].includes(e.key)) e.stopImmediatePropagation();
+  }, { signal, capture:true });
+  return { show, close, dispose() { ac.abort(); close(); board.remove(); } };
+}
