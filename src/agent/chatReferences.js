@@ -1,4 +1,5 @@
 // Read-only reference requests in Chat. The editor's own examples never become project pins.
+import { digestOf } from '../core/digest.js';
 import { interpretPhrase } from './interpretLookup.js';
 import { lookupTools } from './lookupTools.js';
 import { createNumeralRegistry } from './numeralRegistry.js';
@@ -7,6 +8,7 @@ import { collectionProvider } from './collectionApprovals.js';
 /** Keep ordinary selection, drawing and editing requests on the normal chat path.
  * @param {string} text */
 export function referencePhrase(text) {
+  text = text.trim().replace(/\s+/g,' ').replace(/,? please[.!?]?$/i,'');
   const explicit = /^\/references\b/i.test(text);
   let phrase = text.replace(/^\/references\b\s*/i, '').trim();
   if (!phrase) return explicit ? 'help' : null;
@@ -31,12 +33,26 @@ export function referencePhrase(text) {
 /** @param {any} session */
 async function builtIn(session) {
   const { default: data } = await import('./numeralSamples.json', { with: { type: 'json' } });
+  const { default: artwork } = await import('../vendor/numerals/specimens.json', { with: { type: 'json' } });
+  const grant = data.vectorGrant;
+  if (!grant.display || !grant.redistribute || grant.collection !== data.pin.digest ||
+      grant.digest !== await digestOf(new TextEncoder().encode(JSON.stringify(artwork)))) {
+    throw new Error('Unapproved numeral specimens');
+  }
   const numerals = createNumeralRegistry({}, () => {});
-  const files = new Map(data.slots.map(([name, text]) => [name, new TextEncoder().encode(text)]));
+  const files = new Map();
+  for (const [name, text] of data.slots) {
+    if (!name.endsWith('.rgba')) { files.set(name, new TextEncoder().encode(text)); continue; }
+    // Only the alpha channel varies. Restore the exact pinned RGBA before registry validation.
+    const alpha = atob(text);
+    const rgba = new Uint8Array(alpha.length * 4);
+    for (let i = 0; i < alpha.length; i++) rgba[4*i+3] = alpha.charCodeAt(i);
+    files.set(name, rgba);
+  }
   numerals.connect({ readCollection: () => files }, collectionProvider(() => data.approval));
   await numerals.restore([data.pin]);
   const tools = lookupTools({ s: session.state, api: { numerals } });
-  return { tools, graphics: /** @type {Record<string,{style:string,path:string}>} */ (data.graphics) };
+  return { tools, numerals, artwork };
 }
 
 /** @param {any} session */
@@ -57,12 +73,14 @@ export function createReferenceReader(session) {
       const snapshot = answer.snapshot;
       const pin = snapshot?.collection ?? answer.pin;
       const row = await lookup({ action: 'inspect', pin, ...(snapshot ? { snapshot } : {}), occurrenceId: hit.occurrenceId });
-      const graphic = local ? source.graphics[row.occurrenceId] : null;
-      const image = local ? null : session.numerals.preview(pin, row.occurrenceId);
+      const credit = local ? source.artwork.credits[row.sourceId] : null;
+      const image = source.numerals.preview(pin, row.occurrenceId);
+      const graphic = local && image ? source.artwork.graphics[row.occurrenceId] : null;
+      if (local && graphic?.sourceId !== row.sourceId) throw new Error('Missing approved specimen');
       const part = row.parts.find((/** @type {any} */ p) => hit.witnesses.some((/** @type {any} */ w) => w.partId === p.id));
       items.push({ digit: hit.digit ?? hit.subject.value, family: row.instance.familyId, id: row.sourceId, release: row.release,
-        occurrence: row.occurrenceId, style: graphic?.style ?? row.instance.styleId, box: row.locator.box,
-        path: graphic?.path, image, part, witnesses: hit.witnesses });
+        occurrence: row.occurrenceId, style: credit?.style ?? row.instance.styleId, box: row.locator.box,
+        credit, path: graphic?.path, image, part, witnesses: hit.witnesses });
     }
     return { items, local, cursor: answer.cursor, omitted: answer.omitted, question: answer.question, definition: answer.definition,
       unsupported: !groups, unresolved: answer.unresolved, missing: answer.missing };

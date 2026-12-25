@@ -325,7 +325,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       line('attached', `${text.trim()} The agent hears this with your next message to it.`);
       return;
     }
-    if (!chat.busy) { submit(text.trim(), { typed }); return; }
+    if (!chat.busy || (references && referencePhrase(text.trim()))) { submit(text.trim(), { typed }); return; }
     waiting.push({ text: text.trim(), typed });
     waitingLine ??= line('attached waiting', '');
     waitingLine.textContent = waitingText();
@@ -355,17 +355,18 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
    */
   async function submit(delivered = null, { quiet = false, typed = false, starter = false } = {}) {
     const text = delivered ?? input.value.trim();
-    if ((!text && !images?.draft.size) || chat.busy) return;
+    if (!text && !images?.draft.size) return;
     // Keep reference requests out of diagnostics, chat history and model traffic. A queued image
     // belongs to a normal model turn unless the person explicitly asks for the local command.
-    const phrase = references && !quiet && (starter || !images?.draft.size || /^\/references\b/i.test(text)) && referencePhrase(text);
+    const phrase = references && (delivered !== null || starter || !images?.draft.size || /^\/references\b/i.test(text)) && referencePhrase(text);
     if (phrase) {
       if (!delivered) input.value = '';
-      onSubmit('/references');
+      if (!chat.busy && !quiet) onSubmit('/references');
       line('user', text);
       references.show(phrase);
       return;
     }
+    if (chat.busy) return;
     references?.close();
     // A message tagged /$q1 (or /q1) is about that question: its thread goes with it as context.
     const tag = text.match(/^\/\$?(q\d+)\b\s*/i);

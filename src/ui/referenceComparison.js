@@ -17,7 +17,7 @@ function describe(item) {
   const traits = item.witnesses.map((/** @type {any} */ w) => (w.state === 'absent' ? 'without ' : '') +
     w.actual.split(':').pop().replaceAll('-', ' ')).join(', ');
   const region = item.part?.id.replaceAll('-', ' ');
-  return { label: note?.[0] || region || 'Reviewed', note: note?.[1] || [region, traits].filter(Boolean).join(' · ') || item.family + ' · ' + item.digit,
+  return { label: note?.[0] || region || 'Example', note: note?.[1] || [region, traits].filter(Boolean).join(' · ') || item.family + ' · ' + item.digit,
     title: item.family + (item.style && item.style !== 'Regular' && item.style !== item.id ? ' ' + item.style : ''),
     join: note && [note[2], note[3]], traits };
 }
@@ -65,7 +65,8 @@ function specimen(item, detail = false) {
 }
 
 /** @param {{session:any,layout:any,wrap:HTMLElement,root:HTMLElement}} options */
-export function mountReferenceComparison({ session, layout, wrap, root }) {
+export function mountReferenceComparison(options) {
+  const { session, wrap, root } = options;
   const ac = new AbortController(), { signal } = ac;
   const read = createReferenceReader(session);
   const input = root.querySelector('textarea');
@@ -75,9 +76,9 @@ export function mountReferenceComparison({ session, layout, wrap, root }) {
   board.hidden = true;
   board.setAttribute('aria-label','Read-only numeral comparison');
   board.innerHTML = `<header><span class="ref-compare-kicker"></span><button data-return>Back to editor</button></header>
-    <div class="ref-compare-tools"><div role="group" aria-label="Comparison view"><button data-mode="all">Compare</button><button data-mode="detail">Detail</button><button data-mode="solo">Isolate</button></div></div>
+    <div class="ref-compare-tools"><ui-segmented class="segmented" role="group" aria-label="Comparison view"><button data-mode="all">Compare</button><button data-mode="detail">Detail</button><button data-mode="solo">Isolate</button></ui-segmented></div>
     <div class="ref-compare-sheet"></div>
-    <div class="ref-compare-foot"><span data-caption></span><label class="ref-compare-joins"><input type="checkbox" checked> Show joins</label><button data-chat>View in Chat</button></div>`;
+    <div class="ref-compare-foot"><span data-caption></span><label class="ref-compare-joins"><input type="checkbox" checked> Show suggested joins</label><button data-chat>View in Chat</button></div>`;
   wrap.append(board);
   const sheet = board.querySelector('.ref-compare-sheet');
   const cards = new WeakMap();
@@ -86,9 +87,13 @@ export function mountReferenceComparison({ session, layout, wrap, root }) {
 
   function close() {
     generation++;
-    if (board.contains(document.activeElement)) input.focus();
+    const restore = board.contains(document.activeElement) || (active && document.activeElement === document.body);
     board.hidden = true;
     wrap.classList.remove('studying');
+    if (restore) {
+      wrap.tabIndex = -1;
+      wrap.focus({ preventScroll: true });
+    }
     sheet.replaceChildren();
     active = null;
   }
@@ -106,13 +111,21 @@ export function mountReferenceComparison({ session, layout, wrap, root }) {
   function current() {
     if (signal.aborted) return false;
     try {
-      if (session.font === font && rev === font.rev) { session.numerals.assertCursor(scope); return true; }
+      if (session.numerals.cursorScope === scope) {
+        session.numerals.assertCursor(scope);
+        if (session.font !== font || rev !== font.rev) {
+          font = session.font;
+          rev = font.rev;
+          for (const more of log.querySelectorAll('[data-more]')) more.setAttribute('disabled','');
+        }
+        return true;
+      }
     } catch { /* A revoked host approval also invalidates already displayed specimens. */ }
     invalidate();
     return false;
   }
   signal.addEventListener('abort', session.subscribe(() => {
-    if (session.font !== font || rev !== font.rev || session.numerals.cursorScope !== scope) invalidate();
+    current();
   }), { once: true });
   window.addEventListener('storage', e => {
     if (!e.key || e.key.startsWith('stemma.collection.')) invalidate();
@@ -126,9 +139,10 @@ export function mountReferenceComparison({ session, layout, wrap, root }) {
   /** @param {any} row */
   function open(row) {
     if (!current() || !row.card.isConnected) return;
+    const opening = !active;
     active = row;
     highlight(row);
-    if (layout.state.narrow) layout.setAgentOpen(false);
+    if (options.layout.state.narrow) options.layout.setAgentOpen(false);
     board.hidden = false;
     wrap.classList.add('studying');
     board.dataset.mode = mode;
@@ -136,12 +150,13 @@ export function mountReferenceComparison({ session, layout, wrap, root }) {
     const detail = row.items.every((/** @type {any} */ i) => i.path && i.part && i.part.id !== 'body');
     for (const b of board.querySelectorAll('button[data-mode]')) {
       const key = b.getAttribute('data-mode');
+      b.toggleAttribute('disabled', key === 'detail' && !detail);
       b.toggleAttribute('hidden', key === 'detail' && !detail);
       b.setAttribute('aria-pressed', String(key === mode));
     }
     board.querySelector('.ref-compare-joins').toggleAttribute('hidden', mode !== 'detail' || !row.items.some((/** @type {any} */ i) => describe(i).join));
     board.querySelector('[data-caption]').textContent = mode === 'solo' ? describe(row.items[row.index]).note :
-      mode === 'detail' ? 'Reviewed areas · enlarged' : row.local ? 'Equal ink height · reference only' : 'Project references';
+      mode === 'detail' ? 'Detail region · enlarged' : row.local ? 'Reference only · fit to column' : 'Project references';
     sheet.replaceChildren();
     row.items.forEach((/** @type {any} */ item, /** @type {number} */ i) => {
       if (mode === 'solo' && i !== row.index) return;
@@ -157,12 +172,13 @@ export function mountReferenceComparison({ session, layout, wrap, root }) {
       b.querySelector('.ref-compare-legend').textContent = label;
       sheet.append(b);
     });
+    if (opening) /** @type {HTMLButtonElement} */ (board.querySelector('button[data-return]')).focus({preventScroll:true});
   }
 
   /** @param {string} phrase @param {string|null} [cursor] */
   async function show(phrase, cursor = null) {
     close();
-    const ticket = generation;
+    const ticket = generation, startRev = rev;
     const card = document.createElement('section');
     card.className = 'ref-compare-chat';
     card.textContent = 'Finding references…';
@@ -183,12 +199,13 @@ export function mountReferenceComparison({ session, layout, wrap, root }) {
       card.innerHTML = `<div class="ref-compare-kicker"></div><div class="ref-compare-strip"></div><div class="ref-compare-list"></div>
         <p data-note></p><div class="ref-compare-actions"><button data-compare>Compare</button><button data-draft>Draft variation</button><button data-more>More</button></div>
         <details><summary>Sources</summary></details>`;
-      card.querySelector('.ref-compare-kicker').textContent = answer.local ? 'Built-in references' : 'Project references';
+      card.querySelector('.ref-compare-kicker').textContent = answer.local ? 'Built-in references · model assessments' : 'Project references';
       if (!answer.cursor && answer.omitted) {
         const limited = document.createElement('p');
         limited.textContent = 'More examples exist. Specify a detail to narrow the search.';
         card.append(limited);
       }
+      if (startRev !== rev) card.querySelector('[data-more]').setAttribute('disabled','');
       card.querySelector('[data-more]').toggleAttribute('hidden', !answer.cursor);
       card.querySelector('[data-draft]').toggleAttribute('hidden', !answer.local || !items.some(i => i.witnesses.length));
       const visual = items.some(item => item.path || item.image);
@@ -210,7 +227,19 @@ export function mountReferenceComparison({ session, layout, wrap, root }) {
         card.querySelector('.ref-compare-list').append(entry);
         const source = document.createElement('p');
         source.textContent = [title, item.id, item.release, item.occurrence].join(' · ');
-        card.querySelector('details').append(source);
+        if (item.credit) {
+          const link = document.createElement('a');
+          link.href = item.credit.licence;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = 'SIL Open Font License 1.1';
+          const licence = document.createElement('details');
+          const summary = document.createElement('summary');
+          summary.textContent = 'Copyright and licence';
+          licence.append(summary, item.credit.notice);
+          source.append(' · ', item.credit.designer, ' · ', link);
+          card.querySelector('details').append(source, licence);
+        } else card.querySelector('details').append(source);
       }
       highlight(row);
       if (ticket === generation && visual) { mode = 'all'; open(row); }
@@ -229,7 +258,7 @@ export function mountReferenceComparison({ session, layout, wrap, root }) {
     if (!row) return;
     const d = b.dataset;
     if ('return' in d) close();
-    if ('chat' in d) { layout.selectTab('chat'); row.card.querySelector('[aria-pressed=true]').focus(); }
+    if ('chat' in d) { options.layout.selectTab('chat'); row.card.querySelector('[aria-pressed=true]').focus(); }
     if ('pick' in d) {
       row.index = Number(d.pick);
       if (active !== row) mode = 'all';
@@ -252,22 +281,46 @@ export function mountReferenceComparison({ session, layout, wrap, root }) {
   board.addEventListener('click', handle, { signal });
   log.addEventListener('click', handle, { signal });
   document.addEventListener('pointerdown', e => {
-    if (active && e.target instanceof Element && e.target.closest('#scenes,#split-toggle,.rail,.app-menu')) close();
+    if (active && e.target instanceof Element && e.target.closest('#scenes,#split-toggle,#split-half,.rail,.app-menu,.left-pane,#tool-palette')) close();
   }, { signal, capture:true });
   window.addEventListener('keydown', e => {
-    if (!active || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || !(e.target instanceof Element)) return;
-    if (e.target.closest('dialog,.bar,.left-pane,.menu')) return;
-    if (e.key === 'Escape' && (!layout.state.narrow || !e.target.closest('.right-pane'))) {
-      e.preventDefault(); e.stopImmediatePropagation(); close(); return;
+    if (!active || e.isComposing || !(e.target instanceof Element)) return;
+    const el = e.target;
+    if (document.querySelector('dialog[open], :popover-open')) return;
+    if (el.closest('#split-half')) { close(); return; }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (options.layout.state.narrow && el.closest('.right-pane') && document.querySelector('.agent-open')) {
+        options.layout.setAgentOpen(false);
+        /** @type {HTMLButtonElement} */ (board.querySelector('button[data-return]')).focus();
+      } else close();
+      return;
     }
-    if (e.target.closest('.right-pane')) return;
+    if (el.closest('textarea,input,select,[contenteditable=true]') && !board.contains(el)) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) {
+      if (['a','z','y','x','v','d'].includes(e.key.toLowerCase())) e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ') {
+      // Keep native control activation but never finish a Pen draft behind this view.
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (el.closest('ui-segmented') && ['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) {
+      // The canvas cannot nudge here, even after a pointer selected a segment.
+      if (el instanceof HTMLElement) el.dataset.focusBy = 'keyboard';
+      return;
+    }
+    if (el.closest('.right-pane,.bar,.left-pane,.menu') && e.key === 'Tab') return;
     if (['ArrowRight','ArrowLeft'].includes(e.key)) {
       e.preventDefault(); e.stopImmediatePropagation();
       const n = active.items.length;
       active.index = (active.index + (e.key === 'ArrowRight' ? 1 : n - 1)) % n;
       open(active);
       /** @type {HTMLButtonElement} */ (sheet.querySelector('[aria-pressed=true]'))?.focus({preventScroll:true});
-    } else if (e.key.length === 1 || ['Delete','Backspace','ArrowUp','ArrowDown'].includes(e.key)) e.stopImmediatePropagation();
+    } else if (e.key !== 'Tab') e.stopImmediatePropagation();
   }, { signal, capture:true });
   return { show, close, dispose() { ac.abort(); close(); board.remove(); } };
 }

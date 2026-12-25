@@ -204,6 +204,9 @@ Checked 2026-12-22. The [record implementation](../../src/reference/record.js), 
 
 ## Decisions
 
+- **2026-12-25. Built-in Chat specimens (#1108, Kim).** The app may ship the 33 outlines of 2, 3 and 5 from the eleven pinned styles in the [source ledger](../../evals/references/numeral-sources.csv). Each style’s SIL Open Font License 1.1 was checked against its pinned Google Fonts revision on 25 December. Keep the full copyright, reserved names and licence text with the [artwork](../../src/vendor/numerals/specimens.json). Show the designer, notice and pinned licence link in Sources. Family names identify the originals. Keep the artwork under the OFL and keep font files out of the app.
+  - The [builder](../../scripts/build-chat-specimens.mjs) checks the original file, notice, occurrence and raster digests. Supply each source as F001.ttf and its exact OFL.txt as F001.txt, substituting its source ID. The built-in collection has explicit preview grants and a separate vector grant bound to both the collection and artwork digests. The reader checks both before showing an outline. Original file redistribution stays disabled. No approval extends to other glyphs or project collections.
+
 - **2026-12-22.** Search the installed collection through a read-only session method (#796). Keep the release pin and occurrence id for inspection after reopening. Limit each ranked result to ten groups, with short-lived pages for complete citations. Use a measured synthetic fixture for the geometry test while pilot 1 lacks verified ball ratios.
 
 - **2026-12-22.** Index typed subjects and reviewed evidence inside a single pinned search job (#795). Rebuild for each request at pilot scale so a project or review change cannot reuse a previous index. Keep answer keys, pixels and model tools outside the job.

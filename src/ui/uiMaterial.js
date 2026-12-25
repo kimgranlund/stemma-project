@@ -88,6 +88,7 @@ export const PARTS = [
   { selector: '.left-pane', layer: 'base', relief: 'ground', face: 'neutral', what: 'the left pane' },
   { selector: '[data-pane="glyphs"] > .pane-head', layer: 'base', relief: 'ground', face: 'neutral', what: 'the Glyphs pane’s header, which its cells scroll under' },
   { selector: '.right-pane', layer: 'base', relief: 'ground', face: 'neutral', what: 'the right pane' },
+  { selector: '.ref-compare-board', layer: 'base', relief: 'recessed', face: 'neutral', what: 'read-only numeral comparison' },
   { selector: '.scene-view', layer: 'base', relief: 'recessed', face: 'neutral', what: 'a scene view over the canvas (Proof, Grid, Table)' },
   { selector: '.out', layer: 'base', relief: 'recessed', face: 'neutral', what: 'a command’s output' },
   { selector: '.msg.assistant pre', layer: 'base', relief: 'recessed', face: 'neutral', what: 'code in an agent reply' },

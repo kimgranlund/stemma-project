@@ -92,6 +92,8 @@ const frames = []; // { ms, writes, halves } of recent frames, for the benchmark
 let frameMs = 0, statusMsg = '', pointer = null;
 let shownInspectError = null;
 let layout = null; // the panes and tabs (src/ui/layout.js), mounted below
+// Capture comparison shortcuts before either half installs its Pen listener.
+const references = mountReferenceComparison({ session, get layout() { return layout; }, wrap: $('canvas-wrap'), root: $('chat') });
 let logPanel = null; // the Log and Changes tabs (src/ui/logPanel.js), mounted below; onTab may run first
 let scenes = null; // the scene buttons and the Proof, Grid and Table scenes (src/ui/sceneViews.js), mounted below
 /** @type {import('./canvas/stageHalf.js').StageHalf | null} */
@@ -746,7 +748,6 @@ requestAnimationFrame(() => fitAll());
 
 // Expose the agent tools for the console and for tests: stemma.tools.find(...), stemma.run('find ...').
 const chatOptions = await previewChat();
-const references = mountReferenceComparison({ session, layout, wrap: $('canvas-wrap'), root: $('chat') });
 const chat = mountChat({ session, references, root: $('chat'), onSubmit: () => decisions.userSent(), diagnostics, images: chatImages, ...chatOptions });
 mountChatImages({
   session, draft: chatImages.draft, row: $('chat').querySelector('[data-chat-images]'), input: $('chat').querySelector('textarea'),

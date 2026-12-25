@@ -39,6 +39,7 @@ const SMOKES = [
   ['scripts/presence-smoke.cjs', url],
   ['scripts/layout-smoke.cjs', url],
   ['scripts/glyphs-find-smoke.cjs', url],
+  ['scripts/chat-references-smoke.mjs', '--chromium'],
 ];
 
 /** The exit code of a smoke that missed a time limit and found nothing else wrong (browser-smoke.cjs, perf-smoke.cjs). */

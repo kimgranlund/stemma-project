@@ -16,7 +16,8 @@
     "diag",
     "tools",
     "reference",
-    "surfaces"
+    "surfaces",
+    "vendor"
   ],
   "runsIn": [
     "page",

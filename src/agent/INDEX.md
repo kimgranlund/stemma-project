@@ -37,7 +37,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `lookupEvidence.js` | External evidence has no edit addresses. |
 | `lookupTools.js` | Structured, read-only search and inspection (#796). |
 | `markdown.js` | A small, safe reader for the Markdown the model writes in chat replies: the GitHub-flavoured subset a reply uses. |
-| `module.json` | The folder's manifest: tier L4, may import core, measure, select, treatments, kernel, draw, workers, store, vocab, skills, pathops, diag, tools, reference, surfaces; runs in page, node; touches the DOM. |
+| `module.json` | The folder's manifest: tier L4, may import core, measure, select, treatments, kernel, draw, workers, store, vocab, skills, pathops, diag, tools, reference, surfaces, vendor; runs in page, node; touches the DOM. |
 | `numeralMapper.js` | One pending English clarification per project session (#820). |
 | `numeralPhrase.js` | Bounded English for numeral-request/1 (#820). |
 | `numeralRegistry.js` | Session access to pinned numeral collections (#794). |
