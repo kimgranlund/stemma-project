@@ -67,7 +67,10 @@ export async function syncToLinked(fs, linkedFS) {
   const isThere = (/** @type {string} */ p, /** @type {Uint8Array} */ bytes) => !!same && !replacing.has(p) && takesName(p.replace(/-\d+$/, '')) && hashBytes(same) === hashBytes(bytes);
   // Each file that is there now, with the stamp its bytes were found whole under, or none.
   for (const p of new Set([...[...folder.names].map((name) => `${ORIGINALS}/${name}`), ...written])) next[p] = folder.notes.get(p.slice(ORIGINALS.length + 1)) ?? '';
-  const isCheckpoint = (/** @type {string} */ p) => Number(/(^|\/)history\/checkpoints\//.test(p));
+  // A file that is new in the folder goes before what names it: a glyph file before its contents.plist, a new contents.plist
+  // before the layercontents.plist that is there. Else a sync that stops between them leaves a list that names a file that is
+  // not there, and the glyph is lost when the folder is read again (#994).
+  const turn = (/** @type {string} */ p) => (/(^|\/)history\/checkpoints\//.test(p) ? 3 : replacing.has(p) ? 2 : /\.(plist|designspace)$/.test(p) ? 1 : 0);
   // Looked at once more just before it goes: comparing the whole folder first takes a while, and somebody may have saved meanwhile.
   const changedSince = async (/** @type {string} */ p) => {
     const was = replacing.get(p), now = await linkedFS.read(p);
@@ -76,7 +79,7 @@ export async function syncToLinked(fs, linkedFS) {
     if (last[p]) next[p] = last[p];
     return true;
   };
-  for (const [p, bytes, h] of toWrite.sort(([a], [b]) => isCheckpoint(a) - isCheckpoint(b))) if (isThere(p, bytes)) next[p] = ELSEWHERE + h; else if (!await changedSince(p)) { await linkedFS.write(p, bytes); next[p] = h; written.push(p); }
+  for (const [p, bytes, h] of toWrite.sort(([a], [b]) => turn(a) - turn(b))) if (isThere(p, bytes)) next[p] = ELSEWHERE + h; else if (!await changedSince(p)) { await linkedFS.write(p, bytes); next[p] = h; written.push(p); }
   const removed = [];
   for (const p of gone) if (!await changedSince(p)) { await linkedFS.remove(p); removed.push(p); }
   await fs.write(stateFile, JSON.stringify(next));

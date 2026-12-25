@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { syncBuiltinESMExports } from 'node:module';
 import { openHost } from '../bin/host.mjs';
+import { createMemoryFS } from '../src/store/fs.js';
+import { syncToLinked } from '../src/store/storeLinked.js';
 
 /** Every file of the folder but cache/, by path. @param {string} folder */
 async function filesOf(folder) {
@@ -189,9 +191,50 @@ test('what somebody saved over a file the save had written stays, when the rest 
   assert.deepEqual([widthIn(after.get(`${UFO}/a.glif`)), widthIn(after.get(`${UFO}/b.glif`))], ['555', '777']);
 });
 
+test('a save that the disk stops at any write leaves no glyph list naming a file that is not there, and the next one finishes it (#994)', async (t) => {
+  for (const to of ['b.alt', 'zz']) {
+    let stopped = 0;
+    for (let at = 0, done = false; !done; at++) {
+      const { folder, host } = await unsaved(t, to), { writeFile: write } = fsp;
+      let n = 0;
+      /** @type {any} */ (fsp).writeFile = async (/** @type {any} */ p, /** @type {any} */ ...rest) => {
+        if (/\.ufo\//.test(String(p)) && String(p).includes('Meets.stemma') && n++ >= at) throw Object.assign(new Error('no room'), { code: 'ENOSPC' });
+        return write(p, .../** @type {[any]} */ (rest));
+      };
+      syncBuiltinESMExports();
+      const error = await host.files.save().then(() => null, (/** @type {Error} */ e) => e).finally(() => { Object.assign(fsp, { writeFile: write }); syncBuiltinESMExports(); });
+      done = !error;
+      const what = `${to}, stopped at write ${at}`, after = await filesOf(folder);
+      const named = [...(after.get(`${UFO}/contents.plist`) ?? '').matchAll(/<string>([^<]+)<\/string>/g)].map((m) => m[1]);
+      assert.ok(named.length > 20, what);
+      for (const file of named) assert.ok(after.has(`${UFO}/${file}`), `${what}: contents.plist names ${file}`);
+      if (!error) continue;
+      stopped++;
+      await host.files.save();
+      const again = await openHost({ folder, onStopped: () => {} });
+      assert.deepEqual([!!again.session.font.glyphs[to], !!again.session.font.glyphs.b], [true, false], `${what}, saved again`);
+    }
+    assert.ok(stopped >= 3, `${stopped} stops with ${to}`);
+  }
+});
+
+test('a sync writes a new file before the list that names it, one there after those, and a checkpoint last (#994)', async () => {
+  const fs = createMemoryFS(), disk = createMemoryFS(), U = 'P.stemma/sources/Zed.ufo';
+  const put = async (/** @type {Record<string, string>} */ files) => { for (const [p, text] of Object.entries(files)) await fs.write(p, text); };
+  await put({ 'P.stemma/stemma.json': '{}', 'P.stemma/sources/P.designspace': '1', 'P.stemma/history/index.jsonl': '1', [`${U}/layercontents.plist`]: '1', [`${U}/glyphs/contents.plist`]: '1', [`${U}/glyphs/a.glif`]: '1' });
+  await syncToLinked(fs, disk);
+  // A new layer, a new master and a checkpoint, with names that sort the wrong way round.
+  await put({ 'P.stemma/sources/P.designspace': '2', 'P.stemma/history/checkpoints/1.json': '1', 'P.stemma/history/objects/2': '1', [`${U}/glyphs/contents.plist`]: '2', [`${U}/glyphs/z.glif`]: '1',
+    [`${U}/zz/contents.plist`]: '1', [`${U}/zz/z.glif`]: '1', [`${U}/layercontents.plist`]: '2' });
+  const { written } = await syncToLinked(fs, disk), at = (/** @type {string} */ p) => { const i = written.indexOf(p); assert.notEqual(i, -1, p); return i; };
+  const Z = 'sources/Zed.ufo';
+  for (const [first, then] of [[`${Z}/glyphs/z.glif`, `${Z}/glyphs/contents.plist`], [`${Z}/zz/z.glif`, `${Z}/zz/contents.plist`], [`${Z}/zz/contents.plist`, `${Z}/layercontents.plist`], [`${Z}/zz/contents.plist`, 'sources/P.designspace']]) assert.ok(at(first) < at(then), `${first} before ${then}`);
+  assert.equal(at('history/checkpoints/1.json'), written.length - 1);
+});
+
 test('where a file cannot be put back, no glyph list names a file that is gone, and the error counts what stayed', async (t) => {
   // Somebody saves a file just before the save comes to it, and from then on nothing can be written, while files can still be removed.
-  // With zz the new glyph file is written after the list that names it, and with b.alt before.
+  // b.alt sorts before the list that names it, and zz after.
   for (const to of ['b.alt', 'zz']) for (const clash of [`${UFO}/b.glif`, 'sources/Meets-Regular.ufo/lib.plist']) {
     const what = `${to}, ${clash}`, { names, look, held } = await dryRun(t, to), at = names.lastIndexOf(clash);
     assert.ok(at >= look + held, what);
