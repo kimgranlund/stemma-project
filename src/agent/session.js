@@ -126,7 +126,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   }
 
   const script = scriptRecorder(s, { masterName });
-  const { normalizeSteps, stepMasters, diffGlyphs, kerningPreview, notingMasters, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, setToOwnValue, fieldRecord } = changeHelpers(s, { masterName, mintId: script.mint, useOps: script.useOps });
+  const { normalizeSteps, stepMasters, diffGlyphs, kerningPreview, notingMasters, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, ownValuesChanged, fieldRecord } = changeHelpers(s, { masterName, mintId: script.mint, useOps: script.useOps });
 
   /**
    * Run a worker job until its answer is for the font as it is now: a job carries the font
@@ -175,7 +175,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   };
   // What the tool families and the canvas side share. tools and api are set below.
   const shared = {
-    whileCurrent, occurrenceInView, notingMasters, applyGlyphChanges, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, viewIdEpoch, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, staleReads, setToOwnValue, fieldRecord, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, resolveIds, s, stepMasters, summarizeWarnings,
+    whileCurrent, occurrenceInView, notingMasters, applyGlyphChanges, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, viewIdEpoch, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, staleReads, ownValuesChanged, fieldRecord, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, resolveIds, s, stepMasters, summarizeWarnings,
     screenNow, screenManifest, screenNote,
     script,
     // The caller whose call is running now (sessionApi asCaller), else the person. A value that is no

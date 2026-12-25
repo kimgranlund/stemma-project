@@ -13,7 +13,7 @@ const ascender = (/** @type {number} */ typoAscender) => ({ op: 'setLineMetrics'
 const italic = (/** @type {number} */ angle) => ({ op: 'setDerivedStyle', args: { target: 'Light', recipe: { angle, styleName: 'Light Italic' } } });
 
 /** A proposal that waits while later runs, accepted in the same session or after a save and an open. @param {Step[]} first @param {Step[]} steps @param {Step[]} later @param {boolean} opens @param {any} [how] */
-async function waits(first, steps, later, opens, how = {}) {
+async function waits(first, steps, later, opens, { older = false, ...how } = {}) {
   const rootFS = createMemoryFS();
   let t = setup({ rootFS });
   for (const st of first) t.session.tools.edit([st]);
@@ -21,7 +21,11 @@ async function waits(first, steps, later, opens, how = {}) {
   for (const st of later) t.session.tools.edit([st]);
   /** @type {any} */
   let opened = null;
-  if (opens) { await t.run('save'); t = setup({ rootFS }); opened = await t.run(`open ${(await t.run('projects'))[0].id}`); }
+  if (opens) {
+    await t.run('save');
+    // As a Stemma before #975 saved it: without the font it was made on.
+    if (older) for (const [path, text] of rootFS.files) if (/\/proposals\/.*\.json$/.test(path)) { const { on, ...rec } = JSON.parse(new TextDecoder().decode(text)); assert.ok(on); rootFS.files.set(path, new TextEncoder().encode(JSON.stringify(rec))); }
+    t = setup({ rootFS }); opened = await t.run(`open ${(await t.run('projects'))[0].id}`); }
   const s = t.session, [p] = s.state.proposals.values(), at = s.font;
   /** @type {any} */
   let r;
@@ -54,7 +58,7 @@ test('it is refused for part of its glyphs too', async () => {
   for (const opens of [false, true]) {
     const width = (/** @type {string} */ glyph) => ({ op: 'setWidth', args: { width: 700 }, glyph });
     const r = await waits([], [name('Stemma Test'), width('n'), width('o')], [name('Later')], opens, { glyphs: ['n'] });
-    assert.deepEqual([r.r instanceof Error, r.same, r.get('familyName')], [true, true, 'Later'], `${opens}`);
+    assert.deepEqual([r.r.code, r.same, r.get('familyName')], [opens ? 'atomic-group' : 'stale-metadata', true, 'Later'], `${opens}`);
   }
 });
 
@@ -83,4 +87,24 @@ test('the names in a derived style follow a rename, and a master made since take
   assert.equal(readField(s.font, `masters/${s.font.masters.find((/** @type {any} */ m) => m.name === 'Medium').id}/fontinfo/openTypeOS2TypoAscender`), 800);
   assert.equal(r.undoLabel != null, true, r.message);
   assert.equal(s.font.familyName, 'Next');
+});
+
+test('a style no step sets keeps the names a rename carries into it, beside a step that sets another', async () => {
+  const bold = { op: 'setDerivedStyle', args: { target: 'Bold', recipe: { angle: 9, styleName: 'Bold Italic', swaps: [['n', 'o']] } } };
+  for (const opens of [false, true]) {
+    const r = await waits([], [{ op: 'renameGlyph', args: { glyph: 'n', to: 'en' } }, italic(9)], [bold], opens);
+    assert.ok(r.r.accepted?.includes('en'), `${opens}: ${r.r.message}`);
+    assert.deepEqual(r.get('derivedStyles/m-bold').swaps, [['en', 'o']]);
+    // The one it does set is judged, named by its id too.
+    const own = { op: 'setDerivedStyle', args: { target: 'm-light', recipe: italic(9).args.recipe } };
+    assert.equal((await waits([italic(9)], [{ op: 'renameGlyph', args: { glyph: 'n', to: 'en' } }, own], [italic(12)], opens)).r.code, 'stale-metadata', `${opens}`);
+  }
+});
+
+test('a proposal an earlier Stemma saved lands over a master made since', async () => {
+  const medium = { op: 'addMaster', args: { name: 'Medium', location: { wght: 500 }, copy: 'empty' } };
+  const { r, s, opened } = await waits([ascender(800)], [ascender(850)], [medium], true, { older: true });
+  assert.equal(r.undoLabel, 'setLineMetrics', r.message);
+  assert.equal(opened.proposals[0].changedSince, undefined);
+  assert.deepEqual(s.font.masters.map((/** @type {any} */ m) => m.ufo.fontinfo.openTypeOS2TypoAscender), [850, 850, 850]);
 });

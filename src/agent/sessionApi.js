@@ -24,7 +24,7 @@ const modelTools = createModelTools(registry);
  * @param {{ listeners: Set<(why: string) => void>, canvas: any, selectionSummary: () => string | null, selectionCounts: () => { total: number } }} parts
  */
 export function sessionApi(shared, { listeners, canvas, selectionSummary, selectionCounts }) {
-  const { s, tools, emit, nextId, currentGlyph, inkOf, glyphsInView, staleReads, setToOwnValue, occurrenceInView, proofRuns, masterName, screenNote, script } = shared;
+  const { s, tools, emit, nextId, currentGlyph, inkOf, glyphsInView, staleReads, ownValuesChanged, occurrenceInView, proofRuns, masterName, screenNote, script } = shared;
   const numerals = createNumeralRegistry(s, emit);
   const api = {
     numerals,
@@ -76,7 +76,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     /** The project leaves an open proposal writes that changed since it read them: [{ key, label }]. */
     staleReads,
     /** The leaves its steps set to the value they had, and that changed since: src/agent/changes.js. */
-    setToOwnValue,
+    ownValuesChanged,
     /** The occurrence of the glyph in view being edited, with its neighbours (issue #63). */
     occurrence: occurrenceInView,
     /** The Proof text's runs (textToGlyphs), frozen, cached while the glyphs, the typed text and the glyphs in view stay the same. */

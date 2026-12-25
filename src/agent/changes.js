@@ -224,14 +224,16 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
    * A master made since is no such change, nor are the names in a derived style's swaps, which a rename carries along.
    * @param {any} p @param {import('../core/projectFields.js').FieldChange[]} changes @param {(key: string) => boolean} showed @returns {string[]}
    */
-  function setToOwnValue(p, changes, showed) {
-    const styles = p.steps.some((/** @type {any} */ st) => st.op === 'setDerivedStyle');
-    return changes.map((f) => f.key).filter((key) => isScalarLeaf(key) && !showed(key) && (styles || !key.startsWith('derivedStyles/')) && (!key.startsWith('masters/') || p.masterIds.includes(key.split('/')[1])));
+  function ownValuesChanged(p, changes, showed) {
+    const targets = p.steps.flatMap((/** @type {any} */ st) => (st.op === 'setDerivedStyle' ? [String(st.args.target).toLowerCase()] : []));
+    /** Whether a step sets the derived style of this id, by its id or name; any other changes only as a rename carries its swaps. @param {string} id */
+    const styled = (id) => targets.length > 0 && [id, ...s.font.masters.filter((/** @type {any} */ m) => m.id === id).map((/** @type {any} */ m) => m.name), ...(s.font.designspace?.instances ?? []).filter((/** @type {any} */ x) => x.id === id).map((/** @type {any} */ x) => x.styleName)].some((n) => targets.includes(String(n).toLowerCase()));
+    return changes.map((f) => f.key).filter((key) => isScalarLeaf(key) && !showed(key) && (!key.startsWith('derivedStyles/') || styled(key.slice('derivedStyles/'.length))) && (!key.startsWith('masters/') || p.masterIds.includes(key.split('/')[1])));
   }
   /** The leaves an edit writes and a hash of each as it was: { fields, reads }. */
   function fieldRecord(a, b) {
     const fields = fieldChanges(a, b);
     return { fields, reads: Object.fromEntries(fields.map((f) => [f.key, fieldHash(f.before)])) };
   }
-  return { normalizeSteps, stepMasters, diffGlyphs, kerningPreview, notingMasters, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, setToOwnValue, fieldRecord };
+  return { normalizeSteps, stepMasters, diffGlyphs, kerningPreview, notingMasters, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, ownValuesChanged, fieldRecord };
 }

@@ -98,9 +98,9 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
     // The leaves as they were when it was proposed, not as the re-run read them: a field changed
     // since is then stale, and commit refuses it rather than overwrite the change (issue #60).
     if (!rec.on && rec.reads && rec.fieldHash === FIELD_HASH) p.reads = { ...p.reads, ...rec.reads };
-    // One it did not show, and changes now, was changed since: what it sets it to is what it was (#1036).
+    // One it did not show, and changes now, was changed since: what it sets it to is what it was (#1036). A record without its font cannot tell.
     const showed = new Set((rec.fields ?? []).map((/** @type {any} */ f) => f.key ?? f));
-    for (const key of session.setToOwnValue(p, p.fields, (/** @type {string} */ k) => showed.has(k))) p.reads[key] = fieldHash(p.fields.find((/** @type {any} */ f) => f.key === key).after);
+    if (rec.on) for (const key of session.ownValuesChanged(p, p.fields, (/** @type {string} */ k) => showed.has(k))) p.reads[key] = fieldHash(p.fields.find((/** @type {any} */ f) => f.key === key).after);
     // A glyph that changed since the proposal was made: accept rebases it by stable id.
     const changedSince = [];
     for (const { name, glyphId } of rec.glyphs ?? []) {
