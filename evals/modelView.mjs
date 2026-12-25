@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const hash = (/** @type {string | Buffer} */ text) => createHash('sha256').update(text).digest('hex').slice(0, 12);
 
 /**
- * The gateway config as a run meets it: all of it but the models the page may pick that the run is not made on. The runs that
+ * The gateway config as a run meets it: all of it but the models the page may pick that are neither the default nor the one the run picks. The runs that
  * grade-runs.mjs reads (evals/agent-run.mjs) send no pick, so they are on the default model and say nothing of the others.
  * @param {any} config @param {string} [picked] the model of a run that picks one, as the render study does
  */
