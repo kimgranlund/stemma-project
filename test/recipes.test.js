@@ -53,6 +53,8 @@ test('the plan classifies ready, empty, missing, cycle, custom and dotless recip
   s.tools.edit([{ op: 'addRectangle', glyph: 'Udieresis', args: { x: 50, y: 0, width: 10, height: 10 }, master: 'Bold', allMasters: false }], { why: 'Bold only' });
   const node = s.font.glyphs.Udieresis.layers[B].paths[1].points[0].id;
   s.tools.edit([{ op: 'attachTreatment', glyph: 'Udieresis', args: { type: 'roundCorner', target: { node }, params: { radius: 2 } }, master: 'Bold', allMasters: false }], { why: 'Round' });
+  const twice = s.tools.recipes(['U+dieresiscomb=Udieresis', 'U+ringcomb+dieresiscomb=Udieresis', 'U+dieresiscomb=Udieresis'], { replace: true }).recipes;
+  assert.deepEqual([twice[0].status, 'detaches' in twice[0]], ['duplicate', false], 'one that is not built takes nothing off');
   const built = s.tools.recipes(['U+dieresiscomb=Udieresis'], { replace: true, build: true });
   assert.deepEqual([built.recipes[0].detaches, built.built, built.warnings], [['t1'], ['Udieresis'], []]);
   const shape = () => [L, B].map((m) => { const l = s.font.glyphs.Udieresis.layers[m]; return [l.components?.length ?? 0, l.paths.length, l.treatments?.length ?? 0]; });
@@ -64,6 +66,11 @@ test('the plan classifies ready, empty, missing, cycle, custom and dotless recip
 test('a drawing on an intermediate layer alone is the glyph\'s own, and is replaced only when asked', () => {
   const { session: s } = fixture();
   s.tools.edit([{ op: 'createGlyph', args: { glyph: 'Udieresis' } }, { op: 'addIntermediate', args: { glyph: 'Udieresis', master: 'Light', location: { wght: 500 }, copy: 'master' } }], { why: 'Empty' });
+  assert.equal(s.tools.recipes(['U+dieresiscomb=Udieresis']).recipes[0].status, 'ready');
+  s.tools.edit([{ op: 'addRectangle', glyph: 'Udieresis', args: { x: 0, y: 0, width: 10, height: 10 }, master: 'Light~i1', allMasters: false }], { why: 'Own drawing' });
+  assert.equal(s.tools.recipes(['U+dieresiscomb=Udieresis']).recipes[0].status, 'custom');
+  // The same under masters that are the composite already.
+  s.tools.recipes(['U+dieresiscomb=Udieresis'], { replace: true, build: true });
   assert.equal(s.tools.recipes(['U+dieresiscomb=Udieresis']).recipes[0].status, 'ready');
   s.tools.edit([{ op: 'addRectangle', glyph: 'Udieresis', args: { x: 0, y: 0, width: 10, height: 10 }, master: 'Light~i1', allMasters: false }], { why: 'Own drawing' });
   assert.equal(s.tools.recipes(['U+dieresiscomb=Udieresis']).recipes[0].status, 'custom');

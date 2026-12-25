@@ -281,6 +281,8 @@ test('a letter drawn over loses the live treatments of the outline that went, in
     const s = createSession({ font: createSampleFont(), glyph: 'v' });
     s.tools.edit(steps, { why: 'Traps' });
     assert.deepEqual(held(s), before, 'attached');
+    assert.deepEqual((await runCommand(s, 'draw v --replace --propose')).detaches, ids);
+    await runCommand(s, 'reject');
     const r = await runCommand(s, 'draw v --replace');
     assert.deepEqual(r.detached, ids);
     assert.deepEqual(r.warnings, []);
