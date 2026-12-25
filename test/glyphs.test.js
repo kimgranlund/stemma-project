@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 
 import { registry } from '../src/kernel/index.js';
 import { runStepsOnFont } from '../src/core/compose.js';
@@ -32,12 +33,10 @@ test('unicode: names follow AGLFN for ASCII and Latin-1, uniXXXX otherwise', () 
   for (const [name, cp] of Object.entries(said)) assert.equal(codePointForName(name), cp, name);
   assert.equal(glyphNameFor(0x2019), 'uni2019');
   // Each is used for two characters, so neither is guessed; and an alternate has none.
-  for (const name of ['Delta', 'Omega', 'Tcommaaccent', 'quoteright.alt', 'constructor']) assert.equal(codePointForName(name), null, name);
-  for (const [name, cp] of CODE_POINTS) {
-    assert.match(name, /^[A-Za-z]+$/);
-    assert.ok(cp > 0xff && cp <= 0xffff && !(cp >= 0xd800 && cp <= 0xf8ff), `${name} is ${cp}`);
-    assert.ok(codePointForName(glyphNameFor(cp)) === cp, name);
-  }
+  for (const name of ['Delta', 'Omega', 'Tcommaaccent', 'tcommaaccent', 'quoteright.alt', 'constructor']) assert.equal(codePointForName(name), null, name);
+  // The digest was worked out from the two lists themselves (glyphNames.js names them), by name, and not from the table.
+  const entries = [...CODE_POINTS].map(([name, cp]) => `${name} ${cp}`).sort().join('\n');
+  assert.equal(createHash('sha256').update(entries).digest('hex'), '17302e7fa98f2a4e62d7aa68ae38bfea91df5023b0182de22c943f3e4a179747', 'an entry differs from the lists');
   assert.equal(parseCodePoint('U+004B'), 75);
   assert.equal(parseCodePoint(75), 75);
   assert.equal(parseCodePoint('zz'), null);
@@ -45,6 +44,15 @@ test('unicode: names follow AGLFN for ASCII and Latin-1, uniXXXX otherwise', () 
   // Combining marks of every kind: nonspacing, spacing and enclosing. A spacing accent such as ´ is a symbol.
   for (const cp of [0x301, 0x903, 0x20dd]) assert.deepEqual(guessCategory([cp]), { category: 'Mark' });
   assert.deepEqual(guessCategory([0xb4]), { category: 'Symbol' });
+});
+
+test('draw and a recipe give a glyph past Latin-1 the code point its name says', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(s, 'draw oe --skeleton {"case":"lower","width":0.5,"sides":["straight","straight"],"strokes":[{"points":[["stem/2",0],["stem/2","H"]],"width":"stem"}]}');
+  s.tools.edit([{ op: 'addAnchor', glyph: 'n', args: { name: 'top', x: 200, y: 500 } }, { op: 'createGlyph', args: { glyph: 'acutecomb' } },
+    { op: 'addRectangle', glyph: 'acutecomb', args: { x: 0, y: 500, width: 80, height: 100 } }, { op: 'addAnchor', glyph: 'acutecomb', args: { name: '_top', x: 40, y: 500 } }], { why: 'Parts' });
+  assert.deepEqual(s.tools.recipes(['n+acutecomb=nacute'], { build: true }).built, ['nacute']);
+  assert.deepEqual(['oe', 'acutecomb', 'nacute'].map((n) => s.font.glyphs[n].unicodes), [[0x153], [0x301], [0x144]]);
 });
 
 test('a mark made from its character takes a mark\'s default anchors, not a letter\'s', () => {

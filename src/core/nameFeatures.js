@@ -72,7 +72,9 @@ export function nameFeatureCode(glyphNames, { tags, defined = () => false, unico
       const ch = String.fromCodePoint(cp);
       const o = to === 'upper' ? ch.toUpperCase() : ch.toLowerCase();
       const ocp = [...o].length === 1 ? o.codePointAt(0) : undefined;
-      if (ocp != null && ocp !== cp && byCode.has(ocp)) return /** @type {string} */ (byCode.get(ocp));
+      // Only where it leads back: ſ and ı have the capitals S and I, whose small letters are s and i.
+      const back = to === 'upper' ? o.toLowerCase() : o.toUpperCase();
+      if (ocp != null && ocp !== cp && back === ch && byCode.has(ocp)) return /** @type {string} */ (byCode.get(ocp));
     }
     const first = (to === 'upper' ? s[0].toUpperCase() : s[0].toLowerCase()) + s.slice(1);
     if (has(first)) return first;

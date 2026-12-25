@@ -1,10 +1,11 @@
 // The code points that glyph names outside ASCII and Latin-1 say, for a glyph made by name ("quoteright", "idotless").
 //
-// Two lists agree on every name they share: the Adobe Glyph List for New Fonts 1.7
+// From two lists, which agree on every name kept here that both have: the Adobe Glyph List for New Fonts 1.7
 // (https://github.com/adobe-type-tools/agl-aglfn/blob/master/aglfn.txt) and Glyphs' glyph data
-// (https://github.com/schriftgestalt/GlyphsInfo/blob/master/GlyphData.xml), both read 25 December 2026. Kept here: Latin
-// Extended-A, the Welsh letters, combining and spacing accents, punctuation and common symbols. Left out, because fonts use
-// them for two characters each: Delta, Omega, Tcommaaccent and tcommaaccent.
+// (https://github.com/schriftgestalt/GlyphsInfo/blob/master/GlyphData.xml), both read 25 December 2026. Names with
+// commaaccent and some others are in Glyphs' alone. Kept here: Latin Extended-A, the Welsh letters, combining and spacing
+// accents, punctuation and common symbols. Left out, because fonts use them for two characters each: Delta, Omega,
+// Tcommaaccent and tcommaaccent.
 
 const NAMES = `
 100 Amacron, 101 amacron, 102 Abreve, 103 abreve, 104 Aogonek, 105 aogonek, 106 Cacute, 107 cacute, 108 Ccircumflex, 109 ccircumflex, 10a Cdotaccent,
