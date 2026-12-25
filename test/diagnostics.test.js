@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDiagnostics, fileFailureEntry } from '../src/diag/capture.js';
-import { redactText, redactResult, redactValue } from '../src/diag/redact.js';
+import { redactOutline, redactText, redactResult, redactValue } from '../src/diag/redact.js';
 import { buildReport, issueText, issueUrl, exportFileName, noticeText, logLine, defaultTitle, MAX_URL } from '../src/diag/report.js';
 import { reportSchema } from '../src/diag/reportSchema.js';
 import { installGlobalCapture } from '../src/diag/hooks.js';
@@ -105,6 +105,68 @@ test('redaction removes the key, disk paths and outline coordinates, and leaves 
   const cut = `${inspect.slice(0, 70)}{"id":"n9","x":1,"y":2},{"id":"n10","x":3,"y":4}… [[1,2],[3,4],[5,6]] [cut at 6000]`;
   const r = redactResult(cut);
   assert.ok(!/"x":1/.test(r) && !/\[5,6\]/.test(r), r);
+});
+
+test('every form of point the agent writes is counted out of the report and the issue text (#1089)', () => {
+  const forms = {
+    'per master': '[[{"Light":7120,"Bold":7155},0],[{"Light":7160,"Bold":"stem*7.95"},7700]]',
+    'with a kind': '[[0,7168,"o"],[7110,7180,"smooth"],[7120,0]]',
+    'a skeleton': '[["stem/72","H"],["W - stem*0.72","-os","o"]]',
+    'names and functions of its own': '[["max(stem, W - 7123)",0],["inset + 7117","H"],["s2",7155]]',
+    'numbers in quotes': '[["7162.5","0"],["0","7100.5"],["71e2","0"]]',
+    'a name with brackets': '[[{"Light [v2]":7120,"Bold":7155},0],[{"Light [v2]":7160,"Bold":7195},7700]]',
+    'x and y per master': '[{"x":{"Light":7111,"Bold":7122},"y":7133,"kind":"node"},{"id":"n2","x":7144,"y":"H*0.72"}]',
+  };
+  for (const [name, points] of Object.entries(forms)) {
+    const call = `{"points":${points}}`, now = clock();
+    const texts = { result: call, 'cut after a run': `${call.slice(0, -1)},"next":[`, 'cut in a point': `${call.slice(0, -2)},${points.slice(1, 9)}`, 'in a string': JSON.stringify({ cli: `draw ${call}` }) };
+    for (const [how, text] of Object.entries(texts)) {
+      const d = createDiagnostics({ now });
+      d.record({ source: 'tool', message: `refused ${text}`, detail: text, stack: `Error: refused ${text}\n    at x.js:1:2` });
+      assert.doesNotMatch(d.all()[0].stack[0], /7\d\d\d/, 'gone from the stack as it is recorded');
+      d.chat.user('draw it');
+      d.chat.tool({ cli: `draw ${text}`, isError: true, result: text });
+      const turns = [...d.chat.turns, { at: now(), user: text, reply: text, error: text, calls: [] }];
+      const report = buildReport({ entries: d.all(), turns, script: `draw ${text} -- why`, log: [{ tool: 'find', selector: text }, { tool: 'edit', steps: [], why: text }], title: text, details: text, expected: text, now: now() });
+      for (const [where, said] of [['report', JSON.stringify(report)], ['issue', issueText(report)]]) {
+        assert.doesNotMatch(said, /7\d\d\d|\.72|\/72|\.95/, `${name}, ${how}, ${where}`);
+        assert.match(said, /\[[23] points\]/, `${name}, ${how}, ${where}: a count in its place`);
+      }
+      assert.match(JSON.stringify(buildReport({ turns, outlines: true, now: now() }).chat.turns.at(-1).user), /7\d\d\d|\/72/, 'kept when outlines are asked for');
+    }
+  }
+  // Cut anywhere from the second point on, none of it is left.
+  for (const [name, points] of Object.entries(forms)) {
+    const second = points.search(/[\]}],[[{]/) + 3;
+    for (let at = second; at < points.length; at++) for (const end of ['', '…[cut]', '… [cut at 6000]']) assert.doesNotMatch(redactResult(`{"points":${points.slice(0, at)}${end}`), /7\d\d\d|\.72|\/72|\.95/, `${name} cut at ${at}`);
+  }
+  // An edit too long for its line loses its points before it is cut.
+  for (let n = 30; n < 60; n++) {
+    const points = Array.from({ length: n }, (_, i) => [{ Light: 7000 + i, Bold: 7200 + i }, 7400 + i, 'smooth']);
+    const [op] = buildReport({ log: [{ tool: 'edit', steps: [{ op: 'addPath', args: { points } }], why: 'x'.repeat(2000) }], now: 0 }).ops;
+    assert.match(op, new RegExp(`\\[${n} points\\].*…\\[cut\\]$`));
+    assert.doesNotMatch(op, /7\d\d\d/);
+  }
+  for (const x of ['62.5', '8e1', '.5', '-3', '40']) assert.equal(redactResult(JSON.stringify({ p: [[x, '0'], [x, 'H']] })), '{"p":"[2 points]"}', x);
+  assert.equal(redactOutline('at [[{"The \\"new\\" {1}":20,"Bold":7155},0],[3,4]]'), 'at [[2 points]]');
+  const quoted = { points: [[{ 'The "new" [2]': 7120, Bold: 7155 }, 0], [3, 4]] };
+  assert.doesNotMatch(redactOutline(JSON.stringify({ cli: JSON.stringify(quoted) })), /7\d\d\d/, 'a quoted name, in JSON kept inside a string');
+  // A string ends in one place only, so many masters, escaped, cost no more than their length. This took seconds.
+  const wide = [0, 1, 2].map((i) => Object.fromEntries(Array.from({ length: 24 }, (_, k) => [`Master ${k}`, 20 + i + k])));
+  for (const tail of ['', '!']) {
+    let line = JSON.stringify({ points: [[80, 0], [80, 350]], widths: wide, at: wide.map((x) => [x, 0]) }).replace(/\]\]\}$/, `]${tail}]}`);
+    for (let level = 0; level < 3; level++, line = JSON.stringify({ steps: line })) {
+      const from = performance.now();
+      redactOutline(line);
+      assert.ok(performance.now() - from < 500, `escaped ${level} times`);
+    }
+  }
+  assert.equal(redactOutline('at [1,2],["st…[cut] and then'), 'at [1 points]…[cut] and then', 'what follows a cut stays');
+  const kept = 'say \\"a\\" and \\\\"b\\\\\\" [1,2] \\\\\\\\" \\\\';
+  assert.equal(redactOutline(kept), kept, 'every backslash and quote that is not in a run stays');
+  assert.equal(redactResult('refused {"x":1,"y":2},{"x":3,"y":4}, {"glyph":"n"} is off the grid'), 'refused [2 points], {"glyph":"n"} is off the grid', 'the words after a run stay');
+  // Pairs that are no points stay, and so does one that shares its names with a skeleton's measures.
+  for (const kept of ['{"pairs":[["T","o"],["A","V"]]}', '{"pairs":[["H","W"],["W","H"]]}', '{"pairs":[["one.ss01","n1"],["alef-ar","a-cy"]]}', '{"pairs":[["1","H"],["-","7"]]}', '{"sides":[["n/Light/p1/n3","n/Light/p1/n4"],["n/Light/n8","n/Light/p2/n9"]]}', '{"at":[[{},1],[{},2]]}', '{"point":[1,2]}']) for (const text of [kept, `kern ${kept}`]) assert.equal(redactResult(text), text);
 });
 
 test('case 5: no report holds the key, a coordinate from a tool result, or a disk path, whichever group it came in', () => {
