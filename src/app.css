@@ -948,24 +948,29 @@ svg.proof { display: block; margin: var(--text-edge) auto var(--page-inset); ove
 
 /* Split (docs/design/screen-layout.md): the main half and the split half at 55% and 45%; the half the
    scene buttons change has a 2 px accent edge. */
-.scene-area { display: flex; min-width: 0; min-height: 0; }
+.scene-area { position: relative; overflow: hidden; display: flex; min-width: 0; min-height: 0; }
 .scene-area > .canvas-wrap { flex: 1 1 0; }
 .scene-area.split > .canvas-wrap { flex: 55 1 0; }
 .split-half { position: relative; flex: 45 1 0; min-width: 0; overflow: hidden; border-left: var(--border) solid var(--line); }
 .split-half[hidden] { display: none; }
 .split-half > .scene-view { position: absolute; inset: 0; }
-/* Keep View outside the scrolling strip so its menu can rise over either half. */
-.split-half > .axis-bar, .canvas-wrap > .axis-bar {
+/* A narrow split shares the foot of the scenes. Keep the scope and menu outside both scrollers. */
+.axis-bar {
   max-width: calc(100% - 2 * var(--inset));
   gap: var(--gap-hosted);
 }
-.axis-strip {
-  display: flex; align-items: center; gap: var(--gap-hosted);
-  min-inline-size: 0; overflow-x: auto; scrollbar-width: thin;
-  padding: var(--frame-pad); margin: calc(-1 * var(--frame-pad));
+.axis-bar .segmented {
+  min-inline-size: calc(3 * var(--control-h)); block-size: auto; min-block-size: var(--control-h);
+  overflow-x: auto; scrollbar-width: thin; scroll-padding-inline: var(--frame-pad);
 }
-.axis-strip > *, .axis-bar > button, .axis-bar .view-menu { flex: none; }
-:where(body:has(> #layout)) .axis-strip .segmented button { padding-inline: var(--frame-pad); }
+.axis-bar .segmented button { flex: none; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
+.axis-bar .segmented[data-before] { border-inline-start-color: var(--ink); border-start-start-radius: 0; border-end-start-radius: 0; }
+.axis-bar .segmented[data-after] { border-inline-end-color: var(--ink); border-start-end-radius: 0; border-end-end-radius: 0; }
+.axis-bar > button, .axis-bar .view-menu, .axis-bar label { flex: none; }
+.axis-bar[data-compact] { gap: var(--focus-w); }
+.axis-bar[data-compact] label span, .axis-bar[data-compact] summary::after { display: none; }
+.axis-bar[data-compact] :is(summary, #fit) { padding-inline: var(--focus-w); }
+.axis-bar[data-compact] .segmented { min-inline-size: calc(2 * var(--control-h) + var(--text-edge)); }
 .split-half:has(> .axis-bar) > .split-label { bottom: auto; top: calc(var(--text-edge) + var(--line-ui) + var(--inset)); }
 .split-half:not([data-scene="letter"]):not([data-scene="line"]):not([data-scene="masters"]) > .stage { display: none; }
 .scene-area.split[data-focus="main"] > .canvas-wrap::after,
