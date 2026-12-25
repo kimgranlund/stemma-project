@@ -138,6 +138,17 @@ test('drawing a letter again leaves its anchors on it: still when nothing change
   await runCommand(s, 'edit addAnchor name=top x=250 y=700 --glyph E --every-master -- Anchor');
   await runCommand(s, 'draw E --replace');
   assert.deepEqual(s.font.masters.map((/** @type {any} */ m) => s.font.glyphs.E.layers[m.id].anchors[0].x), [250, 250]);
+  // One made of components has the edge that they draw: here H's own, set 40 further in.
+  await runCommand(s, 'edit createGlyph glyph=I width=700 -- New');
+  await runCommand(s, 'edit addComponent base=H x=40 --glyph I --every-master -- Made of H');
+  await runCommand(s, 'edit addAnchor name=top x=250 y=700 --glyph I --every-master -- Anchor');
+  const edge = (/** @type {any} */ m) => Math.min(...s.font.glyphs.H.layers[m.id].paths.flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.x))) + 40;
+  const was = s.font.masters.map(edge);
+  await runCommand(s, 'draw I --replace');
+  s.font.masters.forEach((/** @type {any} */ m, /** @type {number} */ i) => {
+    const l = s.font.glyphs.I.layers[m.id];
+    assert.equal(l.anchors[0].x - 250, Math.min(...l.paths.flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.x))) - was[i]);
+  });
 });
 
 test('anchors stay while the left edge does, on a coarse grid and with rounding off', async () => {
