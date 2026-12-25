@@ -116,7 +116,7 @@ export function projectTools(shared) {
       if (!f) throw new Error(`${action ?? 'project'}: saving and opening are not available here: no project store is attached to this session.`);
       // Taken before any wait: the person's restore follows the running caller (a replayed agent act stays the agent's).
       // A tool call is the agent's unless a door runs it as an MCP client or a web page (src/doors/), whose rows are stricter.
-      const { caller: running, turn } = shared.whoNow();
+      const { caller: running, turn, hold } = shared.whoNow();
       const person = by === 'person' && !asksDesigner(running);
       const caller = person || running !== 'person' ? running : 'agent';
       // A caller that changes nothing (a CI run) reads the store and exports; every other file act writes the
@@ -158,7 +158,7 @@ export function projectTools(shared) {
         case 'accept': return f.accept(id);
         case 'checkpoint': return f.checkpoint({ name, why });
         case 'checkpoints': return f.checkpoints();
-        case 'restore': return f.restore({ checkpoint: name, caller, turn });
+        case 'restore': return f.restore({ checkpoint: name, caller, turn, hold });
         default: throw new Error(`project: action is save, copy, list, open, new, delete, storage, free, export, accept, checkpoint, checkpoints or restore, not ${action}`);
       }
     },

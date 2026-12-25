@@ -32,6 +32,7 @@ import { namedValuesIn } from '../draw/index.js';
 import { compileRecipe, recipesOf, recipeMatrix } from '../core/letterRecipes.js';
 import { poolLetter, median } from '../reference/index.js';
 import { pieceOf, piecePen, fitSystem } from './systemFit.js';
+import { requestShare, RequestLimit, HELD_FOR_REQUEST } from './turnSteps.js';
 /** @import { Piece } from './systemFit.js' */
 
 const CASES = ['upper', 'lower'];
@@ -309,10 +310,16 @@ export function systemTools(shared) {
     // A redraw held as a proposal would be accepted against the font as it is then, drawing over a hand
     // edit made meanwhile, so one the caller policy would hold is refused instead (src/core/policy.js).
     // A plan changes nothing, so any caller may see one.
-    const policy = decide(shared.callerNow(), { glyphs: redrawn.length, pairs: 0, ops: [...new Set(steps.map((st) => st.op))] }, settingsOf(s.font).agent);
+    const { caller, turn, hold } = shared.whoNow();
+    const request = requestShare(s, turn, { glyphs: Object.fromEntries(redrawn.map((n) => [n, { before: glyphNamed(s.font, n) }])) });
+    const policy = decide(caller, { glyphs: redrawn.length, pairs: 0, ops: [...new Set(steps.map((st) => st.op))], request }, settingsOf(s.font).agent);
+    // Refused before edit takes a proposal number, so a replay, which is refused here too, numbers the later ones alike.
+    if (!plan && (policy.forRequest || (hold && policy.verdict === 'direct'))) {
+      throw new RequestLimit(`system redraw: ${policy.reason ?? HELD_FOR_REQUEST}, so it would be held as a proposal, which could draw over a hand edit made before it is accepted. The designer can run it.`);
+    }
     if (!plan && policy.verdict !== 'direct') {
       // Fewer glyphs help only a caller whose small edits run directly.
-      const small = decide(shared.callerNow(), { glyphs: 1, pairs: 0, ops: [...new Set(steps.map((st) => st.op))] }, settingsOf(s.font).agent);
+      const small = decide(caller, { glyphs: 1, pairs: 0, ops: [...new Set(steps.map((st) => st.op))] }, settingsOf(s.font).agent);
       const held = small.verdict === 'direct' ? ' Name fewer glyphs, or limit it with --case.' : ' The designer can run it.';
       throw new Error(`system redraw: ${policy.reason}, so it would be ${policy.verdict === 'refuse' ? 'refused' : 'held as a proposal, which could draw over a hand edit made before it is accepted'}.${held}`);
     }

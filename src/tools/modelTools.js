@@ -823,7 +823,9 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
       // A proposal a call opened without asking to propose was held by the caller policy, which lets the
       // person's line through (src/core/policy.js). Any tool can reach edit (tune, spacing, restore…), so
       // the mark is on the script line, "# by agent" (or mcp, web), and a replay holds the act again.
-      const held = by !== 'person' && !input?.propose && [...(session.state?.proposals?.keys?.() ?? [])].some((id) => !open.has(id));
+      // One held for what its request had changed is marked so, since a replay cannot count that (src/agent/scriptFile.js).
+      const opened = [...(session.state?.proposals?.entries?.() ?? [])].filter(([id]) => !open.has(id));
+      const held = by !== 'person' && !input?.propose && (opened.some(([, p]) => p.heldFor === 'request') ? 'request' : opened.length > 0);
       record(session, name, cli, { by, before, held });
       return { isError: false, content: serialize(result), cli };
     } catch (err) {

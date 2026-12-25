@@ -43,6 +43,7 @@ export function createState(opts) {
     marksFrom: 0, // the newest typed request's number: the presence marks show what it and the card messages since changed (src/ui/presence.js)
     turnRunning: false, // true from the chat's beginTurn() to its endTurn(): the presence marks hold while the answer runs (src/ui/presence.js)
     actorTurn: null, // the number of the chat request the running call answers, or null for any other call
+    actorHold: false, // true while a replayed act runs that was held for what its request had changed (cli.js, HELD_MARK)
     turnUndid: [], // steps from before an answer that the agent undid in it: { turn, entry }
     turnRedid: [], // undone steps, not its own, that the agent redid in an answer: { turn, entry }
     turnMoved: [], // every undo and redo the answers made of a step not their own, in order, whoever moves it later: { turn, entry, action } (turnSteps.js)

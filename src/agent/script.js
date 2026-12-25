@@ -14,6 +14,7 @@
 //   rec.mint(name, taken)                  // a created glyph's id: a queued one, else a new ULID
 //   rec.queueIds('K=01JF…, L=01JF…')       // replay: the ids the next act reuses
 //   rec.record(line, { by: 'agent', held: true })  // an act the caller policy held: "# by agent" (or mcp, web) goes before it;
+//                                          // held: 'request' writes "# held for its request" instead: held for what its request had changed;
 //                                          // every act of a CI run is marked so too ("# by ci"), failed ones included
 //   rec.queueHeld(); rec.takeHeld()        // replay: the next act runs under the agent's row
 //   rec.useOps(['moveNodes'])              // ops an act ran, for the saved file's "# ops" line
@@ -25,7 +26,7 @@ import { ulid } from '../core/ids.js';
 import { quoteWord, spellSeparators, unquote, LINE_END } from '../core/words.js';
 import { listWord } from '../tools/modelTools.js';
 import { modelDigest } from '../core/digest.js';
-import { scriptHeader } from './scriptFile.js';
+import { scriptHeader, HELD_MARK } from './scriptFile.js';
 import { committedLine } from './scriptCommitted.js';
 
 /** A line as one line: an act's text (a why the model wrote) can hold a newline, and a replay must never run what follows it. In quotes U+2028 and U+2029 keep their value, by their code. @param {string} line */
@@ -86,8 +87,8 @@ export function scriptRecorder(s, { masterName }) {
   let minted = [];
   /** On replay, the ids a "# ids" line named, by glyph name, for the act after it. */
   const queued = new Map();
-  /** On replay, a "# by <caller>" line was read: the next act runs under that caller's row of the caller policy. */
-  /** @type {import('../core/policy.js').CallerKind | null} */
+  /** On replay, a "# by <caller>" line was read: the next act runs under that caller's row of the caller policy; hold: HELD_MARK was. */
+  /** @type {{ by: import('../core/policy.js').CallerKind, hold: boolean } | null} */
   let heldNext = null;
   /** Where the saved file starts: the script's length when the session began or last opened a font. */
   let startAt = s.script.length;
@@ -156,7 +157,8 @@ export function scriptRecorder(s, { masterName }) {
      * right before it, so a replay, which runs as the person, runs it under the agent's row and holds it
      * again for the accept the script goes on to (src/core/policy.js). Every act of a caller that changes
      * nothing (ci) is marked the same way, so the script says who ran it and a replay refuses what was refused.
-     * @param {{ by?: import('../core/policy.js').CallerKind, before?: ReturnType<typeof viewNow>, error?: string, stopped?: boolean, step?: 'file', held?: boolean }} [opts]
+     * 'request': held for what its chat request had changed before it, which a replay cannot count, so the mark says so.
+     * @param {{ by?: import('../core/policy.js').CallerKind, before?: ReturnType<typeof viewNow>, error?: string, stopped?: boolean, step?: 'file', held?: boolean | 'request' }} [opts]
      */
     record(line, { by = 'person', before = viewNow(), error, stopped, step, held = false } = {}) {
       // The ids belong to this act; whatever a replay queued for it is spent either way, even when
@@ -167,14 +169,15 @@ export function scriptRecorder(s, { masterName }) {
       if (!line) return;
       line = oneLine(line);
       const idsLine = ids.length ? { line: oneLine(`# ids ${ids.map(([name, id]) => `${idName(name)}=${id}`).join(', ')}`), by } : null;
+      const mark = held === 'request' ? HELD_MARK : `# by ${by}`;
       // An edit stopped before it ran made nothing, so it has no ids for the next act to take.
       if (stopped) { s.script.push({ line, by, error, stopped }); return; }
       // A failed act that still created a glyph keeps its ids, so the replayed failure mints the same.
       // A marked act that failed (a CI run's refused edit) keeps its mark, so a replay refuses it again.
-      if (error) { if (idsLine) s.script.push(idsLine); if (held) s.script.push({ line: `# by ${by}`, by }); s.script.push({ line, by, error }); return; }
+      if (error) { if (idsLine) s.script.push(idsLine); if (held) s.script.push({ line: mark, by }); s.script.push({ line, by, error }); return; }
       for (const v of viewLines(seen, before)) s.script.push({ line: v, by: 'view' });
       if (idsLine) s.script.push(idsLine);
-      if (held) s.script.push({ line: `# by ${by}`, by });
+      if (held) s.script.push({ line: mark, by });
       // Which choice an answer took, read from the log: its line may name it by words the committed copy leaves out.
       const answered = /^answer\b/i.test(line) ? s.log.findLast((/** @type {any} */ e) => e.tool === 'answer') : null;
       s.script.push({ line, by, ...(step ? { step } : {}), ...(answered ? { answered: { choice: answered.choice } } : {}) });
@@ -246,9 +249,9 @@ export function scriptRecorder(s, { masterName }) {
       } else from = later;
       startAt = s.script.length; used = new Set(); seen = null; minted = []; queued.clear(); heldNext = null; epoch++;
     },
-    /** Replay: a "# by <caller>" line was read, so the next act runs under that caller's row. @param {import('../core/policy.js').CallerKind} [caller] */
-    queueHeld(caller = 'agent') { heldNext = caller; },
-    /** Replay: the caller whose "# by" line the act about to run follows, or null; asking spends it. */
+    /** Replay: a "# by <caller>" line was read, so the next act runs under that caller's row; hold: HELD_MARK was read, so it is held too. @param {import('../core/policy.js').CallerKind} [caller] @param {boolean} [hold] */
+    queueHeld(caller = 'agent', hold = false) { heldNext = { by: caller, hold }; },
+    /** Replay: what the mark before the act about to run says, or null; asking spends it. */
     takeHeld() { const h = heldNext; heldNext = null; return h; },
     /**
      * The saved file (docs/design/foundation-gaps.md, "Saved, versioned scripts"): the header, then
@@ -261,7 +264,7 @@ export function scriptRecorder(s, { masterName }) {
     async file({ registry, project = null }) {
       const entries = s.script.slice(startAt);
       if (!entries.some((e) => e.by !== 'view' && !e.line.startsWith('#'))) return null;
-      const header = scriptHeader({ registry, used: [...used], project, from: await from() });
+      const header = scriptHeader({ registry, used: [...used], project, from: await from(), lines: entries.map((e) => e.line) });
       const lines = entries.map((e) => (e.error ? notRun(e) : e.step === 'file' ? `# ${e.line} (a project file step, not replayed)` : e.line));
       const text = [header, ...lines].join('\n') + '\n';
       const committed = [header, ...entries.map(committedLine).filter((l) => l !== null)].join('\n') + '\n';

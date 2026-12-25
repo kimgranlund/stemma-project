@@ -100,5 +100,7 @@ test('an edit an async function makes after a wait names its caller, since the c
     assert.match(f.args, /[,{]\s*caller\b/, `${f.file}:${f.line} edits after a wait without naming its caller`);
     // A reopened proposal answers no chat request; every other one hands on the number it took with the caller.
     if (!f.file.endsWith('savedProposals.js')) assert.match(f.args, /[,{]\s*turn\b/, `${f.file}:${f.line} edits after a wait without its chat request's number (whoNow)`);
+    // A held act replayed is held whatever its size, on the other side of a wait too.
+    if (!f.file.endsWith('savedProposals.js')) assert.match(f.args, /[,{]\s*hold\b/, `${f.file}:${f.line} edits after a wait without the hold it took (whoNow)`);
   }
 });

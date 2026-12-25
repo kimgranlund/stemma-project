@@ -9,6 +9,7 @@
 
 import { COMMAND_SPECS } from './commandSpecs.js';
 import { splitWhy } from './pipeline.js';
+import { isHeldMark } from './scriptFile.js';
 import { shortPaths } from '../core/shortPaths.js';
 import { jsonWord } from '../core/words.js';
 
@@ -55,7 +56,7 @@ export function committedLine({ line, by, error, stopped, step, answered }) {
   if (error) return `# ${stopped ? 'not run' : 'failed'} (${by})${Object.hasOwn(COMMAND_SPECS, cmd) ? ` ${cmd}` : ''}`;
   if (note && cmd === 'request:') return null;
   if (cmd === 'ticket') return '# ticket (its text is not kept here)';
-  if (/^(ids|by)$/.test(cmd) && note) return line;
+  if (note && (/^(ids|by)$/.test(cmd) || isHeldMark(line))) return line;
   // Only a comment's words are cut at any slash: an act's name may hold one (restore v1/final), and it replays.
   const named = NAMES_FILES.has(cmd);
   if (note) return named ? `# ${shortFileStep(line.slice(note.length))}` : shortPaths(line);

@@ -4,7 +4,15 @@
 // so its glyphs can be marked, but it is the person's step and undoing the answer leaves it. Pure reads of the
 // session's stacks; history in commitTools.js moves the steps.
 
+import { kerningChanges } from '../core/kerning.js';
+
 /** @typedef {{ label: string, turn?: number, proposedIn?: number }} TurnStep an undo step, as far as this file reads it */
+
+/**
+ * What an undo step changed, as far as the count of a request reads it.
+ * @typedef {{ turn?: number, proposedIn?: number, acceptedBy?: string, glyphs?: Record<string, { before?: { id?: string } | null, after?: { id?: string } | null }>, masters?: MastersChange | null }} CountedStep
+ */
+/** @typedef {{ before: readonly any[], after: readonly any[] }} MastersChange an edit's masters, before and after it */
 
 /** A step the agent undid in an answer: the answer's number, and the step. @typedef {{ turn: number, entry: TurnStep }} Undid */
 
@@ -155,4 +163,68 @@ export function turnLine({ applied, undone, undid, redid }) {
   if (applied) return { text: edits(applied), action: 'undo', button: all('Undo', applied), note: did.length ? `${says('also ', (d) => `, which ${d.labels.length === 1 ? 'stays' : 'stay'} ${d.as}`)}.` : '' };
   if (undone) return { text: `${edits(undone)} undone`, action: 'redo', button: all('Redo', undone), note: '' };
   return { text: says('', () => '') || 'No edits left to undo', action: null, button: '', note: '' };
+}
+
+/**
+ * The kerning pairs an edit changed, each by its master's id and its glyphs. Those of a master the edit adds are not
+ * among them, and a rename between two edits can count one pair twice.
+ * @param {MastersChange | null | undefined} masters @returns {string[]}
+ */
+function pairKeys(masters) {
+  if (!masters) return [];
+  return masters.after.flatMap((m) => {
+    const was = masters.before.find((x) => x.id === m.id);
+    if (!was || (was.groups === m.groups && was.kerning === m.kerning)) return [];
+    return kerningChanges(was, m).map(({ pair }) => `${m.id} ${pair.join(' ')}`);
+  });
+}
+
+/** Each step's pairs, worked out once: a step never changes. @type {WeakMap<object, string[]>} */
+const pairsOf = new WeakMap();
+
+/** The glyphs a change holds, each by its id, so a renamed one counts once; one the edit creates has none yet, and goes by its name. @param {NonNullable<CountedStep['glyphs']>} glyphs */
+const glyphKeys = (glyphs) => Object.entries(glyphs).map(([name, g]) => g.before?.id ?? g.after?.id ?? name);
+
+/**
+ * What the agent changed since a request, for the review threshold (docs/design/agent-tool-api.md, 25 December 2026):
+ * the applied steps that carry its number or a later one, those it accepted itself among them. The person's steps carry
+ * none. One the agent accepted from a proposal made before the request is what the person asked for, not the request's work.
+ * @param {{ undoStack?: readonly CountedStep[] }} state @param {number} from the first request's number
+ * @returns {{ glyphs: Set<string>, pairs: Set<string> }}
+ */
+export function editedSince({ undoStack = [] }, from) {
+  const glyphs = new Set(), pairs = new Set();
+  for (const e of undoStack) {
+    if (e.turn == null || e.turn < from || (e.acceptedBy && (e.proposedIn ?? 0) < from)) continue;
+    for (const k of glyphKeys(e.glyphs ?? {})) glyphs.add(k);
+    let held = pairsOf.get(e);
+    if (!held) pairsOf.set(e, held = pairKeys(e.masters));
+    for (const k of held) pairs.add(k);
+  }
+  return { glyphs, pairs };
+}
+
+/**
+ * What the request a call answers changed already, and what an act adds to that, as decide takes them (src/core/policy.js);
+ * null for a call that answers none. A message a card sends goes on with the request before it (marksFrom).
+ * @param {{ undoStack?: readonly CountedStep[], marksFrom?: number }} state @param {number | null | undefined} turn the request
+ * @param {{ glyphs: NonNullable<CountedStep['glyphs']>, masters?: MastersChange | null }} act
+ */
+export function requestShare(state, turn, { glyphs, masters = null }) {
+  if (turn == null) return null;
+  const had = editedSince(state, Math.min(state.marksFrom || turn, turn));
+  const added = (/** @type {Set<string>} */ set, /** @type {string[]} */ keys) => new Set(keys.filter((k) => !set.has(k))).size;
+  return {
+    changed: { glyphs: had.glyphs.size, pairs: had.pairs.size },
+    adds: { glyphs: added(had.glyphs, glyphKeys(glyphs)), pairs: added(had.pairs, pairKeys(masters)) },
+  };
+}
+
+/** Why a replayed act is held: the script says it took its request past the threshold, and no longer by how much. */
+export const HELD_FOR_REQUEST = 'the request it was part of had changed as much as lands without review';
+
+/** An act refused because of what its request changed before it, so the script marks it to be refused again (cli.js). */
+export class RequestLimit extends Error {
+  /** @param {string} message */
+  constructor(message) { super(message); this.name = 'RequestLimit'; }
 }
