@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // A save in Safari's engine, read back from the browser's storage (docs/design/stemma-project-folder.md, decision of
 // 25 December 2026). Safari's createWritable() writes the whole buffer behind a view, so every glyph's file once held
-// most of the font; no other browser shows it. Needs Playwright with WebKit (not a dependency of this repo). Start the
-// server first, replaying so no key is needed: npm start -- --replay gateway/replay
+// most of the font; Chromium does not. Needs Playwright's WebKit (npx playwright install webkit). Start the server first,
+// replaying so no key is needed: npm start -- --replay gateway/replay
 //   node scripts/webkit-save-smoke.cjs [url]
 // It saves the sample project under a new name, reads every glyph file from storage and checks that each holds one glyph
 // and no two the same one, and takes the project out of storage again.
@@ -50,6 +50,6 @@ const glifs = async () => {
     const folder = (/** @type {{ path: string }} */ f) => f.path.slice(0, f.path.lastIndexOf('/'));
     check(new Set(files.map((f) => `${folder(f)} ${f.names[0]}`)).size === files.length, 'and no two in one folder hold the same glyph');
     const [, projects, id] = files[0]?.path.split('/') ?? [];
-    if (id) await page.evaluate(async ([dir, own]) => (await (await navigator.storage.getDirectory()).getDirectoryHandle(dir)).removeEntry(own, { recursive: true }), [projects, id]);
+    if (projects === 'projects' && id) await page.evaluate(async ([dir, own]) => (await (await navigator.storage.getDirectory()).getDirectoryHandle(dir)).removeEntry(own, { recursive: true }), [projects, id]);
   } finally { await browser.close(); rmSync(profile, { recursive: true, force: true }); }
 })().catch((err) => fail(err.stack ?? String(err)));

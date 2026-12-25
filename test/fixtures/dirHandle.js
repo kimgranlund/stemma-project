@@ -4,7 +4,7 @@ const notFound = () => Object.assign(new Error('not found'), { name: 'NotFoundEr
 
 /**
  * An in-memory directory handle. A removed directory is detached: every call on it throws NotFoundError. A write takes the
- * whole buffer behind a view, as Safari's createWritable() does (WebKit 27.2), so a caller that hands over a view is caught.
+ * whole buffer behind a view, as Safari's createWritable() does (WebKit 27.2), so a test that reads the bytes back catches a caller that hands over a view.
  */
 export function dirHandle() {
   const entries = new Map();
