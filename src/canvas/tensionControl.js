@@ -9,7 +9,7 @@ import { runOnGlyph } from '../core/compose.js';
 import { tensionTarget } from './selectionActions.js';
 import { editingInView } from '../core/scenes.js';
 import { editPlace, samePlace } from '../core/editPlace.js';
-import { commitAt } from './editPlace.js';
+import { commitAt, onStepBack } from './editPlace.js';
 
 const fmt = (n) => (Math.round(n * 100) / 100).toFixed(2);
 
@@ -81,7 +81,7 @@ export function mountTensionControl({ session, root, onStatus, signal }) {
   function commit() {
     const d = drag;
     drag = null;
-    if (!d?.shown) return;
+    if (!d?.shown) { if (d?.left) input.blur(); return; } // the keys go back to the canvas, a redo's too
     try {
       if (Math.abs(d.value - d.start) < 1e-9) { if (!d.away) session.canvas.preview(null); }
       else {
@@ -105,6 +105,8 @@ export function mountTensionControl({ session, root, onStatus, signal }) {
 
   const deaf = session.subscribe(follow);
   signal?.addEventListener('abort', deaf, { once: true });
+  // An undo or a redo drops the drag, as it does the canvas's own: written later, it would leave nothing to redo.
+  onStepBack(session, () => cancel(true), signal);
   input.addEventListener('pointerdown', (e) => begin(e.pointerId), { signal });
   input.addEventListener('input', preview, { signal });
   // A key or an assistive tool is done with its change, or as the key comes up: WebKit sends no change for the value of the

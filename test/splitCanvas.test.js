@@ -217,6 +217,27 @@ test('a press whose release was never heard ends with proof that the pointer is 
   assert.equal(presses.held, false, 'with nothing held, a press elsewhere holds nothing');
 });
 
+test('the tools hear the end of the last press once: from the browser where the stage does, else from the stage (#754)', () => {
+  const input = new EventTarget(), page = new EventTarget(), told = /** @type {number[]} */ ([]);
+  input.addEventListener('pointercancel', (/** @type {any} */ e) => { told.push(e.pointerId); });
+  const send = (/** @type {EventTarget[]} */ to, /** @type {string} */ type, /** @type {number} */ pointerId) => to.forEach((t) => t.dispatchEvent(Object.assign(new Event(type), { pointerId, pointerType: 'touch', isPrimary: pointerId === 1, buttons: 1 })));
+  holdPresses(input, page, () => {}, new AbortController().signal);
+  // The page hears a press before the stage does, and a release after it.
+  const onStage = [input, page], down = [page, input], onPane = [page], after = (/** @type {string} */ what, /** @type {number[]} */ cancels) => { assert.deepEqual(told.splice(0), cancels, what); };
+  send(down, 'pointerdown', 1); send(onStage, 'pointerup', 1);
+  after('let go on the stage, which the tools hear themselves', []);
+  send(down, 'pointerdown', 1); send(onPane, 'pointerup', 1);
+  after('the same pointer let go over a pane, though the stage heard it the time before', [1]);
+  send(down, 'pointerdown', 1); send(onStage, 'pointercancel', 1);
+  after('cancelled by the browser, and not told again', [1]);
+  send(down, 'pointerdown', 1); send(down, 'pointerdown', 2); send(onPane, 'pointerup', 1);
+  after('a finger before the last has no drag to end', []);
+  send(onPane, 'pointerup', 2);
+  after('the last one has', [2]);
+  send(down, 'pointerdown', 1); send(down, 'pointerdown', 2); send(onStage, 'pointerup', 1); send(onPane, 'pointerup', 2);
+  after('what the stage heard was the other finger', [2]);
+});
+
 /** A page that hears in a browser's order: first what captures (hear with capture), and after the stage the rest. */
 function phasedPage() {
   const captures = new EventTarget(), rest = new EventTarget();
@@ -272,6 +293,28 @@ function pressRig({ font = /** @type {any} */ (createSampleFont()), before = (/*
     dispose: () => { select.dispose(); ac.abort(); Object.assign(globalThis, kept); },
   };
 }
+
+test('an undo in the middle of a press leaves a pan going, and lets go of the Pen\'s handle (#754)', () => {
+  const { s, now, view, pen, send, at, dispose } = pressRig();
+  try {
+    s.tools.edit([{ op: 'setWidth', args: { width: 600 } }], { why: 'Wider' });
+    const { tx } = view;
+    send('pointerdown', 400, 300, 1, { button: 1, buttons: 4 }); send('pointermove', 410, 300, 1, { buttons: 4 });
+    s.tools.history('undo');
+    send('pointermove', 425, 300, 1, { buttons: 4 }); send('pointerup', 425, 300, 1, { button: 1, buttons: 0 });
+    assert.equal(view.tx - tx, 25, 'the view goes on under the hand');
+    s.tools.history('redo');
+    now.tool = 'pen';
+    const { x, y } = at(100, 100), handles = () => JSON.stringify(pen.overlay()?.filter((i) => i.cls === 'pen-handle'));
+    send('pointerdown', x, y); send('pointermove', x + 20, y);
+    assert.equal(pen.pressing, true);
+    s.tools.history('undo');
+    assert.equal(pen.pressing, false);
+    const left = handles();
+    send('pointermove', x + 60, y); send('pointerup', x + 60, y);
+    assert.equal(handles(), left, 'the node stays with the handle it had');
+  } finally { dispose(); }
+});
 
 /** What can become of a canvas during a drag: where its stage then is, and what its half shows. */
 const CANVAS_GOES = {
