@@ -404,7 +404,7 @@ function bluesToZones(info, metrics) {
  * parsed gives the plist's value in place of its text (a compiled font's glyph order and contents).
  * @param {Map<string, any>} tree @param {string} designspacePath
  * @param {{ parsed?: Map<string, any> | null }} [opts]
- * @returns {{ font: any, report: { assignedIds: number, problems: any[] } }}
+ * @returns {{ font: any, report: { assignedIds: number, problems: any[] }, idsIn: Map<string, string> }} idsIn: the master whose file held a glyph's id, by its name, where that is not the glyph's source
  */
 export function readSources(tree, designspacePath, { parsed = null } = {}) {
   return drain(readSourcesSteps(tree, designspacePath, { parsed }));
@@ -416,7 +416,7 @@ export function readSources(tree, designspacePath, { parsed = null } = {}) {
  * faults: goes on past a file that cannot be read, which it gets (fileFaults.js); not past the designspace, or one that is missing or names no sources.
  * @param {Map<string, any>} tree @param {string} designspacePath
  * @param {{ parsed?: Map<string, any> | null, faults?: import('./fileFaults.js').FileFaults }} [opts]
- * @returns {Generator<void, { font: any, report: { assignedIds: number, problems: import('./openingReport.js').OpeningProblem[] } }, unknown>}
+ * @returns {Generator<void, { font: any, report: { assignedIds: number, problems: import('./openingReport.js').OpeningProblem[] }, idsIn: Map<string, string> }, unknown>}
  */
 export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults } = {}) {
   const report = { assignedIds: 0, problems: [] };
@@ -556,15 +556,24 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
   // Glyph order: the default master's public.glyphOrder, then any other glyphs.
   const def = perMaster.find((p) => p.master.id === font.defaultMaster);
   const names = [...new Set([...def.order, ...perMaster.flatMap((p) => [...p.order, ...p.glyphs.keys()])])].filter((n) => perMaster.some((p) => p.glyphs.has(n)));
+  const sourceOfGlyph = (/** @type {string} */ name) => def.glyphs.get(name) ?? perMaster.map((p) => p.glyphs.get(name)).find(Boolean);
+  const ownIds = new Set(names.map((name) => sourceOfGlyph(name).glyphFields.id)), idsIn = new Map();
   for (const name of names) {
-    const fromDefault = def.glyphs.get(name);
-    const first = fromDefault ?? perMaster.map((p) => p.glyphs.get(name)).find(Boolean);
-    const glyph = { name, unicodes: first.unicodes, ...first.glyphFields, layers: {} };
+    const first = sourceOfGlyph(name), hasColor = first.layer.lib?.['public.markColor'] != null;
+    // The file that was its source at the last save holds the glyph's fields, also where another program has listed the masters in
+    // another order since, or made another the default (#1033). An id that another glyph has in its own source is a copy.
+    const from = first.glyphFields.id ? undefined : perMaster.find((p) => { const id = p.glyphs.get(name)?.glyphFields.id; return id && !ownIds.has(id); });
+    const holder = from?.glyphs.get(name);
+    if (from) idsIn.set(name, from.master.id);
+    // What the source of now says for itself comes first, a mark colour that is no label too.
+    const { label, ...held } = holder?.glyphFields ?? {};
+    const glyph = { name, unicodes: first.unicodes, ...held, ...(label != null && !hasColor ? { label } : {}), ...first.glyphFields, layers: {} };
+    const taken = { note: first.glyphFields.note == null, color: !hasColor };
     if (!glyph.category || !glyph.case) Object.assign(glyph, guessCategory(glyph.unicodes), pick(glyph, ['category', 'case']));
     for (const p of perMaster) {
       const g = p.glyphs.get(name);
       // The glif the glyph's fields came from gives up its copies of them; every other layer keeps its own.
-      if (g) glyph.layers[p.master.id] = ownLayer(g, p.master.id, g === first);
+      if (g) glyph.layers[p.master.id] = ownLayer(g, p.master.id, g === first ? undefined : g === holder ? taken : null);
       const smart = p.smart.get(name);
       if (smart?.length) (glyph.smartLayers ??= {})[p.master.id] = smart.map((l, k) => ({ ...l, smartId: l.smartId ?? `s${k + 1}`, masterId: p.master.id }));
     }
@@ -583,7 +592,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
     for (const place of p.places) place.master = perMaster.find((x) => place.file.startsWith(`${x.ufo}/`))?.master.id;
     report.problems.push(p);
   }
-  return { font, report };
+  return { font, report, idsIn };
 }
 
 /**
@@ -639,11 +648,12 @@ function valueText(v) {
 /**
  * A glif's layer in its master: a copy with the master's id, or the same object when it already has it
  * and the glyph's fields have nothing to take off it (a parsed glyph, readSources).
+ * @param {any} g @param {string} masterId @param {{ note: boolean, color: boolean } | null} [gives] which of them it gives up: both by default, none for null
  */
-function ownLayer(g, masterId, isFirst) {
+function ownLayer(g, masterId, gives) {
   if (g.layer.masterId === masterId && !g.layer.lib && !g.layer.ufoExtra) return g.layer;
   const layer = { ...g.layer, masterId };
-  return isFirst ? dropGlyphOwned(layer) : layer;
+  return gives === null ? layer : dropGlyphOwned(layer, gives);
 }
 
 /** A glif from the tree, or as given in parsed (readSources); null when the tree does not hold it, or past a fault. @param {Map<string, any>} tree @param {string} path @param {Map<string, any> | null} parsed @param {import('./fileFaults.js').FileFaults} [faults] */

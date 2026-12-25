@@ -260,21 +260,22 @@ export function glifOfOutline(name, unicodes, width, contours) {
 
 /**
  * The master whose glif carries a glyph's fields: the default master's, or, for a glyph the default
- * master lacks, the first master in font order that has it (the UFO reader takes them from the same one).
+ * master lacks, the first master in font order that has it. The UFO reader takes them from the glif that holds the id, which is
+ * this one unless another program changed the default or the order since.
  * @param {{ layers: Record<string, unknown> }} glyph @param {string} defaultId @param {string[]} masterIds
  */
 export function glyphSourceMaster(glyph, defaultId, masterIds) {
   return glyph.layers[defaultId] ? defaultId : masterIds.find((id) => glyph.layers[id]);
 }
 
-/** Take the note and a label's mark colour off the layer of the glyph's source glif, since the glyph holds them. @param {any} layer */
-export function dropGlyphOwned(layer) {
-  const top = layer.ufoExtra?.top.filter((raw) => !isNote(raw));
+/** Take the note and a label's mark colour off the layer of the glyph's source glif, since the glyph holds them. @param {any} layer @param {{ note?: boolean, color?: boolean }} [which] */
+export function dropGlyphOwned(layer, { note = true, color = true } = {}) {
+  const top = note && layer.ufoExtra?.top.filter((raw) => !isNote(raw));
   if (top && top.length !== layer.ufoExtra.top.length) {
     layer.ufoExtra = { ...layer.ufoExtra, top };
     if (!top.length && !layer.ufoExtra.outline.length) delete layer.ufoExtra;
   }
-  if (layer.lib && labelOfColor(layer.lib['public.markColor']) != null) {
+  if (color && layer.lib && labelOfColor(layer.lib['public.markColor']) != null) {
     const { 'public.markColor': _, ...rest } = layer.lib;
     if (Object.keys(rest).length) layer.lib = rest; else delete layer.lib;
   }
