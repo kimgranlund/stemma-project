@@ -10,7 +10,7 @@ import { Switch, Match, createMemo, onCleanup, untrack } from '../vendor/solid/s
 import { tpl } from './panels/solid.js';
 import { infoModel } from './infoModel.js';
 import { findPoint, layerInView, sourceTargets } from '../core/model.js';
-import { glyphIdOf, glyphNameOf } from '../core/ids.js';
+import { editPlace, nameAt } from '../core/editPlace.js';
 
 /** The node types the type control offers, in the order Glyphs' context menu lists them, with the op's spelling.
  * @type {{ type: string, label: string, title: string }[]} */
@@ -36,19 +36,12 @@ export function inspectorTitle(m) {
 }
 
 /**
- * What is open and in view now, to keep with a value while it is typed: history is the undo list of the open font.
- * @param {any} session
- * @returns {{ history: any[], glyphId: string | null, master: string }}
- */
-export const typedHere = (session) => ({ history: session.state.undoStack, glyphId: glyphIdOf(session.font, session.state.glyph), master: session.state.master });
-
-/**
  * The key of a section of fields: it changes with the thing selected and its glyph (by id: a rename keeps the field) and
  * master, whose fields write elsewhere.
  * @param {any} session @param {ReturnType<typeof infoModel>} m @returns {string}
  */
 export function sectionKey(session, m) {
-  const { glyphId, master } = typedHere(session);
+  const { glyphId, master } = editPlace(session);
   return m.kind === 'one' ? `one ${glyphId} ${master} ${m.point.id}` : m.kind === 'component' ? `component ${glyphId} ${master} ${m.id}` : m.kind;
 }
 
@@ -87,14 +80,14 @@ export function typedField(write, shown) {
  * when the field is built, and the move is worked out from where the thing is now. Gone by then, or with another font
  * opened, nothing is written: history is the undo list of the open font, which only an open replaces.
  * @param {any} session
- * @param {{ history: any[], glyphId: string | null, master: string, id: string }} at
+ * @param {import('../core/editPlace.js').EditPlace & { id: string }} at
  * @param {'x' | 'y'} axis
  * @param {number} value
  * @returns {boolean} whether anything was written
  */
 export function setTypedPosition(session, at, axis, value) {
   const s = session.state;
-  const glyph = at.history === s.undoStack ? glyphNameOf(session.font, at.glyphId) : null;
+  const glyph = nameAt(session, at);
   const layer = glyph ? layerInView(session.font.glyphs[glyph], at.master) : undefined;
   if (!glyph || !layer) return false;
   const point = findPoint(layer, at.id)?.point;
@@ -122,7 +115,7 @@ export function setTypedPosition(session, at, axis, value) {
  * @param {any} session @param {string} id @param {'x' | 'y'} axis @param {() => number} value @param {string} [label] its accessible name
  */
 export function coordinateInput(session, id, axis, value, label) {
-  const at = { ...typedHere(session), id };
+  const at = { ...editPlace(session), id };
   // A memo, so an edit elsewhere in the font leaves a value being typed: only a new value here is drawn over it.
   const shown = createMemo(value);
   const on = typedField((input) => { if (input.value.trim() !== '') setTypedPosition(session, at, axis, Number(input.value)); }, shown);

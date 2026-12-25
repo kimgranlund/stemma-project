@@ -15,6 +15,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `correspondence.js` | Which point of one master pairs with which point of another: the landmark report behind master compatibility (GitHub issues #58 and #65). |
 | `designspace.js` | Masters, axes and instances as editable records: the pure logic the master and designspace operations (src/ops/master.js, src/ops/designspace.js) and the designspace reader and … |
 | `digest.js` | Digests of bytes and text: the SHA-256 of some bytes, as 'sha256:<64 hex>', through Web Crypto, so it runs in the page, a worker and Node 22 (names a built font, issue #86), a … |
+| `editPlace.js` | Where an edit belongs: a glyph and a master, and the font they are of. |
 | `expr.js` | Arithmetic for skeletons: numbers, named measurements, + - * / and parentheses, and the functions max(a, b, …) and min(a, b, …). |
 | `geometry.js` | Pure Bezier and vector math. |
 | `glyphProperties.js` | A glyph's organising properties, as Glyphs has them: a colour label, tags and a note. |

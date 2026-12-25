@@ -7,7 +7,7 @@
 // need (the live outline, the ghost) is done once per frame.
 
 import { createView, inHand } from './view.js';
-import { editPlace, samePlace } from './editPlace.js';
+import { editPlace, samePlace } from '../core/editPlace.js';
 import { createStage, renderFrame } from './render.js';
 import { createSelectTool } from './selectTool.js';
 import { createPenTool } from './penTool.js';
