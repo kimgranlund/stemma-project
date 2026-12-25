@@ -116,6 +116,30 @@ test('system redraw: a master added since drawing counts as edited; respacing do
   }
 });
 
+test('drawing a letter again leaves its anchors on it: still when nothing changed, with the left edge when that moved', async () => {
+  const s = fresh();
+  await runCommand(s, 'draw H');
+  await runCommand(s, 'edit addAnchor name=top x=300 y=700 --glyph H --every-master -- Anchor');
+  const at = () => s.font.masters.map((/** @type {any} */ m) => s.font.glyphs.H.layers[m.id].anchors.map((/** @type {any} */ a) => [a.x, a.y]));
+  for (const line of ['system redraw H', 'system redraw', 'draw H --replace']) {
+    await runCommand(s, line);
+    assert.deepEqual(at(), [[[300, 700]], [[300, 700]]], line);
+  }
+  await runCommand(s, 'system set sbStraight=95 --case upper --master Light');
+  await runCommand(s, 'system redraw H');
+  assert.deepEqual(at(), [[[315, 700]], [[300, 700]]], 'the left edge moved from 80 to 95 in Light alone');
+  // Spaced by hand, the letter goes back to the spec's left edge and takes the anchor along.
+  await runCommand(s, 'edit setSidebearings left=120 --glyph H --master Bold --this-master -- Looser');
+  assert.deepEqual(at()[1], [[370, 700]]);
+  await runCommand(s, 'system redraw H');
+  assert.deepEqual(at()[1], [[300, 700]]);
+  // An empty letter has no edge: an anchor put there first stays where it was put.
+  await runCommand(s, 'edit createGlyph glyph=E width=500 -- New');
+  await runCommand(s, 'edit addAnchor name=top x=250 y=700 --glyph E --every-master -- Anchor');
+  await runCommand(s, 'draw E --replace');
+  assert.deepEqual(s.font.masters.map((/** @type {any} */ m) => s.font.glyphs.E.layers[m.id].anchors[0].x), [250, 250]);
+});
+
 test('system redraw skips a glyph with live treatments, and refuses one named', async () => {
   const s = fresh();
   await runCommand(s, 'draw H');
