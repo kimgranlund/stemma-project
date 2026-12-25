@@ -96,7 +96,7 @@ export function defaultByPlace(text, axisEls, sourceEls) {
  */
 export const defaultByIds = (file, root, el, id, name) => ({
   file, problem: `the numbers do not tell which master is the default, so it is ${name}, whose files hold the ids of the glyphs. To take another, make it the default in the Masters pane`,
-  fix: 'A save keeps it the default, and writes its place as the default of the axes.', places: [{ kind: 'changed', file, at: wayTo(root, el), used: id }],
+  fix: 'A save keeps it the default.', places: [{ kind: 'changed', file, at: wayTo(root, el), used: id }],
 });
 
 /** The last finite place a source gives on an axis, or none. @param {any} el @param {any} axis its element @returns {number[]} */

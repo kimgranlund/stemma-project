@@ -98,7 +98,7 @@ test('where the numbers do not tell the default master, the one whose files hold
   const open = (/** @type {{ files: any, designspace: string }} */ { files, designspace }) => { const { font, report } = readSources(files, designspace); return { font, said: report.problems.map((p) => p.problem), byIds: report.problems.filter((p) => p.problem === BY_IDS), saved: writeSources(font, 'S') }; };
   // An axis's default is none, and Bold is at the last point of the map, where it falls.
   const none = axis('minimum="100" maximum="900" default="1OO"', MAP), s = open(family('LMB', none));
-  assert.deepEqual([s.font.defaultMaster, limits(s.font), s.byIds], ['m-light', [100, 100, 900], [{ file: 'S/StemmaTest.designspace', problem: BY_IDS, fix: 'A save keeps it the default, and writes its place as the default of the axes.', places: [{ kind: 'changed', file: 'S/StemmaTest.designspace', at: ['sources', 'source', 'place', '1'], used: 'm-light' }] }]]);
+  assert.deepEqual([s.font.defaultMaster, limits(s.font), s.byIds], ['m-light', [100, 100, 900], [{ file: 'S/StemmaTest.designspace', problem: BY_IDS, fix: 'A save keeps it the default.', places: [{ kind: 'changed', file: 'S/StemmaTest.designspace', at: ['sources', 'source', 'place', '1'], used: 'm-light' }] }]]);
   assert.match(s.said[0], /its default was 1OO, .*and is now 100, the place of Light, the default master\./);
   const again = open(s.saved);
   assert.deepEqual([again.font.defaultMaster, again.said, limits(again.font)], ['m-light', [], [100, 100, 900]]);
