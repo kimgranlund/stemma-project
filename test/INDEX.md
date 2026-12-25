@@ -17,6 +17,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `askBeforeLeaving.test.js` | The question before the page goes away with unsaved work (src/ui/askBeforeLeaving.js), over a real session and file service: a page is asked as the browser asks it, with a … |
 | `backgroundImage.test.js` | Tracing over an image (docs/design/chat-images.md): the image ops, the placement in the glyph's lib, the bytes in the project's attachments/ folder, and the stage's markup. |
 | `benchInkOutline.test.js` | The ink-outline bench's backend flags (scripts/bench-ink-outline.mjs): --backend loads a backend from a module, and --compare fails a backend whose outlines differ from the JS … |
+| `bindings.test.js` | Live placements follow what an edit changed, through every glyph that uses it (src/core/bindings.js). |
 | `budget.test.js` | W6: interactive work on the glyph in view fits the 4 ms frame budget. |
 | `buildIndexes.test.js` | The entry-file builder's checks on a fixture repo (scripts/build-indexes.mjs): AGENTS.md's rule route table, generated from the rules' `paths:` front matter (issue #418), fails … |
 | `caller.test.js` | The caller kind goes with each call (issue #300): the agent's call holds its caller only while it starts, so a line the person types while an agent's tool waits is the person's, … |

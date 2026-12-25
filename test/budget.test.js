@@ -499,11 +499,12 @@ function accentedFont(families, users) {
   return font;
 }
 
-// 2026-12-24 (#991, which stays open): in 3,000 glyphs a gesture costs more than a frame, and `edit` as much. 10 accents take 15 to 21 ms on a
-// quiet Mac and 29 to 52 on a busy one; with none, 2 to 7. CI can be six times slower,
-// so those two are held to 250 and 60, which stops a large growth only.
+// 2026-12-25 (#991, which stays open): in 3,000 glyphs a nudge takes 2 to 3 ms on a quiet Mac and 4 to 5 on a busy one, with 100 accents as with none,
+// where 100 took 98. What is left is each pass of an edit through the list of glyphs. CI can be six times slower, so those are held to 60, and 100
+// accents to a few times what none cost in the same run: 1.3 to 1.5 times now, over 10 with the font looked through, or its list copied, for each accent.
 test('a nudge of an anchor lands inside its limit with the accents bound to it (#970)', (t) => {
-  for (const [families, glyph, users, limit] of /** @type {[number, string, number, number][]} */ ([[100, 'U0', 2, BUDGET_MS], [100, 'alone', 0, BUDGET_MS], [1000, 'U0', 10, 250], [1000, 'alone', 0, 60]])) {
+  const took = new Map();
+  for (const [families, glyph, users, limit] of /** @type {[number, string, number, number][]} */ ([[100, 'U0', 2, BUDGET_MS], [100, 'alone', 0, BUDGET_MS], [1000, 'U0', 10, 60], [1000, 'U0', 100, 60], [1000, 'alone', 0, 60]])) {
     const s = createSession({ font: accentedFont(families, users || 2), glyph });
     const at = () => s.font.glyphs['U0.accent0'].layers[s.state.master].components[1].transform[4];
     const before = at();
@@ -511,5 +512,8 @@ test('a nudge of an anchor lands inside its limit with the accents bound to it (
     s.canvas.commitSteps([{ op: 'moveAnchor', args: { id: 'a1', dx: 7, dy: 0 } }], 'Nudge');
     assert.equal(at() - before, users ? 7 : 0, 'the accent follows its own base only');
     inside(t, `a nudge of ${glyph} with ${users} accents in ${Object.keys(s.font.glyphs).length} glyphs`, ms, limit);
+    if (families === 1000) took.set(users, ms);
   }
+  const times = took.get(100) / took.get(0);
+  assert.ok(times < 5, `100 accents cost ${times.toFixed(1)} times what none do`);
 });

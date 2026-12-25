@@ -13,7 +13,7 @@
 // were placed). The resolved offset is written into the transform, so other
 // readers of the UFO see the same positions.
 
-import { componentUsers, glyphNamed } from './model.js';
+import { everyLayer, glyphNamed } from './model.js';
 /** @import { Anchor, Layer, Glyph, Font, Component } from './types.js' */
 
 /** What binding reads of a layer. @typedef {{ components?: Component[], masterId?: string, width: number, anchors?: Anchor[] }} BoundLayer */
@@ -88,6 +88,28 @@ export function resolveLayerBindings(layer, font) {
   return { layer: { ...layer, components: next, width }, problems };
 }
 
+/** The glyphs a glyph places directly, on any layer, kept per glyph object: a font is immutable, so an edit makes new objects of what it touched. @type {WeakMap<object, Set<string>>} */
+const glyphBases = new WeakMap();
+
+/**
+ * Who places each glyph directly, on any layer, in the font's order: componentUsers of every name, in one pass.
+ * @param {BindingFont} font
+ * @returns {Map<string, string[]>}
+ */
+function usersOfAll(font) {
+  /** @type {Map<string, string[]>} */
+  const users = new Map();
+  for (const g of Object.values(font.glyphs)) {
+    let bases = glyphBases.get(g);
+    if (!bases) glyphBases.set(g, bases = new Set(everyLayer(/** @type {any} */ (g)).flatMap(([, l]) => (l.components ?? []).map((c) => c.base))));
+    for (const base of bases) {
+      const list = users.get(base);
+      if (list) list.push(g.name); else users.set(base, [g.name]);
+    }
+  }
+  return users;
+}
+
 /**
  * Re-resolve every glyph with live placements that `names` (the glyphs an
  * edit changed) can reach, through any depth of components, users after the
@@ -99,9 +121,9 @@ export function resolveLayerBindings(layer, font) {
  */
 export function resolveBindings(font, names) {
   /** @type {Set<string>} */
-  const todo = new Set();
+  const todo = new Set(), users = usersOfAll(font);
   /** @param {string} n */
-  const visit = (n) => { for (const u of componentUsers(font, n)) if (!todo.has(u)) { todo.add(u); visit(u); } };
+  const visit = (n) => { for (const u of users.get(n) ?? []) if (!todo.has(u)) { todo.add(u); visit(u); } };
   for (const n of names) { if (glyphNamed(font, n)) todo.add(n); visit(n); }
   // Users after what they use: order by depth of the component tree.
   /** @type {Map<string, number>} */
@@ -119,7 +141,7 @@ export function resolveBindings(font, names) {
     return v;
   };
   const order = [...todo].sort((a, b) => d(a) - d(b));
-  let current = font;
+  let current = font; // from the first change on, a font of its own whose list of glyphs is written in place
   /** @type {string[]} */
   const changed = [];
   /** @type {(BindingProblem & { glyph: string, master: string })[]} */
@@ -135,7 +157,8 @@ export function resolveBindings(font, names) {
       if (r.layer !== layer) (layers ??= { ...g.layers })[mid] = r.layer;
     }
     if (layers) {
-      current = /** @type {F} */ ({ ...current, glyphs: { ...current.glyphs, [n]: { ...g, layers } } });
+      if (current === font) current = /** @type {F} */ ({ ...font, glyphs: { ...font.glyphs } });
+      current.glyphs[n] = { ...g, layers };
       changed.push(n);
     }
   }
