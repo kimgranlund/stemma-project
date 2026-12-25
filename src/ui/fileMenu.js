@@ -152,8 +152,9 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     try { const r = await project({ action: 'open', project: id, discard: true }); refused.delete(id); return r; } catch (err) {
       refused.add(id);
       refreshProjects();
-      err.message = `${err.message.replace(/\.$/, '')}. The File menu now has Download ${name}, which hands over its files as they are`;
-      throw err;
+      // A browser's own error has a message that cannot be set, so this is a new one with all that run and the Problems entry read.
+      const { name: kind, side, stage, folder, stack } = err;
+      throw Object.assign(new Error(`${String(err.message).replace(/\.$/, '')}. The Stemma menu now has Download ${name}, which hands over its files as they are`, { cause: err }), { name: kind, stack }, side && { side }, stage && { stage, folder });
     }
   }
 
@@ -169,7 +170,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     try {
       const list = await files.list();
       q('projects').innerHTML = list.length
-        ? list.map((p) => `<button type="button" role="menuitem" data-project="${p.id}"${p.current ? ' aria-current="true"' : ''}>${escapeHtml(p.name)}${p.current ? ' (open)' : ''}</button>${refused.has(p.id) ? `<button type="button" role="menuitem" data-download="${p.id}" title="This project does not open. Its files as they are, in a .stemma.zip">Download ${escapeHtml(p.name)}</button>` : ''}`).join('')
+        ? list.map((p) => `<button type="button" role="menuitem" data-project="${p.id}"${p.current ? ' aria-current="true"' : ''}>${escapeHtml(p.name)}${p.current ? ' (open)' : ''}</button>${refused.has(p.id) ? `<button type="button" role="menuitem" data-download="${p.id}" title="This project did not open. Its files as they are, in a .stemma.zip">Download ${escapeHtml(p.name)}</button>` : ''}`).join('')
         : '<button type="button" role="menuitem" disabled>None yet</button>';
       const savedName = (/** @type {HTMLElement} */ b) => String(b.textContent).replace(/ \(open\)$/, '');
       for (const b of q('projects').querySelectorAll('[data-project]')) b.onclick = () => { if (b.dataset.project !== files.projectId && confirmDiscard()) run(() => noted(openSaved(b.dataset.project, savedName(b)), () => `# open ${b.dataset.project} --discard (drops unsaved changes; not replayed)`), openedMsg, opening(savedName(b))); };
