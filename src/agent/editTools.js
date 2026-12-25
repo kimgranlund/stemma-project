@@ -328,7 +328,7 @@ export function editTools(shared) {
         exact: normalized.every((st) => st.op === 'restoreGlyphs' || EXACT_NAMESPACES.includes(registry.get(st.op).namespace)),
         meta: metaDiff(font, r.font),
         // The exact project leaves the edit writes, and a hash of each as it was (issue #60).
-        ...fieldRecord(font, r.font),
+        ...fieldRecord(font, r.font), masterIds: font.masters.map((/** @type {any} */ m) => m.id), styleResults: r.results.filter((/** @type {any} */ x) => x.op === 'setDerivedStyle'),
         before, after, order: Object.keys(r.font.glyphs), created: r.created, renamed: r.renamed, naming: namingOf(r.results),
         warnings: summarizeWarnings(warnings), warned: warningKeys(font, after, warnings), fontRev: font.rev,
         // Which renaming of point ids each glyph's layers were at (#65): ids the steps name mean other points after one.

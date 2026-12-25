@@ -219,10 +219,20 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
     return Object.entries(p.reads).filter(([key, h]) => isScalarLeaf(key) && !(onlyRenames && key.startsWith('derivedStyles/')) && fieldHash(readField(s.font, key)) !== h)
       .map(([key]) => ({ key, label: fieldLabel(s.font, key) }));
   }
+  /**
+   * The leaves a proposal's steps change now and it did not show: they set each to the value it had then, so it was changed since (#1036).
+   * A master made since is no such change, nor are the names in a derived style's swaps, which a rename carries along.
+   * @param {any} p @param {import('../core/projectFields.js').FieldChange[]} changes @param {(key: string) => boolean} showed @param {any[]} results of the run that made the changes @returns {string[]}
+   */
+  function ownValuesChanged(p, changes, showed, results) {
+    // A derived style no step set changes only as a rename carries its swaps. Each step says the id it set.
+    const styles = new Set(results.flatMap((r) => (r.op === 'setDerivedStyle' ? [`derivedStyles/${r.target}`] : [])));
+    return changes.map((f) => f.key).filter((key) => isScalarLeaf(key) && !showed(key) && (!key.startsWith('derivedStyles/') || styles.has(key)) && (!key.startsWith('masters/') || p.masterIds.includes(key.split('/')[1])));
+  }
   /** The leaves an edit writes and a hash of each as it was: { fields, reads }. */
   function fieldRecord(a, b) {
     const fields = fieldChanges(a, b);
     return { fields, reads: Object.fromEntries(fields.map((f) => [f.key, fieldHash(f.before)])) };
   }
-  return { normalizeSteps, stepMasters, diffGlyphs, kerningPreview, notingMasters, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, fieldRecord };
+  return { normalizeSteps, stepMasters, diffGlyphs, kerningPreview, notingMasters, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, ownValuesChanged, fieldRecord };
 }
