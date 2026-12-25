@@ -9,6 +9,7 @@
 // intermediate's master sits, as glyphsLib fills a brace layer's missing coordinates.
 
 import { clone } from '../core/model.js';
+import { sameLoc } from '../core/intermediateList.js';
 import { blendLayers, sourcesAt } from '../core/interpolate.js';
 import { mustGlyph } from './util.js';
 import { mustMaster, designAxesOf, sameTreatments } from './master.js';
@@ -58,7 +59,6 @@ function placeOf(font, master, given, ctx) {
   return loc;
 }
 
-const sameLoc = (/** @type {any[]} */ axes, /** @type {any} */ a, /** @type {any} */ b) => axes.every((x) => near(a?.[x.tag] ?? x.default, b?.[x.tag] ?? x.default));
 
 /**
  * The glyph's drawing at `loc` as it is drawn there now (through any intermediates it already has),

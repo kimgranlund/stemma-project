@@ -207,6 +207,7 @@ test('a set held on a glyph does not follow a record restored over it, and one o
 
 // Arguments that may hold any text, by name, and the operations where they name no glyph there is.
 const NO_GLYPH = {
+  over: 'restoreGlyphs restoreProject', notes: 'restoreGlyphs', // glyphs by id, and sentences about what was restored
   segment: 'insertNode insertNodeAtExtremum lineToCurve curveToLine reshapeSegment splitPath',
   ids: 'deleteNodes moveNodes nudgeNodes setNodeType alignPoints deleteHandles transformPoints joinCorner detachTreatment bakeTreatments decomposeComponents',
   id: 'moveHandle addHandle openPathAtNode setStartNode addPathPoints splitCorner attachTreatment setTreatmentParams moveComponent setComponentTransform setComponentBinding deleteComponent setSmartLayerLocation deleteSmartLayer setComponentValues moveAnchor setAnchor renameAnchor deleteAnchor addMaster setIntermediate deleteIntermediate',

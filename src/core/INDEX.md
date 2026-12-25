@@ -21,6 +21,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `html.js` | Text placed into HTML or SVG markup. |
 | `ids.js` | Stable ids for glyphs, and the lookups between a glyph's id and its name. |
 | `inspection.js` | What the Masters scene's inspector shows for one glyph (GitHub issue #65): two sources side by side as interpolation pairs them, read-only. |
+| `intermediateList.js` | Which glyphs draw at which intermediate layers, and what a restore was planned over (#1032, docs/design/stemma-project-folder.md). |
 | `interpolate.js` | A glyph blended at any designspace location from its masters, and read-only reports of it for scrubbing and comparing instances. |
 | `kerning.js` | Kerning in the font model: each master's groups and pairs, as UFO 3 holds them. |
 | `letterRecipes.js` | Letter recipes: a letter as parts at named positions, and as a relation to other letters, so a lettering system is data a person and the agent can read and change … |

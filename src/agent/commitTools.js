@@ -10,6 +10,7 @@ import { layerInView, masterOfTarget, glyphNamed, settingsOf, everyLayer } from 
 import { POLICY, callerLabel, decide } from '../core/policy.js';
 import { UnseenChange, nameList } from './unseen.js';
 import { turnStepCount } from './turnSteps.js';
+import { restoreOverChanged } from '../core/intermediateList.js';
 import { newDesignspaceFaults } from '../core/designspace.js';
 import { caltRule } from '../core/alternates.js';
 import { keepLater, nameLeft, setsKerning } from './commitLater.js';
@@ -638,6 +639,9 @@ export function commitTools(shared) {
         const was = Object.hasOwn(p.idEpochs ?? {}, name) ? p.idEpochs[name] : undefined, now = idEpochsOf(s.font, [follow(name)])[follow(name)];
         return was && now && Object.entries(was).some(([mid, e]) => mid in now && now[mid] !== e);
       }).map(follow);
+      // A restore puts layers where they were by an id that may be another layer's since (#1032): it is not run over others than it was planned over.
+      const otherLayers = restoreOverChanged(s.font, p.steps);
+      if (otherLayers) throw refuse(`is stale: ${otherLayers}. Reject it and restore the checkpoint again.`, { code: 'stale-layers' });
       if (renumbered.length) {
         throw Object.assign(new Error(`${p.id} is stale: point ids in ${renumbered.join(', ')} were renamed since it was proposed, so its ids now name other points. Reject it and make the edit again. ${p.id} is still open.`), { code: 'stale-ids', proposal: p.id, glyphs: renumbered });
       }

@@ -5104,6 +5104,41 @@
    ]
   },
   {
+   "id": "restore-intermediate-layer",
+   "category": "project",
+   "request": "Give the n its own drawing at weight 500, save a checkpoint called base, move its shoulder node there, then go back to the checkpoint.",
+   "calls": [
+    "edit addIntermediate glyph=n master=Light location.wght=500 -- Brace layer for n at 500",
+    "checkpoint base -- Before moving the shoulder",
+    "edit [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"n/Light~i1/n4\"],\"dx\":10,\"dy\":0}}] -- Nudge n's shoulder at 500",
+    {
+     "tool": "project",
+     "input": {
+      "action": "restore",
+      "name": "base"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "point": "n/Light~i1/n4",
+     "x": 140,
+     "y": 375
+    },
+    {
+     "point": "n/Light/n4",
+     "x": 120,
+     "y": 390
+    },
+    {
+     "undo": "Restore base"
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "project-export-proposes",
    "category": "project",
    "request": "Export the font as UFOs.",
