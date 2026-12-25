@@ -101,6 +101,25 @@ test('a style no step sets keeps the names a rename carries into it, beside a st
   }
 });
 
+test('a derived style is known by the id its step set, not by a name', async () => {
+  const style = (/** @type {string} */ target, /** @type {any} */ recipe) => ({ op: 'setDerivedStyle', args: { target, recipe: { styleName: 'Italic', ...recipe } } });
+  const { session } = setup();
+  const added = { op: 'addInstance', args: { styleName: 'Light', location: { wght: 350 } } };
+  session.tools.edit([added]);
+  const instance = session.font.designspace.instances.find((/** @type {any} */ i) => i.styleName === 'Light').id;
+  for (const opens of [false, true]) {
+    // The master Light is set; the instance Light only has the rename carried into it.
+    const both = await waits([added], [{ op: 'renameGlyph', args: { glyph: 'n', to: 'en' } }, style('Light', { angle: 9 })], [style(instance, { angle: 5, swaps: [['n', 'o']] })], opens);
+    assert.ok(both.r.accepted?.includes('en'), `${opens}: ${both.r.message}`);
+    assert.deepEqual(both.get(`derivedStyles/${instance}`).swaps, [['en', 'o']]);
+    // An instance's own style, and a name an earlier step of the proposal gives.
+    const own = await waits([added, style(instance, { angle: 9 })], [style(instance, { angle: 9 })], [style(instance, { angle: 12 })], opens);
+    assert.deepEqual([own.r.code, own.get(`derivedStyles/${instance}`).angle], ['stale-metadata', 12], `${opens}`);
+    const named = await waits([style('Light', { angle: 9 })], [{ op: 'setMaster', args: { master: 'Light', name: 'Thin' } }, style('Thin', { angle: 9 })], [style('Light', { angle: 12 })], opens);
+    assert.deepEqual([named.r.code, named.get('derivedStyles/m-light').angle], ['stale-metadata', 12], `${opens}`);
+  }
+});
+
 test('a proposal an earlier Stemma saved lands over a master made since', async () => {
   const medium = { op: 'addMaster', args: { name: 'Medium', location: { wght: 500 }, copy: 'empty' } };
   const { r, s, opened } = await waits([ascender(800)], [ascender(850)], [medium], true, { older: true });

@@ -222,13 +222,12 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
   /**
    * The leaves a proposal's steps change now and it did not show: they set each to the value it had then, so it was changed since (#1036).
    * A master made since is no such change, nor are the names in a derived style's swaps, which a rename carries along.
-   * @param {any} p @param {import('../core/projectFields.js').FieldChange[]} changes @param {(key: string) => boolean} showed @returns {string[]}
+   * @param {any} p @param {import('../core/projectFields.js').FieldChange[]} changes @param {(key: string) => boolean} showed @param {any[]} results of the run that made the changes @returns {string[]}
    */
-  function ownValuesChanged(p, changes, showed) {
-    const targets = p.steps.flatMap((/** @type {any} */ st) => (st.op === 'setDerivedStyle' ? [String(st.args.target).toLowerCase()] : []));
-    /** Whether a step sets the derived style of this id, by its id or name; any other changes only as a rename carries its swaps. @param {string} id */
-    const styled = (id) => targets.length > 0 && [id, ...s.font.masters.filter((/** @type {any} */ m) => m.id === id).map((/** @type {any} */ m) => m.name), ...(s.font.designspace?.instances ?? []).filter((/** @type {any} */ x) => x.id === id).map((/** @type {any} */ x) => x.styleName)].some((n) => targets.includes(String(n).toLowerCase()));
-    return changes.map((f) => f.key).filter((key) => isScalarLeaf(key) && !showed(key) && (!key.startsWith('derivedStyles/') || styled(key.slice('derivedStyles/'.length))) && (!key.startsWith('masters/') || p.masterIds.includes(key.split('/')[1])));
+  function ownValuesChanged(p, changes, showed, results) {
+    // A derived style no step set changes only as a rename carries its swaps. Each step says the id it set.
+    const styles = new Set(results.flatMap((r) => (r.op === 'setDerivedStyle' ? [`derivedStyles/${r.target}`] : [])));
+    return changes.map((f) => f.key).filter((key) => isScalarLeaf(key) && !showed(key) && (!key.startsWith('derivedStyles/') || styles.has(key)) && (!key.startsWith('masters/') || p.masterIds.includes(key.split('/')[1])));
   }
   /** The leaves an edit writes and a hash of each as it was: { fields, reads }. */
   function fieldRecord(a, b) {

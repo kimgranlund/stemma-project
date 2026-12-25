@@ -702,7 +702,7 @@ export function commitTools(shared) {
           if (whole && !changedSince.length && newDesignspaceFaults(s.font, later.font).length) throw Object.assign(new Error('the designspace would be invalid'), { clash: true });
           r.font = later.font;
           // Changed since, and set by a step to what it was: the proposal showed no change there, and would take that one back.
-          const own = changedSince.length ? [] : ownValuesChanged(p, fieldChanges(s.font, r.font), (key) => Object.hasOwn(p.reads, key));
+          const own = changedSince.length ? [] : ownValuesChanged(p, fieldChanges(s.font, r.font), (key) => Object.hasOwn(p.reads, key), r.results);
           if (own.length) throw Object.assign(new Error('it takes back a later change'), { own });
           // A glyph a range did not make this time, since the designer made one of that name, is not the one the proposal showed.
           // A step left out drew on that one too, which matters only where it is a glyph that lands.
