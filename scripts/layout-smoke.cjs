@@ -12,7 +12,7 @@
 // a press that slips a pixel and a step at the limit set no width; the limits follow
 // the window; a drag changes no fit until it ends, and it and the keys stop where the
 // canvas reaches 400 px; the rail's three groups and their Tab order; on a narrow
-// window the right pane folds behind the Agent button; ⌘K goes to a glyph and
+// window the right panel folds beside its visible rail; ⌘K goes to a glyph and
 // runs a command; and a decision arrives as a full card,
 // shrinks to a link with an "1 open" chip when the person sends a message,
 // and reads "Decided … Undo" once applied. In light, dark and forced colours: an open
@@ -111,7 +111,8 @@ async function run(browser, scheme) {
         && icon.top + icon.bottom === box.top + box.bottom && box.width === box.height && box.width >= 26 && parseFloat(getComputedStyle(button).borderRadius) === 0;
     });
     const last = buttons.at(-1).getBoundingClientRect();
-    return square && brand.top + brand.bottom === bar.top + bar.bottom && track.bottom - last.bottom <= 8;
+    const mark = document.querySelector('.bar .brand img');
+    return square && mark?.naturalWidth === 24 && brand.top + brand.bottom === bar.top + bar.bottom && track.bottom - last.bottom <= 8;
   });
   if (!railShape) fail(`${scheme}: centered brand, square pane targets, icons and Find at the foot of the rail`);
   if (!groupsOk || JSON.stringify(tabbed) !== JSON.stringify(order)) fail(`${scheme}: rail groups ${JSON.stringify(groups)}, Tab order ${tabbed.join(' ')}`);
@@ -239,26 +240,39 @@ async function run(browser, scheme) {
   if (verdict === 'fail') fail(`${scheme} 1280 px: ${says}`);
   else console.log(`${verdict === 'skip' ? 'skipped' : 'ok'} ${scheme} 1280 px: ${says}`);
 
-  // Narrow windows: the panes float, and the right pane opens from the Agent button and closes with Escape.
+  // Narrow windows: the panes float, and the right pane opens from its rail and closes with Escape.
   await page.setViewportSize({ width: 720, height: 800 });
   await page.waitForTimeout(80);
-  const shown = () => page.evaluate(() => getComputedStyle(document.getElementById('right-pane')).display !== 'none');
-  const folded = !(await shown()) && await page.isVisible('#agent-toggle');
-  await page.click('#agent-toggle');
+  const shown = () => page.evaluate(() => !!document.querySelector('#right-pane [role=tabpanel]:not([hidden])'));
+  const folded = !(await shown()) && await page.isVisible('#tab-chat');
+  await page.click('.tabs [tabindex="0"]');
   await page.waitForTimeout(80);
   const opened = await shown();
   const paneW = await page.evaluate(() => Math.round(document.getElementById('right-pane').getBoundingClientRect().width));
   await page.focus('#tab-chat');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(80);
-  const closedAgain = !(await shown());
+  const closedAgain = !(await shown()) && await page.isVisible('#tab-problems');
   await page.evaluate(() => stemma.layout.selectTab('problems'));
   const byTab = await shown();
-  await page.click('#agent-toggle');
+  await page.click('.tabs [tabindex="0"]');
   await page.evaluate(() => stemma.layout.selectTab('chat'));
   if (!folded || !opened || paneW < 280 || !closedAgain || !byTab) fail(`${scheme} 720: right pane folded ${folded}, opened ${opened} (${paneW} px), closed by Escape ${closedAgain}, shown by a tab request ${byTab}`);
-  else console.log(`ok ${scheme} 720: the right pane folds away, opens ${paneW} px wide from Agent, closes with Escape, and a tab request shows it`);
-  await page.click('#agent-toggle');
+  else console.log(`ok ${scheme} 720: the right pane folds away, opens ${paneW} px wide from its rail, closes with Escape, and a tab request shows it`);
+  await page.click('.tabs [tabindex="0"]');
+  await page.setViewportSize({ width: 320, height: 568 });
+  const railVisible = () => page.evaluate(() => {
+    const tabs = [...document.querySelectorAll('.tabs [role=tab]')];
+    return tabs.length === 4 && tabs.every(t => {
+      const r = t.getBoundingClientRect();
+      return r.width > 0 && r.left >= innerWidth - 50 && r.right <= innerWidth && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('[role=tab]') === t;
+    });
+  });
+  if (!(await railVisible())) fail(`${scheme} 320: folded rail is obscured`);
+  await page.click('#tab-chat');
+  if (!(await shown()) || !(await railVisible())) fail(`${scheme} 320: open rail is obscured`);
+  await page.keyboard.press('Escape');
+  if (await shown() || !(await railVisible())) fail(`${scheme} 320: Escape should leave just the rail`);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.waitForTimeout(80);
 
@@ -393,10 +407,10 @@ async function menus(browser, name, options) {
   await look('view', '900 px with a notice');
   await notice(false);
   await only('');
-  await page.click('#agent-toggle');
+  await page.click('.tabs [tabindex="0"]');
   await look('view', '900 px with the agent open');
   await only('');
-  await page.click('#agent-toggle');
+  await page.click('.tabs [tabindex="0"]');
   // A short window: the File menu ends inside it, and its last row comes into view when the keyboard reaches it.
   await size(900, 420, 'float');
   await look('app', '900 × 420');
@@ -486,8 +500,8 @@ async function coveredControls(browser, scheme) {
   const panes = () => page.evaluate(() => ({
     left: !document.getElementById('left-pane').hidden,
     rail: document.querySelector('[data-rail][aria-expanded="true"]')?.dataset.rail ?? null,
-    right: getComputedStyle(document.getElementById('right-pane')).display !== 'none',
-    agent: document.getElementById('agent-toggle').getAttribute('aria-expanded') === 'true',
+    right: !!document.querySelector('#right-pane [role=tabpanel]:not([hidden])'),
+    agent: document.getElementById('layout').classList.contains('agent-open'),
     saved: JSON.parse(localStorage.getItem('stemma.layout.v1')).rail,
   }));
   /** The parts in front of the focused control, over a grid of points: only itself when it shows whole. */
@@ -511,7 +525,7 @@ async function coveredControls(browser, scheme) {
   };
   const select = () => page.evaluate(() => stemma.session.canvas.setSelection(['n2']));
   const selected = () => page.evaluate(() => stemma.session.state.selection.size);
-  const agent = async (on) => { if ((await panes()).agent !== on) await page.click('#agent-toggle'); };
+  const agent = async (on) => { if ((await panes()).agent !== on) await page.click('.tabs [tabindex="0"]'); };
   const rail = (name) => page.evaluate((name) => stemma.layout.openPane(name), name);
   const hiddenBy = (id) => (f) => f.by.length === 1 && f.by[0] === id;
   const shows = (f) => f.same && f.by.includes('itself') && !f.by.some((id) => /pane/.test(id));
@@ -546,6 +560,8 @@ async function coveredControls(browser, scheme) {
   check(!p.left && p.saved === null, 'closed by the person at 900 px, the pane should stay closed at 1280', p);
   await size(900, 'float');
 
+  // With both rails visible, use a pane wide enough to cover View completely.
+  await page.evaluate(() => stemma.layout.setWidth('right', 400));
   // Escape on a control the right pane hides: that pane folds, the left one stays, focus and the selection stay.
   await rail('glyphs');
   await agent(true);
@@ -625,14 +641,15 @@ async function coveredControls(browser, scheme) {
   await page.focus('[data-rail="find"]');
   await page.keyboard.press('Escape');
   check(await selected() === 0 && (await panes()).right, 'Escape on a rail button that shows should deselect and fold nothing', { selected: await selected(), p: await panes() });
-  // In the right pane it closes the pane and goes to Agent.
+  // In the right pane it closes the pane and goes to Chat.
   await page.focus('#tab-chat');
   await page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true })));
   p = await panes();
   check(p.right, 'Escape while composing in the right pane should change nothing', p);
   await page.keyboard.press('Escape');
   p = await panes();
-  check(!p.right && await page.evaluate(() => document.activeElement.id) === 'agent-toggle', 'Escape in the right pane should close it and go to Agent', p);
+  check(!p.right && await page.evaluate(() => document.activeElement.id) === 'tab-chat', 'Escape in the right pane should close it and go to Chat', p);
+  await page.evaluate(() => stemma.layout.setWidth('right', 360));
   // A field of the left pane, under the right one in a window 560 px wide: the first Escape puts its value back or clears
   // it, and the next folds the right pane. (With no pane over it a field cannot fail this: it is in its own pane.)
   await size(560, 'float');

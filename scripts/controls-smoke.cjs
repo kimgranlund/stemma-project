@@ -224,20 +224,32 @@ async function keyboard(page) {
   check(await page.evaluate(() => document.querySelector('[data-menu="app"]').open) && await undoDepth() === beforeMenu, 'a clicked menu used by arrows reopens with Enter after Escape');
   await page.keyboard.press('Escape');
 
+  const agentRail = page.getByRole('tablist', { name: 'Agent' });
+  const column = await agentRail.boundingBox();
+  const pane = await page.locator('#right-pane').boundingBox();
+  check(await agentRail.getAttribute('aria-orientation') === 'vertical' && Math.abs(column.x + column.width - pane.x - pane.width) < 2, 'Agent tabs form a rail at the right edge');
+  let bottom = column.y;
+  for (const label of ['Chat', 'Decisions', 'Changes', 'Problems']) {
+    const button = agentRail.getByRole('tab', { name: new RegExp('^' + label) });
+    const box = await button.boundingBox();
+    check(await button.getAttribute('title') === label && await button.locator('.icon').isVisible() && box.width === box.height && box.y >= bottom, label + ' has a named square icon button');
+    bottom = box.y + box.height;
+  }
+
   // A tab chosen by a click leaves the arrows to the canvas, as a clicked tool does.
   await page.click('#tab-chat');
-  await page.keyboard.press('ArrowRight');
-  check(await page.evaluate(() => document.activeElement?.id === 'tab-chat' && document.activeElement.getAttribute('aria-selected') === 'true'), 'after a click on a tab, Right does not switch tabs');
-  // Tabs: Right selects the next tab and focuses it; Left wraps; Home goes back.
+  await page.keyboard.press('ArrowDown');
+  check(await page.evaluate(() => document.activeElement?.id === 'tab-chat' && document.activeElement.getAttribute('aria-selected') === 'true'), 'after a click on a tab, Down does not switch tabs');
+  // Tabs: Down selects the next tab and focuses it; Up wraps; Home goes back.
   // Then reached by the keyboard (a focus that follows a key, after the clicked tab let go of it), it takes them.
   await page.evaluate(() => document.activeElement.blur());
   await page.keyboard.press('Tab');
   await page.focus('#tab-chat');
-  await page.keyboard.press('ArrowRight');
-  check(await page.evaluate(() => document.activeElement?.id === 'tab-decisions' && document.activeElement.getAttribute('aria-selected') === 'true'), 'Right selects the next tab');
+  await page.keyboard.press('ArrowDown');
+  check(await page.evaluate(() => document.activeElement?.id === 'tab-decisions' && document.activeElement.getAttribute('aria-selected') === 'true'), 'Down selects the next tab');
   await page.keyboard.press('Home');
-  await page.keyboard.press('ArrowLeft');
-  check(await page.evaluate(() => document.activeElement?.id === 'tab-problems'), 'Left from the first tab wraps to the last');
+  await page.keyboard.press('ArrowUp');
+  check(await page.evaluate(() => document.activeElement?.id === 'tab-problems'), 'Up from the first tab wraps to the last');
   await page.keyboard.press('Home');
   check(await page.evaluate(() => document.activeElement?.id === 'tab-chat'), 'Home goes to the first tab');
 

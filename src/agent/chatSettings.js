@@ -1,6 +1,6 @@
-// The chat's model and effort pickers. The gateway lists what the page may pick
+// The chat's model and effort menu. The gateway lists what the page may pick
 // (GET /api/status: choices) and checks every pick again; this file only keeps the
-// designer's last pick in this browser and builds the two menus.
+// designer's last pick in this browser and builds the menu.
 //
 //   const settings = createChatSettings({ storage: localStorage });
 //   settings.useStatus(status);          // the gateway's defaults and allow-list
@@ -72,24 +72,30 @@ export function createChatSettings({ storage = pageStorage(), onChange = () => {
 }
 
 /**
- * Fill the composer's two menus from the gateway's lists. Each is a native
- * <select>, styled as text, so the keyboard and screen readers work as usual.
+ * One native menu selects both settings atomically. Only the current gateway supplies choices.
  * @param {{ root: ParentNode, settings: any, status: any, signal?: AbortSignal }} opts  signal: the chat mount's
  */
 export function mountPickers({ root, settings, status, signal }) {
   const box = /** @type {HTMLElement | null} */ (root.querySelector('[data-chat-pickers]'));
   const modelSel = /** @type {HTMLSelectElement | null} */ (root.querySelector('[data-chat-model]'));
-  const effortSel = /** @type {HTMLSelectElement | null} */ (root.querySelector('[data-chat-effort]'));
-  if (!box || !modelSel || !effortSel) return;
+  if (!box || !modelSel) return;
   const ch = status?.choices;
-  // Only a live gateway uses the pick: a replay serves its recording whatever is picked.
   if (!ch || status.mode !== 'live') { box.hidden = true; return; }
   const now = settings.pick();
-  modelSel.replaceChildren(...ch.models.map((m) => new Option(m.label, m.id, false, m.id === now.model)));
-  effortSel.replaceChildren(...ch.efforts.map((e) => new Option(effortLabel(e), e, false, e === now.effort)));
-  modelSel.title = 'Model for the next message';
-  effortSel.title = 'Effort: how much the model thinks before it answers. Medium is the default.';
-  modelSel.addEventListener('change', () => settings.set({ model: modelSel.value }), { signal });
-  effortSel.addEventListener('change', () => settings.set({ effort: effortSel.value }), { signal });
+  // A gateway without a default effort must not appear to have picked Low.
+  const efforts = status.effort == null ? [undefined, ...ch.efforts] : ch.efforts;
+  const pairs = ch.models.flatMap(m => efforts.map(effort => ({
+    model: m.id, effort, label: m.label + ' · ' + (effortLabel(effort) || 'Default'),
+  })));
+  modelSel.replaceChildren(...pairs.map((pair, i) =>
+    new Option(pair.label, String(i), false, pair.model === now.model && pair.effort === now.effort)));
+  const describe = () => { modelSel.title = 'Model and effort for the next message: ' + modelSel.selectedOptions[0].text; };
+  describe();
+  modelSel.addEventListener('change', () => {
+    const pair = pairs[modelSel.selectedIndex];
+    if (!pair) return;
+    settings.set({ model: pair.model, effort: pair.effort });
+    describe();
+  }, { signal });
   box.hidden = false;
 }

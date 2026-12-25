@@ -1,4 +1,4 @@
-// File controls in the top bar: one menu under the Stemma name (Kim's pick in
+// File controls in the top bar: one menu under the Stemma icon (Kim's pick in
 // the round 3 screens exploration) holding Save, Open and Export, and the save
 // state beside it. Everything here calls
 // the files service (src/store/files.js), the same one the CLI and the agent
@@ -60,7 +60,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
 
   el.innerHTML = `
     <ui-menu-button><details class="menu app-menu" data-menu="app">
-      <summary class="brand" title="${keyText('File: save, open and export (Cmd-S saves)')}">Stemma</summary>
+      <summary class="brand" title="${keyText('File: save, open and export (Cmd-S saves)')}"><img src="src/ui/stemma.svg" alt="Stemma"></summary>
       <div class="menu-items" role="menu">
         <button type="button" role="menuitem" data-act="save" title="Save to this browser; also writes to the linked folder">Save <kbd>${keyText('⌘S')}</kbd></button>
         <button type="button" role="menuitem" data-act="save-as" title="Save the open font as a new project with its own family name and folder; the copy stays open and the original is unchanged">Save as a copy…</button>
