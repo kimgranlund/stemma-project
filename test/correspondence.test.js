@@ -199,7 +199,7 @@ test('landmarks: the repair goes through edit as a one-master proposal, and undo
 });
 
 // Rule C3: renamePoints is pure, so two fresh sessions replaying the same transcript end with equal
-// fonts, including the id epoch, and the epoch never reaches the saved .glif text.
+// fonts, including the id epoch, which the saved .glif holds (#1034).
 test('#65: two fresh sessions running the same repair and rename give equal fonts', async () => {
   const { writeGlif } = await import('../src/store/glif.js');
   const replay = async () => {
@@ -215,7 +215,8 @@ test('#65: two fresh sessions running the same repair and rename give equal font
   const body = (f) => JSON.stringify(Object.values(f.glyphs).map(({ id, ...g }) => g));
   assert.equal(body(a), body(b));
   const glif = writeGlif(a.glyphs.stem, bold(a), { isDefault: false });
-  assert.ok(!glif.includes('idEpoch') && !glif.includes(bold(a).idEpoch), 'the epoch is not saved');
+  assert.ok(glif.includes(`<string>${bold(a).idEpoch}</string>`), 'the epoch is saved');
+  assert.ok(!writeGlif(a.glyphs.stem, a.glyphs.stem.layers['m-light'], { isDefault: false }).includes('idEpoch'), 'Light was not renamed');
 });
 
 // #65: the repair renames the repaired master's point ids to the reference's, so a saved project

@@ -371,9 +371,9 @@ function deadLinks(glyphs, changes = {}) {
   return new Map(all.flatMap(([host, g]) => glyphLinks(g).filter(([, to]) => !there.has(to)).map(([where, to]) => [`${g.id ?? host}|${where}|${to}`, { host, where, to }])));
 }
 
-/** Per glyph, each layer's id epoch (renamePoints and setLayerFrom set it), for glyphs that exist. */
+/** Per glyph, the id epoch of every layer, intermediate and smart ones too (renamePoints and setLayerFrom set it), for glyphs that exist. */
 export function idEpochsOf(font, names) {
-  return Object.fromEntries(names.filter((n) => glyphNamed(font, n)).map((n) => [n, Object.fromEntries(Object.entries(font.glyphs[n].layers).map(([mid, l]) => [mid, l.idEpoch ?? 0]))]));
+  return Object.fromEntries(names.filter((n) => glyphNamed(font, n)).map((n) => [n, Object.fromEntries(everyLayer(font.glyphs[n]).map(([target, l]) => [target, l.idEpoch ?? 0]))]));
 }
 
 /** Whether the paths a proposal's union names differ, in any master, between its preview and the glyph now. name: the glyph's name when proposed. */

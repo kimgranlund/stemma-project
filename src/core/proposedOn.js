@@ -7,6 +7,7 @@
 //   fontProposedOn(on, font, asOpened)  the font to run the proposal's steps on
 
 import { glyphNamed } from './model.js';
+import { glyphAsSaved, glyphFromSaved } from './idEpoch.js';
 import { PROJECT_FIELDS, applyFields, fieldHash } from './projectFields.js';
 
 /** @import { Font, Glyph } from './types.js' */
@@ -25,15 +26,15 @@ function wordsIn(v, into) {
   return into;
 }
 
-/** A layer or glyph without the marks of a session, which no file holds. @param {any} v @returns {any} */
-const withoutEpochs = (v) => JSON.parse(JSON.stringify(v, (k, x) => (k === 'idEpoch' ? undefined : x)));
+/** A glyph as plain data, with the marks of renamed ids where its files have them (#1034). @param {any} g @returns {any} */
+const asKept = (g) => JSON.parse(JSON.stringify(glyphAsSaved(g)));
 const same = (/** @type {any} */ a, /** @type {any} */ b) => a === b || fieldHash(a) === fieldHash(b);
 
 /** What a held edit was made on. @param {any} p the proposal, with the font it was made on in madeOn @returns {ProposedOn} */
 export function proposedOn(p) {
   /** @type {Font} */
   const font = p.madeOn, shown = Object.entries(p.before);
-  const glyphs = Object.fromEntries(shown.filter(([, g]) => g?.id).map(([name, g]) => [g.id, { ...withoutEpochs(g), name }]));
+  const glyphs = Object.fromEntries(shown.filter(([, g]) => g?.id).map(([name, g]) => [g.id, { ...asKept(g), name }]));
   /** @type {Record<string, string>} */
   const names = {};
   for (const name of wordsIn(Object.values(glyphs), new Set())) {
@@ -107,16 +108,16 @@ export function fontProposedOn(on, font, asOpened, changed = []) {
     const was = g.id && Object.hasOwn(on.glyphs, g.id) ? on.glyphs[g.id] : undefined, then = was?.name ?? byId.get(g.id);
     if (then === undefined && taken.has(name)) { differs = true; continue; } // made since, under a name of then
     left.delete(g.id);
-    const kept = then === undefined || (then === name && (!was || same(withoutEpochs({ ...g, name }), was)));
+    const kept = then === undefined || (then === name && (!was || same(asKept({ ...g, name }), was)));
     if (!kept) differs = true;
-    glyphs.push(kept ? [name, g] : [then ?? name, was ?? { ...g, name: then }]);
+    glyphs.push(kept ? [name, g] : [then ?? name, was ? glyphFromSaved(was) : { ...g, name: then }]);
   }
   const masterIds = (on.masters ?? font.masters).map((/** @type {any} */ m) => m.id);
   for (const id of left) {
     differs = true;
     const name = on.glyphs[id]?.name ?? Object.keys(on.args).find((n) => on.args[n] === id);
     // One its steps name and it does not show is gone: an empty one stands in, so the steps run and an accept finds it gone.
-    if (name) glyphs.push([name, on.glyphs[id] ?? { name, id, unicodes: [], layers: Object.fromEntries(masterIds.map((/** @type {string} */ m) => [m, { masterId: m, width: 0, paths: [], components: [], anchors: [] }])) }]);
+    if (name) glyphs.push([name, on.glyphs[id] ? glyphFromSaved(on.glyphs[id]) : { name, id, unicodes: [], layers: Object.fromEntries(masterIds.map((/** @type {string} */ m) => [m, { masterId: m, width: 0, paths: [], components: [], anchors: [] }])) }]);
   }
   const own = (/** @type {any} */ was, /** @type {any} */ now) => (same(was, now) ? now : was);
   const list = (/** @type {any[]} */ masters) => (masters.length === font.masters.length && masters.every((m, i) => m === font.masters[i]) ? font.masters : masters);

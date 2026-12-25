@@ -22,6 +22,7 @@
     "geometry.js",
     "glyphProperties.js",
     "html.js",
+    "idEpoch.js",
     "ids.js",
     "inspection.js",
     "inStep.js",

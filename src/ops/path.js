@@ -9,21 +9,12 @@ import {
 } from '../core/model.js';
 import { dist, sub, add, scale, norm, cross, signedTurn, cubicAt, cubicExtrema, reversedPoints, lineIntersection, lineNearest, windingNumber, handlesInTriangle, interiorExtrema, extremumSide, insideMargin, splitCubic, splitSound, snap, CORNER_TOLERANCE, roundingTurn } from '../core/geometry.js';
 import { mustPoint, mustPoints, mustPaths, mustSegment } from './util.js';
+import { epochOfRename, epochOfTransfer } from '../core/idEpoch.js';
 import { replaceBetween, splitSegmentAt } from '../core/pathEdit.js';
 import { pointsFor } from './shape.js';
 
 /** @import { Cubic, Font, Layer, NodeType, OpContext, Path, Point, Segment, Vec } from '../core/types.js' */
 /** @import { Registry } from '../core/registry.js' */
-
-/**
- * A 32-bit FNV-1a hash of a string, as base-36 text.
- * @param {string} text
- */
-function fnv1a(text) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
-  return h.toString(36);
-}
 
 /** How far a piece may move when addExtremes shortens its handles: half a unit, as far as rounding already moves it (#462). */
 const SPLIT_SLACK = 0.5;
@@ -1052,7 +1043,7 @@ export function register(registry) {
       // The token is a pure function of the previous token and the map (rule C3), so replaying the
       // same steps gives the same font, and an undo followed by a different rename gives another token.
       const sorted = (/** @type {Record<string, string>} */ m) => Object.entries(m).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-      layer.idEpoch = `r${fnv1a(`${layer.idEpoch ?? ''}|${JSON.stringify(sorted(map))}${pathPairs.length ? `|${JSON.stringify(sorted(pathMap))}` : ''}`)}`;
+      layer.idEpoch = epochOfRename(layer.idEpoch, `${JSON.stringify(sorted(map))}${pathPairs.length ? `|${JSON.stringify(sorted(pathMap))}` : ''}`);
       return { renamed: Object.fromEntries(pairs), ...(pathPairs.length ? { paths: Object.fromEntries(pathPairs) } : {}) };
     },
   });
@@ -1127,9 +1118,11 @@ export function register(registry) {
         // Ids that now name other points: anything holding the old ones (a selection, an open proposal)
         // must let go, as after renamePoints. The token is a pure function of the ids (rule C3).
         /** @param {Path[]} ps */
+        const idsOf = (ps) => ps.flatMap((p) => [p.id, ...p.points.map((q) => q.id)]).join(' ');
+        /** @param {Path[]} ps */
         const sig = (ps) => ps.flatMap((p) => [p.id, ...p.points.map((q) => `${q.id}@${q.x},${q.y}`)]).join(' ');
         const was = sig(layer.paths), now = sig(paths);
-        if (was !== now) layer.idEpoch = `t${fnv1a(`${layer.idEpoch ?? ''}|${was}|${now}`)}`;
+        if (was !== now) layer.idEpoch = epochOfTransfer(layer.idEpoch, idsOf(layer.paths) === idsOf(paths), `${was}|${now}`);
         layer.paths = paths;
         layer.seq = Math.max(layer.seq ?? 0, donor.seq ?? 0);
         if (take === 'bearings' || take === 'layer') layer.width = donor.width;
