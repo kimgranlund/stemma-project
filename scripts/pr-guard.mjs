@@ -13,7 +13,7 @@
 // conventions the guard checks, not a defence against an author with write
 // access (docs/design/code-rubric.md).
 // Exports `decide` (pure), `parseLane`, `reviewLines`, `reviewerFor`, `smallFix`, `kimSeenAt`,
-// `settledUnchanged`, `settledUnchangedOnGitHub`, `loosenedOnGitHub`, and the paths, labels and marks they read.
+// `settledUnchanged`, `settledUnchangedOnGitHub`, `versionOnly`, `versionOnlyOnGitHub`, `loosenedOnGitHub`, and the paths, labels and marks they read.
 // Usage in CI: node scripts/pr-guard.mjs <number> | --all (reads GITHUB_REPOSITORY
 // and GITHUB_TOKEN); --all also labels pull requests open for more than 48 hours.
 
@@ -23,7 +23,8 @@ import { SHARED } from './shared-paths.mjs';
 import { JUDGES, loosened } from './loosened.mjs';
 
 /** Paths only Kim merges: new dependencies, CI, the guard and what it imports, the settled decisions, the principles (docs/INTENT.md), the session's agents and hooks, vendored code.
- * `docs/INDEX.md` counts only when its settled-decisions section changes (`SETTLED_PATH`; Kim's choice, 18 December 2026). */
+ * `docs/INDEX.md` counts only when its settled-decisions section changes (`SETTLED_PATH`; Kim's choice, 18 December 2026), and
+ * `package.json` and its lock only when more than Stemma's own version does (`VERSIONED`; Kim, 24 December 2026). */
 export const KIM_PATHS = [/^package(-lock)?\.json$/, /^\.npmrc$/, /^\.github\//, /^scripts\/pr-guard\.mjs$/, /^scripts\/(shared-paths|loosened|ci-scope)\.mjs$/, /^test\/prGuard\.test\.js$/, /^docs\/(INDEX|INTENT)\.md$/, /^\.claude\/(settings[^/]*\.json|agents\/)/, /^src\/vendor\//];
 /** Paths a Quick pull request may not touch: the rules, the stop hook, lint, the root entry files (AGENTS.md, the CLAUDE.md that imports it, and CONTEXT.md
  * with the Facts every session reads), the principles and the docs index steer every later change. CONTEXT.md may change in one whose files are all DOCS. */
@@ -55,6 +56,8 @@ export const KIM_APPROVED = 'kim-approved';
 export const WAITING_LABEL = 'waiting-on-kim';
 /** The file whose settled-decisions section only Kim changes; the rest of it is an ordinary docs index. */
 export const SETTLED_PATH = 'docs/INDEX.md';
+/** The files a release writes its version in. */
+export const VERSIONED = ['package.json', 'package-lock.json'];
 /** The label for a pull request open for more than 48 hours. */
 export const STALE_LABEL = 'stale';
 export const STALE_HOURS = 48;
@@ -66,7 +69,7 @@ export const KIM_RECORD = 'pr-guard: kim-approved seen at';
 const MAX_FILES = 3000;
 
 /** @typedef {'quick' | 'standard' | 'deep'} Lane */
-/** @typedef {{ path: string, previous?: string, status: string, changes: number, binary: boolean, settledUnchanged?: boolean, loosened?: string | null }} ChangedFile loosened: what it loosens of the limits a change is judged by, in words */
+/** @typedef {{ path: string, previous?: string, status: string, changes: number, binary: boolean, settledUnchanged?: boolean, versionOnly?: boolean, loosened?: string | null }} ChangedFile loosened: what it loosens of the limits a change is judged by, in words */
 /** @typedef {{ body: string, association: string }} Comment */
 /** @typedef {typeof REVIEWERS[number]} Reviewer */
 /** @typedef {{ by: Reviewer, verdict: 'approve' | 'changes-requested' | 'raise', sha: string }} Review */
@@ -151,6 +154,24 @@ export function settledUnchanged(base, head) {
 }
 
 /**
+ * Whether `package.json` or its lock changes in Stemma's own version alone, as a release does: every line that differs is a
+ * version, and with the package's own version set aside the two hold the same. Another package's version is a change, and so is any doubt.
+ * @param {string | null} base @param {string | null} head
+ */
+export function versionOnly(base, head) {
+  if (base == null || head == null) return false;
+  const [was, now] = [base, head].map((t) => t.split('\n'));
+  if (was.length !== now.length || was.some((l, i) => l !== now[i] && ![l, now[i]].every((x) => /^ +"version": "\d+\.\d+\.\d+",$/.test(x)))) return false;
+  const rest = (/** @type {string} */ text) => {
+    const { version, packages, ...more } = JSON.parse(text);
+    if (!packages) return JSON.stringify(more);
+    const { '': own, ...others } = packages, { version: same, ...mine } = own;
+    return same === version ? JSON.stringify([more, mine, others]) : null;
+  };
+  try { const a = rest(base); return a !== null && a === rest(head); } catch { return false; }
+}
+
+/**
  * The head commit Kim's label was recorded on: the latest of the guard's own
  * record comments, or null when there is none or it says "none".
  * @param {{ body: string, login: string }[]} comments
@@ -178,7 +199,9 @@ export function decide({ body, files, comments, labels, headSha, kimSeenAt: seen
   // docs/INDEX.md is Kim's only when its settled decisions change; a file without the
   // comparison (added, removed, moved, or not read) counts, so the rule fails closed.
   const settledUntouched = files.some((f) => f.path === SETTLED_PATH && !f.previous && f.settledUnchanged === true);
-  const kim = match(KIM_PATHS).filter((p) => !(p === SETTLED_PATH && settledUntouched));
+  // A release raises the version in package.json and its lock and nothing else there (Kim, 24 December 2026); without the comparison they count.
+  const released = files.filter((f) => VERSIONED.includes(f.path) && !f.previous && f.versionOnly === true).map((f) => f.path);
+  const kim = match(KIM_PATHS).filter((p) => !(p === SETTLED_PATH && settledUntouched) && !released.includes(p));
   // One who builds a change does not lower what judges it (Kim, 24 December 2026).
   for (const f of files) if (f.loosened) kim.push(`${f.previous ?? f.path} ${f.loosened}`);
   if (files.length >= MAX_FILES) { kim.push(`${files.length} files`); notes.push(`GitHub lists only ${MAX_FILES} changed files, so Kim merges this one.`); }
@@ -268,6 +291,23 @@ export async function settledUnchangedOnGitHub(repo, baseRef, head, call = api) 
 }
 
 /**
+ * Which of `files` (VERSIONED ones) are plain files at the head that change in Stemma's own version alone since the merge base; none on any doubt.
+ * @param {string} repo @param {string} baseRef @param {string} head @param {string[]} files @param {typeof api} [call] the GitHub call, for tests
+ */
+export async function versionOnlyOnGitHub(repo, baseRef, head, files, call = api) {
+  try {
+    const base = (await call(`/repos/${repo}/compare/${encodeURIComponent(baseRef)}...${head}`)).merge_base_commit.sha;
+    const root = await call(`/repos/${repo}/contents?ref=${head}`), out = [];
+    for (const path of files) {
+      // As for docs/INDEX.md: the contents API follows a symlink.
+      if (root.find((/** @type {{ name: string }} */ e) => e.name === path)?.type !== 'file') continue;
+      if (versionOnly(await fileAt(repo, path, base, call), await fileAt(repo, path, head, call))) out.push(path);
+    }
+    return out;
+  } catch { return []; }
+}
+
+/**
  * Whether the head is a small fix of an earlier commit of the pull request that was reviewed (guard() sees to it that it is one
  * of the pull request's own): only commits on top separate the two, and at most FIX_MAX_LINES lines differ, with no binary, move or removed file. False on any doubt, so the full review stands.
  * @param {string} repo @param {string} reviewed @param {string} head @param {typeof api} [call] the GitHub call, for tests
@@ -312,6 +352,9 @@ export async function guard(repo, number, call = api) {
   const index = files.find((f) => f.path === SETTLED_PATH && f.status === 'modified');
   // GitHub lists the files against the merge base, so the settled decisions are compared there too.
   if (index) index.settledUnchanged = await settledUnchangedOnGitHub(repo, pr.base.ref, pr.head.sha, call);
+  const versioned = files.filter((f) => VERSIONED.includes(f.path) && f.status === 'modified');
+  const raised = versioned.length ? await versionOnlyOnGitHub(repo, pr.base.ref, pr.head.sha, versioned.map((f) => f.path), call) : [];
+  for (const f of versioned) f.versionOnly = raised.includes(f.path);
   const looser = await loosenedOnGitHub(repo, pr.base.ref, pr.head.sha, files, call);
   for (const f of files) f.loosened = looser.get(f.previous ?? f.path) ?? null;
   const raw = await pages(`/repos/${repo}/issues/${number}/comments`, call);

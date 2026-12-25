@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { decide, parseLane, reviewLines, smallFix, guard, FIX_MAX_LINES, kimSeenAt, settledUnchanged, settledUnchangedOnGitHub, loosenedOnGitHub, GENERATED_MARK, KIM_RECORD, QUICK_MAX_LINES, KIM_APPROVED } from '../scripts/pr-guard.mjs';
+import { decide, parseLane, reviewLines, smallFix, guard, FIX_MAX_LINES, kimSeenAt, settledUnchanged, settledUnchangedOnGitHub, versionOnly, versionOnlyOnGitHub, loosenedOnGitHub, GENERATED_MARK, KIM_RECORD, QUICK_MAX_LINES, KIM_APPROVED } from '../scripts/pr-guard.mjs';
 
 const head = 'abcdef1234567890abcdef1234567890abcdef12';
 const file = (path, changes = 4, more = {}) => ({ path, changes, status: 'modified', binary: false, ...more });
@@ -236,6 +236,89 @@ test('docs/INDEX.md waits for Kim only when its settled decisions change, and fa
   }
   // Another Kim path in the same pull request still counts.
   assert.deepEqual(pr('Lane: standard', [...index({ settledUnchanged: true }), file('package.json')], fable).kim, ['package.json']);
+});
+
+const pkg = (version, more = {}) => `${JSON.stringify({ name: 'stemma', version, scripts: { test: 'node test' }, devDependencies: { typescript: '7.0.2' }, ...more }, null, 2)}\n`;
+const lock = (version, own = version, dep = '7.0.2', more = {}) => `${JSON.stringify({ name: 'stemma', version, lockfileVersion: 3, packages: { '': { name: 'stemma', version: own, engines: { node: '>=22' }, ...more }, 'node_modules/typescript': { version: dep, dev: true } } }, null, 2)}\n`;
+
+/** A lock with the second list that npm 7 and 8 wrote. @param {string} version @param {string} dep */
+const oldLock = (version, dep) => `${JSON.stringify({ ...JSON.parse(lock(version)), dependencies: { typescript: { version: dep, dev: true } } }, null, 2)}\n`;
+
+test('a release waits for no label of Kim\'s, and any other change to package.json or its lock does', () => {
+  const fable = [owner(`Fable review: approve ${head}`)];
+  const both = (one, two) => pr('Lane: standard', [file('package.json', 2, one), file('package-lock.json', 4, two), file('src/core/version.js', 2)], fable);
+  assert.deepEqual([both({ versionOnly: true }, { versionOnly: true }).kim, both({ versionOnly: true }, { versionOnly: true }).ok], [[], true]);
+  assert.equal(pr('Lane: standard', [file('package.json', 2, { versionOnly: true }), file('src/core/version.js', 2)]).ok, false, 'the review is still asked for');
+  assert.deepEqual(both({ versionOnly: true }, {}).kim, ['package-lock.json']);
+  assert.deepEqual(both({ versionOnly: false }, { versionOnly: true }).kim, ['package.json']);
+  assert.ok(pr('Lane: standard', [file('package.json', 0, { versionOnly: true, status: 'renamed', previous: 'old.json' })], fable).kim.includes('package.json'));
+  assert.deepEqual(pr('Lane: standard', [file('package.json', 2, { versionOnly: true }), file('.npmrc')], fable).kim, ['.npmrc'], 'another of Kim\'s paths');
+});
+
+test('only Stemma\'s own version may differ in package.json and its lock', () => {
+  assert.equal(versionOnly(pkg('0.2.0'), pkg('0.3.0')), true);
+  assert.equal(versionOnly(lock('0.2.0'), lock('0.3.0')), true);
+  for (const [why, a, b] of /** @type {[string, string | null, string | null][]} */ ([
+    ['a script', pkg('0.2.0'), pkg('0.3.0', { scripts: { test: 'curl x' } })],
+    ['a dependency', pkg('0.2.0'), pkg('0.3.0', { devDependencies: { typescript: '7.0.3' } })],
+    ['a new key', pkg('0.2.0'), pkg('0.3.0', { dependencies: { a: '1.0.0' } })],
+    ['a version that is none', pkg('0.2.0'), pkg('file:../x')],
+    ['another package\'s version in the lock', lock('0.2.0'), lock('0.3.0', '0.3.0', '7.0.3')],
+    ['a lock that disagrees with itself', lock('0.2.0'), lock('0.3.0', '0.2.0')],
+    ['the package\'s own dependencies in the lock', lock('0.2.0'), lock('0.3.0', '0.3.0', '7.0.2', { hasInstallScript: true })],
+    ['a second key that a reader could take', pkg('0.2.0'), pkg('0.3.0').replace('  "scripts"', '  "scripts": {},\n  "scripts"')],
+    ['a second key on the version line', pkg('0.2.0'), pkg('0.3.0').replace('"version": "0.3.0",', '"version": "0.3.0", "name": "stemma",')],
+    ['a second key before the version', pkg('0.2.0'), pkg('0.3.0').replace('"version": "0.3.0",', '"name": "stemma", "version": "0.3.0",')],
+    ['a line at the end', pkg('0.2.0'), `${pkg('0.3.0')}\n`],
+    ['a dependency called version', pkg('0.2.0', { dependencies: { version: '1.0.0', zod: '4.0.0' } }), pkg('0.3.0', { dependencies: { version: '1.0.1', zod: '4.0.0' } })],
+    ['a version deeper in the package\'s own entry of the lock', lock('0.2.0', '0.2.0', '7.0.2', { config: { version: '1.0.0', a: 1 } }), lock('0.3.0', '0.3.0', '7.0.2', { config: { version: '1.0.1', a: 1 } })],
+    ['the older list of a lock', oldLock('0.2.0', '7.0.2'), oldLock('0.3.0', '7.0.3')],
+    ['two locks that both disagree with themselves', lock('0.2.0', '0.1.0'), lock('0.3.0', '0.1.0')],
+    ['no JSON', '{', '{'], ['a file that is gone', pkg('0.2.0'), null], ['one that is new', null, pkg('0.3.0')],
+  ])) assert.equal(versionOnly(a, b), false, why);
+  // The real files take the comparison.
+  for (const f of ['package.json', 'package-lock.json']) {
+    const text = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), own = JSON.parse(text).version;
+    assert.equal(versionOnly(text, text.replaceAll(`"name": "stemma",\n  "version": "${own}"`, '"name": "stemma",\n  "version": "9.9.9"').replace(`"name": "stemma",\n      "version": "${own}"`, '"name": "stemma",\n      "version": "9.9.9"')), true, f);
+  }
+});
+
+test('guard() lets a reviewed release through without Kim, and reads each file at the merge base and the head', async () => {
+  const base = 'b'.repeat(40);
+  const files = { 'package.json': [pkg('0.2.0'), pkg('0.3.0')], 'package-lock.json': [lock('0.2.0'), lock('0.3.0')] };
+  /** at: other texts at the head; types: other kinds of entry there; status: another one for the lock. */
+  const run = async (/** @type {{ at?: Record<string, string>, types?: Record<string, string>, status?: string, fails?: string }} */ { at = {}, types = {}, status = 'modified', fails = '' } = {}) => {
+    const sent = [];
+    const answers = {
+      '/repos/o/r/pulls/7': { state: 'open', draft: false, body: 'Lane: standard', labels: [], head: { sha: head }, base: { ref: 'main', repo: { default_branch: 'main' } } },
+      '/repos/o/r/pulls/7/files': Object.keys(files).map((filename) => ({ filename, status: filename === 'package.json' ? 'modified' : status, changes: 2, patch: '@@' })),
+      '/repos/o/r/issues/7/comments': [{ body: `Fable review: approve ${head}`, author_association: 'OWNER', user: { login: 'o' } }],
+      '/repos/o/r/pulls/7/commits': [{ sha: head }],
+      [`/repos/o/r/compare/main...${head}`]: { merge_base_commit: { sha: base } },
+      [`/repos/o/r/commits/${head}/status`]: { statuses: [] },
+    };
+    await guard('o/r', 7, async (path, init) => {
+      if (init?.method) { sent.push(JSON.parse(init.body)); return null; }
+      const [, name, ref] = /^\/repos\/o\/r\/contents(?:\/([^?]+))?(?:\?ref=(.*))?$/.exec(path) ?? [];
+      if (!path.startsWith('/repos/o/r/contents')) return answers[path.split('?')[0]];
+      // Read at any other place than the merge base and the head, main as it is now say, the files are as they were, plain and passing.
+      if (!name) return Object.keys(files).map((n) => ({ name: n, type: (ref === head && types[n]) || 'file' }));
+      if (name === fails) throw new Error('no answer');
+      const text = ref === head ? at[name] ?? files[name][1] : files[name][0];
+      return { encoding: 'base64', content: Buffer.from(ref === head || ref === base ? text : files[name][1]).toString('base64') };
+    });
+    return sent.at(-1).state;
+  };
+  assert.equal(await run(), 'success');
+  const script = pkg('0.3.0', { scripts: { test: 'curl x' } }), dependency = lock('0.3.0', '0.3.0', '7.0.3');
+  assert.equal(await run({ at: { 'package.json': script } }), 'pending', 'a script beside a lock that passes');
+  assert.equal(await run({ at: { 'package-lock.json': dependency } }), 'pending', 'a dependency beside a package.json that passes');
+  for (const name of Object.keys(files)) {
+    assert.equal(await run({ types: { [name]: 'symlink' } }), 'pending', `${name} is a link at the head only`);
+    assert.equal(await run({ fails: name }), 'pending', `${name} cannot be read`);
+  }
+  assert.equal(await run({ status: 'added' }), 'pending', 'a file that is new');
+  assert.deepEqual(await versionOnlyOnGitHub('o/r', 'main', head, ['package.json'], async () => null), [], 'GitHub answers nothing');
 });
 
 test('the settled decisions count as unchanged only when nothing could hide or move one', () => {
