@@ -132,6 +132,14 @@ async function keyboard(page) {
   await page.keyboard.press('Enter');
   // The details element announces its toggle a task later.
   await page.waitForFunction(() => document.activeElement?.matches('[data-menu="app"] [role="menuitem"]'), null, { timeout: 2000 }).catch(() => {});
+  // Every row starts in one line, a radio row with its box, and in one colour; a row that says there is nothing is a row, disabled.
+  const rows = await page.evaluate(() => [...document.querySelectorAll('[data-menu="app"] :is(.menu-items button, .menu-label, .menu-check)')].filter((b) => b.offsetParent).map((b) => {
+    const words = document.createRange(), box = b.querySelector('input');
+    words.selectNodeContents(b);
+    return { text: b.textContent.trim().slice(0, 24), left: Math.round((box ?? words).getBoundingClientRect().left * 2) / 2, color: b.matches('.menu-label, :disabled') ? null : getComputedStyle(b).color };
+  }));
+  const astray = rows.filter((r) => r.left !== rows[0].left || (r.color && r.color !== rows[0].color));
+  check(rows.length > 15 && !astray.length, `the File menu's rows and headings start in one line, and its rows are of one colour (${JSON.stringify(astray)})`);
   const firstItem = await page.evaluate(() => [...document.querySelectorAll('[data-menu="app"] [role="menuitem"]')].find((b) => b.offsetParent)?.textContent);
   check(await page.evaluate(() => document.activeElement?.textContent) === firstItem, 'Enter opens the menu on its first item');
   await page.keyboard.press('End');

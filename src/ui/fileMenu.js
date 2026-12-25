@@ -63,8 +63,10 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
         <button type="button" role="menuitem" data-act="save" title="Save to this browser; also writes to the linked folder">Save <kbd>${keyText('⌘S')}</kbd></button>
         <button type="button" role="menuitem" data-act="save-as" title="Save the open font as a new project with its own family name and folder; the copy stays open and the original is unchanged">Save as a copy…</button>
         <hr>
-        <div class="menu-label muted small">Open, saved in this browser</div>
+        <div class="menu-label muted small">Saved in this browser</div>
         <div data-act="projects" class="menu-group"></div>
+        <hr>
+        <div class="menu-label muted small">Files on this computer</div>
         <button type="button" role="menuitem" data-act="open-folder" title="Open a .stemma folder, a designspace folder, UFOs or a .glyphspackage folder">Open folder…</button>
         <button type="button" role="menuitem" data-act="open-zip" title="Open a .stemma.zip">Open .stemma.zip…</button>
         <button type="button" role="menuitem" data-act="open-glyphs" title="Import a Glyphs 2 or 3 .glyphs file, or a zipped .glyphspackage, as a new project">Import Glyphs file…</button>
@@ -147,7 +149,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       const list = await files.list();
       q('projects').innerHTML = list.length
         ? list.map((p) => `<button type="button" role="menuitem" data-project="${p.id}"${p.current ? ' aria-current="true"' : ''}>${escapeHtml(p.name)}${p.current ? ' (open)' : ''}</button>`).join('')
-        : '<span class="muted small">None yet</span>';
+        : '<button type="button" role="menuitem" disabled>None yet</button>';
       for (const b of q('projects').querySelectorAll('[data-project]')) b.onclick = () => { if (b.dataset.project !== files.projectId && confirmDiscard()) run(() => noted(project({ action: 'open', project: b.dataset.project, discard: true }), () => `# open ${b.dataset.project} --discard (drops unsaved changes; not replayed)`), openedMsg, opening(b.textContent.replace(/ \(open\)$/, ''))); };
       // Every project but the open one can be deleted: a click moves it to the trash, Shift-click deletes it for good.
       const others = list.filter((p) => !p.current);
