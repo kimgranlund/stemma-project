@@ -185,5 +185,6 @@ export function decisionReply(p, action, result = null, error = null) {
   const verb = p.confirm ? 'confirmed' : 'accepted';
   const done = result?.accepted?.length ? `: applied to ${result.accepted.join(', ')}` : (result?.fields?.length || result?.kerningChanged || result?.changed?.length) ? ': applied' : ': nothing applied';
   const stale = result?.stale?.length ? `; left out ${result.stale.join(', ')}: changed or deleted since the proposal` : '';
-  return `I ${verb} ${what}${done}${stale}.`;
+  const warned = result?.warnings?.length ? ` New warnings, as it ran again on the font as it is now: ${result.warnings.join('; ')}` : '';
+  return `I ${verb} ${what}${done}${stale}.${warned}`;
 }

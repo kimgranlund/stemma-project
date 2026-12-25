@@ -309,6 +309,15 @@ const bake = (/** @type {any} */ s, glyph = 'T') => /** @type {any} */ (s.tools.
 const clear = (/** @type {any} */ s, glyph = 'T', args = {}) => /** @type {any} */ (s.tools.edit([{ op: 'deleteHatchMark', glyph, args, allMasters: true }], { why: 'Clear' }));
 const midOf = async (/** @type {any} */ s, glyph = 'T') => (await s.tools.interpolate(glyph, { at: ['wght=500'] })).places[0].problem;
 
+test('a bake that is run again at its accept does not show the signal between tools (#1040)', async () => {
+  const s = await hatchedTee();
+  const { proposal } = /** @type {any} */ (s.tools.edit([{ op: 'bakeTreatments', glyph: 'T', args: {}, allMasters: true }], { propose: true }));
+  s.tools.edit([{ op: 'setWidth', args: { width: 701 } }], { glyph: 'T' });
+  const r = s.tools.commit(proposal, { byPerson: true });
+  assert.deepEqual(r.accepted, ['T']);
+  assert.doesNotMatch(JSON.stringify(r), /hatchBaked/);
+});
+
 test('a baked hatch does not blend until its mark is cleared: the page, the pool and every export (#540)', async () => {
   const s = await hatchedTee();
   const t = s.font.glyphs.T.layers['m-light'].treatments[0].id;

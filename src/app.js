@@ -464,7 +464,11 @@ function acceptDecision(id) {
   if (session.state.exports.has(id)) return acceptExport(id);
   const asked = agentProposal(session, id);
   // A click here is the person's own accept, which anatomy tags (tagEndings) need.
-  try { tellAgent(asked, 'accept', session.recorded(`accept ${id}`, () => session.tools.commit(id, { byPerson: true }))); }
+  try {
+    const r = session.recorded(`accept ${id}`, () => session.tools.commit(id, { byPerson: true }));
+    if (r.warnings) { statusMsg = r.warnings.join(' · '); updateStatus(); }
+    tellAgent(asked, 'accept', r);
+  }
   catch (err) { statusMsg = err.message; updateStatus(); tellAgent(asked, 'accept', null, err.message); }
 }
 function rejectDecision(id) {

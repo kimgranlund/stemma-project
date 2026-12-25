@@ -106,7 +106,7 @@ export function questionTools(shared) {
       q.answer = { choice: picked, fields: vals, comment: comment ?? null, text };
       s.log.push({ tool: 'answer', question: q.id, choice: picked });
       emit('question');
-      return { question: q.id, choice: picked, label: own ? null : q.choices[i], fields: vals, ...(applied ? { accepted: q.variants[i] } : {}), text };
+      return { question: q.id, choice: picked, label: own ? null : q.choices[i], fields: vals, ...(applied ? { accepted: q.variants[i] } : {}), ...(applied?.warnings ? { warnings: applied.warnings } : {}), text };
     },
   };
 }

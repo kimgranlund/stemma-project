@@ -3,6 +3,7 @@
 
 import { registry } from '../kernel/index.js';
 import { runStepsOnGlyph, runStepsOnFont } from '../core/compose.js';
+import { checkGlyph } from '../core/checks.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
 import { readField, fieldChanges, fieldLabel, labelledFields } from '../core/projectFields.js';
 import { designspacePreview, designspaceLines } from './designspacePreview.js';
@@ -15,6 +16,22 @@ import { caltRule } from '../core/alternates.js';
 import { keepLater, nameLeft, setsKerning } from './commitLater.js';
 import { takenBack, takenBackText } from './takenBack.js';
 
+
+/**
+ * What an accept that ran its steps again warns of and the proposal did not show, as edit gives its warnings: of the glyphs that
+ * landed and the font. As in edit, masters that do not match are looked for in the result, not between the steps.
+ * @param {(warnings: any[]) => any[]} summarize @param {any} p @param {any[] | null} said the steps' warnings; null when what the proposal showed is what landed @param {Record<string, any>} changes the glyphs that landed
+ * @returns {string[]}
+ */
+function newWarnings(summarize, p, said, changes) {
+  if (!said) return [];
+  const all = [
+    ...said.filter((w) => w.code !== 'incompatible' && (!w.glyph || Object.hasOwn(changes, w.glyph))),
+    ...Object.values(changes).flatMap((g) => (g ? checkGlyph(g).filter((w) => w.code === 'incompatible') : [])),
+  ];
+  const text = (/** @type {any} */ w) => `${w.code}: ${w.message}`, shown = new Set(p.warnings.map(text));
+  return summarize(all).map(text).filter((w) => !shown.has(w));
+}
 
 /**
  * True when any master's kerning or groups differ: a commit that changed only master font info is not a kerning change.
@@ -477,7 +494,7 @@ function kernedNames(masters) {
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function commitTools(shared) {
-  const { s, emit, finish, diffGlyphs, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, keepMasterInView, ensureView, pruneSelection, viewIdEpoch } = shared;
+  const { s, emit, finish, diffGlyphs, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, keepMasterInView, ensureView, pruneSelection, viewIdEpoch, summarizeWarnings } = shared;
 
   /**
    * The links a part would cut: dead in the font it leaves, and neither dead now nor in the whole edit, which one to a glyph
@@ -630,6 +647,8 @@ export function commitTools(shared) {
       let staleDesignspace;
       /** @type {string[]} */
       let changedSince = [];
+      /** What the steps warn of when they run again; null while they have not. @type {any[] | null} */
+      let said = null;
       const renamed = renamedSince.size > 0;
       const moved = renamed ? names : names.filter((name) => s.font.glyphs[name] !== p.before[name]);
       // Point ids were renamed in a glyph since the proposal was made (or the renaming was undone):
@@ -658,6 +677,7 @@ export function commitTools(shared) {
         try {
           const { steps, relied, left } = followSteps(p, s.font, renamedSince, gone, wanted);
           const r = runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, viewDefault: p.viewDefault });
+          said = r.warnings;
           // A pair takes the names the edit gives its glyphs, stays under a name drawn over, and goes with either of its glyphs.
           const moves = namingOf(r.results), whole = steps.some((st) => st.op === 'restoreProject');
           const landsAs = (/** @type {string} */ n) => { const to = moves.reduce((k, { renamed }) => renamed[k] ?? k, n); return glyphNamed(s.font, n) && !glyphNamed(r.font, to) ? undefined : to; };
@@ -767,8 +787,11 @@ export function commitTools(shared) {
           const steps = stepsOn(name);
           const g = glyphNamed(s.font, name);
           const m = p.viewDefault && !layerInView(g, p.master) ? masterOfTarget(p.master) : p.master; // as runStepsOnFont's viewDefault
-          try { after[name] = runStepsOnGlyph(registry, g, m, steps, { allMasters: p.allMasters, env: { font: s.font } }).glyph; }
-          catch { stale.push(name); }
+          try {
+            const r = runStepsOnGlyph(registry, g, m, steps, { allMasters: p.allMasters, env: { font: s.font } });
+            after[name] = r.glyph;
+            said = [...(said ?? []), ...r.warnings];
+          } catch { stale.push(name); }
         }
         names = names.filter((n) => !stale.includes(n));
       }
@@ -873,7 +896,8 @@ export function commitTools(shared) {
       emit('commit');
       if (viewChanged || entry.order || entry.meta || entry.masters) emit('glyph');
       // No step landed, no label: an undo would take back the step before it.
-      return { accepted, stale, undoLabel: lands ? p.why : null, kerningChanged: !!entry.masters && kerningDiffers(entry.masters.before, entry.masters.after), changed: [...(entry.order && !accepted.length ? ['glyph order'] : []), ...(entry.masters && entry.meta ? ['masters'] : []), ...(entry.meta?.keys ?? [])], ...(entry.fields ? { fields: labelledFields(s.font, entry.fields) } : {}) };
+      const warnings = newWarnings(summarizeWarnings, p, said, changes);
+      return { accepted, stale, ...(warnings.length ? { warnings } : {}), undoLabel: lands ? p.why : null, kerningChanged: !!entry.masters && kerningDiffers(entry.masters.before, entry.masters.after), changed: [...(entry.order && !accepted.length ? ['glyph order'] : []), ...(entry.masters && entry.meta ? ['masters'] : []), ...(entry.meta?.keys ?? [])], ...(entry.fields ? { fields: labelledFields(s.font, entry.fields) } : {}) };
     },
     /**
      * Undo, redo, list. Changes the font.
