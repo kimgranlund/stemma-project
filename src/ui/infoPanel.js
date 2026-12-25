@@ -19,7 +19,7 @@ import { editPlace, samePlace } from '../core/editPlace.js';
  */
 export function mountInfo({ ui, session, root, measure }) {
   const commit = (steps, label) => session.canvas.commitSteps(steps, label);
-  const { One, Component } = inspectorDetails(session, true);
+  const { One, Component } = inspectorDetails(session, ui, true);
   function Panel() {
     const model = createMemo(() => {
       // The preview matters only with one point selected: its coordinates follow a drag.

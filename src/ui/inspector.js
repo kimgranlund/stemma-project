@@ -125,9 +125,11 @@ function coordinateInput(session, id, axis, value, label) {
     if (!input.value) input.value = String(shown());
   }} onKeyDown=${(/** @type {KeyboardEvent} */ e) => {
     if (e.key !== 'Escape' || e.isComposing) return;
+    const input = /** @type {HTMLInputElement} */ (e.currentTarget);
+    // With no draft, let layout reveal a field covered by a floating pane.
+    if (input.value === String(shown())) return;
     e.preventDefault();
     e.stopPropagation();
-    const input = /** @type {HTMLInputElement} */ (e.currentTarget);
     input.value = String(shown());
     input.dispatchEvent(new Event('input', { bubbles: true }));
   }} />`;
@@ -140,7 +142,7 @@ function coordinateInput(session, id, axis, value, label) {
  */
 export function mountInspector({ ui, session, root, measure }) {
   const commit = (/** @type {any[]} */ steps, /** @type {string} */ label) => session.canvas.commitSteps(steps, label);
-  const { One, Component } = inspectorDetails(session);
+  const { One, Component } = inspectorDetails(session, ui);
   function Panel() {
     const model = createMemo(() => {
       // As the footer: the preview matters only with one point selected, whose coordinates follow a drag.
@@ -209,14 +211,14 @@ const Head = (name, count = () => '') => tpl`<div class="section-head"><h3><span
 const Rows = (rows) => rows.map(([k, v]) => tpl`<div class="pane-row"><span class="row-name">${k[0].toUpperCase() + k.slice(1)}</span><span class="row-value">${v}</span></div>`);
 
 /** Shared single-selection controls. Keep the footer read-only for node type.
- * @param {any} session @param {boolean} pinned */
-export function inspectorDetails(session, pinned = false) {
+ * @param {any} session @param {any} ui @param {boolean} pinned */
+export function inspectorDetails(session, ui, pinned = false) {
   const commit = (/** @type {any[]} */ steps, /** @type {string} */ label) => session.canvas.commitSteps(steps, label);
   /** A label-inside coordinate. @param {string} id @param {'x' | 'y'} axis @param {() => number} value */
   const Field = (id, axis, value) => tpl`<label class="field-in"><span class="field-label">${axis.toUpperCase()}</span>${coordinateInput(session, id, axis, value, `${axis.toUpperCase()} position`)}</label>`;
 
-  const master = () => targetSpelling(session.font, session.state.master);
-  /** @param {string} label @param {string} address */
+  const master = () => { ui.font(); ui.master(); return targetSpelling(session.font, session.state.master); };
+  /** @param {string} label @param {() => string} address */
   const addressRow = (label, address) => tpl`<details class="inspector-address"><summary>${label}</summary>${address}</details>`;
 
   /** @param {() => any} m the model while one point is selected */
@@ -235,7 +237,7 @@ export function inspectorDetails(session, pinned = false) {
       ${pinned && first.point.kind === 'node' ? () => Rows([['Type', NODE_TYPES.find(t => t.type === type())?.label ?? type()]]) : ''}
       ${() => (shape().length ? [Head(() => (first.point.kind === 'node' ? 'Shape' : 'Handle')), Rows(shape())] : '')}
       ${() => (others().length ? [Head(() => 'Other masters'), Rows(others())] : '')}
-      ${addressRow('Point ID', first.address)}
+      ${addressRow('Point ID', () => (m() ?? first).address)}
     </div>`;
   }
 
@@ -248,7 +250,7 @@ export function inspectorDetails(session, pinned = false) {
       ${Head(() => 'Position')}
       <div class="field-grid">${Field(first.id, 'x', () => c().x)}${Field(first.id, 'y', () => c().y)}</div>
       ${() => Rows([['Follows', c().bind]])}
-      ${addressRow('Component ID', first.address)}
+      ${addressRow('Component ID', () => c().address)}
     </div>`;
   }
 

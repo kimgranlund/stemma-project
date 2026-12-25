@@ -195,13 +195,16 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 :where(body:not(.classic-inspectors)) :is(.inspector, .pane-foot, .pane-head) {
   font: var(--text-read)/var(--line-body) var(--ui-mono);
 }
-.glyph-cells-pane, .glyph-cells-list,
-:where(body:not(.classic-inspectors)) :is(.inspector, .pane-foot, .pane-head, [data-pane="find"], [data-pane="features"], [data-pane="designspace"]) {
-  --solid-face: var(--ink);
-  --on-solid: var(--bg);
-  --solid-hover-face: var(--muted);
-  --solid-pressed-face: var(--subtle);
-  --recessed-edge: var(--recessed-face);
+/* Keep the line material from tokens.css in high contrast and forced colours. */
+@media (forced-colors: none) and (not (prefers-contrast: more)) {
+  .glyph-cells-pane, .glyph-cells-list,
+  :where(body:not(.classic-inspectors)) :is(.inspector, .pane-foot, .pane-head, [data-pane="find"], [data-pane="features"], [data-pane="designspace"]) {
+    --solid-face: var(--ink);
+    --on-solid: var(--bg);
+    --solid-hover-face: var(--muted);
+    --solid-pressed-face: var(--subtle);
+    --recessed-edge: var(--recessed-face);
+  }
 }
 :where(body:not(.classic-inspectors)) .inspector :is(.section-head h3, .section-title),
 :where(body:not(.classic-inspectors)) .pane-head h2 {
@@ -217,7 +220,10 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 :where(body:has(> #layout)) .subpane-tabs button {
   font-family: var(--ui-mono); text-transform: lowercase;
 }
-:where(body:has(> #layout)) .subpane-tabs { flex-wrap: wrap; --solid-face: var(--ink); }
+:where(body:has(> #layout)) .subpane-tabs { flex-wrap: wrap; }
+@media (forced-colors: none) and (not (prefers-contrast: more)) {
+  :where(body:has(> #layout)) .subpane-tabs { --solid-face: var(--ink); }
+}
 :where(body:has(> #layout)) .subpane-head { flex-wrap: wrap; }
 :where(body:has(> #layout)) .subpane-head h3 { flex-basis: max-content; }
 :where(body:has(> #layout)) .subpane-fold .section-title { white-space: normal; overflow-wrap: anywhere; }
@@ -340,18 +346,24 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 :where(body:has(> #layout)) :is(.canvas-controls, .proof-bar, .samples-popover),
 :where(body:has(> #layout)) :is(.bar, .axis-bar, .tabs) {
   font-family: var(--ui-mono);
-  --solid-face: var(--ink);
-  --solid-hover-face: var(--muted);
-  --solid-pressed-face: var(--subtle);
-  --on-solid: var(--bg);
-  --raised-face: var(--panel-hover);
-  --raised-edge: var(--panel-hover);
-  --raised-hover-face: var(--panel-active);
-  --pressed-face: var(--bg);
-  --recessed-edge: var(--recessed-face);
+}
+@media (forced-colors: none) and (not (prefers-contrast: more)) {
+  .noise-axis, .noise-toolbar, .rail,
+  :where(body:has(> #layout)) :is(.canvas-controls, .proof-bar, .samples-popover),
+  :where(body:has(> #layout)) :is(.bar, .axis-bar, .tabs) {
+    --solid-face: var(--ink);
+    --solid-hover-face: var(--muted);
+    --solid-pressed-face: var(--subtle);
+    --on-solid: var(--bg);
+    --raised-face: var(--panel-hover);
+    --raised-edge: var(--panel-hover);
+    --raised-hover-face: var(--panel-active);
+    --pressed-face: var(--bg);
+    --recessed-edge: var(--recessed-face);
+  }
+  .rail { --raised-face: transparent; }
 }
 :where(body:has(> #layout)) .bar .brand { letter-spacing: .12em; text-transform: lowercase; }
-.rail { --raised-face: transparent; }
 .rail button[aria-expanded="true"] {
   background: var(--solid-face); color: var(--on-solid); box-shadow: none;
 }
@@ -390,11 +402,16 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 :where(body:has(> #layout)) .tabs [role="tab"] { flex: 1 0 auto; justify-content: center; padding-inline: var(--composite-edge); text-transform: lowercase; }
 .proposal,
 :where(body:has(> #layout)) .tab-panel:not(.chat) {
-  --solid-face: var(--ink);
-  --solid-hover-face: var(--muted);
-  --solid-pressed-face: var(--subtle);
-  --on-solid: var(--bg);
   overflow-wrap: anywhere;
+}
+@media (forced-colors: none) and (not (prefers-contrast: more)) {
+  .proposal,
+  :where(body:has(> #layout)) .tab-panel:not(.chat) {
+    --solid-face: var(--ink);
+    --solid-hover-face: var(--muted);
+    --solid-pressed-face: var(--subtle);
+    --on-solid: var(--bg);
+  }
 }
 .proposal > .muted, .proposal :is([data-field], [data-designspace], .actions button),
 :where(body:has(> #layout)) .tab-panel:not(.chat) :is(.problems-foot button, .undo-list, .out, h2) {
@@ -477,9 +494,13 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .chat-start span { color: var(--muted); }
 .chat-card .chat-head, .chat-card .pickers { font-family: var(--ui-mono); }
 .chat-card .composer {
-  --solid-face: var(--ink); --on-solid: var(--bg);
-  --solid-hover-face: var(--muted); --solid-pressed-face: var(--subtle);
   font-size: var(--text-read); line-height: var(--line-body);
+}
+@media (forced-colors: none) and (not (prefers-contrast: more)) {
+  .chat-card .composer {
+    --solid-face: var(--ink); --on-solid: var(--bg);
+    --solid-hover-face: var(--muted); --solid-pressed-face: var(--subtle);
+  }
 }
 .chat-log { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--text-edge); font-size: var(--text-read); line-height: var(--line-body); }
 .msg { white-space: pre-wrap; word-break: break-word; border-radius: var(--radius); padding: var(--inset) var(--text-edge); }
@@ -963,9 +984,11 @@ svg.proof { display: block; margin: var(--text-edge) auto var(--page-inset); ove
 .cmdk-foot { margin: 0; padding: var(--inset) calc(var(--frame-pad) + var(--text-edge)) var(--text-edge); border-top: var(--border) solid var(--line); }
 
 /* Keep descriptive text proportional in the shortcuts sheet and report form. */
-:where(body:has(> #layout)) :is(.cmdk, .shortcuts-sheet, .report-dialog) {
-  --solid-face: var(--ink); --on-solid: var(--bg);
-  --solid-hover-face: var(--muted); --solid-pressed-face: var(--subtle);
+@media (forced-colors: none) and (not (prefers-contrast: more)) {
+  :where(body:has(> #layout)) :is(.cmdk, .shortcuts-sheet, .report-dialog) {
+    --solid-face: var(--ink); --on-solid: var(--bg);
+    --solid-hover-face: var(--muted); --solid-pressed-face: var(--subtle);
+  }
 }
 :where(body:has(> #layout)) :is(.cmdk, .shortcuts-groups dt, .report-dialog button, .report-preview .out, .report-fields legend) { font-family: var(--ui-mono); }
 :where(body:has(> #layout)) :is(.shortcuts-sheet, .report-dialog, .samples-popover) :is(h2, h3) { font-family: var(--ui-mono); text-transform: lowercase; }
@@ -1113,8 +1136,8 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
    inset ring disappears. Selected, pressed and open parts are painted Highlight by hand; a row or button under the
    pointer takes an outline, which survives (a pane row through its pick button). The components pass (#380) styles each control's remaining states. */
 @media (forced-colors: active) {
-  .segmented button[aria-pressed="true"], .split-toggle[aria-pressed="true"], .agent-toggle[aria-expanded="true"], button.primary,
   .scene-table tr[aria-selected="true"] th { background: Highlight; color: HighlightText; }
+  .segmented button[aria-pressed="true"], .split-toggle[aria-pressed="true"], .agent-toggle[aria-expanded="true"], button.primary,
   .cmdk-list li[aria-selected="true"], .scene-table tr[aria-selected="true"], .rail button[aria-expanded="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
   :is(.glyph-cell, .grid-cell):hover { outline: calc(2 * var(--border)) solid ButtonText; outline-offset: calc(-2 * var(--border)); }
   /* The selected cell is a Highlight fill, so it differs from the focus ring (a Highlight outline), which the arrows now

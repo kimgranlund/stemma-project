@@ -78,6 +78,46 @@ async function checkEdits(editor, sample, product) {
   }
 }
 
+async function checkControlEdges(editor) {
+  for (const colorScheme of ['light', 'dark']) {
+    await editor.emulateMedia({ colorScheme, contrast: 'more' });
+    for (const id of ['split-toggle', 'cmdk-open', 'undo', 'fit', 'scenes', 'tool-palette', 'master-axis']) {
+      const edge = await editor.locator('#' + id).evaluate(el => {
+        const css = getComputedStyle(el);
+        return css.borderTopWidth === '1px' && css.borderTopColor === css.getPropertyValue('--line-strong').trim()
+          && css.borderTopColor !== css.backgroundColor;
+      });
+      assert.ok(edge, colorScheme + ' more contrast needs a strong edge on ' + id);
+    }
+  }
+  await editor.emulateMedia({ forcedColors: 'active' });
+  for (const selector of ['#scenes [aria-pressed=true]', '#tool-palette [aria-pressed=true]', 'button.primary']) {
+    const adjusted = await editor.locator(selector).first().evaluate(el => getComputedStyle(el).forcedColorAdjust);
+    assert.equal(adjusted, 'none', selector + ' should keep Highlight in forced colours');
+  }
+  await editor.emulateMedia({ forcedColors: 'none', contrast: 'no-preference', colorScheme: 'light' });
+}
+
+async function checkCoveredField(editor) {
+  await editor.setViewportSize({ width: 420, height: 850 });
+  await openPane(editor, 'selection');
+  const y = editor.locator('#inspector [data-axis=y]'), agent = editor.locator('#agent-toggle');
+  const before = await y.inputValue();
+  await y.fill('666');
+  if (await agent.getAttribute('aria-expanded') !== 'true') await agent.evaluate(button => button.click());
+  await y.focus();
+  assert.ok(await y.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#right-pane');
+  }), 'The Agent pane must cover the focused coordinate');
+  await editor.keyboard.press('Escape');
+  assert.equal(await y.inputValue(), before);
+  assert.equal(await agent.getAttribute('aria-expanded'), 'true', 'First Escape cancels the draft');
+  await editor.keyboard.press('Escape');
+  assert.equal(await agent.getAttribute('aria-expanded'), 'false', 'Next Escape uncovers the field');
+  assert.ok(await y.evaluate(el => el === document.activeElement));
+}
+
 export async function checkCoordinates(browser, base) {
   const page = () => browser.newPage({ viewport: { width: 1440, height: 940 } });
   const guide = await page(), editor = await page();
@@ -95,6 +135,7 @@ export async function checkCoordinates(browser, base) {
       canvas.setMaster('m-bold');
       canvas.setSelection(['n16']);
     });
+    await checkControlEdges(editor);
     const lab = guide.locator('#coordinate-demo');
     const selection = lab.locator('[data-coordinate=selection]'), info = lab.locator('[data-coordinate=info]');
     for (const [sample, pane, selector] of [
@@ -112,8 +153,16 @@ export async function checkCoordinates(browser, base) {
       assert.equal(await product.locator('[data-axis=y]').evaluate(field => field === document.activeElement), true, pane + " should keep Tab order after editing X");
       await editor.click('#undo');
       assert.equal(await x.inputValue(), before);
+      const address = product.locator('.inspector-address');
+      await editor.evaluate(() => {
+        stemma.session.tools.edit([{ op: 'renameGlyph', args: { glyph: 'n', to: 'enn' } }], { why: 'Rename' });
+      });
+      assert.match(await address.textContent(), /enn\/Bold\/p1\/n16$/);
+      await editor.click('#undo');
+      assert.match(await address.textContent(), /IDn\/Bold\/p1\/n16$/);
     }
 
+    await checkCoveredField(editor);
     await guide.setViewportSize({ width: 320, height: 840 });
     await lab.locator('[data-width="360"]').click();
     // Follow the guide's two edits in sequence. Both must restore the last edit, not the starting value.
