@@ -189,6 +189,39 @@ test('Escape takes away only the slider\'s own preview, and the next key counts 
   } finally { r.dispose(); }
 });
 
+test('an undo or a redo while the slider is held drops its drag, and what was undone can come back (#977)', () => {
+  for (const press of [true, false]) for (const back of ['undo', 'redo']) {
+    const r = sliderRig(), { history } = r.s.tools, where = `${back}, by a press ${press}`;
+    try {
+      r.s.tools.edit([{ op: 'setWidth', args: { width: 640 } }], { why: 'Wider' });
+      if (back === 'redo') history('undo');
+      if (press) r.fire('pointerdown');
+      r.set(0.74);
+      assert.ok(r.s.state.preview, where);
+      r.act(() => history(back));
+      assert.equal(r.s.state.preview, null, where);
+      if (press) r.to(0.8);
+      r.fire('pointerup'); r.fire('change');
+      if (press) assert.equal(r.input.blurred, 1, `${where}: the keys go back to the canvas`);
+      const { undoStack, redoStack } = r.s.state;
+      assert.deepEqual([undoStack.length, redoStack.length], back === 'undo' ? [0, 1] : [1, 0], where);
+      if (back === 'undo') { history('redo'); assert.equal(r.s.layer.width, 640, where); }
+      r.control.update(); r.fire('pointerdown'); r.to(0.9); r.fire('pointerup');
+      assert.equal(r.drawn()[0], wanted(0.9), `${where}: the next press`);
+    } finally { r.dispose(); }
+  }
+});
+
+test('a slider\'s drag that was left before the undo is dropped by it too (#977)', () => {
+  const r = sliderRig();
+  try {
+    r.s.tools.edit([{ op: 'setWidth', args: { width: 640 } }], { why: 'Wider' });
+    r.fire('pointerdown'); r.to(0.74); r.act(() => LEAVES.Proof(r)); r.act(() => r.s.tools.history('undo'));
+    r.fire('pointerup', 1, null);
+    assert.deepEqual([r.s.state.undoStack.length, r.s.state.redoStack.length, r.s.state.preview], [0, 1, null]);
+  } finally { r.dispose(); }
+});
+
 test('a drag that is taken away lets go of the thumb, so the pointer over the slider later moves nothing (issue #968)', () => {
   for (const [name, leave] of Object.entries({ ...LEAVES, Escape: (/** @type {any} */ r) => r.escape(), 'Escape, then Proof': (/** @type {any} */ r) => { r.escape(); LEAVES.Proof(r); }, 'Split, then Proof': (/** @type {any} */ r) => { LEAVES['Split, which moves the slider'](r); r.to(0.8); LEAVES.Proof(r); r.root.right = 960; } })) for (const press of [false, true]) {
     const r = sliderRig();
@@ -328,7 +361,7 @@ test('the slider says the one value it is dragged to, not the curve\'s two', () 
 
 test('the slider leaves no subscription or listener behind (rule P7)', () => {
   const r = sliderRig();
-  assert.ok(r.heard.size === 1 && r.page.on.length && r.input.on.length);
+  assert.ok(r.heard.size === 2 && r.page.on.length && r.input.on.length);
   r.dispose();
   assert.deepEqual([r.heard.size, r.page.on.length, r.input.on.length], [0, 0, 0]);
 });

@@ -156,6 +156,7 @@ The agent asks with its `ask` tool (CLI `ask {json}`): a question, 2 to 6 choice
 
 ## Decisions
 
+- **2026-12-25. An undo or a redo drops the tension slider's drag too (#977).** Whoever makes it, as `onStepBack` does on the canvas since #754. The slider wrote its value when it was let go, which emptied the redo list, so what the agent had undone meanwhile could not come back. *Left:* an undo with nothing to take back does not drop the drag, and a key held down on the slider starts a new change after the undo; both then write as before.
 - **2026-12-25. The canvas and the panels ask one function where an edit belongs (#969).** `src/core/editPlace.js` gives the open font's undo list, the glyph by id and the master (`editPlace`), compares two of them (`samePlace`) and gives the name the glyph has now (`nameAt`). The canvas, the inspector, Info and the bounds control each had their own copy. It is in `src/core/` since the two folders share no other.
 - **2026-12-23. Kerning and a cut's parameter keep a value waiting through an edit elsewhere (#961),** as Selection and Info do: an edit of another node, glyph, pair or cut. Measured in Chromium and in Playwright's WebKit on macOS.
   - **It is dropped** when that same value is edited, when the pair or the cut goes, when another cut is picked, when another font is opened, and when the master changes to one that has the pair too, with the same value or another.
