@@ -193,17 +193,20 @@ test('a mismatch that is new in a glyph the edit renames is said, whatever it sh
   assert.deepEqual(warningKeys(fresh().font, { q: { id: 'g1' }, r: { id: 'g2' } }, [{ ...w, glyph: 'q' }, { ...w, glyph: 'r' }]), ['q|incompatible: x', 'r|incompatible: x']);
 });
 
-test('a step under a name the edit changes later warns, by the name the glyph lands with, and by none where that could be another', () => {
+test('a step under a name the edit gives or takes warns without a name, which could be another glyph\'s', () => {
   const off = (/** @type {any} */ s, /** @type {string} */ of, glyph = of) => ({ op: 'setComponentValues', args: { id: s.font.glyphs[of].layers['m-light'].components[0].id, values: { Height: 200 } }, glyph });
   const to = (/** @type {string} */ glyph, /** @type {string} */ name) => ({ op: 'renameGlyph', args: { glyph, to: name } });
-  for (const [steps, end] of /** @type {[(s: any) => any[], RegExp][]} */ ([
-    [(s) => [off(s, 'n'), to('n', 'en')], / \(en\)$/],
-    [(s) => [to('n', 'tmp'), off(s, 'n', 'tmp'), to('o', 'n'), to('tmp', 'o')], /[^)]$/],
-    [(s) => [off(s, 'n'), to('n', 'tmp'), to('o', 'n'), to('tmp', 'o')], /[^)]$/],
-    [(s) => [to('n', 'x'), off(s, 'n', 'x'), to('x', 'y'), to('o', 'x')], /[^)]$/],
-    [(s) => [to('n', 'tmp'), to('o', 'n'), off(s, 'o', 'n'), to('n', 'o'), to('tmp', 'n')], /[^)]$/],
-    [(s) => [to('n', 'en'), off(s, 'n', 'en')], / \(en\)$/],
-    [(s) => [off(s, 'n'), { op: 'deleteGlyph', args: { glyph: 'n' } }, { op: 'createGlyph', args: { glyph: 'n' } }], /[^)]$/],
+  const make = { op: 'createGlyph', args: { glyph: 'q' } }, part = { op: 'addComponent', args: { base: 'part' }, glyph: 'q' }, value = (/** @type {number} */ Height) => ({ op: 'setComponentValues', args: { id: 'c1', values: { Height } }, glyph: 'q' });
+  for (const steps of /** @type {((s: any) => any[])[]} */ ([
+    (s) => [off(s, 'n'), to('n', 'en')],
+    (s) => [to('n', 'tmp'), off(s, 'n', 'tmp'), to('o', 'n'), to('tmp', 'o')],
+    (s) => [off(s, 'n'), to('n', 'tmp'), to('o', 'n'), to('tmp', 'o')],
+    (s) => [to('n', 'x'), off(s, 'n', 'x'), to('x', 'y'), to('o', 'x')],
+    (s) => [to('n', 'tmp'), to('o', 'n'), off(s, 'o', 'n'), to('n', 'o'), to('tmp', 'n')],
+    (s) => [to('n', 'en'), off(s, 'n', 'en')],
+    (s) => [off(s, 'n'), { op: 'deleteGlyph', args: { glyph: 'n' } }, { op: 'createGlyph', args: { glyph: 'n' } }],
+    () => [make, part, value(200), to('q', 'r'), make],
+    () => [make, part, value(200), { op: 'deleteGlyph', args: { glyph: 'q' } }, make],
   ])) {
     const s = fresh();
     s.tools.edit([{ op: 'createGlyph', args: { glyph: 'part' } }, { op: 'addGlyphAxis', args: { glyph: 'part', name: 'Height', min: 0, max: 300 } }]);
@@ -213,7 +216,7 @@ test('a step under a name the edit changes later warns, by the name the glyph la
     const { warnings } = s.tools.commit(p.proposal, { byPerson: true });
     assert.equal(warnings?.length, 1);
     assert.match(warnings[0], /^outsideAxis: Height = 200 /);
-    assert.match(warnings[0], end);
+    assert.match(warnings[0], /[^)]$/, String(steps));
   }
 });
 
@@ -233,4 +236,15 @@ test('a mismatch shown of a glyph made under a name it took is not said again wh
   edit(s, 'renameGlyph', { glyph: 'n', to: 'm' });
   const r = s.tools.commit(p.proposal, { byPerson: true });
   assert.deepEqual([r.accepted.includes('n'), r.warnings], [true, undefined]);
+});
+
+test('a text of several glyphs names none where one of them can not be named', () => {
+  const s = fresh(), off = (/** @type {string} */ of, glyph = of) => ({ op: 'setComponentValues', args: { id: s.font.glyphs[of].layers['m-light'].components[0].id, values: { Height: 200 } }, glyph });
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'part' } }, { op: 'addGlyphAxis', args: { glyph: 'part', name: 'Height', min: 0, max: 300 } }]);
+  for (const glyph of ['n', 'o', 'v']) edit(s, 'addComponent', { base: 'part' }, { glyph });
+  const p = s.tools.edit([off('o'), off('n'), { op: 'renameGlyph', args: { glyph: 'n', to: 'en' } }, off('v')], { propose: true });
+  edit(s, 'setGlyphAxis', { glyph: 'part', name: 'Height', max: 100 });
+  const { warnings } = s.tools.commit(p.proposal, { byPerson: true });
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /^outsideAxis: .*[^)]$/);
 });
