@@ -8,8 +8,7 @@ import { createDecisionTracker } from './decisions.js';
 export { acceptStatus, agentProposal, decisionReply, hearsLater } from './decisions.js';
 import { skillProposalHtml, skillButtonLabel } from './skillProposal.js';
 import { escapeHtml } from '../core/html.js';
-import { masterOfTarget } from '../core/model.js';
-import { beforeAfterHtml, changedView } from '../agent/glyphThumbs.js';
+import { beforeAfterHtml, changedDrawings } from '../agent/glyphThumbs.js';
 
 /**
  * @param {{ session: any, chatRoot: HTMLElement, accept: (id: string) => unknown, reject: (id: string) => unknown, showInDecisions?: (id: string) => void, onChange?: (open: number) => void,
@@ -101,8 +100,8 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
 
   /**
    * The glyphs a proposal changes, drawn before and after from the proposal's own two fonts (so components and
-   * changed masters draw as they would), in the layer in view, or in the master the proposal changes when it
-   * leaves the one in view alone (Kim's pick of 18 December 2026).
+   * changed masters draw as they would), in the layer in view and in another master the proposal changes
+   * (changedDrawings; Kim, 18 and 25 December 2026).
    */
   function proposalGlyphs(id) {
     const sides = session.proposalFonts(id);
@@ -110,10 +109,8 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
     if (!sides || !names.length) return '';
     // Only the proposal's own glyphs can differ, so the search walks those, not the whole font.
     const only = (/** @type {any} */ f) => ({ ...f, glyphs: Object.fromEntries(names.filter((n) => f.glyphs[n]).map((n) => [n, f.glyphs[n]])) });
-    const drawn = changedView(only(sides.before), only(sides.after), session.state.master);
-    if (!drawn) return '';
-    const masterLabel = sides.after.masters.length > 1 ? sides.after.masters.find((/** @type {any} */ m) => m.id === masterOfTarget(drawn.target))?.name : undefined;
-    return beforeAfterHtml({ ...sides, target: drawn.target, names: drawn.names, escape: escapeHtml, masterLabel, live: (layer, target, font) => session.live(layer, target, font) });
+    const changes = changedDrawings(only(sides.before), only(sides.after), session.state.master);
+    return beforeAfterHtml({ ...sides, changes, escape: escapeHtml, live: (layer, target, font) => session.live(layer, target, font) });
   }
 
   function drawChips() {
