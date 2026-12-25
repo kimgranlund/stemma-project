@@ -8,6 +8,8 @@
 //   weightedSources(font, g, loc, axes, used) -> those a glyph at a location draws from, with weights
 //   sourcesAt(font, g, loc, axes, used)   -> { src } from the two above, or { problem, kind: 'noModel' } when nothing blends
 //   meetings, notNumbers, layersMeet      -> why nothing blends: sources at one place, or a value that is not a number
+//   strayLayers                           -> which intermediate layers of a glyph sit at a place that is not a number, or null
+//   layersUnplaced                        -> why a glyph with intermediate layers does not blend for their places, or null
 //   glyphAt(font, glyph, location, opts)  -> { layer, weights, sources } or { problem }
 //   glyphAtPlaces(font, glyph, places)    -> one read-only report per place
 //   blendLayers(layers, weights, glyph)   -> { layer } or { reason }: compatible layers mixed by weight
@@ -144,8 +146,27 @@ export function layersMeet(font, glyph, axes) {
 }
 
 /**
+ * Why a glyph's own intermediate layers keep it from blending: one sits at a place that is not a number (#983), or they
+ * meet (layersMeet). The first comes first, as a value that is not a number can seem to be another layer's place. Null when neither.
+ * @param {any} font @param {string} glyph @param {DesignAxis[]} axes @returns {string | null}
+ */
+export function layersUnplaced(font, glyph, axes) {
+  return strayLayers(font, glyphNamed(font, glyph), axes) ?? layersMeet(font, glyph, axes);
+}
+
+/** Which of these intermediate layers sit at a place that is not a number, and what to do; null for none. @param {any} font @param {any[]} list their records @param {DesignAxis[]} axes @param {string} [of] the glyph they draw */
+function strayPlaces(font, list, axes, of) {
+  const stray = list.flatMap((im) => axes.filter((a) => im.location?.[a.tag] != null && !Number.isFinite(im.location[a.tag]))
+    .map((a) => `the place of the intermediate layer ${im.name} of ${masterById(font, im.master)?.name ?? im.master}${of ? ` of ${of}` : ''} on ${a.tag} is not a number`));
+  return stray.length ? `${stray.join('; ')}; move or delete ${stray.length > 1 ? 'them' : 'it'}` : null;
+}
+
+/** strayPlaces of the layers a glyph has. @param {any} font @param {any} g @param {DesignAxis[]} axes */
+export const strayLayers = (font, g, axes) => (g?.intermediates ? strayPlaces(font, (font.designspace?.intermediates ?? []).filter((/** @type {any} */ im) => g.intermediates[im.id]), axes, g.name) : null);
+
+/**
  * The variation model of these places, or an error of kind noModel that says why there is none. The cause is looked for
- * only once the model has refused, so a sound font pays nothing for it.
+ * only once the model has refused, so a sound font pays nothing for it; a layer at a place that is not a number is looked for before (strayLayers).
  * @param {Record<string, number>[]} locations @param {DesignAxis[]} axes
  * @param {() => string | null} why the cause, where the model's own words do not name it
  */
@@ -192,7 +213,7 @@ export function glyphSources(font, g) {
  * The sources a glyph at `location` draws from, with their weights: the masters `used` gives, or,
  * for a glyph with intermediate layers, a variation model of the masters and those intermediates,
  * as fontmake treats a sparse source (one model per glyph over the sources that have it).
- * Throws an error of kind noModel, which names the layers, when two of these sit at one place.
+ * Throws an error of kind noModel, which names the layers, when two of these sit at one place or one at a place that is not a number.
  * @param {Font} font
  * @param {Glyph} g
  * @param {Record<string, number>} location
@@ -202,7 +223,8 @@ export function glyphSources(font, g) {
  */
 export function weightedSources(font, g, location, axes, used) {
   if (!g.intermediates || !Object.keys(g.intermediates).length) return used.map(({ m, w }) => ({ layer: g.layers[m.id], masterId: m.id, label: m.name, w }));
-  const all = glyphSources(font, g);
+  const all = glyphSources(font, g), stray = strayLayers(font, g, axes); // before the model is made: it can give weights that leave such a layer out unsaid
+  if (stray) throw Object.assign(new Error(stray), { kind: /** @type {NoModel} */ ('noModel') });
   const ws = modelOf(all.map((s) => s.location), axes, () => layersMeet(font, g.name, axes) ?? notNumbers(font, 'is', axes)).weights(location);
   return all.map((s, i) => ({ ...s, w: ws[i] })).filter(({ w }) => Math.abs(w) > 1e-12);
 }
@@ -319,7 +341,7 @@ export function componentsAt(font, target, layer) {
   for (const c of layer.components) { names.add(c.base); componentClosure(font, c.base, names); }
   const axes = designAxesOf(font);
   const location = { ...Object.fromEntries(axes.map((a) => [a.tag, a.default])), ...masterById(font, mid)?.location, ...im.location };
-  const glyphs = { ...font.glyphs };
+  const glyphs = { ...font.glyphs }, stray = strayPlaces(font, [im], axes); // no base can be drawn at a place that is not a number (#983)
   /** @type {BaseProblem[]} */
   const problems = [];
   // A worklist, not the closure alone: componentClosure walks master layers, and a base's drawing at this
@@ -333,7 +355,7 @@ export function componentsAt(font, target, layer) {
     const name = /** @type {string} */ (queue.shift());
     const g = glyphNamed(font, name);
     if (!g || isSmart(g)) continue; // a smart part keeps its own drawing at the placement's values
-    const r = glyphAt(font, name, location, { axes });
+    const r = stray ? { problem: stray, kind: /** @type {NoModel} */ ('noModel'), layer: undefined } : glyphAt(font, name, location, { axes });
     if (r.layer) {
       glyphs[name] = { ...g, layers: { ...g.layers, [mid]: { ...r.layer, masterId: mid } } };
       for (const c of r.layer.components ?? []) reach(c.base);

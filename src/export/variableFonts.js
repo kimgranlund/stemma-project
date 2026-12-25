@@ -27,8 +27,9 @@
 
 import { designAxes, mapToDesign, mapToUser, readInstances } from '../formats/designspace.js';
 import { parseXML, elements, firstElement, sourceOf } from '../formats/xml.js';
+import { strayLayers } from '../core/interpolate.js';
 import { fileNameClashes } from './sources.js';
-import { compileVariable, libFontInfo, variableFontInfo, endlessAxis } from './variable.js';
+import { cannotVary, compileVariable, libFontInfo, variableFontInfo, endlessAxis } from './variable.js';
 import { normalizeDerived, italicSuffix } from './derive.js';
 import { postscriptName } from './compile.js';
 
@@ -211,7 +212,12 @@ function subsetFont(font, vf) {
   // One with no place stays: the build leaves it out and says so.
   const instances = records.filter((r) => keptIds.has(r.id)).map((r) => ({ ...r, location: trim(r.location) }));
   const droppedInstances = records.filter((r) => !keptIds.has(r.id)).map((r) => r.styleName ?? r.name);
-  const intermediates = (font.designspace?.intermediates ?? []).filter((im) => masters.some((m) => m.id === im.master) && inside(im.location)).map((im) => ({ ...im, location: trim(im.location) }));
+  const ofMasters = (font.designspace?.intermediates ?? []).filter((im) => masters.some((m) => m.id === im.master));
+  // One at a place that is not a number is inside nothing: it would be left out unsaid (#983).
+  const held = { ...font, designspace: { ...font.designspace, intermediates: ofMasters } };
+  const stray = Object.values(font.glyphs).flatMap((g) => strayLayers(held, g, axes) ?? []);
+  if (stray.length) return { problem: cannotVary(stray), dropped: { masters: droppedMasters, instances: droppedInstances } };
+  const intermediates = ofMasters.filter((im) => inside(im.location)).map((im) => ({ ...im, location: trim(im.location) }));
   const newAxes = userAxes.filter((a) => range.has(a.tag)).map((a) => {
     const r = range.get(a.tag);
     // The axis maps inside the range stay (split.py keeps the <map>s whose input is in it).
