@@ -1,11 +1,12 @@
 // Whether two paths of a glyph are in step between two of its layers where their boxes cannot tell: two wedges either side
 // of a diagonal cover much the same ground, and a few units then decide which box is nearer which (#727). The patterns that
 // draw from the first master (src/treatments/firstMaster.js) and the landmark report (correspondence.js) both ask it, so
-// the report never offers to swap what the drawing takes to be in step.
+// that the report does not offer to swap two that the drawing takes to be in step.
 //
 // Exports: boxesOf, clearlyCloser, sameWay.
 
 import { PAIRING_MARGIN } from './checks.js';
+import { pointInPolygon } from './geometry.js';
 import { flattenPath } from './model.js';
 
 /** Each path's box, by its nodes. @param {any[]} paths */
@@ -63,14 +64,28 @@ function wayBetween(p, q, box) {
   return Math.hypot(way[0], way[1]) < APART ? null : way;
 }
 
+/** Whether a path lies wholly inside another, as a counter does. @param {any} p @param {any} q */
+const inside = (p, q) => { const round = flattenPath(q); return flattenPath(p).every((x) => pointInPolygon(x, round)); };
+/** Whether box a holds box b. @param {number[]} a @param {number[]} b */
+const holds = (a, b) => a[0] <= b[0] && a[1] <= b[1] && a[2] >= b[2] && a[3] >= b[3];
+
+/**
+ * Whether of two paths one lies inside the other in one list, and round it in the other list: a counter and its contour that
+ * have changed places, however far the counter has moved. The boxes are asked first, so most pairs cost nothing.
+ * @param {any[]} ref @param {any[]} own @param {number[][]} A the boxes of ref @param {number[][]} B of own @param {number} i @param {number} j
+ */
+const insideOut = (ref, own, A, B, i, j) => (holds(A[i], A[j]) && holds(B[j], B[i]) && inside(ref[j], ref[i]) && inside(own[i], own[j]))
+  || (holds(A[j], A[i]) && holds(B[i], B[j]) && inside(ref[i], ref[j]) && inside(own[j], own[i]));
+
 /**
  * Whether two paths whose boxes nearly coincide in both lists, as two wedges either side of a diagonal, are in step after
  * all: a few units decide which box is nearer which, but the ink lies the same way from the one to the other in both (#727).
- * Asked only of two that their boxes say are swapped.
+ * Asked only of two that are taken for swapped. A counter and the path round it that have changed places (insideOut) are not,
+ * though the ink seems so where the thick side of the letter is the other one.
  * @param {any[]} ref @param {any[]} own @param {number[][]} A the boxes of ref @param {number[][]} B of own @param {number} i @param {number} j
  */
 export function sameWay(ref, own, A, B, i, j) {
-  if (shared(A[i], A[j]) < ONE_PLACE || shared(B[i], B[j]) < ONE_PLACE) return false;
+  if (shared(A[i], A[j]) < ONE_PLACE || shared(B[i], B[j]) < ONE_PLACE || insideOut(ref, own, A, B, i, j)) return false;
   const a = wayBetween(ref[i], ref[j], A[i]), b = wayBetween(own[i], own[j], B[i]);
   return !!a && !!b && clearlyCloser((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2, (a[0] + b[0]) ** 2 + (a[1] + b[1]) ** 2);
 }

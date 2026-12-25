@@ -11,6 +11,7 @@ import { lineEntries, masterEntries } from '../src/core/scenes.js';
 import { measureLayer } from '../src/measure/index.js';
 import { glyphAt, glyphSources } from '../src/core/interpolate.js';
 import { correspondence } from '../src/core/correspondence.js';
+import { boxesOf, sameWay } from '../src/core/inStep.js';
 import { pointInPolygon } from '../src/core/geometry.js';
 import { readSources, writeSources, designAxes } from '../src/store/ufo.js';
 import { resolveExportTarget } from '../src/export/sources.js';
@@ -1205,6 +1206,24 @@ test('fill lines: two parts whose boxes nearly coincide are not refused for a fe
   const [near, far] = wedges(300, 40), more = (/** @type {number[][]} */ [a, b, c]) => [a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], b, c];
   const uneven = flowSession([[more(near), far], [near, more(far)]], ['*'], undefined, 'concentric');
   assert.deepEqual(correspondence(uneven.s.font, 'b').masters[0].findings.map((f) => [f.kind, f.repair]), [['points', null], ['points', null]]);
+  // So is a counter listed before its contour, where the thick side of the letter is the other one: the ink then seems in step.
+  const heavy = [[[[0, 1], [320, -3], [315, 517], [1, 514]], [[56, 508], [304, 509], [305, 101], [55, 100]]], [[[55, 408], [307, 412], [304, 7], [55, 6]], [[-4, -3], [321, -2], [318, 512], [-3, 513]]]];
+  for (const pair of [heavy, [...heavy].reverse()]) {
+    // Rings find the outer path by its shape, so they draw; landmarks says which is which.
+    const thick = flowSession(pair, ['*'], undefined, 'concentric');
+    assert.equal(thick.why('Bold'), null);
+    const [turned] = correspondence(thick.s.font, 'b').masters[0].findings;
+    assert.deepEqual([turned.kind, turned.repair?.some((r) => r.op === 'setPathOrder')], ['order', true]);
+    assert.deepEqual(correspondence(flowSession([pair[0], [...pair[1]].reverse()]).s.font, 'b').masters[0].findings, [], 'in step');
+  }
+  // A box in a box is not a path in a path: two wedges in step, of which the one box holds the other's, and in the next layer the other way.
+  const [one, other] = [[[[0, 0], [300, 0], [0, 300]], [[290, 290], [10, 290], [290, 10]]], [[[10, 10], [290, 10], [10, 290]], [[300, 300], [0, 300], [300, 0]]]].map((l) => makeLayer('b', 'Light', 600, l.map((points) => ({ closed: true, points }))).paths);
+  assert.equal(sameWay(one, other, boxesOf(one), boxesOf(other), 0, 1), true);
+  // Three that go round by their numbers of points stay a round: no path is named twice.
+  const longer = (/** @type {number[][]} */ loop, /** @type {number} */ n) => Array.from({ length: n }).reduce((/** @type {any} */ l) => [l[0], [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2], ...l.slice(1)], loop);
+  const lid = boxAt(0, 600, 300, 40), round = flowSession([[near, longer(far, 1), longer(lid, 1)], [longer(near, 2), far, lid]], ['*'], undefined, 'concentric');
+  const told = correspondence(round.s.font, 'b').masters[0];
+  assert.deepEqual(told.order, [1, 2, 0].map((k) => told.paths[k].path));
   // Nor do nodes crowded at one end of a long side in one layer, and at the other end in the next, hide it: those move the
   // middle of the nodes, and not that of the area. Both drew, the ring and the strand of each part crossing to the other's.
   const crowded = {
