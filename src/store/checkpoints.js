@@ -37,7 +37,8 @@ import { nameSources } from '../core/designspace.js';
 import { proposedOn } from '../core/proposedOn.js';
 import { intermediatesThere } from '../core/intermediateList.js';
 import { olderLayers } from './olderCheckpoint.js';
-import { FIELD_HASH, PROJECT_FIELDS } from '../core/projectFields.js';
+import { FIELD_HASH, PROJECT_FIELDS, applyFields, fieldHash } from '../core/projectFields.js';
+import { readSources, writeSources } from './ufo.js';
 
 export const objectPath = (hash) => `objects/${hash.slice(0, 2)}/${hash.slice(2)}.glif`;
 export const checkpointPath = (id) => `history/checkpoints/${id}.json`;
@@ -83,6 +84,44 @@ async function withSourceNames(font, project, hash) {
     return { ...m, ufo: { ...m.ufo, sourceName } };
   });
   return { ...project, masters: nameSources({ ...font, masters }) };
+}
+
+/** A font's masters and project fields as a save and an open give them back. @param {any} font */
+export const asOpened = (font) => { const { files, designspace } = writeSources(font, 'S'); return readSources(files, designspace).font; };
+
+/**
+ * A checkpoint's project fields without what a save and an open have written of themselves since: what they make of the
+ * checkpoint's own is no change of the designer's, so the font keeps it as it is (#1037). Null when nothing else differs.
+ * @param {any} font @param {any} project @param {Set<string>} names of the checkpoint's glyphs
+ */
+function withoutSaved(font, project, names) {
+  const same = (/** @type {any} */ a, /** @type {any} */ b) => fieldHash(a) === fieldHash(b);
+  const { masters, ...fields } = project;
+  /** @type {any} */
+  let opened;
+  // One that cannot be written is compared as it is.
+  try { opened = asOpened(applyFields({ ...font, glyphs: {}, masters }, Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v ?? undefined])))); } catch { return project; }
+  // The names of files and folders, and the order a UFO lists its layers in, are no choice of the designer's.
+  const noFiles = (/** @type {any} */ { ufo: { dir, contents, layerOrder, ...ufo } = {}, ...m }) => ({ ...m, ufo });
+  const kept = { ...project }, space = font.designspace;
+  // A font that was opened gets the checkpoint's axes as an open gives them: they stay, and an instance made since goes.
+  if (space?.file && !same(kept.designspace, space)) {
+    // A layer keeps its folder. One that has none gets it from the next save, which sees what is on disk (#935).
+    const folderOf = (/** @type {any} */ im) => [space, project.designspace].map((d) => d?.intermediates?.find((/** @type {any} */ x) => x.id === im.id && x.master === im.master)?.layer).find((x) => x != null);
+    const intermediates = opened.designspace.intermediates?.map((/** @type {any} */ { layer: _, ...im }) => { const layer = folderOf(im); return layer === undefined ? im : { ...im, layer }; });
+    kept.designspace = { ...opened.designspace, file: space.file, ...(intermediates ? { intermediates } : {}) };
+  }
+  if (space?.file) kept.defaultMaster ??= opened.defaultMaster ?? null;
+  kept.masters = masters.map((/** @type {any} */ m) => {
+    const now = font.masters.find((/** @type {any} */ x) => x.id === m.id), then = opened.masters.find((/** @type {any} */ x) => x.id === m.id);
+    if (!now || !then || !same(noFiles(then), noFiles(now))) return m;
+    // A glyph deleted since gets its file's name back with its drawing.
+    const files = now.ufo?.contents ?? {}, gone = Object.entries(m.ufo?.contents ?? {}).filter(([name]) => names.has(name) && !Object.hasOwn(files, name));
+    return gone.length ? { ...now, ufo: { ...now.ufo, contents: { ...files, ...Object.fromEntries(gone) } } } : now;
+  });
+  const differs = kept.masters.length !== font.masters.length || kept.masters.some((/** @type {any} */ m, /** @type {number} */ i) => !same(m, font.masters[i]))
+    || Object.keys(fields).some((k) => !same(kept[k] ?? null, PROJECT_FIELDS[k].get(font) ?? null));
+  return differs ? kept : null;
 }
 export const proposalPath = (id) => `proposals/${id}.json`;
 
@@ -228,7 +267,7 @@ export async function planRestore(font, checkpoint, readObjects) {
     if (text == null) throw new Error(`restore: the checkpoint's project fields are missing from objects/ (${path})`);
     if ((await snapshotProject(font)).hash !== checkpoint.project) project = await withSourceNames(font, JSON.parse(text), checkpoint.project);
     // A checkpoint with no system spec had none, so restoring it clears the spec.
-    if (project) project.system ??= null;
+    if (project) project = withoutSaved(font, { ...project, system: project.system ?? null }, new Set(Object.values(checkpoint.glyphs).map((/** @type {any} */ g) => g.name)));
   }
   // Masters come back with the project: every glyph is restored whole when the master set differs.
   const sameMasters = !project || project.masters.map((m) => m.id).join('\n') === ids.join('\n');

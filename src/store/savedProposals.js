@@ -2,8 +2,7 @@
 // on open (an edit from its steps, on the font it was made on, an export by asking for it again), so a proposal survives a reload. Split from files.js, whose save and
 // open hooks it extends.
 
-import { proposalRecord, proposalText, proposalPath, snapshotGlyph, sameHash } from './checkpoints.js';
-import { readSources, writeSources } from './ufo.js';
+import { asOpened, proposalRecord, proposalText, proposalPath, snapshotGlyph, sameHash } from './checkpoints.js';
 import { checkProposedOn, fontProposedOn } from '../core/proposedOn.js';
 import { glyphNamed } from '../core/model.js';
 import { restoreOverChanged } from '../core/intermediateList.js';
@@ -73,9 +72,6 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
     p.fileId = id; p.createdAt = rec.created;
     return { proposal: r.proposal, why: p.why, export: rec.format };
   }
-
-  /** A font's masters and project fields as a save and an open give them back. @param {any} font */
-  const asOpened = (font) => { const { files, designspace } = writeSources(font, 'S'); return readSources(files, designspace).font; };
 
   /**
    * Run a saved edit proposal's steps again, held, on the font it was made on (#975): an accept then finds what the designer
