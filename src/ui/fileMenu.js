@@ -6,7 +6,7 @@
 //
 //   Save            to this browser (OPFS); also syncs the linked folder. Cmd-S.
 //   Save as a copy  the open font as a new project under another family name (#88); the copy stays open.
-//   Open            projects saved in this browser, a folder (also a .glyphspackage), a .stemma.zip, a Glyphs file
+//   Open            projects saved in this browser (one that does not open can then be downloaded as it is, #1093), a folder (also a .glyphspackage), a .stemma.zip, a Glyphs file
 //                   (.glyphs, Glyphs 2 or 3, or a zipped .glyphspackage), a compiled .otf font, (Chromium) link a folder
 //   Storage         delete a saved project (to the trash, or permanently with Shift), and Free storage:
 //                   empty the trash and unfinished copies; both work while a failed copy still fails
@@ -144,13 +144,36 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     status([`Exported ${file.count === 1 ? file.fileName : `${file.count} glyphs as SVG in ${file.fileName}`}${notes.length ? '.' : ''}`, ...notes].join(' '));
   }
 
+  /** Saved projects that did not open in this session: each has a row under its own that downloads its files as they are. @type {Set<string>} */
+  const refused = new Set();
+
+  /** Open a saved project. One that does not open can still be got out of this browser. @param {string} id @param {string} name */
+  async function openSaved(id, name) {
+    try { const r = await project({ action: 'open', project: id, discard: true }); refused.delete(id); return r; } catch (err) {
+      refused.add(id);
+      refreshProjects();
+      err.message = `${err.message.replace(/\.$/, '')}. The File menu now has Download ${name}, which hands over its files as they are`;
+      throw err;
+    }
+  }
+
+  /** Hand over a saved project's files as they are, read by nobody, so also those of one that does not open. @param {string} id */
+  async function downloadSaved(id) {
+    const { bytes, fileName } = await store.exportZip({ projectId: id });
+    download(bytes, fileName);
+    session.noteLine(`# downloaded ${fileName} from the File menu (not replayed)`);
+    return { fileName };
+  }
+
   async function refreshProjects() {
     try {
       const list = await files.list();
       q('projects').innerHTML = list.length
-        ? list.map((p) => `<button type="button" role="menuitem" data-project="${p.id}"${p.current ? ' aria-current="true"' : ''}>${escapeHtml(p.name)}${p.current ? ' (open)' : ''}</button>`).join('')
+        ? list.map((p) => `<button type="button" role="menuitem" data-project="${p.id}"${p.current ? ' aria-current="true"' : ''}>${escapeHtml(p.name)}${p.current ? ' (open)' : ''}</button>${refused.has(p.id) ? `<button type="button" role="menuitem" data-download="${p.id}" title="This project does not open. Its files as they are, in a .stemma.zip">Download ${escapeHtml(p.name)}</button>` : ''}`).join('')
         : '<button type="button" role="menuitem" disabled>None yet</button>';
-      for (const b of q('projects').querySelectorAll('[data-project]')) b.onclick = () => { if (b.dataset.project !== files.projectId && confirmDiscard()) run(() => noted(project({ action: 'open', project: b.dataset.project, discard: true }), () => `# open ${b.dataset.project} --discard (drops unsaved changes; not replayed)`), openedMsg, opening(b.textContent.replace(/ \(open\)$/, ''))); };
+      const savedName = (/** @type {HTMLElement} */ b) => String(b.textContent).replace(/ \(open\)$/, '');
+      for (const b of q('projects').querySelectorAll('[data-project]')) b.onclick = () => { if (b.dataset.project !== files.projectId && confirmDiscard()) run(() => noted(openSaved(b.dataset.project, savedName(b)), () => `# open ${b.dataset.project} --discard (drops unsaved changes; not replayed)`), openedMsg, opening(savedName(b))); };
+      for (const b of q('projects').querySelectorAll('[data-download]')) b.onclick = () => run(() => downloadSaved(b.dataset.download), (r) => `Downloaded ${r.fileName}`);
       // Every project but the open one can be deleted: a click moves it to the trash, Shift-click deletes it for good.
       const others = list.filter((p) => !p.current);
       q('delete-projects').innerHTML = others.map((p) => `<button type="button" role="menuitem" data-delete="${p.id}" data-name="${escapeHtml(p.name)}" title="Move to the trash; Shift-click deletes it for good and frees its room now">Delete ${escapeHtml(p.name)}…</button>`).join('');
