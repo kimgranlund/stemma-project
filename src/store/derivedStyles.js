@@ -2,6 +2,7 @@
 
 import { exportTargets, resolveExportTarget, refuseUnplaced, skipExportGlyphs, withBases } from '../export/sources.js';
 import { derivedTargets, normalizeDerived, shearLayers, swapLayers, derivedSummary } from '../export/derive.js';
+import { glyphNamed } from '../core/model.js';
 import { layerToSVG } from '../core/svgpath.js';
 
 /** The derive tool over a session. */
@@ -59,18 +60,20 @@ export function createDerive(session) {
       // A trial on a private copy: the master and the saved recipe stay as they are.
       const t = find();
       const recipe = normalizeDerived({ ...(recipes[t.id] ?? {}), ...rest, ...(angle != null ? { angle: Number(angle) } : {}) }, t);
+      if (!glyphNamed(font, glyph)) throw new Error(`derive preview: ${t.styleName} has no glyph ${glyph}`);
       const resolved = resolveExportTarget(font, t, {});
-      refuseUnplaced(resolved, `derive preview ${t.styleName}`, withBases(font, [glyph, ...(recipe.swaps ?? []).flat()])); // a base left out would be missing from the drawing
+      refuseUnplaced(resolved, `derive preview ${t.styleName}`, withBases(resolved.layers, [glyph, ...(recipe.swaps ?? []).flat()]), { any: true }); // a base left out would be missing from the drawing
       if (!resolved.layers[glyph]) throw new Error(`derive preview: ${t.styleName} has no glyph ${glyph}`);
       const swapped = swapLayers(font, resolved.layers, recipe.swaps, { skip: skipExportGlyphs(font), styleName: recipe.styleName });
       const sheared = shearLayers(swapped, recipe, { only: [glyph] })[glyph];
+      const upright = shearLayers(resolved.layers, { angle: 0, overlap: 'keep' }, { only: [glyph] })[glyph]; // its components drawn, as in the derived one
       const ys = (l) => l.paths.flatMap((p) => p.points).filter((p) => p.kind === 'node');
       // Both drawings as standalone SVGs (filled with currentColor), so a panel can show them side by side.
       const metrics = (font.masters.find((m) => m.id === t.id) ?? font.masters[0])?.metrics;
       const svg = (layer) => layerToSVG(layer, { metrics, fill: 'currentColor' });
       return {
         glyph, from: t.styleName, angle: recipe.angle, width: sheared.width, nodes: ys(sheared).map((p) => ({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 })),
-        svg: { upright: svg(resolved.layers[glyph]), derived: svg(sheared) }, note: 'A preview: nothing was saved or changed.',
+        svg: { upright: svg(upright), derived: svg(sheared) }, note: 'A preview: nothing was saved or changed.',
       };
     }
     throw new Error(`derive: the actions are list, set, clear and preview, not ${action}`);

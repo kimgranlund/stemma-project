@@ -22,7 +22,7 @@ import { parseXML, firstElement } from '../formats/xml.js';
 import { fromElement, num } from '../formats/plist.js';
 import { featureVariations, variationLookups } from './featureVars.js';
 import { flatPaths, directionFlips, reversed, segmentList, compositeOK, asF2Dot14 } from './outlines.js';
-import { perMasterReason, layersMeet } from '../core/interpolate.js';
+import { perMasterReason, layersUnplaced } from '../core/interpolate.js';
 import { pairingMismatch } from '../core/checks.js';
 import { designspaceProblems } from '../core/designspace.js';
 import { curvesToQuadratic } from './cu2qu.js';
@@ -265,6 +265,9 @@ const MVAR_TAGS = {
  * One variable TrueType font from every master. Throws with the glyphs that
  * are not compatible between masters, as fontmake does.
  */
+/** What a variable font says of the glyphs that have no place to vary from. @param {string[]} why one reason for each */
+export const cannotVary = (why) => `${why.length === 1 ? 'a glyph' : `${why.length} glyphs`} cannot vary between the masters: ${why.join('. ')}`;
+
 /**
  * @param {any} font
  * @param {{ tree?: any, srcDir?: string, omitSkipped?: boolean, now?: number, italic?: boolean, linkItalic?: boolean, fontInfo?: Record<string, any> | null, iup?: boolean }} [opts]
@@ -282,9 +285,9 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const notes = new Set();
   const axes = variableAxes(font);
   const fvarAxes = axesForFvar(font, axes);
-  // First, before anything is built: a glyph whose layers sit at one place cannot vary, and without it the font would lack a character (#934).
-  const meet = Object.keys(font.glyphs).flatMap((name) => (font.glyphs[name].intermediates ? layersMeet(font, name, axes) ?? [] : []));
-  if (meet.length) throw new Error(`export variable: ${meet.length === 1 ? 'a glyph' : `${meet.length} glyphs`} cannot vary between the masters: ${meet.join('. ')}`);
+  // First, before anything is built: a glyph whose layers sit at one place, or at one that is not a number, cannot vary, and without it the font would lack a character (#934).
+  const meet = Object.keys(font.glyphs).flatMap((name) => (font.glyphs[name].intermediates ? layersUnplaced(font, name, axes) ?? [] : []));
+  if (meet.length) throw new Error(`export variable: ${cannotVary(meet)}`);
   const { targets, problems: targetProblems } = exportTargets(font);
   targetProblems.forEach((p) => notes.add(p));
   const masterTargets = targets.filter((t) => t.kind === 'master');
@@ -306,7 +309,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   // Intermediate layers (Glyphs brace layers) are sparse sources: each holds only the glyphs drawn there, and
   // varies them through a model of the sources that have them, as varLib does (docs/design/masters-and-axes.md).
   // A composite there finds its components as drawn at that location.
-  const braced = (font.designspace?.intermediates ?? []).filter((im) => font.masters.some((m) => m.id === im.master)).map((im) => {
+  const braced = (font.designspace?.intermediates ?? []).filter((im) => font.masters.some((m) => m.id === im.master) && Object.values(font.glyphs).some((g) => g.intermediates?.[im.id])).map((im) => {
     const at = resolveExportTarget(font, { kind: 'instance', styleName: im.name, location: { ...Object.fromEntries(axes.map((a) => [a.tag, a.default])), ...im.location } }, { tree, srcDir, axes });
     const swap = (/** @type {Record<string, any>} */ ls) => (slant ? swapLayers(font, ls, slant.recipe.swaps, { skip: skipped, styleName: `${im.name} (variable italic)` }) : ls);
     const flat = swap(at.layers);
