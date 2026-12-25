@@ -398,7 +398,9 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       const newRoot = `${safeName(name, 'Untitled')}.stemma`;
       const iso = new Date(now).toISOString().replace(/\.\d+Z$/, 'Z');
       const next = { ...manifest, id, name, created: iso, copiedFrom: { id: manifest.id ?? projectId, name: manifest.name ?? null, at: iso } };
-      const fs = projectFS(id);
+      const fs = projectFS(id), opened = openedState(null, null);
+      // The font to be saved in it may have none of the kerning that is in the files of this open any more (#1051).
+      opened.kerning = new Set(opens.get(projectId)?.kerning);
       try {
         await holding(id, async () => {
           // The tree is re-based on the folder that holds the .stemma folder, so sources kept beside it
@@ -418,6 +420,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
         await holding(id, () => trash(id)).catch(() => {}); // the copy's own error is the one to report
         throw err;
       }
+      opens.set(id, opened);
       return { projectId: id, root: newRoot, manifest: next };
     },
 

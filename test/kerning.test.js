@@ -69,14 +69,27 @@ test('kerning: transformKerning scales every record in the masters named, rounde
   assert.equal(value(s, 'T', 'o'), -13);
 });
 
-test('kerning: transformKerning refuses a master whose kerning is only copied from a UFO folder on save', () => {
+test('kerning: transformKerning says that a new master with no kerning has none to scale', () => {
   const font = kernFont();
-  const m = font.masters[1];
-  delete m.kerning;
-  m.ufo = { ...(m.ufo ?? {}), copyFrom: 'Light.ufo' };
+  delete font.masters[1].kerning;
+  font.masters[1].ufo = { ...font.masters[1].ufo, dir: 'Bold.ufo' }; // as an opened font has
   const s = createSession({ font });
-  assert.throws(() => s.tools.edit({ op: 'transformKerning', args: { factor: 0.8, masters: [m.name] } }, { why: 'scale' }), /kerning is not loaded/);
-  assert.equal(s.font.masters[1].kerning, undefined);
+  s.tools.edit({ op: 'addMaster', args: { name: 'Black', location: { wght: 900 }, from: font.masters[1].name } }, { why: 'add' });
+  const r = s.tools.edit({ op: 'transformKerning', args: { factor: 0.8, masters: ['Black'] } }, { why: 'scale' });
+  assert.match(JSON.stringify(r.warnings), /Black has no kerning to scale/);
+});
+
+test('kerning: a blended master says what became of the kerning only where a master it blends has some', () => {
+  const said = (/** @type {number[]} */ without) => {
+    const font = kernFont();
+    for (const [i, m] of font.masters.entries()) { m.ufo = { ...m.ufo, dir: `${m.name}.ufo` }; if (without.includes(i)) { delete m.kerning; delete m.groups; } }
+    const s = createSession({ font }), [a, b] = font.masters;
+    const r = s.tools.edit({ op: 'addMaster', args: { name: 'Mid', location: { wght: (a.location.wght + b.location.wght) / 2 }, from: a.name, copy: 'interpolate' } }, { why: 'blend' });
+    return (r.warnings ?? []).filter((/** @type {string} */ w) => w.startsWith('kerningCopied')).join();
+  };
+  assert.equal(said([0, 1]), '');
+  assert.match(said([1]), /copied from Light, not blended/);
+  assert.match(said([0]), /left out, as Light has none, not blended/);
 });
 
 test('kerning: W leaves the V group with a preview of every master, then A W is tightened alone', async () => {

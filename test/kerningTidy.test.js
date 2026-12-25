@@ -85,14 +85,15 @@ test('tidyKerning compress does not widen a record over a pair that already had 
   assert.deepEqual(light(s).kerning, { T: { m: -50 }, 'public.kern1.T': { 'public.kern2.n': -20 } });
 });
 
-test('transformKerning from refuses a master whose kerning is only copied from a UFO folder on save', () => {
+test('transformKerning from copies into a new master that has no kerning', () => {
   const f = font({ T: { m: -50 } });
   const bold = f.masters.find((m) => m.name === 'Bold');
   delete bold.kerning;
-  bold.ufo = { ...(bold.ufo ?? {}), copyFrom: 'Light.ufo' };
+  bold.ufo = { ...bold.ufo, dir: 'Bold.ufo' }; // as an opened font has
   const s = createSession({ font: f });
-  assert.throws(() => s.tools.edit({ op: 'transformKerning', args: { factor: 1, from: 'Light', masters: ['Bold'] } }, { why: 'paste' }), /kerning is not loaded/);
-  assert.equal(s.font.masters.find((m) => m.name === 'Bold').kerning, undefined);
+  s.tools.edit({ op: 'addMaster', args: { name: 'Black', location: { wght: 900 }, from: 'Bold' } }, { why: 'add' });
+  s.tools.edit({ op: 'transformKerning', args: { factor: 1, from: 'Light', masters: ['Black'] } }, { why: 'paste' });
+  assert.deepEqual(s.font.masters.find((m) => m.name === 'Black').kerning, { T: { m: -50 } });
 });
 
 test('tidyKerning compress keeps an explicit zero exception (the Fable review repro)', () => {

@@ -142,8 +142,6 @@ export function register(registry) {
         const skipped = /** @type {Record<string, string[]>} */ ({});
         for (const m of ms) {
           if (m.id === src.id) continue;
-          // As for scaling: kerning still in the UFO folder would be replaced on save, so pasting into it would be lost.
-          if (!m.kerning && m.ufo?.copyFrom) return ctx.fail(`${m.name}'s kerning is not loaded: it is copied from ${m.ufo.copyFrom} when the project is saved. Save and reopen the project, then copy into it`);
           const kerning = /** @type {Record<string, Record<string, number>>} */ (Object.fromEntries(Object.entries(m.kerning ?? {}).map(([l, row]) => [l, { ...row }])));
           let n = 0;
           for (const [l, row] of Object.entries(src.kerning)) for (const [r, v] of Object.entries(/** @type {Record<string, number>} */ (row))) {
@@ -163,9 +161,6 @@ export function register(registry) {
       }
       for (const m of ms) {
         if (!m.kerning) {
-          // A duplicate whose donor kept its kerning only in its UFO folder copies that file on save,
-          // unscaled: refuse rather than report a scale that never happens.
-          if (m.ufo?.copyFrom) return ctx.fail(`${m.name}'s kerning is not loaded: it is copied from ${m.ufo.copyFrom} when the project is saved. Save and reopen the project, then scale it`);
           ctx.warn('noKerning', `${m.name} has no kerning to scale`);
           continue;
         }
