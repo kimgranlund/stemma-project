@@ -427,6 +427,26 @@
     "property:spacing"
    ],
    "scopeNote": "Narrower than rhythm in the prototype repository's ontology (stemma-prototype, quality:rhythm), which is the regularity of text or stems: here only the gaps between the glyphs of a set line, as a share of the stem."
+  },
+  {
+   "id": "specimen:oldstyle-figures",
+   "code": "oldstyleFigures",
+   "prefLabel": "oldstyle figure",
+   "altLabel": [
+    "old-style figure",
+    "text figure",
+    "oldstyle numeral",
+    "old-style numeral",
+    "oldstyle number",
+    "oldstyle",
+    "old style"
+   ],
+   "definition": "Figures at x-height, with 6 and 8 rising above it and 3, 4, 5, 7 and 9 below the baseline.",
+   "related": [
+    "glyph-category:number-category",
+    "classification:historical-humanist"
+   ],
+   "scopeNote": "Named with .osf, or .tosf when tabular."
   }
  ]
 }

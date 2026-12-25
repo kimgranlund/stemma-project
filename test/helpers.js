@@ -96,3 +96,18 @@ export function threeMasterFont() {
   ]);
   return r.font;
 }
+
+/** The winding number of a closed outline's contours, flattened, at (x, y): points as [x, y], or [x, y, 'o'] for a handle. */
+export function windingAt(paths, x, y) {
+  const bez = (c, t) => { const u = 1 - t; return [0, 1].map((k) => u * u * u * c[0][k] + 3 * u * u * t * c[1][k] + 3 * u * t * t * c[2][k] + t * t * t * c[3][k]); };
+  let w = 0;
+  for (const { points: P } of paths) {
+    const poly = [], n = P.length;
+    let j = P.findIndex((q) => q[2] !== 'o');
+    for (let c = 0; c < n;) {
+      if (P[(j + 1) % n][2] === 'o') { const cb = [0, 1, 2, 3].map((k) => P[(j + k) % n]); for (let s = 0; s < 24; s++) poly.push(bez(cb, s / 24)); j += 3; c += 3; } else { poly.push(P[j % n]); j++; c++; }
+    }
+    poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length]; if ((a[1] <= y) !== (b[1] <= y) && a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) > x) w += b[1] > a[1] ? 1 : -1; });
+  }
+  return w;
+}

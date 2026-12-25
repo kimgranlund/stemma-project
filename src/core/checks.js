@@ -258,14 +258,29 @@ function checkLayer(layer) {
 }
 
 /**
+ * What more a counter's wrongDirection says where the masters are compatible and it runs as it should in another one. A
+ * stroke too heavy for it turns it inside out, and a thin one that was reversed leaves the same outline, so both are named.
+ * @param {Record<string, CheckedLayer>} layers a compatible glyph's @param {string} mid @param {string} pathId
+ */
+function closedCounterNote(layers, mid, pathId) {
+  const pi = layers[mid].paths.findIndex((p) => p.id === pathId);
+  const open = pathRoles(layers[mid])[pi] === 'counter' && Object.keys(layers).find((id) => pathDirection(layers[id].paths[pi]) === 'clockwise');
+  return open ? `. It runs clockwise in ${open}. If a heavy stroke closed it here, make the stroke thinner or the letter wider: reversing it would cut a hole in the ink. Reverse it only if it was turned round by mistake` : '';
+}
+
+/**
  * Every check on a glyph: compatibility, then each master's layer checks.
  * @param {Glyph} glyph
  * @returns {CheckWarning[]}
  */
 export function checkGlyph(glyph) {
   const out = checkCompatibility(glyph.layers);
+  const compatible = !out.length;
   for (const [mid, layer] of Object.entries(glyph.layers)) {
-    for (const w of checkLayer(layer)) out.push({ ...w, master: mid });
+    for (const w of checkLayer(layer)) {
+      const note = w.code === 'wrongDirection' && compatible ? closedCounterNote(glyph.layers, mid, w.ids[0]) : '';
+      out.push({ ...w, message: w.message + note, master: mid });
+    }
   }
   return out;
 }

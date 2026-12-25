@@ -6,6 +6,7 @@ import { registry } from '../src/kernel/index.js';
 import { makeLayer, pathDirection, layerBounds } from '../src/core/model.js';
 import { cubicAt } from '../src/core/geometry.js';
 import { checkExtremes } from '../src/core/checks.js';
+import { windingAt } from './helpers.js';
 
 const K = 0.5523;
 const circle = (r) => [[0, -r, 'smooth'], [K * r, -r, 'o'], [r, -K * r, 'o'], [r, 0, 'smooth'], [r, K * r, 'o'], [K * r, r, 'o'], [0, r, 'smooth'], [-K * r, r, 'o'], [-r, K * r, 'o'], [-r, 0, 'smooth'], [-r, -K * r, 'o'], [-K * r, -r, 'o']];
@@ -1228,21 +1229,6 @@ test('stroke: a drop never cuts round the eye of a tight loop: the outline stays
   const { paths } = expandStroke({ points }, { widths, cap: ['round', 'round'] });
   assert.ok(sweptError(points, widths, paths) < 2);
 });
-
-/** The winding number of a closed outline's contours, flattened, at (x, y). */
-function windingAt(paths, x, y) {
-  const bez = (c, t) => { const u = 1 - t; return [0, 1].map((k) => u * u * u * c[0][k] + 3 * u * u * t * c[1][k] + 3 * u * t * t * c[2][k] + t * t * t * c[3][k]); };
-  let w = 0;
-  for (const { points: P } of paths) {
-    const poly = [], n = P.length;
-    let j = P.findIndex((q) => q[2] !== 'o');
-    for (let c = 0; c < n;) {
-      if (P[(j + 1) % n][2] === 'o') { const cb = [0, 1, 2, 3].map((k) => P[(j + k) % n]); for (let s = 0; s < 24; s++) poly.push(bez(cb, s / 24)); j += 3; c += 3; } else { poly.push(P[j % n]); j++; c++; }
-    }
-    poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length]; if ((a[1] <= y) !== (b[1] <= y) && a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) > x) w += b[1] > a[1] ? 1 : -1; });
-  }
-  return w;
-}
 
 test('stroke: a closed stroke runs right side forward and left side back, so the closed D\'s counter stays ink (#488, Fable\'s plan review, finding 1)', () => {
   // A D-shaped bowl whose Bold width closes its counter: the inner side's offsets cross and its contour inverts. Turned by its
