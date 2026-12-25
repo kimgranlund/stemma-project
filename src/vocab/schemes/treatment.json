@@ -307,6 +307,7 @@
         "treatment:fill-lines"
       ],
       "definition": "Cuts one channel of the paper colour along each stroke's centre line, through its junctions (fill with lines draws many; GitHub #461).",
+      "scopeNote": "End stop keeps a bridge of ink at each end; through opens the ends, so the letter can fall into pieces. The stroke must be at least twice as wide as the channel, and wider still with an offset.",
       "appliesTo": [
         "path"
       ],
