@@ -7,7 +7,7 @@ import { sameField } from './commitLater.js';
 
 /** @typedef {{ key: 'system' | 'designspace', label: string, now: any }} FieldBack */
 
-/** Keys a save writes: the text an item was read from, and the UFO layer an intermediate layer is kept in. */
+/** Keys of a listed thing that a save writes: the text an item was read from, and the UFO layer an intermediate layer is kept in. */
 const WRITTEN = ['src', 'layer'];
 
 /** A list of things with ids, by id; an object as it is; null for a single value. @param {any} v @returns {Record<string, any> | null} */
@@ -16,9 +16,10 @@ const partsOf = (v) => (Array.isArray(v) ? (v.length && v.every((x) => x && type
 /**
  * The values changed since that the edit would leave exactly as it showed them. One it leaves some other way adds to what is there.
  * @param {any[]} values when it was proposed, as the proposal showed it, now, and after the accept
- * @param {string[]} at @param {(at: string[]) => boolean} judged @returns {{ at: string[], now: any }[]}
+ * @param {string[]} at @param {(at: string[]) => boolean} judged @param {boolean} [listed] whether the values are one thing of a list
+ * @returns {{ at: string[], now: any }[]}
  */
-function back(values, at, judged) {
+function back(values, at, judged, listed = false) {
   const [was, showed, now, next] = values;
   if (sameField(now, was) || sameField(next, now)) return [];
   const parts = values.map(partsOf);
@@ -28,8 +29,8 @@ function back(values, at, judged) {
   return [...new Set(parts.flatMap((p) => Object.keys(p ?? {})))].flatMap((k) => {
     const of = parts.map((p) => p?.[k]);
     // One the edit deletes, or one made since that the proposal did not show.
-    if (WRITTEN.includes(k) || (things && (!of[3] || (!of[0] && !of[1]))) || !judged([...at, k])) return [];
-    return back(of, [...at, k], judged);
+    if ((listed && WRITTEN.includes(k)) || (things && (!of[3] || (!of[0] && !of[1]))) || !judged([...at, k])) return [];
+    return back(of, [...at, k], judged, things);
   });
 }
 
@@ -62,7 +63,8 @@ const WORDS = { familyName: 'family name', styleName: 'style name', location: 'p
 function label(font, key, at) {
   const [part, id, ...rest] = at, master = (/** @type {string} */ mid) => font.masters.find((/** @type {any} */ m) => m.id === mid)?.name ?? mid;
   if (key === 'system') return [...(part === 'masters' ? [master(id), ...rest] : at), 'in the system spec'].join(' ');
-  const thing = font.designspace?.[part]?.find((/** @type {any} */ x) => x.id === id);
+  if (part === 'extra') return 'designspace settings'; // its rules and variable fonts, as text
+  const thing = id && font.designspace?.[part]?.find((/** @type {any} */ x) => x.id === id);
   if (!thing) return 'axes and instances';
   const name = part === 'axes' ? `axis ${thing.name ?? thing.tag}` : part === 'instances' ? `instance ${thing.styleName ?? id}` : `intermediate layer ${master(thing.master)} ${thing.name ?? id}`;
   return [name, ...rest.filter((k) => k !== 'user' && k !== 'design').map((k) => WORDS[k] ?? k)].join(' ');

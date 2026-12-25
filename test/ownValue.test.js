@@ -152,6 +152,7 @@ test('an accept does not take back a later value in the system spec, an axis or 
     ['a stem set to what it was', [upper({ stem: 80 })], [upper({ stem: 80 })], [upper({ stem: 90 }, light)], /Light upper stem in the system spec \(now 90\)/],
     ['a stem there was none of', [], [upper({ stem: 85 }, light)], [upper({ stem: 90 }, light)], /Light upper stem in the system spec \(now 90\)/],
     ['a stem taken off since', [upper({ stem: 80 }, light)], [upper({ stem: 85 }, light)], [upper({ stem: null }, light)], /in the system spec \(now absent\)/],
+    ...['layer', 'src'].map((k) => /** @type {any} */ ([`a named value ${k}`, [upper({ stem: 80 })], [upper({}, { names: { [k]: 100 } })], [upper({}, { names: { [k]: 120 } })], new RegExp(`${k} in the system spec \\(now 120\\)`)])),
     ['a terminal', [upper({ stem: 80 }, { terminal: 'butt' })], [upper({ stem: 80 }, { terminal: 'round' })], [upper({ stem: 80 }, { terminal: 'square' })], /terminal in the system spec \(now "square"\)/],
     ['an axis', [axis({ maximum: 700 })], [axis({ maximum: 800 })], [axis({ maximum: 900 })], /stale: axis Weight maximum \(now 900\) changed since/],
     ['an axis set to what it was', [axis({ maximum: 700 })], [axis({ maximum: 700 })], [axis({ maximum: 900 })], /axis Weight maximum \(now 900\)/],
@@ -208,6 +209,9 @@ test('only what the accept leaves as the proposal showed it is taken back, and a
   assert.deepEqual(one({ user: 5 }, { design: 7 }), [['instance Medium place on wght', 7]]);
   assert.deepEqual(one({ design: 5 }, { user: 7 }), [['instance Medium place on wght', 7]]);
   assert.deepEqual(one({ user: 5 }, { user: 5 }), []);
+  // The rules are kept as text.
+  const rules = (/** @type {string} */ text) => ({ axes: [], instances: [], extra: [text] });
+  assert.deepEqual(says(rules('a'), rules('b'), rules('c'), rules('b')), ['designspace settings']);
   // A list that was empty is still one of things with ids.
   const book = { id: 'i2', styleName: 'Book', value: 5 };
   assert.deepEqual(says(none, at(3), at(2), at(3, [book])), ['instance Medium value']);
