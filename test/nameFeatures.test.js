@@ -167,4 +167,10 @@ test('a small capital takes the capital of its own letter: long s and dotless i 
   const c2sc = /feature c2sc \{([^}]*)\}/.exec(text)?.[1] ?? '';
   assert.deepEqual([...c2sc.matchAll(/sub \\?(\S+) by \\?([^\s;]+)/g)].map((m) => `${m[1]} ${m[2]}`).sort(), ['AE ae.sc', 'I i.sc', 'S s.sc']);
   assert.match(text, /longs by \\?longs\.sc/, 'long s keeps its own');
+  // The way back from ᾳ is two letters, and no other letter is meant.
+  const greek = new Map([['Alphaprosgegrammeni', [0x1fbc]], ['alphaypogegrammeni', [0x1fb3]], ['Alphaprosgegrammeni.sc', []]]);
+  assert.match(nameFeatureCode([...greek.keys()], { tags: ['c2sc', 'smcp'], unicodes: greek }).text, /alphaypogegrammeni by \\?Alphaprosgegrammeni\.sc/);
+  // To the small letter as well: the Ohm sign's is ω, whose capital is Ω.
+  const ohm = new Map([['Ohm', [0x2126]], ['omega', [0x3c9]], ['Ohm.sc', []]]);
+  assert.doesNotMatch(nameFeatureCode([...ohm.keys()], { tags: ['c2sc', 'smcp'], unicodes: ohm }).text, /omega by/);
 });
