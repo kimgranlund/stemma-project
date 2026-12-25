@@ -52,6 +52,8 @@ import { dictAtTop, filesListed, isDict, isList, isNumber, isText, kindOf, layer
 /** @import { Master } from '../core/types.js' */
 
 export const MASTER_ID_KEY = 'com.stemma.masterId';
+/** The files a UFO has for what lives on the master (src/core/kerning.js). */
+export const KERNING_FILES = ['groups.plist', 'kerning.plist'];
 const AXIS_NAMES = { wght: 'Weight', wdth: 'Width', opsz: 'Optical size', ital: 'Italic', slnt: 'Slant' };
 const METRIC_KEYS = ['ascender', 'descender', 'xHeight', 'capHeight'];
 
@@ -191,7 +193,7 @@ export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], 
     files.set(join(ufo, 'fontinfo.plist'), writePlist(sortKeys(info)));
     const lib = { ...(m.ufo?.lib ?? {}), 'public.glyphOrder': order, [MASTER_ID_KEY]: m.id };
     files.set(join(ufo, 'lib.plist'), writePlist(sortKeys(lib)));
-    // Kerning lives on the master (src/core/kerning.js); a master that never had any writes no file.
+    // Kerning lives on the master (src/core/kerning.js); a master with none writes no file, and a save takes away the one it had.
     if (m.groups) files.set(join(ufo, 'groups.plist'), writePlist(sortKeys(m.groups)));
     if (m.kerning) files.set(join(ufo, 'kerning.plist'), writePlist(sortKeys(Object.fromEntries(Object.entries(m.kerning).map(([l, row]) => [l, sortKeys(row)])))));
     // Smart layers of part glyphs (src/core/smart.js): the k-th smart layer of every glyph in UFO layer com.stemma.smart.k.

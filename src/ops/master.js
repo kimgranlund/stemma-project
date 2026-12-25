@@ -210,7 +210,7 @@ function blendAt(font, location, from, id, ctx) {
     }
     kerning = k;
   }
-  const kerningOnDisk = !kerning && used.some(({ m }) => m.kerning || m.groups || m.ufo?.dir);
+  const kerningOnDisk = !kerning && used.some(({ m }) => m.kerning || m.groups);
   return { used, donor, glyphs, notBlended, treatmentsDiffer, anchorsDropped, metrics: metricsAt, zones: zonesAt, kerning, kerningOnDisk, groups: kerning ? clone(used[0].m.groups ?? {}) : null };
 }
 
@@ -264,7 +264,7 @@ export function register(registry) {
           lib: duplicate ? clone(donor.ufo?.lib ?? {}) : {},
           layers: duplicate ? clone(donor.ufo?.layers ?? []) : [],
           contents: {},
-          // Files Stemma does not model (kerning, groups, features, backgrounds) are copied from the donor's folder on save.
+          // Files Stemma does not model (features, backgrounds) are copied from the donor's folder on save.
           ...(duplicate && donor.ufo?.dir ? { copyFrom: donor.ufo.dir } : {}),
         },
       };
@@ -299,7 +299,7 @@ export function register(registry) {
       if (blend?.notBlended.length) ctx.warn('notBlended', `not blended in ${args.name}: ${list(blend.notBlended)}`);
       if (blend?.treatmentsDiffer.length) ctx.warn('treatmentsFromDonor', `live treatments differ between the masters ${args.name} blends; it has ${donor.name}'s in ${list(blend.treatmentsDiffer)}`);
       if (blend?.anchorsDropped.length) ctx.warn('anchorsDropped', `anchors not in every master ${args.name} blends were left out: ${list(blend.anchorsDropped)}`);
-      if (blend?.kerningOnDisk) ctx.warn('kerningCopied', `kerning was copied from ${donor.name}, not blended: the masters' kerning groups differ or a master keeps its kerning only in its UFO`);
+      if (blend?.kerningOnDisk) ctx.warn('kerningCopied', `kerning was ${donor.kerning ? `copied from ${donor.name}` : `left out, as ${donor.name} has none`}, not blended: the masters' kerning groups differ, or one has no kerning`);
       if (blend?.used.some((/** @type {{ w: number }} */ { w }) => w < -1e-9)) ctx.warn('extrapolated', `${args.name} sits outside the region its masters span, so its blend extrapolates (weights ${blend.used.map((/** @type {{ m: any, w: number }} */ { m, w }) => `${m.name} ${+w.toFixed(3)}`).join(', ')})`);
       if (copy === 'empty' && smart.length) ctx.warn('smartLayersEmpty', `${smart.join(', ')} ${smart.length === 1 ? 'is a smart part' : 'are smart parts'}; ${args.name} has no smart layers for ${smart.length === 1 ? 'it' : 'them'} until you draw them`);
       return {

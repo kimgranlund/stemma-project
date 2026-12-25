@@ -100,15 +100,17 @@ export const countOriginals = (paths) => [...paths].filter((p) => KEPT_FILE.test
  *   token: the save token on disk when that font was read, or when the last save landed. Another one says that somebody else saved
  *   settled: the paths a save of this open has written, found as it would write them, or removed: they lose nothing more
  *   layersRead: the folders of the intermediate layers it read, from the sources folder: the font may have them again (#935)
+ *   kerning: the kerning and group files of its masters that it read or a save of it wrote, from the sources folder, until a save takes them away (#1051)
  *   untold: what saves kept that no answer has said
  *   renamed: files that a save has given another name to make room for the folder, until a save lands
  * @param {any} font @param {string | null} token
- * @returns {{ font: any, token: string | null, settled: Set<string>, layersRead: Set<string>, untold: Kept | null, renamed: [string, string][] }}
+ * @returns {{ font: any, token: string | null, settled: Set<string>, layersRead: Set<string>, kerning: Set<string>, untold: Kept | null, renamed: [string, string][] }}
  */
 export function openedState(font, token) {
   const dirs = new Map(font?.masters?.map((/** @type {any} */ m) => [m.id, m.ufo?.dir])), read = new Set();
   for (const { master, layer } of font?.designspace?.intermediates ?? []) if (layer != null && dirs.get(master) != null) read.add(join(dirs.get(master), layer));
-  return { font, token, settled: new Set(), layersRead: read, untold: null, renamed: [] };
+  const kerning = new Set(font?.masters?.flatMap((/** @type {any} */ m) => [...(m.groups ? ['groups.plist'] : []), ...(m.kerning ? ['kerning.plist'] : [])].map((name) => join(m.ufo?.dir ?? '', name))));
+  return { font, token, settled: new Set(), layersRead: read, kerning, untold: null, renamed: [] };
 }
 
 /** Two counts as one. @param {Kept | null} a @param {Kept | null} b @returns {Kept | null} */
@@ -145,7 +147,7 @@ function writtenBack(path, before, refused) {
  * @param {Set<string>} save.existing every path there now
  * @param {Map<string, Uint8Array>} save.replaced path -> what is there now, of each file this save writes over
  * @param {Map<string, Uint8Array>} save.writes what it writes
- * @param {string[]} save.unused the glyph files it removes because no glyph uses them
+ * @param {string[]} save.unused the files it removes because the font has no use for them: glyphs', and a master's kerning and groups
  * @param {Set<string>} save.ofFont the paths it writes from the font
  * @param {() => Promise<AsRead>} save.asRead
  * @param {ReturnType<typeof openedState>} save.opened

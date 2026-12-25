@@ -26,7 +26,7 @@
 // next open.
 
 import { nameSources } from '../core/designspace.js';
-import { readSourcesSteps, donorDir, ownUfoDir, ufoDirsOf, withUfoDirs, writeSources } from './ufo.js';
+import { KERNING_FILES, readSourcesSteps, donorDir, ownUfoDir, ufoDirsOf, withUfoDirs, writeSources } from './ufo.js';
 import { smartProblems } from '../core/smart.js';
 import { exportNameProblems } from '../export/compile.js';
 import { mergeQueues } from '../vocab/queue.js';
@@ -395,8 +395,7 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   const ofFont = new Set(files.keys());
   const nextDirs = withUfoDirs(font, ufoDirs);
   batch.ufoDirs = nextDirs;
-  // A duplicated master (addMaster) gets the files Stemma does not model (kerning, groups, features,
-  // background layers) from its donor's folder, once: a file already in its own folder is never overwritten.
+  // A duplicated master (addMaster) gets the files Stemma does not model (features, background layers) from its donor's folder, once: a file already in its own folder is never overwritten.
   // The donor goes first, since one not saved yet gets its own from its donor in this same save.
   const copied = new Map(), byDir = new Map(font.masters.map((/** @type {any} */ m) => [ufoDirs.get(m.id), m]));
   const copyFromDonor = async (/** @type {any} */ m) => {
@@ -410,7 +409,7 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
       if (!p.startsWith(src)) continue;
       const rel = p.slice(src.length);
       const smart = /^glyphs\.com\.stemma\.smart\.\d+_*(?=\/)/.exec(rel)?.[0];
-      if (rel.startsWith('glyphs/') || (smart && !others.has(smart)) || files.has(dst + rel) || existing.has(dst + rel)) continue;
+      if (rel.startsWith('glyphs/') || (smart && !others.has(smart)) || KERNING_FILES.includes(rel) || files.has(dst + rel) || existing.has(dst + rel)) continue;
       copied.set(dst + rel, copied.get(p) ?? await fs.read(p));
       files.set(dst + rel, copied.get(dst + rel));
     }
@@ -469,7 +468,9 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   }
   for (const p of removeFiles ?? []) if (existing.has(join(root, p)) && !files.has(join(root, p))) removals.push(join(root, p));
   // Glyph files Stemma wrote or read that no glyph uses now; a file no contents.plist listed stays (glyphFiles.js).
-  const unused = onDisk.unused(files);
+  // And the kerning and groups that this open read or a save of it wrote, of a master that has none now (#1051): an undo or a restore took them away.
+  const cleared = [...ufoDirs.values()].flatMap((dir) => KERNING_FILES.map((name) => join(dir, name))).filter((p) => ours?.kerning.has(p)).map((p) => join(sourcesDir, p)).filter((p) => !files.has(p) && existing.has(p));
+  const unused = [...onDisk.unused(files), ...cleared];
   for (const p of unused) removals.push(p);
 
   // Skip files whose bytes did not change: compared with what this store last saw there, or read.
@@ -502,7 +503,7 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   const written = [...changes.keys()];
   const opened = originals?.opened;
   // No token where there was one: the folder is another copy than the one this open has saved to (an import of the same project).
-  if (opened?.token != null && tokenOnDisk == null) { opened.settled.clear(); opened.layersRead.clear(); }
+  if (opened?.token != null && tokenOnDisk == null) { opened.settled.clear(); opened.layersRead.clear(); opened.kerning.clear(); }
   const asRead = async () => {
     // Held since the open, unless somebody else has saved since. Read again, it is read from what this save has in memory.
     const now = { ...fs, list: async () => [...existing], read: async (/** @type {string} */ p) => (!existing.has(p) ? null : (same.has(p) ? bytes.get(p) : replaced.get(p)) ?? fs.read(p)) };
@@ -540,6 +541,8 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
       opened.font = null;
       opened.token = token;
       for (const p of [...files.keys(), ...removals]) opened.settled.add(p);
+      for (const p of files.keys()) if (KERNING_FILES.includes(basename(p))) opened.kerning.add(relative(sourcesDir, p));
+      for (const p of cleared) opened.kerning.delete(relative(sourcesDir, p)); // one that comes there now is somebody else's
       opened.untold = addKept(opened.untold, kept && { ...kept.kept, ...(opened.renamed.length ? { renamed: opened.renamed } : {}) });
       if (kept) opened.renamed = [];
     }
