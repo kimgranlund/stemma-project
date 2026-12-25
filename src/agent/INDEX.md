@@ -46,6 +46,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `questionTools.js` | The session's question tools: ask and answer. |
 | `readTools.js` | The session's read-only and view tools: context, find, inspect, measure, uses, metrics, render, check and describe. |
 | `recipes.js` | Recipes: accented letters built from components bound to anchors (issue #81). |
+| `redrawInPlace.js` | How system redraw moves the points of a letter nobody edited instead of drawing it afresh, so point ids, live treatments and what names them stay (docs/design/glyph-creation.md, … |
 | `referenceTools.js` | The session's reference tool: draw from a reference image (docs/design/reference-images.md, issue #270). |
 | `resultSets.js` | Named result sets ($c1, $c2...) from find, held by stable id. |
 | `screenView.js` | What the agent sees of the screen around the canvas (docs/design/agent-tool-api.md, "What the agent sees of the screen"): the scene and split, the open left pane, the right tab, … |

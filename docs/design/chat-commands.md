@@ -78,7 +78,7 @@ Some tools also lack options their command has:
 - **`lookupReference` and `reference` are refused in a line.** The first must stay out of the records. The second loses its picture on the command line. Both keep their tools.
 - **Skills.** `skill NAME` is refused in a line, since it would print the skill without starting it. While a skill is active only its listed tools run, so `command` is refused. A project skill may not list it at first.
 
-**The system through a line.** The agent sets the font's system with `system set` and `system name`, and draws from it again with `system redraw`. Parts and letter recipes (`setSystem`) and forgetting a skeleton (`setSkeleton`) are steps of an `edit` or `propose` line. The two operations are marked `agent: 'line'` in the registry: the `edit` tool does not list them and refuses them, so its budget stays as it is, and an MCP client and a web page, which have no command lines, are refused them everywhere, `system set` and `system name` too. `edit` in `src/agent/editTools.js` refuses the operations by caller, and `system` in `src/agent/systemTools.js` the two actions.
+**The system through a line.** The agent sets the font's system with `system set` and `system name`, and draws from it again with `system redraw`. Parts and letter recipes (`setSystem`) and forgetting a skeleton (`setSkeleton`) are steps of an `edit` or `propose` line. `setSystem` and `setSkeleton` are marked `agent: 'line'` in the registry: the `edit` tool does not list them and refuses them, so its budget stays as it is, and an MCP client and a web page, which have no command lines, are refused them everywhere, `system set` and `system name` too. `edit` in `src/agent/editTools.js` refuses the operations by caller, and `system` in `src/agent/systemTools.js` the two actions.
 
 | Line | Judged by the policy table as |
 |---|---|
@@ -89,7 +89,7 @@ Some tools also lack options their command has:
 | `edit setSkeleton …` | An edit of the glyph it names |
 | `system show`, `score`, `fit` | Not at all: they change nothing |
 
-**A skeleton that did not draw the outline.** `setSkeleton` used to store the outline as it stood as the drawn one. So a skeleton given for a letter drawn by hand made the letter look as drawn, and the next `system redraw` drew over it with nothing said. Now only `draw` and `system redraw` say that an outline was drawn from its skeleton (`drawn: true`). A step that says so itself is refused, the designer's too. Without it the glyph counts as edited: a redraw leaves it and names it, until the command names the glyph.
+**A skeleton that did not draw the outline.** `setSkeleton` used to store the outline as it stood as the drawn one. So a skeleton given for a letter drawn by hand made the letter look as drawn, and the next `system redraw` drew over it with nothing said. Now only `draw` and `system redraw` say that an outline was drawn from its skeleton (`drawn: true`). A step that says so itself is refused, the designer's too. Without it the glyph counts as edited: a redraw leaves it and names it, until the command names the glyph. `setDrawnOutline`, which moves a drawn letter's points to where a redraw puts them, has the same mark and is `system redraw`'s alone: no caller may give it as a step.
 
 **What becomes redundant:** nothing yet. After the run, `words`, `uses` and `history` are candidates, each needing its own evidence.
 

@@ -13,7 +13,7 @@ The L0 operations. Each file registers one namespace; `index.js` registers them 
 | `designspace.js` | designspace namespace: addAxis, setAxis, deleteAxis, addInstance, setInstance, deleteInstance. |
 | `extrude.js` | path namespace: convertPathsToShadow, Glyphs' Extrude filter as an operation. |
 | `font.js` | font namespace: setFamilyName, setDerivedStyle, setSystem, setLineMetrics, setFeaturesFromNames, restoreProject. |
-| `glyph.js` | glyph namespace: createGlyph, createGlyphs, deleteGlyph, renameGlyph, renameGlyphs, restoreGlyphs, setUnicodes, setSkeleton. |
+| `glyph.js` | glyph namespace: createGlyph, createGlyphs, deleteGlyph, renameGlyph, renameGlyphs, restoreGlyphs, setUnicodes, setSkeleton, setDrawnOutline. |
 | `handle.js` | handle namespace: moveHandle, balanceHandles, setTension, deleteHandles, addHandle |
 | `image.js` | image namespace: addImage, setImage, deleteImage. |
 | `index.js` | Registers every L0 operation on a registry. |

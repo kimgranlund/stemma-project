@@ -1766,6 +1766,22 @@
       ]
     },
     {
+      "id": "operation:set-drawn-outline", "code": "setDrawnOutline",
+      "prefLabel": "set drawn outline",
+      "definition": "Move a drawn letter's points to where system redraw puts them; their ids stay.",
+      "namespace": "glyph",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "redraw in place"
+      ]
+    },
+    {
       "id": "operation:set-skeleton", "code": "setSkeleton",
       "prefLabel": "set skeleton",
       "definition": "Keep the skeleton draw built a glyph from, so a system spec change can redraw it; null forgets it. No outline moves.",
