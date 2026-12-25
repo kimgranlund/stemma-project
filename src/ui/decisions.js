@@ -19,6 +19,7 @@
 // decided again after a redo.
 
 import { fieldLines } from '../core/projectFields.js';
+import { firstNames } from '../core/intermediateList.js';
 import { warnedText } from '../agent/acceptWarnings.js';
 
 export function createDecisionTracker(session) {
@@ -174,7 +175,7 @@ const leftOutText = (result) => (result?.stale?.length ? `left out ${result.stal
 
 /** What the status line says after the person's click on Accept, or '': what was left out, and the new warnings without their codes. @param {any} result the commit's @returns {string} */
 export function acceptStatus(result) {
-  const left = leftOutText(result), first = left && (result.undoLabel == null ? `Nothing applied; ${left}` : `L${left.slice(1)}`);
+  const left = leftOutText({ stale: result.stale?.length ? [firstNames(result.stale)] : [] }), first = left && (result.undoLabel == null ? `Nothing applied; ${left}` : `L${left.slice(1)}`);
   return [first, ...(result.warnings ?? []).map((/** @type {string} */ w) => w.replace(/^\w+: /, ''))].filter(Boolean).join(' · ');
 }
 
