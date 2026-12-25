@@ -157,7 +157,7 @@ test('an accept does not take back a later value in the system spec, an axis or 
     ['an axis set to what it was', [axis({ maximum: 700 })], [axis({ maximum: 700 })], [axis({ maximum: 900 })], /axis Weight maximum \(now 900\)/],
     ['an instance', [medium], [place(550)], [place(450)], /stale: the masters, instances or axes changed since its designspace preview was shown/],
     ['a family name beside a place it previewed', [medium], [place(550), family('Deck')], [family('Text')], /stale: instance Medium family name \(now "Text"\) changed since/],
-    ['an instance set to where it was', [medium], [place(500)], [place(450)], /stale: instance Medium location wght \(now 450\) changed since/],
+    ['an instance set to where it was', [medium], [place(500)], [place(450)], /stale: instance Medium place on wght \(now 450\) changed since/],
     ['the name of an instance\'s family', [medium], [family('Deck')], [family('Text')], /stale: instance Medium family name \(now "Text"\) changed since/],
     ['an instance it deletes', [medium], [{ op: 'deleteInstance', args: { instance: 'Medium' } }], [place(450)], /stale: the masters, instances or axes changed since its designspace preview was shown/],
     ['a value beside another it changes', [upper({ stem: 80 })], [upper({ stem: 85 }), name('Next')], [upper({ stem: 90 }, light)], /Light upper stem in the system spec \(now 90\)/],
@@ -198,10 +198,46 @@ test('only what the accept leaves as the proposal showed it is taken back, and a
   const says = (/** @type {any} */ was, /** @type {any} */ showed, /** @type {any} */ now, /** @type {any} */ next) => fieldsBack({ madeOn: font(was), meta: { after: { designspace: showed } } }, font(now), font(next)).map((b) => b.label);
   assert.deepEqual(says(at(1), at(3), at(2), at(3)), ['instance Medium value']);
   assert.deepEqual(says(at(1), at(3), at(2), at(4)), [], 'it adds to the later one');
+  // One it deletes goes with what was changed in it. One made since goes by what is done to all.
   const none = { axes: [], instances: [] };
-  assert.deepEqual(says(at(1), none, at(2), none), ['instance Medium']);
+  assert.deepEqual(says(at(1), none, at(2), none), []);
+  assert.deepEqual(says(none, none, at(2), at(/** @type {any} */ (undefined))), []);
+  // A place set in design units over one in user units is one place, said with the value it has; what a save writes is no change.
+  const sits = (/** @type {any} */ wght, /** @type {string} */ written) => ({ axes: [], instances: [{ id: 'i1', styleName: 'Medium', location: { wght }, src: written, layer: written }] });
+  const one = (/** @type {any} */ a, /** @type {any} */ b) => fieldsBack({ madeOn: font(sits(a, 'x')), meta: { after: { designspace: sits(a, 'x') } } }, font(sits(b, 'y')), font(sits(a, 'x'))).map((f) => [f.label, f.now]);
+  assert.deepEqual(one({ user: 5 }, { design: 7 }), [['instance Medium place on wght', 7]]);
+  assert.deepEqual(one({ design: 5 }, { user: 7 }), [['instance Medium place on wght', 7]]);
+  assert.deepEqual(one({ user: 5 }, { user: 5 }), []);
   // A list that was empty is still one of things with ids.
   const book = { id: 'i2', styleName: 'Book', value: 5 };
+  assert.deepEqual(says(none, at(3), at(2), at(3, [book])), ['instance Medium value']);
   assert.deepEqual(says(none, at(3), { axes: [], instances: [book] }, at(3, [book])), []);
-  assert.deepEqual(says(none, at(3), at(2), at(3)), ['instance Medium value']);
+});
+
+test('what it deletes goes with what was changed in it, a master made since goes by all, and a cleared value is named', async () => {
+  const medium = instance('Medium', 500), gone = { op: 'deleteInstance', args: { instance: 'Medium' } }, addMedium = { op: 'addMaster', args: { name: 'Medium', location: { wght: 500 }, copy: 'empty' } };
+  const brace = (/** @type {number} */ wght) => ({ op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght } } }), moved = (/** @type {number} */ wght) => ({ op: 'setIntermediate', args: { id: 'i1', location: { wght } } });
+  const inner = { op: 'setAxis', args: { axis: 'wght', map: [[300, 300], [500, 450], [700, 700]] } }, other = { op: 'setAxis', args: { axis: 'wght', map: [[300, 300], [500, 400], [700, 700]] } };
+  for (const opens of [false, true]) {
+    for (const [what, first, steps, later] of /** @type {[string, Step[], Step[], Step[]][]} */ ([
+      ['an instance, beside another change', [medium, instance('Book', 400)], [gone], [{ op: 'setInstance', args: { instance: 'Book', familyName: 'Text' } }]],
+      ['an instance whose family changed', [medium], [gone], [family('Text')]],
+      ['an instance, after an axis changed', [medium], [gone], [axis({ maximum: 900 })]],
+      ['an intermediate layer, beside one made since', [brace(400)], [{ op: 'deleteIntermediate', args: { id: 'i1' } }], [brace(500)]],
+      ['a master, with its stem', [upper({ stem: 80 })], [{ op: 'deleteMaster', args: { master: 'Bold' } }], [upper({ stem: 90 })]],
+      ['a stem cleared in all', [upper({ stem: 80 })], [upper({ stem: null })], [addMedium]],
+    ])) {
+      const { r } = await waits(first, steps, later, opens);
+      assert.ok(r.undoLabel, `${what}, ${opens}: ${r.message ?? JSON.stringify(r)}`);
+    }
+    for (const [first, steps, later, says] of /** @type {[Step[], Step[], Step[], RegExp][]} */ ([
+      [[upper({ stem: 80 })], [upper({ stem: null })], [upper({ stem: 90 }, { master: 'Light' })], /stale: Light upper stem in the system spec \(now 90\) changed since/],
+      [[brace(400)], [moved(450)], [moved(500)], /stale: intermediate layer Light \{500\} .*place on wght \(now 500\)/],
+      [[inner], [inner], [other], /stale: axis Weight map changed since/],
+      [[], [axis({ maximum: 800 })], [axis({ maximum: 900 })], /stale: (axis Weight maximum \(now 900\)|the masters, instances or axes changed since its designspace preview)/],
+    ])) {
+      const { r } = await waits(first, steps, later, opens);
+      assert.match(r.message ?? JSON.stringify(r), says);
+    }
+  }
 });

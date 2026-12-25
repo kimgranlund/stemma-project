@@ -571,7 +571,10 @@ export function commitTools(shared) {
         throw new Error(`${p.id} tags stroke endings, which the designer confirms. They accept it with the Confirm button or the command "accept ${p.id}"; commit cannot. Ask them to check the tags.`);
       }
       const staleFields = (/** @type {string[]} */ keys, /** @type {import('./fieldsBack.js').FieldBack[]} */ parts = []) => {
-        const now = [...keys.map((key) => ({ label: fieldLabel(s.font, key), now: readField(s.font, key) })), ...parts].map((f) => `${f.label} (now ${JSON.stringify(f.now) ?? 'absent'})`);
+        const now = [...keys.map((key) => ({ label: fieldLabel(s.font, key), now: readField(s.font, key) })), ...parts].map((f) => {
+          const value = JSON.stringify(f.now) ?? 'absent';
+          return parts.length && value.length > 60 ? f.label : `${f.label} (now ${value})`; // a map is a page of text
+        });
         return Object.assign(new Error(`${p.id} is stale: ${now.join(', ')} changed since it was proposed. Reject it and make the edit again on the font as it is now. ${p.id} is still open.`), { code: 'stale-metadata', proposal: p.id, fields: [...new Set([...keys, ...parts.map((f) => f.key)])] });
       };
       // A project leaf the proposal writes changed since it was made: a re-run would overwrite that change silently.

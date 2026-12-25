@@ -24,7 +24,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `evidencePages.js` | Local paging over ranked citation groups (#822). |
 | `evidenceProjection.js` | Snapshot-local addresses for the immutable collection. |
 | `explain.js` | explain: an op, a treatment or a selector shown on a copy of a glyph, before and after, with the diff --plan prints (docs/design/cli-ideas.md, section 7). |
-| `fieldsBack.js` | What the designer changed since in the system spec, the axes and the instances that an accept would take back (#1043, docs/design/undo-authors.md). |
+| `fieldsBack.js` | What the designer changed since in the system spec, the axes, the instances and the intermediate layers that an accept would take back (#1043, docs/design/undo-authors.md). |
 | `glyphThumbs.js` | Glyphs drawn small in the chat: the agent trace's before and after for each step that changed a glyph, and a proposal card's glyphs (docs/design/screen-layout.md, Decisions of 18 … |
 | `hatchWarnings.js` | What an edit says of a hatch in a font with more than one master: it is drawn per master and does not blend. |
 | `history.js` | Keeping the chat's history valid for the thinking blocks in it. |
