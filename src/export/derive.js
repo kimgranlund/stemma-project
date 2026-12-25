@@ -56,8 +56,9 @@ function normalizeSwaps(list, target) {
  * name is missing or left out of the export, when a glyph is a smart part
  * (its placements are already drawn out and cannot be redrawn), or when the
  * swap makes a component cycle.
+ * blended: glyphs with no drawing of their own here, whose live placements need not follow (followSwaps in variable.js).
  */
-export function swapLayers(font, layers, swaps, { skip = new Set(), styleName = '' } = {}) {
+export function swapLayers(font, layers, swaps, { skip = new Set(), styleName = '', blended = new Set() } = {}) {
   if (!swaps?.length) return layers;
   const out = { ...layers };
   const bad = (why) => { throw new Error(`${styleName}: the swap ${why}`); };
@@ -99,7 +100,7 @@ export function swapLayers(font, layers, swaps, { skip = new Set(), styleName = 
   // Only problems the swap made count: a placement that could not follow before is left as the upright has it.
   const key = (q) => `${q.glyph}|${q.id}|${q.reason}`;
   const old = new Set(resolveBindings(before, swaps.flat()).problems.map(key));
-  const fresh = r.problems.filter((q) => !old.has(key(q)));
+  const fresh = r.problems.filter((q) => !old.has(key(q)) && !blended.has(q.glyph));
   if (fresh.length) {
     const list = fresh.slice(0, 5).map((q) => `${q.glyph}: ${q.reason}`).join('; ');
     bad(`leaves ${fresh.length} live placement${fresh.length === 1 ? '' : 's'} unable to follow the new drawing: ${list}`);
