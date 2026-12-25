@@ -24,6 +24,7 @@
   ],
   "dom": true,
   "public": [
+    "acceptWarnings.js",
     "chat.js",
     "chatPanel.js",
     "cli.js",

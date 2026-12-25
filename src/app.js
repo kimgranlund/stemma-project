@@ -460,11 +460,20 @@ function drawCategories() {
 function tellAgent(asked, action, result, error) {
   if (asked) chat.deliver(decisionReply(asked, action, result, error));
 }
+let acceptSaid = ''; // the warnings the last accept left on the status line
 function acceptDecision(id) {
   if (session.state.exports.has(id)) return acceptExport(id);
   const asked = agentProposal(session, id);
   // A click here is the person's own accept, which anatomy tags (tagEndings) need.
-  try { tellAgent(asked, 'accept', session.recorded(`accept ${id}`, () => session.tools.commit(id, { byPerson: true }))); }
+  try {
+    const r = session.recorded(`accept ${id}`, () => session.tools.commit(id, { byPerson: true }));
+    // As a gesture's: the messages without their codes. An accept with none takes away the last one's, and no other message.
+    const said = (r.warnings ?? []).map((/** @type {string} */ w) => w.replace(/^\w+: /, '')).join(' · ');
+    if (said || statusMsg === acceptSaid) statusMsg = said;
+    acceptSaid = said;
+    updateStatus();
+    tellAgent(asked, 'accept', r);
+  }
   catch (err) { statusMsg = err.message; updateStatus(); tellAgent(asked, 'accept', null, err.message); }
 }
 function rejectDecision(id) {
