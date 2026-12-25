@@ -957,8 +957,21 @@ test('a part never lands, or says, a name that neither the font nor the held edi
     for (const part of [{ glyphs: ['n'] }, { exceptGlyphs: ['x'] }]) {
       // The kerning lands whole, so a pair or a group of a record left out is refused, one the edit deletes again included.
       for (const by of [kern('x', 'v'), kern('v', 'x'), group('x', 'n')]) {
-        for (const after of [[], [restore({ x: null })]]) assert.match(tried([restore({ x: rec(o) }), by, ...after, on], since, part), /also changes the kerning of x, which you left out, and x is another glyph's name now\. Rename that glyph and accept x too, or reject the proposal\./);
+        // The name is offered where it can be picked, which one the edit deletes again cannot: the same part lands without it after the rename.
+        for (const after of [[], [restore({ x: null })]]) assert.match(tried([restore({ x: rec(o) }), by, ...after, on], since, part), after.length && part.glyphs ? /which you left out, and x is another glyph's name now\. Rename that glyph and accept this again, or reject the proposal\./
+          : /also changes the kerning of x, which you left out, and x is another glyph's name now\. Rename that glyph and accept x too, or reject the proposal\./);
       }
+      if (part.glyphs) for (const by of [kern('x', 'v'), kern('v', 'x'), group('x', 'n')]) assert.match(tried([restore({ x: rec(o) }), by, restore({ x: null }), on], [...since, rename('x', 'q')], part), /^n\|/);
+      // Where a refusal after the rename says what lands without a glyph changed since, the rename is said; with nothing to land, it is not.
+      if (part.glyphs) {
+        const both = [restore({ x: rec(o) }), kern('x', 'v'), on, width('o', 690)], theirs = [...since, width('n', 700)], picked = { glyphs: ['n', 'o'] };
+        assert.match(tried(both, theirs, picked), /Rename that glyph and accept x too, or reject/);
+        assert.match(tried(both, [...theirs, rename('x', 'q')], { glyphs: ['n', 'o', 'x'] }), /the width of n changed since .* Accept it without n, undo the later change first/);
+        assert.equal(tried(both, [...theirs, rename('x', 'q')], { glyphs: ['o', 'x'] }), 'o,x|');
+        assert.match(tried([...both.slice(0, 2), restore({ x: null }), ...both.slice(2)], theirs, picked), /Rename that glyph and accept this again, or reject/);
+      }
+      // Where n has another width since, the rename gets no further.
+      if (part.glyphs) assert.match(tried([restore({ x: rec(o) }), kern('x', 'v'), restore({ x: null }), on], [...since, width('n', 700)], part), /Reject the proposal and make the edit again\./);
       for (const by of [place('n', 'x'), link, rule]) assert.match(tried([restore({ x: rec(o) }), by, on], since, part), /n uses x, which this selection leaves out, and x is another glyph's name now\. Leave n out, or rename that glyph and pick x too\./);
       assert.equal(tried([restore({ x: rec(o) }), restore({ x: rec(v) }), on], since, part), 'n|');
     }
@@ -1189,6 +1202,85 @@ test('a held restore that follows a rename keeps the pair the designer made mean
     s.tools.history('undo');
     assert.deepEqual(s.font.masters, was);
   }
+});
+
+test('a refused accept says to rename a glyph, or to pick others, only where that gets it further (#1005)', async () => {
+  const { rename, make, drop, width, kern } = heldSteps, says = (/** @type {any} */ s, /** @type {string} */ p, /** @type {any} */ part) => { try { return s.tools.commit(p, part); } catch (e) { return /** @type {Error} */ (e).message; } };
+  // A restore gives x its old name v back, which a new glyph has. A pair of the two goes stray once that one is renamed, so the rename is not asked for.
+  const swap = [rename('v', 'x'), make('v')];
+  for (const [since, part] of /** @type {[any[], any][]} */ ([[[kern('x', 'v')], { exceptGlyphs: ['x'] }], [[kern('v', 'x')], {}], [[kern('v', 'x')], { glyphs: ['v'] }]])) {
+    const { s, p } = await heldRestore([], swap, since), was = s.font, said = says(s, p, part);
+    assert.match(said, /also changes the kerning of v, and v is another glyph's name now\. Reject the proposal and make the edit again\. Nothing changed/, JSON.stringify([since, part]));
+    assert.deepEqual([s.font === was, s.state.proposals.has(p)], [true, true]);
+  }
+  // With another pair it is, and works; so does one that asks for another pick after it, and one left out by the only name given.
+  for (const [saved, changed, since, part, name, then] of /** @type {[any[], any[], any[], any, string, any][]} */ ([
+    [[kern('n', 'o')], [drop('n'), width('v', 531)], [rename('o', 'n'), kern('v', 'v')], { glyphs: ['v'] }, 'n', { glyphs: ['v', 'n'] }],
+    [[drop('n')], [rename('v', 'q')], [make('v'), kern('v', 'q')], { glyphs: ['v'] }, 'v', { glyphs: ['v', 'q'] }],
+    [[kern('n', 'o')], [drop('n'), width('v', 531)], [rename('o', 'n'), kern('v', 'v')], { exceptGlyphs: ['n'] }, 'n', {}],
+  ])) {
+    const { s, p } = await heldRestore(saved, changed, since), said = says(s, p, part);
+    assert.match(said, new RegExp(`${name} is another glyph's name now\\. Rename that glyph and accept ${name} too`), JSON.stringify([changed, since, part]));
+    s.tools.edit([rename(name, 'mine')]);
+    assert.ok(s.tools.commit(p, then).undoLabel);
+  }
+  // A pick that needs another beside it is offered with it where the two land, and not at all where they do not.
+  const held = (/** @type {any[]} */ steps, /** @type {any[]} */ since, /** @type {any[]} */ first = []) => { const s = fresh(); for (const e of first) s.tools.edit([e]); const p = s.tools.edit(steps, { propose: true }).proposal; for (const e of since) s.tools.edit([e]); return { s, p }; };
+  const two = held([rename('n', 'x'), drop('v')], [drop('v')]);
+  assert.match(says(two.s, two.p, { glyphs: ['n', 'v', 'x'] }), /Pick from those that can \(n with x\), or reject it/);
+  assert.deepEqual(two.s.tools.commit(two.p, { glyphs: ['n', 'x'] }).accepted.sort(), ['n', 'x']);
+  // One picked glyph is gone since as well: the refusal after the rename says which of the others land.
+  const made = fresh(); made.tools.edit([make('x')]);
+  const restoring = [heldSteps.restore({ x: made.font.glyphs.x }), kern('x', 'n'), width('o', 640), width('v', 640)];
+  for (const part of [{ glyphs: ['o', 'v'] }, { exceptGlyphs: ['x', 'n'] }]) {
+    const { s, p } = held(restoring, [make('x'), drop('v')]);
+    assert.match(says(s, p, part), /x is another glyph's name now\. Rename that glyph and accept x too/, JSON.stringify(part));
+    s.tools.edit([rename('x', 'mine')]);
+    assert.match(says(s, p, { glyphs: ['o', 'v', 'x'] }), /Pick from those that can \(o with x/);
+    assert.ok(s.tools.commit(p, { glyphs: ['o', 'x'] }).undoLabel);
+  }
+  // With only x left out, "accept x too" would be the whole edit, which closes with nothing landed.
+  const all = held(restoring, [make('x'), drop('v')]);
+  assert.match(says(all.s, all.p, { exceptGlyphs: ['x'] }), /x is another glyph's name now\. Reject the proposal/);
+  // An x that the edit deletes again cannot be picked, so the same accept is tried without the glyph that is gone.
+  const again = held([restoring[0], kern('x', 'n'), heldSteps.restore({ x: null }), width('o', 640), width('v', 640)], [make('x'), drop('v')]);
+  assert.match(says(again.s, again.p, { glyphs: ['o', 'v'] }), /x is another glyph's name now\. Rename that glyph and accept this again/);
+  again.s.tools.edit([rename('x', 'mine')]);
+  assert.match(says(again.s, again.p, { glyphs: ['o', 'v'] }), /Pick from those that can \(o\)/);
+  assert.ok(again.s.tools.commit(again.p, { glyphs: ['o'] }).undoLabel);
+  // A picked name that a glyph gets is gone with that glyph.
+  const newly = held([restoring[0], kern('x', 'n'), width('v', 640), rename('o', 'q')], [make('x'), drop('o')]);
+  assert.match(says(newly.s, newly.p, { glyphs: ['v', 'q'] }), /x is another glyph's name now\. Rename that glyph and accept x too/);
+  newly.s.tools.edit([rename('x', 'mine')]);
+  assert.match(says(newly.s, newly.p, { glyphs: ['v', 'q', 'x'] }), /Pick from those that can \(.*v with x/);
+  assert.ok(newly.s.tools.commit(newly.p, { glyphs: ['v', 'x'] }).undoLabel);
+  // Where every glyph picked is gone, no rename lands any of it.
+  const lost = held(restoring, [make('x'), drop('v')]);
+  assert.match(says(lost.s, lost.p, { glyphs: ['v'] }), /x is another glyph's name now\. Reject the proposal/);
+  // Nothing lands as the font is, but the designer can still change it, so the proposal stays open.
+  const none = held([drop('n'), rename('o', 'n')], [drop('n')]), was = none.s.font;
+  assert.match(says(none.s, none.p, { glyphs: ['n'] }), /nothing of this selection can land: .* \(n, kerning\)\. No other pick that was tried can land\. Reject it and make the edit again\. Nothing changed/);
+  assert.deepEqual([none.s.font === was, none.s.state.proposals.size], [true, 1]);
+  // Kerning asks for its glyph in the same way, and a pick that can only be rejected is not offered.
+  const kerned = held([drop('o'), drop('v'), rename('n', 'x')], [drop('v')], [kern('o', 'o')]);
+  assert.match(says(kerned.s, kerned.p, { exceptGlyphs: ['n'] }), /Pick from those that can \(.*\bo\b.*\), or/);
+  const dead = held([drop('n'), rename('o', 'x')], [rename('v', 'q'), { op: 'setKerningPair', args: { first: 'o', second: 'o', value: -44 } }, rename('n', 'x')], [kern('o', 'n')]);
+  assert.match(says(dead.s, dead.p, { exceptGlyphs: ['n'] }), /No other pick that was tried can land\. Reject it/);
+  // How the tries are used, with an answer given to each: v is gone, so an accept of it asks what else can land.
+  const answered = (/** @type {(glyphs: string[]) => any} */ answer) => {
+    const steps = ['v', 'n', 'o', 'x'].map((g) => width(g, 640)), { s, p } = held(steps, [drop('v')], [make('x')]), { commit } = s.tools;
+    let tries = 0;
+    s.tools.commit = (/** @type {any} */ id, /** @type {any} */ opts) => { if (!opts.trial) return commit(id, opts); tries += 1; return answer(opts.glyphs); };
+    return { said: says(s, p, { glyphs: ['v'] }), tries };
+  };
+  const asks = (/** @type {string[]} */ required, code = 'atomic-group') => { throw Object.assign(new Error(code), { code, required }); }, stale = { undoLabel: null, stale: [] };
+  // Those left out, once v is picked too, are one offer.
+  assert.match(answered((g) => (g.includes('v') ? { undoLabel: 'x', stale: [] } : asks(['v']))).said, /Pick from those that can \(n with o with x with v\), or/);
+  // Each try runs the edit again, so no more are followed than are tried one by one.
+  assert.equal(answered((g) => (g.length > 5 ? stale : asks([`${g.length}`]))).tries, 1 + 4 + 4);
+  // A later change to undo is said before that no pick can land.
+  assert.equal(answered((g) => (g.length > 1 ? stale : asks([], g[0] === 'n' ? 'stale-glyphs' : 'stale'))).said, 'stale-glyphs');
+  assert.equal(answered((g) => (g.length > 1 ? stale : g[0] === 'n' ? asks([], 'stale-glyphs') : asks(['v'], g[0] === 'v' ? 'stale' : 'atomic-group'))).said, 'stale-glyphs');
 });
 
 test('two glyphs of a checkpoint that come to one name keep their kerning apart, whichever was saved first (#731)', async () => {

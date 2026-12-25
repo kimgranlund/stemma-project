@@ -528,28 +528,44 @@ export function commitTools(shared) {
   }
 
   /**
-   * The glyphs of a proposal that can still be picked, by its names, as tried: one that lands, or is refused only for the
-   * pick it needs beside it. Those left out are tried together first, which most often settles it. Each try runs the whole
+   * The glyphs of a proposal that can still be picked, by its names, as tried: one that lands, by itself or with those it
+   * is refused for the want of, which are listed after it. Those left out are tried together first, which most often settles it. Each try runs the whole
    * edit again on the main thread (P-005), so only a few are tried one by one (triesFor), those left out and still in the font first.
    * @param {any} p @param {string[]} out the names left out @param {(name: string) => string[]} landsOn the font's names for one
    * @param {(name: string) => boolean} gone
-   * @param {{ byPerson: boolean, caller: import('../core/policy.js').CallerKind }} as @returns {{ can: string[], untried: number, undoes: any }} undoes: the refusal of a pick that would undo what the designer did since
+   * @param {{ byPerson: boolean, caller: import('../core/policy.js').CallerKind }} as @returns {{ can: string[][], untried: number, refused: boolean, undoes: any }} refused: whether a try was refused, and not stale; undoes: the refusal of a pick that would undo what the designer did since
    */
   function landable(p, out, landsOn, gone, as) {
     /** @type {any} */
     let undoes = null;
-    const tried = (/** @type {string[]} */ glyphs) => {
+    let refused = false, more = triesFor(Object.keys(p.after).length); // more: tries of a pick with those it was refused for the want of
+    /** @type {(glyphs: string[]) => string[]} */
+    const tried = (glyphs) => {
       try {
         const { undoLabel, stale } = shared.tools.commit(p.id, { ...as, glyphs, trial: true });
         return undoLabel ? glyphs.filter((n) => ![deleted(n), ...landsOn(n)].some((said) => stale.includes(said))) : [];
-      } catch (/** @type {any} */ err) { if (err.code === 'stale-glyphs') undoes = err; return /^stale/.test(err.code) ? [] : glyphs; }
+      } catch (/** @type {any} */ err) {
+        if (err.code === 'stale-glyphs') undoes = err;
+        if (/^stale/.test(err.code)) return [];
+        refused = true;
+        if (err.dead) return [];
+        const asked = (err.required ?? []).filter((/** @type {string} */ n) => !glyphs.includes(n));
+        if (!asked.length || more <= 0) return glyphs;
+        more -= 1;
+        return tried([...glyphs, ...asked]);
+      }
     };
-    const together = tried(out);
-    if (together.length) return { can: together, untried: 0, undoes: null };
+    const together = out.length ? tried(out) : [];
+    if (together.length) return { can: together.some((n) => !out.includes(n)) ? [together] : together.map((n) => [n]), untried: 0, refused, undoes: null };
     const last = (/** @type {string} */ n) => (gone(n) ? 2 : 0) + (out.includes(n) ? 0 : 1);
     const each = Object.keys(p.after), few = new Set([...each].sort((a, b) => last(a) - last(b)).slice(0, triesFor(each.length)));
-    const can = each.filter((n) => few.has(n) && tried([n]).length);
-    return { can, untried: each.length - few.size, undoes };
+    /** @type {string[][]} */
+    const can = [];
+    for (const n of each) {
+      const found = few.has(n) ? tried([n]) : [];
+      if (found.length && !can.some((c) => c.length === found.length && c.every((o) => found.includes(o)))) can.push(found);
+    }
+    return { can, untried: each.length - few.size, refused, undoes };
   }
 
   return {
@@ -658,14 +674,37 @@ export function commitTools(shared) {
       const toPick = (/** @type {string} */ name) => (missing(name) ? undefined : shownAs(name).find((n) => !wanted(n)));
       // Kim, 24 December 2026 (#987): what the designer did since to a glyph it shows is not taken back; the proposal stays open.
       const refuseBack = (/** @type {import('./takenBack.js').TakenBack[]} */ back, /** @type {string[]} */ more = []) => {
-        const theirs = new Set(back.flatMap((b) => b.shown)), rest = trial || more.length || !triesFor(shown.length) ? [] : shown.filter((n) => wanted(n) && !theirs.has(n));
+        const theirs = new Set(back.flatMap((b) => b.shown)), rest = more.length || !triesFor(shown.length) ? [] : shown.filter((n) => wanted(n) && !theirs.has(n));
         let lands = false;
-        try { lands = rest.length > 0 && !!shared.tools.commit(p.id, { byPerson, caller: who, glyphs: rest, trial: true }).undoLabel; } catch { /* the rest cannot land by itself, so it is not offered */ }
+        try { lands = !trial && rest.length > 0 && !!shared.tools.commit(p.id, { byPerson, caller: who, glyphs: rest, trial: true }).undoLabel; } catch { /* the rest cannot land by itself, so it is not offered */ }
         // One it does not show is left out by the name it has now.
         const unshown = back.filter((b) => !b.shown.some((n) => shown.includes(n))).map((b) => b.name);
         if (unshown.some((n) => shown.includes(n))) lands = false; // that name picks the one it shows
         const without = someNames([...shown.filter((n) => !rest.includes(n) && wanted(n)).map((n) => both(n, follow(n))), ...unshown]);
-        return refuse(`is stale: ${takenBackText(back, more, someNames)} since it was proposed, and accepting it would undo that. ${lands ? `Accept it without ${without}, undo` : 'Undo'} the later change first${s.redoStack.length ? ' (redo it, where it was an undo itself)' : ''}, or reject the proposal and make the edit again on the font as it is now.`, { code: 'stale-glyphs', glyphs: [...new Set(back.map((b) => b.name))] });
+        return refuse(`is stale: ${takenBackText(back, more, someNames)} since it was proposed, and accepting it would undo that. ${lands ? `Accept it without ${without}, undo` : 'Undo'} the later change first${s.redoStack.length ? ' (redo it, where it was an undo itself)' : ''}, or reject the proposal and make the edit again on the font as it is now.`, { code: 'stale-glyphs', glyphs: [...new Set(back.map((b) => b.name))], rest });
+      };
+      // Whether an accept with name picked too goes on once the glyph that has its name now has another: it lands, asks for one pick more, or says which part lands without what changed since. Tried on such a font, in a session of its own, as a pick is.
+      // 'again': the name cannot be picked there, since the edit deletes it again, and the same accept goes on without it.
+      const renameHelps = (/** @type {string} */ name, /** @type {string} */ at) => {
+        if (trial || !triesFor(shown.length)) return 'too';
+        let to = `${at}.old`;
+        while (glyphNamed(s.font, to) || p.before[to] || p.after[to]) to += '.old';
+        const except = exceptGlyphs?.filter((n) => n !== name && n !== follow(name)), part = /** @type {{ glyphs?: string[], exceptGlyphs?: string[] }} */ (glyphs ? { glyphs: [...glyphs, name] } : except?.length ? { exceptGlyphs: except } : {});
+        const { font } = runStepsOnFont(registry, s.font, p.master, [{ op: 'renameGlyph', args: { glyph: at, to } }], {});
+        const other = shared.scratch({ font });
+        other.state.proposals.set(p.id, p);
+        // A pick with a glyph that is gone, by the name it had or gets, lands nothing, and then says which others do. The whole edit would close instead.
+        const isGone = (/** @type {string} */ n) => { const id = p.after[n]?.id; return [n, id && shown.find((o) => p.before[o]?.id === id)].some((o) => o && gone.has(o) && !glyphNamed(s.font, o)); };
+        const picked = part.glyphs || part.exceptGlyphs ? shown.filter((n) => n !== name && wanted(n)) : [], still = picked.some(isGone) ? picked.filter((n) => !isGone(n)) : [];
+        const lands = (/** @type {{ glyphs?: string[], exceptGlyphs?: string[] }} */ pick) => (other.tools.commit(p.id, { byPerson, caller: who, ...pick, trial: true }).undoLabel ? 'too' : null);
+        const goes = (/** @type {{ glyphs?: string[], exceptGlyphs?: string[] }} */ pick) => {
+          try { return lands(pick) ?? (still.length ? lands({ glyphs: pick === part ? [...still, name] : still }) : null); } catch (/** @type {any} */ err) {
+            if (err.rest?.length) try { return lands({ glyphs: err.rest }); } catch { return null; }
+            if (err.code === 'no-glyph' && pick === part && glyphs) return goes({ glyphs }) && 'again';
+            return !err.dead && ['atomic-group', 'component-broken'].includes(err.code) ? 'too' : null;
+          }
+        };
+        return goes(part);
       };
       const asLands = (/** @type {any} */ was, /** @type {any} */ next) => (p.exact ? next : finish(was, next));
       const stale = [];
@@ -809,7 +848,9 @@ export function commitTools(shared) {
           const { name, at, by, again } = err.needs ?? {}, free = `and ${at} is another glyph's name now.`, inUse = at && glyphNamed(s.font, at);
           if (by) throw refuse(`was not accepted: ${both(by, follow(by))} uses ${both(name)}, which this selection leaves out${inUse ? `, ${free} Leave ${by} out, or rename that glyph and pick ${name} too` : `. Include ${both(name)}, or revise your selection`}.`, { code: 'component-broken' });
           const whose = name && `also changes the kerning of ${again ? both(name, follow(name)) : both(name)}${wanted(name) ? '' : ', which you left out'}`;
-          if (again) throw refuse(`${whose}${inUse ? `, ${free} Reject` : ': reject'} the proposal and make the edit again.`);
+          if (again) throw refuse(`${whose}${inUse ? `, ${free} Reject` : ': reject'} the proposal and make the edit again.`, { dead: true });
+          const helps = name && inUse && renameHelps(name, at);
+          if (name && inUse && helps !== 'too') throw refuse(`${whose}, ${free} ${helps ? 'Rename that glyph and accept this again, or reject the proposal' : 'Reject the proposal and make the edit again'}.`);
           if (name) throw refuse(`${whose}${inUse ? `, ${free} Rename that glyph and accept ${name} too, or reject the proposal` : ': accept it too, or reject the proposal'}.`);
           stale.push(...names, ...(p.masters ? [p.meta ? '(masters)' : 'kerning'] : []), ...(p.meta ? p.meta.keys.map((k) => `(${k})`) : []));
           names = []; order = null; mastersAfter = null; meta = null;
@@ -850,12 +891,12 @@ export function commitTools(shared) {
         // The name a glyph leaves is the font's, and the one it gets the proposal's.
         const leaves = (/** @type {string} */ now) => { const n = Object.keys(p.before).find((k) => p.before[k]?.id === glyphIdOf(s.font, now)) ?? now; return n === now ? n : both(n, now); };
         const pairs = split.map(([a, b]) => `${leaves(a)} to ${b}`);
-        if (split.length) throw refuse(`renames ${pairs.length === 2 ? pairs.join(' and ') : someNames(pairs)}: ${split.every((pair) => pair.some(toPick)) ? 'accept both names or leave both out' : 'accept the whole proposal, or reject it'}.`);
+        if (split.length) throw refuse(`renames ${pairs.length === 2 ? pairs.join(' and ') : someNames(pairs)}: ${split.every((pair) => pair.some(toPick)) ? 'accept both names or leave both out' : 'accept the whole proposal, or reject it'}.`, { required: split.flat().map(toPick).filter(Boolean) });
         const held = mastersAfter && kerningDiffers(s.font.masters, mastersAfter) ? kernedNames([...s.font.masters, ...mastersAfter]) : null;
         // One shown whose making was left out too (followSteps) is in neither the font nor the edit as it lands.
         const unmade = out.filter((n) => !after[n] && !glyphNamed(s.font, n));
         const kerned = held ? [...left, ...unmade].filter((n) => held.has(n)) : [];
-        if (kerned.length) throw refuse(`also changes the kerning of ${someNames(kerned.map(say))}, which you left out: accept ${kerned.some((n) => !toPick(n)) ? 'the whole proposal' : `${kerned.length > 1 ? 'them' : 'it'} too`}, or reject the proposal.`);
+        if (kerned.length) throw refuse(`also changes the kerning of ${someNames(kerned.map(say))}, which you left out: accept ${kerned.some((n) => !toPick(n)) ? 'the whole proposal' : `${kerned.length > 1 ? 'them' : 'it'} too`}, or reject the proposal.`, { required: kerned.map(toPick).filter(Boolean) });
       }
       // Masters copied with nothing in them changed are no change, and leave no empty undo step (#731).
       if (mastersAfter && JSON.stringify(mastersAfter) === JSON.stringify(s.font.masters)) mastersAfter = null;
@@ -918,10 +959,10 @@ export function commitTools(shared) {
       const lands = !!(accepted.length || entry.masters || meta || sorted.order);
       if (trial) return { accepted, stale, undoLabel: lands ? p.why : null, kerningChanged: false, changed: [] };
       // A part that has all gone stale lands nothing: it stays open while another pick lands, or is refused for the pick it needs beside it.
-      const { can, untried, undoes } = (glyphs || exceptGlyphs) && stale.length && !lands ? landable(p, out, landsOn, (n) => gone.has(n), { byPerson, caller: who }) : { can: [], untried: 0, undoes: null };
-      if (can.length || untried) {
-        const how = can.length ? `Pick from those that can (${someNames(can.map((n) => both(n, follow(n))))})` : 'No other pick that was tried can land; pick others';
-        throw refuse(`was not accepted, because nothing of this selection can land: the font has changed since it was proposed (${someNames(stale)}). ${how}, or reject it and make the edit again.`, { code: 'stale-selection', stale });
+      const { can, untried, refused, undoes } = (glyphs || exceptGlyphs) && stale.length && !lands ? landable(p, out, landsOn, (n) => gone.has(n), { byPerson, caller: who }) : { can: [], untried: 0, refused: false, undoes: null };
+      if (can.length || untried || (refused && !undoes)) {
+        const how = !can.length && !untried ? 'No other pick that was tried can land. Reject it' : `${can.length ? `Pick from those that can (${someNames(can.map((c) => c.map((n) => both(n, follow(n))).join(' with ')))})` : 'No other pick that was tried can land; pick others'}, or reject it`;
+        throw refuse(`was not accepted, because nothing of this selection can land: the font has changed since it was proposed (${someNames(stale)}). ${how} and make the edit again.`, { code: 'stale-selection', stale });
       }
       if (undoes) throw undoes; // another pick lands once that change is undone, so the proposal is not used up
       s.proposals.delete(p.id);
