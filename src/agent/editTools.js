@@ -5,7 +5,7 @@
 
 import { registry } from '../kernel/index.js';
 import { runStepsOnFont, checkStep } from '../core/compose.js';
-import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerBounds, layerInView, glyphNamed, everyLayer } from '../core/model.js';
+import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerBounds, layerInView, roundLayer, glyphNamed, everyLayer } from '../core/model.js';
 import { inkTargetsInPool, dryRunInPool } from '../workers/jobs.js';
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync, scopeGlyphs, refuseComponents } from '../select/selector.js';
@@ -31,15 +31,20 @@ import { editDiff, diffText } from './diffFormat.js';
 /**
  * The steps that put a letter's anchors back after it is drawn again. The strokes are drawn at the origin and
  * setSidebearings then moves everything, the anchors too, which were on the letter as it stood. Each goes where it
- * was, moved only as far as the letter's left edge moved.
- * @param {any} font @param {any} g the glyph before @param {{ op: string, master?: string, args: Record<string, any> }[]} drawn the steps that draw it
+ * was, moved only as far as the letter's left edge moved. Where the edge lands is read from the drawing, rounded as a
+ * commit rounds it: on a coarse grid that is not where the sidebearing asked.
+ * @param {any} font @param {any} g the glyph before @param {any[]} drawn the steps that draw it
  */
 function anchorsBack(font, g, drawn) {
-  return font.masters.flatMap((/** @type {any} */ m) => {
-    const layer = g.layers[m.id], left = drawn.find((st) => st.op === 'setSidebearings' && st.master === m.name)?.args.left;
-    if (!layer?.anchors?.length || left === undefined) return [];
-    const was = layerBounds(layer, font)?.xMin ?? left; // an empty letter has no edge to follow
-    return layer.anchors.map((/** @type {any} */ a) => ({ op: 'setAnchor', glyph: g.name, master: m.id, allMasters: false, args: { id: a.id, x: a.x + Math.round(left - was) } }));
+  const held = font.masters.filter((/** @type {any} */ m) => g.layers[m.id]?.anchors?.length);
+  if (!held.length) return [];
+  const now = runStepsOnFont(registry, font, held[0].id, drawn, { defaultGlyph: g.name }).font.glyphs[g.name];
+  const { rounding } = settingsOf(font).font;
+  return held.flatMap((/** @type {any} */ m) => {
+    const layer = g.layers[m.id], was = layerBounds(layer, font);
+    const is = layerBounds(rounding.enabled ? roundLayer(now.layers[m.id], rounding.grid) : now.layers[m.id]);
+    const moved = was && is ? is.xMin - was.xMin : 0; // an empty letter has no edge to follow
+    return layer.anchors.map((/** @type {any} */ a) => ({ op: 'setAnchor', glyph: g.name, master: m.id, allMasters: false, args: { id: a.id, x: a.x + moved } }));
   });
 }
 
@@ -65,7 +70,9 @@ export function drawSteps(font, name, sk, { codePoint = null, held } = {}) {
   } else steps.push(...clearGlyph(g));
   const { [name]: _self, ...others } = font.glyphs;
   const compiled = compileSkeleton({ ...font, glyphs: others }, sk, { glyph: name, held });
-  steps.push(...compiled.steps, ...(g ? anchorsBack(font, g, compiled.steps) : []), { op: 'setSkeleton', args: { glyph: name, skeleton: withoutNulls(sk), values: compiled.used, drawn: true } });
+  steps.push(...compiled.steps);
+  if (g) steps.push(...anchorsBack(font, g, steps));
+  steps.push({ op: 'setSkeleton', args: { glyph: name, skeleton: withoutNulls(sk), values: compiled.used, drawn: true } });
   return { steps, compiled };
 }
 

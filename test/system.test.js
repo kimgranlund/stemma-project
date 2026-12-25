@@ -140,6 +140,22 @@ test('drawing a letter again leaves its anchors on it: still when nothing change
   assert.deepEqual(s.font.masters.map((/** @type {any} */ m) => s.font.glyphs.E.layers[m.id].anchors[0].x), [250, 250]);
 });
 
+test('anchors stay while the left edge does, on a coarse grid and with rounding off', async () => {
+  // On a coarse grid the edge lands on the grid and not where the spec asks, most of all in a diagonal.
+  for (const rounding of [{ enabled: true, grid: 10 }, { enabled: true, grid: 5 }, { enabled: false, grid: 1 }]) {
+    for (const [letter, value] of /** @type {[string, number][]} */ ([['V', 5], ['V', 85], ['O', 83], ['H', 84]])) {
+      const f = /** @type {any} */ (createSampleFont());
+      const s = createSession({ font: { ...f, settings: { ...f.settings, font: { ...f.settings?.font, rounding } } }, glyph: 'n' });
+      await runCommand(s, `system set ${{ V: 'sbDiagonal', O: 'sbRound', H: 'sbStraight' }[letter]}=${value} --case upper`);
+      await runCommand(s, `draw ${letter}${s.font.glyphs[letter] ? ' --replace' : ''}`);
+      await runCommand(s, `edit addAnchor name=top x=300 y=700 --glyph ${letter} --every-master -- Anchor`);
+      const at = () => s.font.masters.map((/** @type {any} */ m) => s.font.glyphs[letter].layers[m.id].anchors[0].x);
+      for (let i = 0; i < 3; i++) await runCommand(s, `draw ${letter} --replace`);
+      for (const x of at()) assert.ok(Math.abs(x - 300) < 1e-6, `${letter} ${value}, grid ${rounding.enabled ? rounding.grid : 'off'}: ${at()}`);
+    }
+  }
+});
+
 test('system redraw skips a glyph with live treatments, and refuses one named', async () => {
   const s = fresh();
   await runCommand(s, 'draw H');
