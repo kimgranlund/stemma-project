@@ -16,7 +16,7 @@
 // but no hash (one added since the glyph was drawn) counts as edited: nobody can say it is as drawn.
 
 import { textHash } from './digest.js';
-import { settingsOf } from './model.js';
+import { settingsOf, roundLayer } from './model.js';
 /** @import { Font, Glyph, Layer } from './types.js' */
 
 /**
@@ -49,6 +49,8 @@ function holdsNull(v) {
  */
 function outlineHash(layer, font) {
   const { rounding } = settingsOf(font).font;
+  // setSkeleton reads the outline before the commit rounds it, and a commit also keeps a handle level or plumb with its node.
+  if (rounding.enabled) layer = roundLayer(layer, rounding.grid);
   const xs = layer.paths.flatMap((p) => p.points.map((n) => n.x));
   /** @type {(v: number) => number} */
   let q;

@@ -176,12 +176,16 @@ test('anchors stay while the left edge does, on a coarse grid and with rounding 
   assert.deepEqual(t.font.masters.map((/** @type {any} */ m) => t.font.glyphs.V.layers[m.id].anchors[0].x), [303, 303]);
 });
 
-test('system redraw skips a glyph with live treatments, and refuses one named', async () => {
+test('system redraw keeps live treatments where the points stay, and skips a glyph whose points do not', async () => {
   const s = fresh();
   await runCommand(s, 'draw H');
   await runCommand(s, "apply inkTrap 'H / all >> corner[concave]' --depth 20");
   assert.ok(s.font.glyphs.H.layers['m-light'].treatments?.length, 'H has ink traps');
   await runCommand(s, 'system set stem=60 --case upper');
+  assert.deepEqual((await runCommand(s, 'system redraw')).redrawn, ['H'], 'its points move in place, and the traps stay on them');
+  assert.ok(s.font.glyphs.H.layers['m-light'].treatments?.length);
+  // Edited by hand, it would be drawn afresh, without them.
+  await runCommand(s, `edit moveNodes ids=${s.font.glyphs.H.layers['m-light'].paths[0].points[0].id} dx=0 dy=-9 --glyph H -- By hand`);
   const r = /** @type {any} */ (await runCommand(s, 'system redraw'));
   assert.deepEqual(r.redrawn, []);
   assert.deepEqual(r.skipped.map((/** @type {any} */ x) => [x.glyph, x.reason]), [['H', 'live treatments']]);
@@ -288,7 +292,7 @@ test('system redraw --case limits it; bad flags and options are refused', async 
   assert.ok(s.tools.system('show', /** @type {any} */ (null)).masters, 'null options read as none');
   assert.match(/** @type {any} */ (await runCommand(s, 'system redraw H --case lower')).note, /no lowercase glyph named has a stored skeleton/);
   const named = /** @type {any} */ (s.tools.system('redraw', { glyphs: 'H l' }));
-  assert.deepEqual(named.redrawn, ['H', 'l'], 'glyphs as a string is a list of names');
+  assert.deepEqual([named.unchanged, named.redrawn], [['H'], ['l']], 'glyphs as a string is a list of names');
 });
 
 test('with a grid of 0.1, respacing is not an edit of the drawing', async () => {

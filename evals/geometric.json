@@ -14260,6 +14260,48 @@
      "undoDepth": 3
     }
    ]
+  },
+  {
+   "id": "draw-redraw-in-place-keeps-traps",
+   "category": "draw",
+   "request": "Draw an H with ink traps where the bar meets the stems, make the capitals' stems 48 in Light, and redraw. The corners keep their ids and the traps stay on them.",
+   "calls": [
+    "draw H",
+    "apply inkTrap 'H / all >> corner[concave]' --depth 20",
+    "system set stem=48 --case upper --master Light",
+    "system redraw"
+   ],
+   "expect": [
+    {
+     "result": "redrawn",
+     "equals": [
+      "H"
+     ]
+    },
+    {
+     "point": "H/Light/n7",
+     "x": 584,
+     "y": 0
+    },
+    {
+     "treatment": "H/Light",
+     "type": "inkTrap",
+     "count": 4
+    },
+    {
+     "ink": "H/Light",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      48,
+      48
+     ],
+     "tolerance": 1
+    },
+    {
+     "undoDepth": 4
+    }
+   ]
   }
  ]
 }

@@ -318,6 +318,8 @@ export function editTools(shared) {
       if (!Array.isArray(steps)) steps = [steps];
       for (const st of steps) checkStep(st); // one envelope (A2), before anything reads a step
       for (const st of steps) registry.get(st.op); // an unknown operation fails before anything runs
+      // It moves every point of a letter to where a redraw worked out, and only system redraw knows that the ids still name those places.
+      if (!toolSteps && steps.some((st) => st.op === 'setDrawnOutline')) throw new Error('setDrawnOutline: only system redraw runs it. Run system redraw H to draw a letter again from its skeleton, or moveNodes to move points.');
       const kept = !toolSteps && asksDesigner(caller) && !(line && landsChanges(caller)) ? steps.find((st) => registry.get(st.op).agent === 'line') : null;
       if (kept) throw new Error(`edit: ${callerLabel(caller)} may not run ${kept.op} as a step of its own. ${landsChanges(caller) ? `Give it to command as a line, such as edit ${kept.op} … -- why.` : kept.op === 'setSystem' ? "It is the designer's step: name the line, and ask the designer to run it." : 'draw keeps the skeleton of the letter it draws.'} describe() lists the operations edit takes.`);
       // Only draw knows that an outline came from a skeleton; a step that says so would let a redraw take a hand drawing away.

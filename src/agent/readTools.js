@@ -445,7 +445,7 @@ function opPage(name) {
   const c = vocab.get(name);
   return {
     ...registry.describe(name),
-    ...(registry.get(name).agent === 'line' ? { note: 'The chat\'s agent runs it in a command line (edit or propose), not as a step of the edit tool.' } : {}),
+    ...(registry.get(name).agent === 'line' ? { note: name === 'setDrawnOutline' ? 'Only system redraw runs it; no caller gives it as a step.' : 'The chat\'s agent runs it in a command line (edit or propose), not as a step of the edit tool.' } : {}),
     ...(formerNames.length ? { formerNames } : {}),
     ...(c ? { label: c.prefLabel, alsoCalled: c.altLabel ?? [] } : {}),
   };

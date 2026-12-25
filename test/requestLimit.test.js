@@ -157,7 +157,10 @@ test('a redraw past the total is refused in true words; a project opened starts 
   assert.match((await c.call('apply', { treatment: 'inkTrap', target: 'v / all >> corner[concave][sharp]', params: { depth: 20 }, why: 'Traps' })).next, /in one edit/, 'apply gives the advice');
   assert.equal((await c.line('draw K -- New')).next?.includes('in one edit') ?? false, false, 'draw, a glyph at a time, does not');
   await assert.rejects(c.line('system redraw L'), (/** @type {Error} */ err) => /adds 1 glyph to the 2 this request changed/.test(err.message) && /The designer can run it/.test(err.message) && !/Name fewer/.test(err.message));
-  await c.line('system redraw H');
+  // H again, which the request changed already; and in the next request all three, which is too many at once.
+  await runCommand(c.s, 'system set sbStraight=80 --case upper');
+  assert.deepEqual((await c.line('system redraw H')).redrawn, ['H']);
+  await runCommand(c.s, 'system set sbStraight=70 --case upper');
   c.ask();
   await assert.rejects(c.line('system redraw H E L'), /touches 3 glyphs, more than 2.*Name fewer glyphs/);
 
@@ -228,6 +231,24 @@ test('a saved script holds the act again, whether it was accepted, rejected or l
       assert.equal(readScriptHeader(file.text)?.format, NEWEST_FORMAT, name);
       assert.equal(file.text.split('\n').filter((/** @type {string} */ l) => l === HELD_MARK).length, 1, name);
     }
+  }
+});
+
+test('a redraw counts alike whether the letters move in place or are drawn afresh', async () => {
+  // A round end is more points than a cut one, so E, F and L are drawn afresh for it.
+  for (const [set, stays] of /** @type {[string, boolean][]} */ ([['system set sbStraight=90 --case upper', true], ['system set terminal=round', false]])) {
+    const c = chat();
+    for (const l of ['E', 'F', 'L']) await runCommand(c.s, `draw ${l}`);
+    await runCommand(c.s, set);
+    const ids = () => c.s.font.glyphs.E.layers['m-light'].paths.flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ n) => n.id)).join(' ');
+    const was = ids(), L = c.s.font.glyphs.L;
+    c.ask();
+    await c.line('system redraw E F');
+    assert.equal(ids() === was, stays, set);
+    assert.ok(await c.line('system redraw L --plan'), 'a plan may look');
+    await assert.rejects(c.line('system redraw L'), /adds 1 glyph to the 2 this request changed/);
+    assert.equal(c.s.font.glyphs.L, L);
+    assert.equal(c.s.state.proposals.size, 0);
   }
 });
 

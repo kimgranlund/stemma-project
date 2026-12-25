@@ -288,10 +288,11 @@ test('a script of the agent\'s lines replays as the shell to the same font, with
 });
 
 test('an operation for a line only: refused as a step of the edit tool and to an MCP client and a web page, and there for the tools that use it', async () => {
+  // setDrawnOutline is no line's either, so it says what to run in its place.
   for (const op of registry.names().filter((/** @type {string} */ n) => registry.get(n).agent)) {
     for (const by of GUESTS) {
       const s = fresh();
-      assert.throws(() => s.asCaller(by, () => s.tools.edit([{ op, args: {} }], { why: 'w' })), new RegExp(`edit: .* may not run ${op} as a step`), `${op}, ${by}`);
+      assert.throws(() => s.asCaller(by, () => s.tools.edit([{ op, args: {} }], { why: 'w' })), op === 'setDrawnOutline' ? /only system redraw runs it/ : new RegExp(`edit: .* may not run ${op} as a step`), `${op}, ${by}`);
     }
   }
   const s = fresh();

@@ -235,6 +235,7 @@ const NO_GLYPH = {
   note: 'setGlyphProperties',
   skeleton: 'setSkeleton',
   values: 'setSkeleton',
+  layers: 'setDrawnOutline',
   master: 'setMetricsKey deleteMaster setMaster setDefaultMaster addIntermediate setSystem',
   x: 'addRectangle addComponent addAnchor',
   y: 'addRectangle addComponent addAnchor',
