@@ -6,6 +6,8 @@
 
 import { makeLayer } from '../core/model.js';
 import { applyFields } from '../core/projectFields.js';
+import { designAxesOf } from '../core/designspace.js';
+import { firstNames, intermediatesChanged, sameLoc } from '../core/intermediateList.js';
 import { mustBeValid } from './master.js';
 import { xmlText, xmlAttr } from './util.js';
 import { partProblem, namesProblem, BUILTIN_PARTS, expandParts, skeletonPartsOf } from '../core/parts.js';
@@ -71,6 +73,32 @@ const LINE_METRICS = /** @type {Record<string, [string, string]>} */ ({
   winAscent: ['openTypeOS2WinAscent', 'OS/2 usWinAscent, positive'],
   winDescent: ['openTypeOS2WinDescent', 'OS/2 usWinDescent, positive (a distance below the baseline)'],
 });
+
+/**
+ * Make the glyphs fit a list of intermediate layers that takes the place of the font's: a layer whose id the list lacks, or has in
+ * another master, is taken off with a warning. One whose place alone differs stays and goes with its id, and the warning says where.
+ * @param {any} font a draft, with its own list still @param {any} designspace the one that comes @param {any} ctx @param {string[]} [redrawn] ids of the glyphs a next step puts back or deletes: a place that moves is not theirs
+ */
+function fitIntermediates(font, designspace, ctx, redrawn = []) {
+  const was = new Map((font.designspace?.intermediates ?? []).map((/** @type {any} */ im) => [im.id, im])), next = new Map((designspace?.intermediates ?? []).map((/** @type {any} */ im) => [im.id, im]));
+  const axes = designAxesOf(font), off = /** @type {Record<string, string[]>} */ ({}), moved = /** @type {Record<string, string[]>} */ ({});
+  for (const [name, g] of Object.entries(font.glyphs)) {
+    if (!g.intermediates) continue;
+    const kept = Object.entries(g.intermediates).filter(([iid, l]) => {
+      const to = next.get(iid), from = was.get(iid);
+      if (!to || (l.masterId ?? from?.master) !== to.master) { (off[iid] ??= []).push(name); return false; }
+      if (from && !redrawn.includes(g.id) && !sameLoc(axes, from.location, to.location)) (moved[iid] ??= []).push(name);
+      return true;
+    });
+    if (kept.length === Object.keys(g.intermediates).length) continue;
+    const { intermediates: _all, ...rest } = g;
+    font.glyphs[name] = { ...rest, ...(kept.length ? { intermediates: Object.fromEntries(kept) } : {}) };
+  }
+  const say = (/** @type {string} */ iid) => { const im = was.get(iid); return `${font.masters.find((/** @type {any} */ m) => m.id === im?.master)?.name ?? ''} ${im?.name ?? iid}`.trim(); };
+  const at = (/** @type {any} */ im) => axes.map((a) => `${a.tag} ${im.location?.[a.tag] ?? a.default}`).join(', ');
+  for (const [iid, names] of Object.entries(off)) ctx.warn('noIntermediate', `the intermediate layer ${say(iid)} of ${firstNames(names)} was taken off: what is restored has no such layer`);
+  for (const [iid, names] of Object.entries(moved)) ctx.warn('intermediateMoved', `the intermediate layer ${say(iid)} goes from ${at(was.get(iid))} to ${at(next.get(iid))}, with the drawing of ${firstNames(names)}`);
+}
 
 /** @param {Registry} registry */
 export function register(registry) {
@@ -368,6 +396,8 @@ export function register(registry) {
         designspace: { type: ['object', 'null'], properties: { axes: { type: 'array' }, instances: { type: 'array' } }, description: 'The axes and instances, as a checkpoint holds them; null when the font had none' },
         derivedStyles: { type: ['object', 'null'], additionalProperties: recipe, description: 'Derived italic recipes by upright id; null for none' },
         system: { type: ['object', 'null'], description: 'The system spec draw builds from (setSystem); null for none' },
+        over: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, glyphs: { type: 'array', items: { type: 'string' } } }, required: ['id', 'glyphs'] }, description: 'The intermediate layers the restore was planned over; it is refused when they are others now. The restore command gives it' },
+        redrawn: { type: 'array', items: { type: 'string' }, description: 'The ids of the glyphs the next step puts back or deletes, whose layers a moved place does not concern. The restore command gives them' },
       },
       required: ['masters'],
       additionalProperties: false,
@@ -376,23 +406,31 @@ export function register(registry) {
     masters: 'all',
     example: { masters: [{ id: 'm-light', name: 'Light', location: { wght: 300 }, metrics: { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 } }], familyName: 'Stemma Sans' },
     run(font, args, ctx) {
-      const was = { ...font };
+      const was = { ...font }, other = args.over && intermediatesChanged(font, args.over);
+      if (other) return ctx.fail(`${other}. Restore the checkpoint again`);
       for (const m of args.masters) if (!m || typeof m.id !== 'string' || typeof m.name !== 'string') ctx.fail('restoreProject: every master needs an id and a name, such as { id: "m-light", name: "Light", location: { wght: 300 }, metrics: { xHeight: 500 } }; the restore command reads them from a checkpoint');
       const keep = new Set(args.masters.map((/** @type {Master} */ m) => m.id));
       const had = new Set(font.masters.map((m) => m.id));
       // Glyphs are touched only when the master set changes, so a restore of the family name alone
       // changes no glyph (and stays under the review threshold).
+      const smartGone = /** @type {Record<string, string[]>} */ ({});
       if ([...keep].join('\n') !== [...had].join('\n')) {
         const glyphs = /** @type {Record<string, any>} */ ({});
         for (const [name, g] of Object.entries(font.glyphs)) {
           const layers = /** @type {Record<string, any>} */ ({});
           for (const m of args.masters) layers[m.id] = g.layers[m.id] ?? makeLayer(name, m.id, Object.values(g.layers)[0]?.width ?? 0);
           const next = { ...g, layers };
-          if (g.smartLayers) next.smartLayers = Object.fromEntries(Object.entries(g.smartLayers).filter(([mid]) => keep.has(mid)));
+          if (g.smartLayers) {
+            for (const mid of Object.keys(g.smartLayers)) if (!keep.has(mid)) (smartGone[mid] ??= []).push(name);
+            next.smartLayers = Object.fromEntries(Object.entries(g.smartLayers).filter(([mid]) => keep.has(mid)));
+          }
           glyphs[name] = next;
         }
         font.glyphs = glyphs;
       }
+      if ('designspace' in args) fitIntermediates(font, args.designspace, ctx, args.redrawn);
+      const nameOf = (/** @type {string} */ mid) => was.masters.find((m) => m.id === mid)?.name ?? mid;
+      for (const [mid, names] of Object.entries(smartGone)) ctx.warn('noMaster', `the smart layers of ${firstNames(names)} in ${nameOf(mid)} went with the master`);
       font.masters = args.masters;
       // null in a saved checkpoint means the field was absent then.
       const fields = /** @type {Record<string, any>} */ ({});

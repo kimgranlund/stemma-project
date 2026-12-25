@@ -23,6 +23,7 @@
     "html.js",
     "ids.js",
     "inspection.js",
+    "intermediateList.js",
     "interpolate.js",
     "kerning.js",
     "letterRecipes.js",

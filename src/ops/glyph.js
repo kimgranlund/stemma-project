@@ -8,6 +8,7 @@ import { makeLayer, componentUsers, mapLayers, unitsPerEmOf, glyphNamed } from '
 import { glyphNameFor, codePointForName, parseCodePoint, guessCategory, glyphNameProblem, planGlyphSet } from '../core/unicode.js';
 import { mustGlyph, xmlText, xmlAttr } from './util.js';
 import { applyFields } from '../core/projectFields.js';
+import { firstNames, intermediatesChanged } from '../core/intermediateList.js';
 import { NOTE_CONTROL, TAG_CONTROL } from '../core/glyphProperties.js';
 import { renameInKerning, deleteFromKerning } from '../core/kerning.js';
 import { skeletonShapeProblem, heldValuesProblem, drawnOutlines } from '../core/skeleton.js';
@@ -321,6 +322,8 @@ export function register(registry) {
       properties: {
         glyphs: { type: 'object', description: 'Glyph name -> a glyph { name, unicodes, layers: { masterId: layer } }, or null to delete it' },
         order: { type: 'array', items: { type: 'string' }, description: 'The glyph order afterwards; glyphs not listed keep their place after these' },
+        over: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, glyphs: { type: 'array', items: { type: 'string' } } }, required: ['id', 'glyphs'] }, description: 'The intermediate layers the restore was planned over; it is refused when they are others now. The restore command gives it' },
+        notes: { type: 'array', items: { type: 'string' }, description: 'What the checkpoint could not put back, given as warnings. The restore command gives them' },
       },
       required: ['glyphs'],
       additionalProperties: false,
@@ -328,7 +331,12 @@ export function register(registry) {
     effects: { structural: true, destructive: true },
     masters: 'all',
     example: { glyphs: { K: null } },
-    run(font, { glyphs, order }, ctx) {
+    run(font, { glyphs, order, over, notes = [] }, ctx) {
+      const other = over && intermediatesChanged(font, over);
+      if (other) return ctx.fail(`${other}. Restore the checkpoint again`);
+      for (const note of notes) ctx.warn('notInCheckpoint', note);
+      const entries = new Map((font.designspace?.intermediates ?? []).map((/** @type {any} */ im) => [im.id, im]));
+      const homeless = /** @type {Record<string, string[]>} */ ({}), masterless = /** @type {Record<string, string[]>} */ ({});
       const restored = [], deleted = [];
       for (const [name, g] of Object.entries(glyphs)) {
         if (g === null) {
@@ -347,9 +355,25 @@ export function register(registry) {
           }
           layers[m.id] = { ...layer, glyph: name, masterId: m.id };
         }
-        font.glyphs[name] = { ...g, name, layers };
+        const next = { ...g, name, layers };
+        // An intermediate layer goes where the font's list has its id, so one whose id is gone or another master's now has no place.
+        if (g.intermediates) {
+          const there = Object.entries(g.intermediates).filter(([iid, l]) => {
+            const ok = entries.has(iid) && (l.masterId == null || l.masterId === entries.get(iid).master);
+            if (!ok) (homeless[iid] ??= []).push(name);
+            return ok;
+          });
+          if (there.length) next.intermediates = Object.fromEntries(there.map(([iid, l]) => [iid, { ...l, glyph: name, masterId: entries.get(iid).master }])); else delete next.intermediates;
+        }
+        if (g.smartLayers) {
+          const there = Object.entries(g.smartLayers).filter(([mid]) => { const ok = !!layers[mid]; if (!ok) (masterless[mid] ??= []).push(name); return ok; });
+          if (there.length) next.smartLayers = Object.fromEntries(there.map(([mid, ls]) => [mid, ls.map((/** @type {any} */ l) => ({ ...l, glyph: name, masterId: mid }))])); else delete next.smartLayers;
+        }
+        font.glyphs[name] = next;
         restored.push(name);
       }
+      for (const [iid, names] of Object.entries(homeless)) ctx.warn('noIntermediate', `the intermediate layer ${iid} of ${firstNames(names)} was left out: the font has no such layer in that master now`);
+      for (const [mid, names] of Object.entries(masterless)) ctx.warn('noMaster', `the smart layers of ${firstNames(names)} in ${mid} were left out: the font has no such master`);
       // An id names one glyph: a record restored beside the glyph that holds its id is a new glyph, and the
       // session gives it an id of its own as it does any other (ensureGlyphIds).
       const put = new Set(restored);

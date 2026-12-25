@@ -6,6 +6,7 @@ import { proposalRecord, proposalText, proposalPath, snapshotGlyph, sameHash } f
 import { readSources, writeSources } from './ufo.js';
 import { checkProposedOn, fontProposedOn } from '../core/proposedOn.js';
 import { glyphNamed } from '../core/model.js';
+import { restoreOverChanged } from '../core/intermediateList.js';
 import { ulid } from '../core/ids.js';
 import { FIELD_HASH } from '../core/projectFields.js';
 import { CALLER_KINDS } from '../core/policy.js';
@@ -83,6 +84,8 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
    */
   async function reopenEdit(rec, id) {
     if (rec.on !== undefined) checkProposedOn(rec.on);
+    const other = Array.isArray(rec.steps) && restoreOverChanged(session.font, rec.steps);
+    if (other) throw Object.assign(new Error(`${other}, so it was closed. Restore the checkpoint again`), { closed: true });
     const font = rec.on && fontProposedOn(rec.on, session.font, asOpened, rec.fields);
     // The glyph that was in view may be gone; its steps then name their own.
     const glyph = font && !glyphNamed(font, rec.defaultGlyph) ? Object.keys(font.glyphs)[0] : rec.defaultGlyph;
@@ -126,7 +129,9 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
         proposals.push(rec.kind === 'export' ? await reopenExport(rec, id) : await reopenEdit(rec, id));
         knownProposalFiles.add(id);
       } catch (err) {
-        problems.push({ file: path, problem: `the saved proposal "${rec?.why ?? path}" no longer applies: ${err.message}`, fix: 'It is left on disk; delete the file to drop it.', places: [{ kind: 'refused', file: path, at: [] }] });
+        // A restore can be made again from its checkpoint, so the next save takes its file away.
+        if (err.closed) knownProposalFiles.add(fileIdOf(path));
+        problems.push({ file: path, problem: `the saved proposal "${rec?.why ?? path}" no longer applies: ${err.message}`, fix: err.closed ? 'Its file goes with the next save.' : 'It is left on disk; delete the file to drop it.', places: [{ kind: 'refused', file: path, at: [] }] });
       }
     }
     return { proposals, problems };

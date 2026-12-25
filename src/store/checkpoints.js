@@ -3,6 +3,8 @@
 //   history/checkpoints/<ulid>.json   { id, name, t, why, version, scope, masters, defaultMaster, order,
 //                                       glyphs: { <glyphId>: { name, masters: { <masterId>: <sha256> } } },
 //                                       project: <sha256> }
+//                                     and per glyph that has them (version 3): intermediates: { <id>: { master, object: <sha256> } },
+//                                       smartLayers: { <masterId>: [<sha256>] }
 //   objects/<2 hex>/<62 hex>.glif     one layer of one glyph, exactly as the UFO's .glif
 //                                     (the default master's carries the glyph-level lib keys)
 //   objects/<2 hex>/<62 hex>.json     the project fields (version 2): masters with their metrics,
@@ -12,6 +14,8 @@
 //
 // A checkpoint with no version holds glyphs only (made before issue #60): restoring it leaves the
 // project fields as they are, says so, and is refused when a master it has was deleted since.
+// One made before version 3 (#1032) does not hold intermediate and smart layers: a restore keeps those
+// of now where they still fit, and says what it kept, left out and could not put back.
 //
 // Objects are content-addressed, so a glyph that did not change between
 // checkpoints is stored once. They are only ever added.
@@ -31,6 +35,8 @@ import { unreadableText } from './unreadable.js';
 import { guessCategory } from '../core/unicode.js';
 import { nameSources } from '../core/designspace.js';
 import { proposedOn } from '../core/proposedOn.js';
+import { intermediatesThere } from '../core/intermediateList.js';
+import { olderLayers } from './olderCheckpoint.js';
 import { FIELD_HASH, PROJECT_FIELDS } from '../core/projectFields.js';
 
 export const objectPath = (hash) => `objects/${hash.slice(0, 2)}/${hash.slice(2)}.glif`;
@@ -44,8 +50,8 @@ export function parseCheckpoint(data) {
 }
 const projectObjectPath = (hash) => `objects/${hash.slice(0, 2)}/${hash.slice(2)}.json`;
 
-/** The checkpoint format this Stemma writes; 1 (no version field) held glyphs only. */
-const CHECKPOINT_VERSION = 2;
+/** The checkpoint format this Stemma writes; 1 (no version field) held glyphs only, 2 no intermediate or smart layers. */
+const CHECKPOINT_VERSION = 3;
 const PROJECT_KEYS = ['familyName', 'defaultMaster', 'designspace', 'derivedStyles', 'system'];
 
 /** The project fields as stored JSON text and its hash: { text, hash, record }. An absent field is null. */
@@ -97,6 +103,36 @@ export async function snapshotGlyph(font, glyph) {
   return out;
 }
 
+const intermediatesOf = (/** @type {any} */ font) => new Map((font?.designspace?.intermediates ?? []).map((/** @type {any} */ im) => [im.id, im]));
+
+/**
+ * A glyph's intermediate and smart layers as .glif text and hash. Only the intermediate layers the font's list has, as a save
+ * writes them. Apart from snapshotGlyph, whose hashes a saved proposal keeps by master.
+ * @param {any} font @param {any} glyph
+ */
+async function snapshotSubLayers(font, glyph) {
+  const list = intermediatesOf(font), snap = async (/** @type {any} */ l) => { const text = writeGlif(glyph, l, { isDefault: false }); return { text, hash: await sha256Hex(text) }; };
+  /** @type {Record<string, { master: string, text: string, hash: string }>} */
+  const intermediates = {};
+  /** @type {Record<string, { text: string, hash: string }[]>} */
+  const smartLayers = {};
+  for (const [iid, l] of /** @type {[string, any][]} */ (Object.entries(glyph.intermediates ?? {}))) if (list.has(iid)) intermediates[iid] = { master: l.masterId ?? list.get(iid).master, ...await snap(l) };
+  for (const [mid, ls] of /** @type {[string, any[]][]} */ (Object.entries(glyph.smartLayers ?? {}))) if (ls.length) smartLayers[mid] = await Promise.all(ls.map(snap));
+  return { intermediates, smartLayers };
+}
+
+/** The same as a glyph's record holds them. @param {Awaited<ReturnType<typeof snapshotSubLayers>>} s */
+const subLayerRecord = ({ intermediates, smartLayers }) => ({
+  ...(Object.keys(intermediates).length ? { intermediates: Object.fromEntries(Object.entries(intermediates).map(([iid, { master, hash }]) => [iid, { master, object: hash }])) } : {}),
+  ...(Object.keys(smartLayers).length ? { smartLayers: Object.fromEntries(Object.entries(smartLayers).map(([mid, ls]) => [mid, ls.map((l) => l.hash)])) } : {}),
+});
+
+const isObject = (/** @type {any} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isHash = (/** @type {any} */ v) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
+/** Whether a record's intermediate and smart layers can be read. @param {any} rec */
+const subLayersSound = ({ intermediates = {}, smartLayers = {} }) => isObject(intermediates) && Object.values(intermediates).every((x) => isObject(x) && isHash(x.object))
+  && isObject(smartLayers) && Object.values(smartLayers).every((ls) => Array.isArray(ls) && ls.every(isHash));
+
 /** Does a snapshot entry match a recorded hash, in either format's spelling? */
 export const sameHash = (snap, hash) => snap != null && (snap.hash === hash || snap.legacyHash === hash);
 
@@ -110,9 +146,9 @@ export async function makeCheckpoint(font, { name, why = '', now = Date.now(), i
   const glyphs = {};
   for (const g of Object.values(font.glyphs)) {
     if (!g.id) throw new Error(`checkpoint: glyph ${g.name} has no glyph id; save first`);
-    const snap = await snapshotGlyph(font, g);
-    glyphs[g.id] = { name: g.name, masters: Object.fromEntries(Object.entries(snap).map(([m, s]) => [m, s.hash])) };
-    for (const s of Object.values(snap)) files[objectPath(s.hash)] = s.text;
+    const snap = await snapshotGlyph(font, g), sub = await snapshotSubLayers(font, g);
+    glyphs[g.id] = { name: g.name, masters: Object.fromEntries(Object.entries(snap).map(([m, s]) => [m, s.hash])), ...subLayerRecord(sub) };
+    for (const s of [...Object.values(snap), ...Object.values(sub.intermediates), ...Object.values(sub.smartLayers).flat()]) files[objectPath(s.hash)] = s.text;
   }
   const project = await snapshotProject(font);
   files[projectObjectPath(project.hash)] = project.text;
@@ -151,6 +187,15 @@ function glyphFromObjects(texts, defaultMasterId, unreadable) {
 /** What a checkpoint holds: 'glyphs and project' (version 2) or 'glyphs only' (older). */
 export const checkpointScope = (c) => ((c.version ?? 1) >= 2 && c.project ? 'glyphs and project' : 'glyphs only');
 
+/** The name of the checkpoint a restore makes first. */
+export const safetyName = (/** @type {any} */ c) => `Before restore ${c.name}`;
+
+/** Whether a glyph's intermediate or smart layers are others than its record holds, one the font's list lacks included. @param {any} font @param {any} glyph @param {any} rec */
+async function subLayersDiffer(font, glyph, rec) {
+  const now = subLayerRecord(await snapshotSubLayers(font, glyph)), sorted = (/** @type {any} */ o = {}) => JSON.stringify(Object.entries(o).map(([k, v]) => [k, v?.master ?? null, v?.object ?? v]).sort(([a], [b]) => (a < b ? -1 : 1)));
+  return Object.keys(glyph.intermediates ?? {}).length !== Object.keys(rec.intermediates ?? {}).length || sorted(now.intermediates) !== sorted(rec.intermediates) || sorted(now.smartLayers) !== sorted(rec.smartLayers);
+}
+
 /**
  * What restoring a checkpoint changes: restoreGlyphs args, and restoreProject args when the
  * checkpoint holds the project fields and they differ (run first, in the same edit).
@@ -158,7 +203,9 @@ export const checkpointScope = (c) => ((c.version ?? 1) >= 2 && c.project ? 'gly
  * so a glyph renamed since takes back its old name; glyphs made since are deleted.
  * A glyph-only checkpoint is refused (code master-set-changed) when a master it has was deleted since, and any
  * checkpoint when a glyph it would put back holds a number that cannot be read (code unreadable-numbers).
- * Returns { args: { glyphs, order }, project, scope, changed, deleted, created, renamed, notes }.
+ * A checkpoint made before version 3 holds no intermediate or smart layers: those of now stay where they fit (olderCheckpoint.js).
+ * Returns { args, project, steps, scope, changed, deleted, created, renamed, notes, layerNotes }: args.glyphs is empty and project null when nothing differs, and layerNotes say
+ * what an older checkpoint could not give. The first step holds what the plan was made over, so it is refused over anything else.
  */
 export async function planRestore(font, checkpoint, readObjects) {
   const byId = new Map(Object.values(font.glyphs).filter((g) => g.id).map((g) => [g.id, g]));
@@ -185,16 +232,23 @@ export async function planRestore(font, checkpoint, readObjects) {
   }
   // Masters come back with the project: every glyph is restored whole when the master set differs.
   const sameMasters = !project || project.masters.map((m) => m.id).join('\n') === ids.join('\n');
+  const masters = project?.masters ?? font.masters, list = project ? project.designspace?.intermediates ?? [] : font.designspace?.intermediates ?? [];
+  const entries = new Map(list.map((/** @type {any} */ im) => [im.id, im]));
+  const older = (checkpoint.version ?? 1) < 3 ? olderLayers(font, masters, list, checkpoint.name, safetyName(checkpoint)) : null;
   for (const [gid, rec] of Object.entries(checkpoint.glyphs)) {
     const now = byId.get(gid);
     if (now && now.name === rec.name && sameMasters) {
       const snap = await snapshotGlyph(font, now);
       const same = Object.keys(rec.masters).every((m) => sameHash(snap[m], rec.masters[m]));
-      if (same) continue;
+      if (same && !older && !(await subLayersDiffer(font, now, rec))) continue;
+      if (same && older?.keepsAll(now)) continue;
     }
     need.push([gid, rec]);
   }
-  const objects = await readObjects([...new Set(need.flatMap(([, rec]) => Object.values(rec.masters).map(objectPath)))]);
+  const odd = need.find(([, rec]) => !subLayersSound(rec));
+  if (odd) throw new Error(`restore: the checkpoint's record of the layers of ${odd[1].name} cannot be read`);
+  const hashesOf = (/** @type {any} */ rec) => [...Object.values(rec.masters), ...Object.values(rec.intermediates ?? {}).map((x) => x.object), ...Object.values(rec.smartLayers ?? {}).flat()];
+  const objects = await readObjects([...new Set(need.flatMap(([, rec]) => hashesOf(rec).map(objectPath)))]);
   /** @type {string[]} */
   const broken = [];
   for (const [gid, rec] of need) {
@@ -204,10 +258,30 @@ export async function planRestore(font, checkpoint, readObjects) {
       if (t == null) throw new Error(`restore: the checkpoint's copy of ${rec.name} (${m}) is missing from objects/`);
       texts[m] = t;
     }
-    const g = glyphFromObjects(texts, checkpoint.defaultMaster, (/** @type {string} */ m, /** @type {any[]} */ list) => {
-      broken.push(`${rec.name} in ${(project?.masters ?? font.masters).find((/** @type {any} */ x) => x.id === m)?.name ?? m}: ${unreadableText(list)}`);
-    });
+    const unread = (/** @type {string} */ m, /** @type {any[]} */ list) => {
+      broken.push(`${rec.name} in ${masters.find((/** @type {any} */ x) => x.id === m.split('~')[0])?.name ?? m}: ${unreadableText(list)}`);
+    };
+    let g = glyphFromObjects(texts, checkpoint.defaultMaster, unread);
     g.id = gid;
+    const layerOf = (/** @type {string} */ hash, /** @type {string} */ mid, /** @type {string} */ what) => {
+      const text = objects.get(objectPath(hash));
+      if (text == null) throw new Error(`restore: the checkpoint's copy of ${rec.name} (${what}) is missing from objects/`);
+      const r = readGlif(text, mid);
+      if (r.unreadable) unread(mid, r.unreadable);
+      return { ...r.layer, masterId: mid };
+    };
+    if (older) g = older.dress(g, byId.get(gid));
+    else {
+      /** @type {[string, any][]} */
+      const ims = Object.entries(rec.intermediates ?? {}), smart = Object.entries(rec.smartLayers ?? {});
+      // The list says which master a layer is in. A checkpoint edited by hand can name one the list lacks, or has in another master.
+      const [there, gone] = [true, false].map((is) => ims.filter(([iid, x]) => (entries.has(iid) && entries.get(iid).master === x.master) === is));
+      if (gone.length) notes.push(`${rec.name} has a layer in the checkpoint that its list of intermediate layers lacks or has in another master (${gone.map(([iid]) => iid).join(', ')}); it is left out.`);
+      if (there.length) g.intermediates = Object.fromEntries(there.map(([iid, x]) => [iid, layerOf(x.object, entries.get(iid).master, iid)]));
+      const known = smart.filter(([mid]) => masters.some((/** @type {any} */ m) => m.id === mid));
+      if (known.length < smart.length) notes.push(`${rec.name} has smart layers in the checkpoint in a master it lacks (${smart.filter((x) => !known.includes(x)).map(([mid]) => mid).join(', ')}); they are left out.`);
+      if (known.length) g.smartLayers = Object.fromEntries(known.map(([mid, hashes]) => [mid, hashes.map((/** @type {string} */ h) => layerOf(h, mid, `a smart layer in ${mid}`))]));
+    }
     const now = byId.get(gid);
     if (now && now.name !== rec.name) {
       // Names may have changed places since: the name it leaves can be one another glyph takes back.
@@ -229,7 +303,11 @@ export async function planRestore(font, checkpoint, readObjects) {
   const added = font.masters.filter((m) => !checkpoint.masters.includes(m.id));
   if (added.length && !project) notes.push(`${added.map((m) => m.name).join(', ')} came after this checkpoint; those layers are kept as they are.`);
   if (added.length && project) notes.push(`${added.map((m) => m.name).join(', ')} came after this checkpoint and ${added.length === 1 ? 'is' : 'are'} deleted with ${added.length === 1 ? 'its' : 'their'} layers.`);
-  return { args: { glyphs, order: checkpoint.order }, project, scope, changed, created, deleted, renamed, notes };
+  const layerNotes = older?.sentences() ?? [], over = intermediatesThere(font);
+  // The masters go back first, so restoreGlyphs finds a layer slot for every master it restores. A restore that waits is refused over other layers than it was planned over.
+  const args = { glyphs, order: checkpoint.order, ...(layerNotes.length ? { notes: layerNotes } : {}) };
+  const steps = project ? [{ op: 'restoreProject', args: { ...project, over, redrawn: Object.values(font.glyphs).filter((g) => g.id && Object.hasOwn(glyphs, g.name)).map((g) => g.id) } }, { op: 'restoreGlyphs', args }] : [{ op: 'restoreGlyphs', args: { ...args, over } }];
+  return { args, project, steps, scope, changed, created, deleted, renamed, notes, layerNotes };
 }
 
 /**

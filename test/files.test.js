@@ -616,7 +616,7 @@ test('a checkpoint keeps the family name, metrics and kerning; restore brings th
   const { session, run, rootFS } = setup();
   await run('checkpoint base');
   const cp = JSON.parse(textAt(rootFS, '.json', '/history/checkpoints/'));
-  assert.equal(cp.version, 2);
+  assert.equal(cp.version, 3);
   assert.deepEqual(cp.scope, ['glyphs', 'project']);
   const at = JSON.stringify([session.font.familyName, session.font.masters]);
   await run('edit setFamilyName familyName="Stemma Sans"');
