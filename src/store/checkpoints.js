@@ -187,17 +187,7 @@ function glyphFromObjects(texts, defaultMasterId, unreadable) {
 /** What a checkpoint holds: 'glyphs and project' (version 2) or 'glyphs only' (older). */
 export const checkpointScope = (c) => ((c.version ?? 1) >= 2 && c.project ? 'glyphs and project' : 'glyphs only');
 
-/**
- * What restoring a checkpoint changes: restoreGlyphs args, and restoreProject args when the
- * checkpoint holds the project fields and they differ (run first, in the same edit).
- * readObjects(paths) -> Promise<Map(path -> text)>. Glyphs are matched by glyph id,
- * so a glyph renamed since takes back its old name; glyphs made since are deleted.
- * A glyph-only checkpoint is refused (code master-set-changed) when a master it has was deleted since, and any
- * checkpoint when a glyph it would put back holds a number that cannot be read (code unreadable-numbers).
- * A checkpoint made before version 3 holds no intermediate or smart layers: those of now stay where they fit (keepSubLayers).
- * Returns { steps, scope, changed, deleted, created, renamed, notes }: the steps are none when nothing differs, and layerNotes say
- * what an older checkpoint could not give. The first step holds what the plan was made over, so it is refused over anything else.
- */
+/** The name of the checkpoint a restore makes first. */
 export const safetyName = (/** @type {any} */ c) => `Before restore ${c.name}`;
 
 /** Whether a glyph's intermediate or smart layers are others than its record holds, one the font's list lacks included. @param {any} font @param {any} glyph @param {any} rec */
@@ -206,6 +196,17 @@ async function subLayersDiffer(font, glyph, rec) {
   return Object.keys(glyph.intermediates ?? {}).length !== Object.keys(rec.intermediates ?? {}).length || sorted(now.intermediates) !== sorted(rec.intermediates) || sorted(now.smartLayers) !== sorted(rec.smartLayers);
 }
 
+/**
+ * What restoring a checkpoint changes: restoreGlyphs args, and restoreProject args when the
+ * checkpoint holds the project fields and they differ (run first, in the same edit).
+ * readObjects(paths) -> Promise<Map(path -> text)>. Glyphs are matched by glyph id,
+ * so a glyph renamed since takes back its old name; glyphs made since are deleted.
+ * A glyph-only checkpoint is refused (code master-set-changed) when a master it has was deleted since, and any
+ * checkpoint when a glyph it would put back holds a number that cannot be read (code unreadable-numbers).
+ * A checkpoint made before version 3 holds no intermediate or smart layers: those of now stay where they fit (olderCheckpoint.js).
+ * Returns { args, project, steps, scope, changed, deleted, created, renamed, notes, layerNotes }: args.glyphs is empty and project null when nothing differs, and layerNotes say
+ * what an older checkpoint could not give. The first step holds what the plan was made over, so it is refused over anything else.
+ */
 export async function planRestore(font, checkpoint, readObjects) {
   const byId = new Map(Object.values(font.glyphs).filter((g) => g.id).map((g) => [g.id, g]));
   const glyphs = {};
@@ -273,9 +274,9 @@ export async function planRestore(font, checkpoint, readObjects) {
     else {
       /** @type {[string, any][]} */
       const ims = Object.entries(rec.intermediates ?? {}), smart = Object.entries(rec.smartLayers ?? {});
-      // The list says which master a layer is in. A checkpoint edited by hand can name one the list lacks.
-      const [there, gone] = [true, false].map((is) => ims.filter(([iid]) => entries.has(iid) === is));
-      if (gone.length) notes.push(`${rec.name} has a layer in the checkpoint that its list of intermediate layers lacks (${gone.map(([iid]) => iid).join(', ')}); it is left out.`);
+      // The list says which master a layer is in. A checkpoint edited by hand can name one the list lacks, or has in another master.
+      const [there, gone] = [true, false].map((is) => ims.filter(([iid, x]) => (entries.get(iid)?.master === x.master) === is));
+      if (gone.length) notes.push(`${rec.name} has a layer in the checkpoint that its list of intermediate layers lacks or has in another master (${gone.map(([iid]) => iid).join(', ')}); it is left out.`);
       if (there.length) g.intermediates = Object.fromEntries(there.map(([iid, x]) => [iid, layerOf(x.object, entries.get(iid).master, iid)]));
       const known = smart.filter(([mid]) => masters.some((/** @type {any} */ m) => m.id === mid));
       if (known.length < smart.length) notes.push(`${rec.name} has smart layers in the checkpoint in a master it lacks (${smart.filter((x) => !known.includes(x)).map(([mid]) => mid).join(', ')}); they are left out.`);
@@ -305,7 +306,7 @@ export async function planRestore(font, checkpoint, readObjects) {
   const layerNotes = older?.sentences() ?? [], over = intermediatesThere(font);
   // The masters go back first, so restoreGlyphs finds a layer slot for every master it restores. A restore that waits is refused over other layers than it was planned over.
   const args = { glyphs, order: checkpoint.order, ...(layerNotes.length ? { notes: layerNotes } : {}) };
-  const steps = project ? [{ op: 'restoreProject', args: { ...project, over } }, { op: 'restoreGlyphs', args }] : [{ op: 'restoreGlyphs', args: { ...args, over } }];
+  const steps = project ? [{ op: 'restoreProject', args: { ...project, over, redrawn: [...need.map(([gid]) => gid), ...deleted.map((n) => font.glyphs[n].id).filter(Boolean)] } }, { op: 'restoreGlyphs', args }] : [{ op: 'restoreGlyphs', args: { ...args, over } }];
   return { args, project, steps, scope, changed, created, deleted, renamed, notes, layerNotes };
 }
 

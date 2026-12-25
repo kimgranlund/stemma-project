@@ -18,12 +18,11 @@ export const sameLoc = (axes, a, b) => axes.every((x) => near(a?.[x.tag] ?? x.de
 /** Names for a sentence: three and a count. @param {string[]} names */
 export const firstNames = (names) => (names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '');
 
-/** The intermediate layers of a font with the glyphs that draw there. One a glyph holds and the list lacks is there too, with no place. @param {any} font @returns {IntermediateThere[]} */
+/** The intermediate layers a font lists, with the glyphs that draw there. @param {any} font @returns {IntermediateThere[]} */
 export function intermediatesThere(font) {
   /** @type {Map<string, IntermediateThere>} */
   const out = new Map((font.designspace?.intermediates ?? []).map((/** @type {any} */ { id, name, master, location }) => [id, { id, name, master, location, glyphs: [] }]));
-  for (const [name, g] of /** @type {[string, any][]} */ (Object.entries(font.glyphs))) for (const [iid, l] of /** @type {[string, any][]} */ (Object.entries(g.intermediates ?? {}))) {
-    if (!out.has(iid)) out.set(iid, { id: iid, master: l.masterId, glyphs: [] });
+  for (const [name, g] of /** @type {[string, any][]} */ (Object.entries(font.glyphs))) for (const iid of Object.keys(g.intermediates ?? {})) {
     out.get(iid)?.glyphs.push(g.id ?? name);
   }
   for (const im of out.values()) im.glyphs.sort();
@@ -35,7 +34,7 @@ export function intermediatesChanged(font, over) {
   const axes = designAxesOf(font), now = new Map(intermediatesThere(font).map((x) => [x.id, x])), was = new Map(over.map((x) => [x.id, x]));
   const changed = [...new Set([...was.keys(), ...now.keys()])].filter((id) => {
     const a = was.get(id), b = now.get(id);
-    return !a || !b || a.master !== b.master || !a.location !== !b.location || !sameLoc(axes, a.location, b.location) || a.glyphs.join('\n') !== b.glyphs.join('\n');
+    return !a || !b || a.master !== b.master || !sameLoc(axes, a.location, b.location) || a.glyphs.join('\n') !== b.glyphs.join('\n');
   });
   if (!changed.length) return null;
   const say = (/** @type {string} */ id) => { const x = /** @type {IntermediateThere} */ (now.get(id) ?? was.get(id)); return `${font.masters.find((/** @type {any} */ m) => m.id === x.master)?.name ?? x.master} ${x.name ?? id}`; };
@@ -44,6 +43,6 @@ export function intermediatesChanged(font, over) {
 
 /** @param {any} font @param {readonly any[]} steps @returns {string | null} */
 export function restoreOverChanged(font, steps) {
-  const over = steps.find((st) => (st.op === 'restoreProject' || st.op === 'restoreGlyphs') && Array.isArray(st.args?.over))?.args.over;
+  const over = steps.find((st) => (st.op === 'restoreProject' || st.op === 'restoreGlyphs') && Array.isArray(st.args?.over) && st.args.over.every((/** @type {any} */ x) => x && Array.isArray(x.glyphs)))?.args.over;
   return over ? intermediatesChanged(font, over) : null;
 }

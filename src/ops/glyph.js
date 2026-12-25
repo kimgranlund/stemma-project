@@ -322,7 +322,7 @@ export function register(registry) {
       properties: {
         glyphs: { type: 'object', description: 'Glyph name -> a glyph { name, unicodes, layers: { masterId: layer } }, or null to delete it' },
         order: { type: 'array', items: { type: 'string' }, description: 'The glyph order afterwards; glyphs not listed keep their place after these' },
-        over: { type: 'array', items: { type: 'object' }, description: 'The intermediate layers the restore was planned over; it is refused when they are others now. The restore command gives it' },
+        over: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, glyphs: { type: 'array', items: { type: 'string' } } }, required: ['id', 'glyphs'] }, description: 'The intermediate layers the restore was planned over; it is refused when they are others now. The restore command gives it' },
         notes: { type: 'array', items: { type: 'string' }, description: 'What the checkpoint could not put back, given as warnings. The restore command gives them' },
       },
       required: ['glyphs'],

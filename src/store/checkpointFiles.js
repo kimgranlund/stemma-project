@@ -5,6 +5,7 @@ import { CALLER_KINDS } from '../core/policy.js';
 import { ensureGlyphIds } from './project.js';
 import { makeCheckpoint, planRestore, parseCheckpoint, checkpointPath, checkpointScope, safetyName } from './checkpoints.js';
 import { ulid } from '../core/ids.js';
+import { restoreOverChanged } from '../core/intermediateList.js';
 
 /** checkpoint, checkpoints and restore over a file service's store, session and save. */
 export function checkpointTools({ session, store, now, save, projectId, forceFull = () => {} }) {
@@ -80,6 +81,9 @@ export function checkpointTools({ session, store, now, save, projectId, forceFul
     // An agent's restore that is stopped (src/agent/unseen.js) and sent again finds the font as it was, and this checkpoint of it.
     // Not when an edit landed during the save, which is not in the checkpoint: every edit copies the glyph map, and the save does not.
     safety = held ?? (session.font.glyphs === glyphs ? { font: session.font, name, taken: before } : null);
+    // The font can have changed while the checkpoint before it was saved.
+    const other = restoreOverChanged(session.font, plan.steps);
+    if (other) throw new Error(`restore: ${other}, so nothing was put back. Restore ${c.name} again.`);
     const r = session.tools.edit(plan.steps, { why: `Restore ${c.name}`, caller, turn });
     // A restore can bring back many glyphs at once: the next save sends the whole font and compares every file.
     forceFull();

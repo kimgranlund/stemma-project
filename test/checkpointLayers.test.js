@@ -78,7 +78,6 @@ for (const saved of [false, true]) test(`a restore gives back every layer: ${sav
       const { t: later } = await again(t, rootFS);
       const { id } = (await later.run('checkpoints')).find((/** @type {any} */ c) => c.name === 'Before restore base');
       await later.run(`restore ${id}`);
-      for (const n of Object.keys(t.session.font.glyphs)) assert.ok(n);
       assert.deepEqual(state(later.session)[2], changed[2], 'from "Before restore", opened again');
     } catch (e) { wrong.push(`${name}: ${/** @type {any} */ (e).message.split('\n').slice(0, 14).join(' ').slice(0, 500)}`); }
   }
@@ -123,8 +122,10 @@ async function older(there, since, form = v2) {
   rewrite(rootFS, form);
   all(t.session, since);
   const r = await t.run('restore base'), PRE = 'base was made before checkpoints held intermediate and smart layers: ';
-  const said = [...(r.warnings ?? []).map((/** @type {string} */ w) => w.replace('notInCheckpoint: ', '')), ...(r.unchanged ? r.notes : [])].filter((w) => w.startsWith(PRE)).map((w) => w.slice(PRE.length));
-  return { t, s: t.session, r, said };
+  const every = [...(r.warnings ?? []).map((/** @type {string} */ w) => w.replace('notInCheckpoint: ', '')), ...(r.unchanged ? r.notes : [])].filter((w) => w.startsWith(PRE)).map((w) => w.slice(PRE.length));
+  // What it can not tell of any glyph is a sentence of its own.
+  const tells = every.find((w) => w.startsWith('it can not tell')) ?? null, said = every.filter((w) => w !== tells);
+  return { t, s: t.session, r, said, tells };
 }
 
 test('an older checkpoint keeps the layers of now where they fit, and says so', async () => {
@@ -143,7 +144,7 @@ test('an older checkpoint keeps the layers of now where they fit, and says so', 
 test('an older checkpoint leaves out a layer with no place in it, and names it', async () => {
   const moved = await older([add('n')], [place('i1', 450)]);
   assert.deepEqual(layersOf(moved.s, 'n'), []);
-  assert.deepEqual(moved.said, ['n\'s Light {450} has no place in what is restored and is left out; "Before restore base" holds it.', 'n came back without any intermediate layer they may have had.']);
+  assert.deepEqual(moved.said, ['n\'s Light {450} has no place in what is restored and is left out; "Before restore base" holds it.']);
   const added = await older([], [add('n')]);
   assert.deepEqual([layersOf(added.s, 'n'), added.said], [[], ['n\'s Light {400} has no place in what is restored and is left out; "Before restore base" holds it.']]);
   const other = await older([add('n')], [del('i1'), add('n', 600, 'Bold')]);
@@ -159,7 +160,7 @@ test('an older checkpoint says which glyphs come back without the layers they ma
   assert.deepEqual(layersOf(gone.s, 'n'), []);
   assert.deepEqual(gone.said, ['the intermediate and smart layers of o stay as they are now.', 'n came back without any intermediate layer they may have had.']);
   const part = await older(smart('o'), [drop('o')]);
-  assert.deepEqual(part.said, ['o came back without any smart layer they may have had.']);
+  assert.deepEqual(part.said, ['o has axes and no smart layer, and any deleted since does not come back.']);
   const master = await older(smart('o'), [{ op: 'deleteMaster', args: { master: 'Bold' } }]);
   assert.deepEqual(master.said, ['the intermediate and smart layers of o stay as they are now.', 'Bold came back without smart layers.']);
 });
@@ -223,8 +224,8 @@ test('opened again, such a restore is closed with the reason, and its file goes 
     const r = await waits(there, since, later, { opens: true });
     assert.equal(r.p, undefined, name);
     const [line] = r.opened.problems.filter((/** @type {any} */ x) => x.file.startsWith('proposals/'));
-    assert.equal(line.problem, `the saved proposal "Restore base" no longer applies: the intermediate layers changed since this restore was made (${which}), so it was closed`, name);
-    assert.equal(line.fix, 'Restore the checkpoint again. Its file goes with the next save.');
+    assert.equal(line.problem, `the saved proposal "Restore base" no longer applies: the intermediate layers changed since this restore was made (${which}), so it was closed. Restore the checkpoint again`, name);
+    assert.equal(line.fix, 'Its file goes with the next save.');
     edit(r.s, width('v', 612));
     await r.t.run('save');
     assert.deepEqual(files(r.rootFS, '/proposals/'), []);
@@ -292,7 +293,7 @@ test('a checkpoint whose layers cannot be read, or are missing, is refused, and 
   await t.run('checkpoint base');
   rewrite(rootFS, (c) => { const g = Object.values(c.glyphs).find((/** @type {any} */ x) => x.name === 'n'); g.intermediates.i7 = g.intermediates.i1; return c; });
   const r = await t.run('restore base');
-  assert.deepEqual([layersOf(t.session, 'n'), r.notes], [['i1'], ['n has a layer in the checkpoint that its list of intermediate layers lacks (i7); it is left out.']]);
+  assert.deepEqual([layersOf(t.session, 'n'), r.notes], [['i1'], ['n has a layer in the checkpoint that its list of intermediate layers lacks or has in another master (i7); it is left out.']]);
 });
 
 test('the layers a restore was planned over are others by id, master, place or glyph, not by name', () => {
@@ -301,7 +302,7 @@ test('the layers a restore was planned over are others by id, master, place or g
   const over = intermediatesThere(s.font), [i1] = over, said = (/** @type {any} */ change) => intermediatesChanged(s.font, change);
   assert.deepEqual([i1.id, i1.glyphs.length, said(over)], ['i1', 2, null]);
   assert.equal(said([{ ...i1, name: 'Middle' }]), null);
-  for (const change of [[], [i1, { ...i1, id: 'i2' }], [{ ...i1, master: 'm-bold' }], [{ ...i1, location: { wght: 401 } }], [{ ...i1, location: undefined }], [{ ...i1, glyphs: [i1.glyphs[0]] }]]) assert.match(String(said(change)), /^the intermediate layers changed since this restore was made \(/, JSON.stringify(change));
+  for (const change of [[], [i1, { ...i1, id: 'i2' }], [{ ...i1, master: 'm-bold' }], [{ ...i1, location: { wght: 401 } }], [{ ...i1, glyphs: [i1.glyphs[0]] }]]) assert.match(String(said(change)), /^the intermediate layers changed since this restore was made \(/, JSON.stringify(change));
   // Each step refuses by itself, before anything changes.
   const at = state(s), glyphs = { n: s.font.glyphs.n };
   for (const step of [{ op: 'restoreGlyphs', args: { glyphs, over: [] } }, { op: 'restoreProject', args: { masters: s.font.masters, over: [] } }]) assert.throws(() => edit(s, step), /the intermediate layers changed since this restore was made \(Light \{400\}\)\. Restore the checkpoint again/);
@@ -394,4 +395,85 @@ test('a checkpoint whose save failed is another one once such a layer changed (#
   await t.run('restore one');
   assert.deepEqual(state(t.session), at);
   assert.equal((await t.run('checkpoints')).filter((/** @type {any} */ c) => c.name === 'one').length, 2);
+});
+
+test('an older checkpoint never says all is as it was where a layer can have been deleted since', async () => {
+  const LOST = 'it can not tell which glyphs drew at Light {400}, so a drawing deleted there since does not come back.', AXES = 'o has axes and no smart layer, and any deleted since does not come back.';
+  // The only smart layer of o: nothing else differs.
+  const smartOne = await older(smart('o'), [{ op: 'deleteSmartLayer', args: { glyph: 'o', id: 's1' } }]);
+  assert.equal(smartOne.s.font.glyphs.o.smartLayers, undefined);
+  assert.match(smartOne.r.note, /as far as it can tell\.$/);
+  assert.deepEqual([smartOne.said, smartOne.tells], [[AXES], null]);
+  // The only intermediate layer of n, and its place with it, alone and with another glyph changed, which is not blamed.
+  for (const more of [[], [width('v', 700)]]) {
+    const one = await older([add('n')], [del('i1'), ...more]);
+    assert.equal(one.r.applied, true);
+    assert.deepEqual([one.said, one.tells, one.s.font.designspace.intermediates.length], [[], LOST, 1]);
+  }
+  // One of two: the other stays.
+  const two = await older([add('n'), add('o')], [del('i1', 'n')]);
+  assert.deepEqual([two.r.unchanged, two.said, two.tells], [true, ['the intermediate and smart layers of o stay as they are now.'], LOST]);
+});
+
+test('an older checkpoint leaves out the smart layers of a master made since', async () => {
+  const { s, said } = await older(smart('o'), [{ op: 'addMaster', args: { name: 'Medium', location: { wght: 500 }, copy: 'interpolate' } }, { op: 'addSmartLayer', args: { glyph: 'o', location: { Fat: 50 } } }]);
+  assert.deepEqual(Object.keys(s.font.glyphs.o.smartLayers), ['m-light', 'm-bold']);
+  assert.match(said[0], /^the intermediate and smart layers of o stay as they are now, but for any left out\.$/);
+  assert.match(said[1], /^o's Medium s\d.* no place in what is restored/);
+});
+
+test('a layer the record has in another master than the list is left out and named, not drawn there', async () => {
+  for (const change of [
+    (/** @type {any} */ c) => { delete c.project; delete c.scope; },
+    (/** @type {any} */ c, /** @type {any} */ later) => { c.project = later.project; },
+    (/** @type {any} */ c, /** @type {any} */ _, /** @type {any} */ n) => { n.intermediates.i1.master = 'm-bold'; },
+  ]) {
+    const rootFS = createMemoryFS(), t = setup({ rootFS });
+    edit(t.session, add('n'));
+    await t.run('checkpoint base');
+    all(t.session, change.length === 3 ? [] : [del('i1'), add('n', 600, 'Bold')]);
+    await t.run('checkpoint later');
+    const read = (/** @type {string} */ p) => JSON.parse(new TextDecoder().decode(rootFS.files.get(p))), paths = files(rootFS, '/history/checkpoints/');
+    const [base, later] = ['base', 'later'].map((name) => paths.find((p) => read(p).name === name)), c = read(String(base));
+    change(c, read(String(later)), Object.values(c.glyphs).find((/** @type {any} */ g) => g.name === 'n'));
+    rootFS.files.set(base, new TextEncoder().encode(JSON.stringify(c)));
+    const r = await t.run('restore base');
+    assert.deepEqual(layersOf(t.session, 'n'), []);
+    assert.match(r.notes.join('\n'), /n has a layer in the checkpoint that its list of intermediate layers lacks or has in another master \(i1\); it is left out/);
+  }
+});
+
+test('a place that moves is not said of a glyph the restore puts back', async () => {
+  const swap = [del('i1'), del('i2'), add('n', 550, 'Bold'), add('n', 400)];
+  const t = setup();
+  all(t.session, [add('n'), add('n', 600, 'Bold')]);
+  await t.run('checkpoint base');
+  all(t.session, [place('i1', 450), move('n', 'm-light~i1')]);
+  assert.deepEqual((await t.run('restore base')).warnings, []);
+  all(t.session, swap);
+  assert.doesNotMatch((await t.run('restore base')).warnings.join(), /intermediateMoved/);
+  // One whose drawing did not change goes along, and that is said.
+  edit(t.session, place('i1', 450));
+  assert.match((await t.run('restore base')).warnings.join(), /^intermediateMoved: the intermediate layer Light \{450\} goes from wght 450 to wght 400, with the drawing of n$/);
+  // An older checkpoint leaves a moved layer out, and says that alone.
+  const { r } = await older([add('n')], [place('i1', 450)]);
+  assert.doesNotMatch(r.warnings.join(), /intermediateMoved/);
+});
+
+test('a layer drawn while the checkpoint before a restore is saved stops it, in plain words', async () => {
+  const rootFS = createMemoryFS(), t = setup({ rootFS });
+  edit(t.session, add('n'));
+  await t.run('checkpoint base');
+  edit(t.session, width('n', 700));
+  const { rename: put } = rootFS;
+  let once = true;
+  rootFS.rename = async (/** @type {string} */ from, /** @type {string} */ to) => { if (once && to.includes('/history/checkpoints/')) { once = false; edit(t.session, add('o')); } return put(from, to); };
+  await assert.rejects(t.run('restore base'), (/** @type {any} */ e) => e.message === 'restore: the intermediate layers changed since this restore was made (Light {400}), so nothing was put back. Restore base again.');
+  assert.equal(t.session.font.glyphs.n.layers['m-light'].width, 700);
+  assert.equal((await t.run('restore base')).applied, true);
+});
+
+test('steps whose list of layers is no list of layers are refused as such', () => {
+  const { session: s } = setup(), glyphs = { n: s.font.glyphs.n };
+  for (const over of [[null], [{ id: 'i1', glyphs: 'x' }], [{ glyphs: [] }]]) assert.throws(() => edit(s, { op: 'restoreGlyphs', args: { glyphs, over } }), /args\.over/);
 });

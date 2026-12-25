@@ -22,7 +22,7 @@ export function olderLayers(font, masters, list, name, safety) {
     /** @type {string[]} */
     const left = [];
     const intermediates = Object.fromEntries(Object.entries(now.intermediates ?? {}).filter(([iid, l]) => {
-      const from = was.get(iid), to = then.get(iid), ok = from && to && to.master === (l.masterId ?? from.master) && sameLoc(axes, from.location, to.location);
+      const from = was.get(iid), to = then.get(iid), ok = to && to.master === (l.masterId ?? from?.master) && sameLoc(axes, from?.location, to.location);
       if (!ok) left.push(`${restored.name}'s ${masterName(l.masterId ?? from?.master)} ${from?.name ?? iid}`);
       return ok;
     }));
@@ -44,11 +44,15 @@ export function olderLayers(font, masters, list, name, safety) {
     && Object.keys(g.smartLayers ?? {}).every((mid) => !smartBase({ ...font, glyphs: { ...font.glyphs, [g.name]: g } }, g.name, mid)?.smartProblem);
   const any = (/** @type {any} */ g) => Object.keys(g.intermediates ?? {}).length > 0 || Object.keys(g.smartLayers ?? {}).length > 0;
 
+  /** A glyph with axes and no smart layer: it can have had some then. @param {any} g */
+  const smartless = (g) => { if (g.axes?.length && !Object.keys(g.smartLayers ?? {}).length) said.bareSmart.push(g.name); };
+
   return {
     /** Whether a glyph the checkpoint has as it is now keeps all its layers. @param {any} now */
     keepsAll(now) {
       const ok = !fitting(now, now).left.length;
       if (ok && any(now)) said.kept.push(now.name);
+      if (ok) smartless(now);
       return ok;
     },
     /** A glyph the checkpoint puts back, with the layers of now that fit it. @param {any} restored @param {any} now undefined for a glyph deleted since @returns {any} */
@@ -57,8 +61,8 @@ export function olderLayers(font, masters, list, name, safety) {
       said.left.push(...left);
       const g = { ...restored, ...(Object.keys(intermediates).length ? { intermediates } : {}), ...(Object.keys(smartLayers).length ? { smartLayers } : {}) };
       if (any(g)) said.kept.push(g.name);
-      if (list.length && !g.intermediates) said.bare.push(g.name);
-      if (g.axes?.length && !g.smartLayers) said.bareSmart.push(g.name);
+      if (list.length && !now) said.bare.push(g.name);
+      smartless(g);
       if (any(g) && blends(now) && !blends(g)) said.unfit.push(g.name);
       return g;
     },
@@ -67,10 +71,11 @@ export function olderLayers(font, masters, list, name, safety) {
       const back = masters.filter((m) => !font.masters.some((/** @type {any} */ x) => x.id === m.id)).map((m) => m.name);
       const parts = Object.values(font.glyphs).some((/** @type {any} */ g) => g.smartLayers && Object.keys(g.smartLayers).length);
       const out = [
-        ...(said.kept.length ? [`the intermediate and smart layers of ${firstNames(said.kept)} stay as they are now`] : []),
+        ...(said.kept.length ? [`the intermediate and smart layers of ${firstNames(said.kept)} stay as they are now${said.left.length ? ', but for any left out' : ''}`] : []),
         ...(said.left.length ? [`${firstNames(said.left)} ${said.left.length > 1 ? 'have' : 'has'} no place in what is restored and ${said.left.length > 1 ? 'are' : 'is'} left out; "${safety}" holds ${said.left.length > 1 ? 'them' : 'it'}`] : []),
         ...(said.bare.length ? [`${firstNames(said.bare)} came back without any intermediate layer they may have had`] : []),
-        ...(said.bareSmart.length ? [`${firstNames(said.bareSmart)} came back without any smart layer they may have had`] : []),
+        ...(list.length ? [`it can not tell which glyphs drew at ${firstNames(list.map((im) => `${masterName(im.master)} ${im.name ?? im.id}`))}, so a drawing deleted there since does not come back`] : []),
+        ...(said.bareSmart.length ? [`${firstNames(said.bareSmart)} ${said.bareSmart.length > 1 ? 'have axes and no smart layers' : 'has axes and no smart layer'}, and any deleted since does not come back`] : []),
         ...(back.length && parts ? [`${firstNames(back)} came back without smart layers`] : []),
         ...(said.unfit.length ? [`${firstNames(said.unfit)} no longer blend${said.unfit.length > 1 ? '' : 's'}: redraw or delete the layers that do not match their masters`] : []),
       ];
