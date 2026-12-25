@@ -14,6 +14,7 @@ const fresh = () => createSession({ font: createSampleFont(), glyph: 'n', master
 
 export function specimen(root, id, state, detail, change) {
   root.replaceChildren();
+  root.classList.toggle('noise-toolbar', id === 'toolbar');
   root.parentElement.style.setProperty('--pane', ['apply', 'accept'].includes(id) ? state + 'px' : id === 'undo' ? '360px' : '0px');
   if (id === 'ring') return mountCell(root, state, (next, glyph) => change(id, next, true, glyph === 'o' ? 'o' : ''), detail || 'n');
   if (id === 'master') {

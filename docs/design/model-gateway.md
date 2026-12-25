@@ -90,6 +90,8 @@ Limits: a pull request branched before previews existed builds, but its page has
 
 ## Decisions
 
+- **2026-12-22. Editor preview.** The chat panel refreshes the gateway description on window or composer focus, on reconnect and after a failed turn. No message is resent. Fixed-status examples stay isolated.
+
 Made on 11 December 2026 for this first version, open to Kim's review in the pull request.
 
 - **2026-12-24. Fable never runs on an API key, and the code refuses it (Kim).** Kim said on 23 December 2026 that Fable is never used on a paid run, and on 24 December that the code is to hold it. `open` in `gateway/upstream.mjs` is the only code that sends the key, so it refuses a request that names Fable as its model, in `fallbacks` or as the model of a tool, before anything is sent; `gateway/config.json` may not name it either. A test looks through the repo's programs for any other that names the API or its libraries; it cannot see a call that is put together from parts. `fallbacks: "default"` stays: Anthropic does not publish which model it picks, but the models that may take over from Opus 5.6 and 5.5 and Sonnet 5.6 and 5.5 are older Opus and Sonnet models alone (platform.claude.com, "Fallback models", checked 24 December 2026). *Left:* a session's Fable reviews run on the subscription, not on a key, and are not touched.

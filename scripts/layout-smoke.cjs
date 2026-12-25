@@ -86,7 +86,7 @@ async function run(browser, scheme) {
   }
 
   // The rail's groups: glyph work and font-wide work, labelled, and find, whose one button names it (a labelled group
-  // would say Find twice, #749); a line between two, and Tab goes down the rail.
+  // would say Find twice, #749); one rule between scopes, and Tab goes down the rail.
   const groups = await page.evaluate(() => [...document.querySelectorAll('.rail [data-rail-group]')].map((g) => ({
     label: g.getAttribute('aria-label'), role: g.getAttribute('role'), items: [...g.querySelectorAll('[data-rail]')].map((b) => b.dataset.rail), line: parseFloat(getComputedStyle(g).borderTopWidth),
   })));
@@ -98,9 +98,24 @@ async function run(browser, scheme) {
   const tabbed = [];
   for (let i = 0; i < order.length; i++) { await page.keyboard.press('Tab'); tabbed.push(await page.evaluate(() => document.activeElement?.dataset.rail ?? null)); }
   const groupsOk = JSON.stringify(groups.map((g) => [g.role, g.label, g.items])) === JSON.stringify([['group', 'Glyph work', order.slice(0, 4)], ['group', 'Font-wide work', order.slice(4, 6)], [null, null, ['find']]])
-    && groups[0].line === 0 && groups[1].line > 0 && groups[2].line > 0;
+    && groups[0].line === 0 && groups[1].line > 0 && groups[2].line === 0;
+  const railShape = await page.locator('.rail').evaluate((rail) => {
+    const buttons = [...rail.querySelectorAll('[data-rail]')];
+    const track = rail.getBoundingClientRect();
+    const bar = document.querySelector('.bar').getBoundingClientRect();
+    const brand = document.querySelector('.bar .brand').getBoundingClientRect();
+    const square = buttons.every((button) => {
+      const box = button.getBoundingClientRect();
+      const icon = button.querySelector('.icon').getBoundingClientRect();
+      return box.left + box.right === track.left + track.right && icon.left + icon.right === box.left + box.right
+        && icon.top + icon.bottom === box.top + box.bottom && box.width === box.height && box.width >= 26 && parseFloat(getComputedStyle(button).borderRadius) === 0;
+    });
+    const last = buttons.at(-1).getBoundingClientRect();
+    return square && brand.top + brand.bottom === bar.top + bar.bottom && track.bottom - last.bottom <= 8;
+  });
+  if (!railShape) fail(`${scheme}: centered brand, square pane targets, icons and Find at the foot of the rail`);
   if (!groupsOk || JSON.stringify(tabbed) !== JSON.stringify(order)) fail(`${scheme}: rail groups ${JSON.stringify(groups)}, Tab order ${tabbed.join(' ')}`);
-  else console.log(`ok ${scheme}: the rail groups ${groups.map((g) => `${g.label ?? g.items[0]} (${g.items.length})`).join(', ')}, a line between groups, and Tab goes ${tabbed.join(', ')}`);
+  else console.log(`ok ${scheme}: the rail groups ${groups.map((g) => `${g.label ?? g.items[0]} (${g.items.length})`).join(', ')}, one line between editing scopes, and Tab goes ${tabbed.join(', ')}`);
 
   // The pane fit (paneFit in src/ui/layout.js): full over 1047 px, then slim (each pane the person has not dragged at
   // its slim width, both still beside the canvas), then float under 976 px.
@@ -928,7 +943,7 @@ async function viewAndWidths(browser, scheme) {
   await page.evaluate(() => stemma.run('undo'));
 
   // A very long family name gives way before anything else in the header, and its tooltip has it whole.
-  const header = () => page.evaluate(() => { const n = document.getElementById('project-name'), b = document.querySelector('header.bar'), redo = document.getElementById('redo').getBoundingClientRect(); return { title: n.title, text: n.textContent, cut: n.scrollWidth - n.clientWidth, over: b.scrollWidth - b.clientWidth, redo: Math.round(redo.right), window: innerWidth }; });
+  const header = () => page.evaluate(() => { const n = document.getElementById('project-name'), b = document.querySelector('header.bar'), redo = document.getElementById('redo').getBoundingClientRect(); return { title: n.title, text: n.textContent, cut: n.scrollWidth - n.clientWidth, scenes: b.querySelector('#scenes').scrollWidth - b.querySelector('#scenes').clientWidth, over: b.scrollWidth - b.clientWidth, redo: Math.round(redo.right), window: innerWidth }; });
   await size(976);
   const short = await header();
   const long = 'A Family Name Far Longer Than Any Header Has Room For, With Its Optical Size and Its Foundry';
@@ -937,7 +952,7 @@ async function viewAndWidths(browser, scheme) {
   const cut = await header();
   await shot('long-name-976');
   check(short.cut <= 0 && short.title === short.text && short.over <= 0, 'a short family name should show whole', short);
-  check(cut.title === long && cut.text === long && cut.cut > 0 && cut.over <= 0 && cut.redo <= cut.window, 'a long family name at 976 px should be cut alone, with Redo in the window', cut);
+  check(cut.title === long && cut.text === long && cut.cut > 0 && cut.scenes <= 0 && cut.over <= 0 && cut.redo <= cut.window, 'a long family name at 976 px should leave every scene and Redo visible', cut);
 
   if (errors.length) bad.push(`page errors: ${errors.join(' | ')}`);
   if (bad.length) fail(`${scheme}, the view and the widths:\n  ${bad.join('\n  ')}`);

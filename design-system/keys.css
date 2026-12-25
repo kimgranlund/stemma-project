@@ -82,10 +82,13 @@
 .key-sample dd { font-size: 1.42rem; line-height: 1.4; font-weight: 550; margin: 0; font-variant-numeric: tabular-nums; }
 .key-sample footer span { margin-inline-end: auto; flex: 1; }
 .key-sample #change { min-height: calc(2 * var(--line-ui)); }
-.key-sample #field [data-info-glyph], .key-sample #field [data-info-selection] > span:not(:nth-child(3), :nth-child(4)) { display: none; }
+.key-sample #field [data-info-glyph], .key-sample #field [data-inspector] > :not(.field-grid), .key-sample #field .field-in:has([data-axis=y]) { display: none; }
 .key-sample .cmdk { margin-top: var(--page-inset); max-height: calc(100vh - 2 * var(--page-inset)); }
 .key-sample .cmdk-list { max-height: 45vh; }
 .key-sample .cmdk footer { justify-content: space-between; }
 @media (forced-colors: active) {
   .key-ruler i { border: var(--composite-edge) solid Highlight; }
 }
+
+.key-sample #field { flex: 0 1 12ch; }
+.key-sample #field .field-grid { --field-cols: 1; }

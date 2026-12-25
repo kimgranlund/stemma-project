@@ -104,6 +104,22 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
 
 - **2026-12-24. The name of a copy is asked for in a dialog (#1015).** The File menu had a text field between its rows, which is no child a menu can have, and its keyboard needed exceptions for it. **Save as a copy…** now opens a small dialog with the name, Cancel and Save copy. Escape closes it, and focus goes back to the menu's button. The other half of the issue does not happen: ⌘K always has a choice, since any words can be asked of the agent, so its list is right to say that it is open.
 
+- **2026-12-22. Proof, Grid and Table.** Use the editor’s monospace face for scene controls, master labels, glyph names and values. Keep the font’s own outlines and the drawing selection colour. In narrow split views wrap Proof and Grid controls within their own half. Keep the glyph column visible across Table. Check these behaviours with `scripts/scenes-smoke.cjs`.
+
+- **2026-12-22. Noise canvas controls and overlays.** Keep canvas readouts, menu items, shortcut keys and palette commands monospaced. Invert the selected command. Keep descriptions and report text proportional. In the docked header, shorten the family name before the scene strip. In floating layouts, let the strip scroll.
+
+- **2026-12-22. Masters, Features and Find.** Use monospaced controls and neutral primary actions. Preserve master names in zone headings. At narrow widths put the master location below its name and allow checkbox labels to wrap. Give each italic setting a separate row.
+
+- **2026-12-22. Noise review tabs.** Use the editor’s monospace face for tabs, proposal details, actions and logs. Keep explanations and diagnostics proportional. Give each problem message the full row beneath its time, source and repeat count. Let actions wrap in narrow panels.
+
+- **2026-12-22. Noise side panels.** Use lowercase pane headings and monospaced controls. Keep document names in their original case. Invert the selected glyph in the sidebar while retaining the drawing grid’s selection colour. Let spacing fields wrap before signed values are clipped.
+
+- **2026-12-22. Noise inspectors and chat.** Selection and pinned Info use monospaced labels and values with inverted node type controls. Chat keeps proportional prose and uses monospace for the model and local commands. The empty conversation offers read-only commands, switching from status to inspection with a selection. A shortcut preserves unsent text and attachments and shows a summary with expandable command output. Typed commands keep their original output.
+
+- **2026-12-22. Editor preview.** Kim chose the Noise study for the editor shell. Use monospaced navigation, inverted neutral selection and filled buttons. Retain drawing colours and the proportional chat body.
+
+- **2026-12-22. Coordinate controls.** Both inspector hosts use one label-inside control and focus ring. See [the inspector decision](screen-layout.md#decisions) for the keyboard and history rules.
+
 - **2026-12-22. Compare drags at the same displacement.** The [node drag exercise](../../design-system/drag.js) runs three separate sample sessions with the [Select tool’s](../../src/canvas/selectTool.js) moveNodes arguments. One vertical control keeps the endpoint fixed across modes. Measure [ink and turns](../../design-system/drag-proof.js) on the actual outlines, including the two side joins where scaling adjacent handles can introduce a turn. Compare preview, rounded release and Undo in [both masters against the editor](../../design-system/drag-host-check.mjs). The command examples replay a release from the original sample.
 
 - **2026-12-22. Compare the selected constraint with measured continuity.** In the [continuity exercise](../../design-system/continuity.js), show the previous and current drawing on one scale and label the stored node type separately from the measured grade. Grid rounding can leave a G2 node measuring G1. Keep the Selection inspector editing Bold while either master is visible. Reuse the actual operations for proof links and CLI replay.

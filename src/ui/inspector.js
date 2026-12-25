@@ -9,7 +9,7 @@ import { render } from '../vendor/solid/web/web.js';
 import { Switch, Match, createMemo, onCleanup, untrack } from '../vendor/solid/solid-js/solid.js';
 import { tpl } from './panels/solid.js';
 import { infoModel } from './infoModel.js';
-import { findPoint, layerInView, sourceTargets } from '../core/model.js';
+import { findPoint, layerInView, sourceTargets, targetSpelling } from '../core/model.js';
 import { editPlace, nameAt } from '../core/editPlace.js';
 
 /** The node types the type control offers, in the order Glyphs' context menu lists them, with the op's spelling.
@@ -114,12 +114,23 @@ export function setTypedPosition(session, at, axis, value) {
  * master in view then. A blank or unreadable value writes nothing, and after a change the field shows the value that holds.
  * @param {any} session @param {string} id @param {'x' | 'y'} axis @param {() => number} value @param {string} [label] its accessible name
  */
-export function coordinateInput(session, id, axis, value, label) {
+function coordinateInput(session, id, axis, value, label) {
   const at = { ...editPlace(session), id };
   // A memo, so an edit elsewhere in the font leaves a value being typed: only a new value here is drawn over it.
   const shown = createMemo(value);
   const on = typedField((input) => { if (input.value.trim() !== '') setTypedPosition(session, at, axis, Number(input.value)); }, shown);
-  return tpl`<input type="number" step="1" data-axis=${axis} aria-label=${label} value=${shown} onInput=${on.input} onChange=${on.change} onBlur=${on.blur} />`;
+  return tpl`<input type="number" step="1" data-axis=${axis} aria-label=${label} value=${shown} onInput=${on.input} onChange=${on.change} onBlur=${(/** @type {FocusEvent} */ e) => {
+    on.blur(e);
+    const input = /** @type {HTMLInputElement} */ (e.currentTarget);
+    if (!input.value) input.value = String(shown());
+  }} onKeyDown=${(/** @type {KeyboardEvent} */ e) => {
+    if (e.key !== 'Escape' || e.isComposing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const input = /** @type {HTMLInputElement} */ (e.currentTarget);
+    input.value = String(shown());
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }} />`;
 }
 
 /**
@@ -129,6 +140,7 @@ export function coordinateInput(session, id, axis, value, label) {
  */
 export function mountInspector({ ui, session, root, measure }) {
   const commit = (/** @type {any[]} */ steps, /** @type {string} */ label) => session.canvas.commitSteps(steps, label);
+  const { One, Component } = inspectorDetails(session);
   function Panel() {
     const model = createMemo(() => {
       // As the footer: the preview matters only with one point selected, whose coordinates follow a drag.
@@ -160,33 +172,6 @@ export function mountInspector({ ui, session, root, measure }) {
       ${m.kind === 'layer' ? tpl`<p>${`${m.paths} ${m.paths === 1 ? 'path' : 'paths'}, ${m.nodes} nodes in this layer.`}</p>` : ''}</div>`;
   }
 
-  /** A section header with its name and an optional count. @param {() => string} name @param {() => string} [count] */
-  const Head = (name, count = () => '') => tpl`<div class="section-head"><h3><span class="section-title">${name}</span></h3><span class="section-count">${count}</span></div>`;
-
-  /** A label-inside coordinate. @param {string} id @param {'x' | 'y'} axis @param {() => number} value */
-  const Field = (id, axis, value) => tpl`<label class="field-in"><span class="field-label">${axis.toUpperCase()}</span>${coordinateInput(session, id, axis, value, `${axis.toUpperCase()} position`)}</label>`;
-
-  /** Read-only rows: a name and a muted value. @param {[string, string][]} rows */
-  const Rows = (rows) => rows.map(([k, v]) => tpl`<div class="pane-row"><span class="row-name">${k[0].toUpperCase() + k.slice(1)}</span><span class="row-value">${v}</span></div>`);
-
-  /** @param {() => any} m the model while one point is selected */
-  function One(m) {
-    const first = m();
-    const p = () => m()?.point ?? first.point;
-    // A smooth node between a line and a curve is stored as tangent (Glyphs' own name for it); it shows as Smooth.
-    const type = () => { const t = (m() ?? first).rows.find((/** @type {[string, string]} */ [k]) => k === 'type')?.[1]; return t === 'tangent' ? 'smooth' : t; };
-    const shape = () => (m() ?? first).rows.filter((/** @type {[string, string]} */ [k]) => k !== 'type');
-    const others = () => (m() ?? first).others;
-    return tpl`<div data-inspector="one">
-      ${Head(() => inspectorTitle(m() ?? first), () => (m() ?? first).address)}
-      ${first.point.kind === 'node' ? tpl`<ui-segmented role="group" aria-label="Node type" class="segmented inspector-type">${NODE_TYPES.map((t) => tpl`<button type="button" data-node-type=${t.type} title=${t.title} aria-pressed=${() => String(type() === t.type)} onClick=${() => { if (type() !== t.type) commit([{ op: 'setNodeType', args: { ids: [p().id], type: t.type } }], `Make ${t.type === 'g2' ? 'super-smooth' : t.type}`); }}>${t.label}</button>`)}</ui-segmented>` : ''}
-      ${Head(() => 'Position')}
-      <div class="field-grid">${Field(first.point.id, 'x', () => p().x)}${Field(first.point.id, 'y', () => p().y)}</div>
-      ${() => (shape().length ? [Head(() => (first.point.kind === 'node' ? 'Shape' : 'Handle')), Rows(shape())] : '')}
-      ${() => (others().length ? [Head(() => 'Other masters'), Rows(others())] : '')}
-    </div>`;
-  }
-
   /** The selected nodes in the layer in view, with their x and y (anchors, handles and components left out). */
   const selectedNodes = () => {
     const ids = new Set(ui.selection());
@@ -213,6 +198,47 @@ export function mountInspector({ ui, session, root, measure }) {
     </div>`;
   }
 
+  root.textContent = '';
+  return render(Panel, root);
+}
+
+/** A section header with its name and an optional count. @param {() => string} name @param {() => string} [count] */
+const Head = (name, count = () => '') => tpl`<div class="section-head"><h3><span class="section-title">${name}</span></h3><span class="section-count">${count}</span></div>`;
+
+/** Read-only rows: a name and a muted value. @param {[string, string][]} rows */
+const Rows = (rows) => rows.map(([k, v]) => tpl`<div class="pane-row"><span class="row-name">${k[0].toUpperCase() + k.slice(1)}</span><span class="row-value">${v}</span></div>`);
+
+/** Shared single-selection controls. Keep the footer read-only for node type.
+ * @param {any} session @param {boolean} pinned */
+export function inspectorDetails(session, pinned = false) {
+  const commit = (/** @type {any[]} */ steps, /** @type {string} */ label) => session.canvas.commitSteps(steps, label);
+  /** A label-inside coordinate. @param {string} id @param {'x' | 'y'} axis @param {() => number} value */
+  const Field = (id, axis, value) => tpl`<label class="field-in"><span class="field-label">${axis.toUpperCase()}</span>${coordinateInput(session, id, axis, value, `${axis.toUpperCase()} position`)}</label>`;
+
+  const master = () => targetSpelling(session.font, session.state.master);
+  /** @param {string} label @param {string} address */
+  const addressRow = (label, address) => tpl`<details class="inspector-address"><summary>${label}</summary>${address}</details>`;
+
+  /** @param {() => any} m the model while one point is selected */
+  function One(m) {
+    const first = m();
+    const p = () => m()?.point ?? first.point;
+    // A smooth node between a line and a curve is stored as tangent (Glyphs' own name for it); it shows as Smooth.
+    const type = () => { const t = (m() ?? first).rows.find((/** @type {[string, string]} */ [k]) => k === 'type')?.[1]; return t === 'tangent' ? 'smooth' : t; };
+    const shape = () => (m() ?? first).rows.filter((/** @type {[string, string]} */ [k]) => k !== 'type');
+    const others = () => (m() ?? first).others;
+    return tpl`<div data-inspector="one">
+      ${Head(() => inspectorTitle(m() ?? first), master)}
+      ${!pinned && first.point.kind === 'node' ? tpl`<ui-segmented role="group" aria-label="Node type" class="segmented inspector-type">${NODE_TYPES.map((t) => tpl`<button type="button" data-node-type=${t.type} title=${t.title} aria-pressed=${() => String(type() === t.type)} onClick=${() => { if (type() !== t.type) commit([{ op: 'setNodeType', args: { ids: [p().id], type: t.type } }], `Make ${t.type === 'g2' ? 'super-smooth' : t.type}`); }}>${t.label}</button>`)}</ui-segmented>` : ''}
+      ${Head(() => 'Position')}
+      <div class="field-grid">${Field(first.point.id, 'x', () => p().x)}${Field(first.point.id, 'y', () => p().y)}</div>
+      ${pinned && first.point.kind === 'node' ? () => Rows([['Type', NODE_TYPES.find(t => t.type === type())?.label ?? type()]]) : ''}
+      ${() => (shape().length ? [Head(() => (first.point.kind === 'node' ? 'Shape' : 'Handle')), Rows(shape())] : '')}
+      ${() => (others().length ? [Head(() => 'Other masters'), Rows(others())] : '')}
+      ${addressRow('Point ID', first.address)}
+    </div>`;
+  }
+
   /** @param {() => any} m the model while one component is selected */
   function Component(m) {
     const first = m();
@@ -222,9 +248,9 @@ export function mountInspector({ ui, session, root, measure }) {
       ${Head(() => 'Position')}
       <div class="field-grid">${Field(first.id, 'x', () => c().x)}${Field(first.id, 'y', () => c().y)}</div>
       ${() => Rows([['Follows', c().bind]])}
+      ${addressRow('Component ID', first.address)}
     </div>`;
   }
 
-  root.textContent = '';
-  return render(Panel, root);
+  return { One, Component };
 }

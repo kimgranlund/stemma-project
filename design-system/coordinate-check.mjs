@@ -5,7 +5,7 @@ import { openPane } from '../scripts/smoke-panes.cjs';
 async function measure(host) {
   await host.locator('[data-axis=x]').press('Tab');
   return host.locator('[data-axis=y]').evaluate(input => {
-    // Selection paints focus on the label around the input. Info uses the input itself.
+    // Both controls paint focus on the enclosing label.
     const box = input.closest('.field-in') ?? input;
     const { width, height } = box.getBoundingClientRect();
     const css = getComputedStyle(box), field = getComputedStyle(input);
@@ -30,13 +30,13 @@ async function checkWidths(guide, editor, sample, product) {
     assert.deepEqual(copy, original, 'Y field differs from the editor at ' + width);
     assert.ok(copy.focus, 'Tab from X must visibly focus Y');
     // ResizeObserver publishes the measurement after layout.
-    await sample.locator('[data-field-size]').getByText(`${copy.width} × ${copy.height} px`, { exact: true }).waitFor();
+    await sample.locator('[data-field-size]').getByText(`${Math.round(copy.width)} × ${Math.round(copy.height)} px`, { exact: true }).waitFor();
   }
 }
 
 async function readout(sample) {
   return sample.evaluate(async host => {
-    // The guide reads the replacement field on the frame after Info commits.
+    // The guide publishes draft values on the next animation frame.
     await new Promise(requestAnimationFrame);
     return ['draft', 'bold', 'light', 'steps'].map(key => host.querySelector('[data-' + key + ']').textContent.trim());
   });
@@ -58,7 +58,7 @@ async function checkEdits(editor, sample, product) {
     assert.equal((await outline()) === start, bold === 515);
   }
   for (const [text, key, result] of [
-    ['525', 'Enter', 525], ['', 'Tab', 515], ['-', 'Tab', 515], ['526.5', 'Enter', 527], ['0', 'Tab', 0],
+    ['525', 'Enter', 525], ['666', 'Escape', 515], ['', 'Tab', 515], ['-', 'Tab', 515], ['526.5', 'Enter', 527], ['0', 'Tab', 0],
   ]) {
     await Promise.all(fields.map(async field => {
       if (text !== '-') return field.fill(text);
@@ -105,6 +105,13 @@ export async function checkCoordinates(browser, base) {
       const product = editor.locator(selector);
       await checkWidths(guide, editor, sample, product);
       await checkEdits(editor, sample, product);
+      const x = product.locator('[data-axis=x]');
+      const before = await x.inputValue();
+      await x.fill(String(Number(before) + 10));
+      await x.press('Tab');
+      assert.equal(await product.locator('[data-axis=y]').evaluate(field => field === document.activeElement), true, pane + " should keep Tab order after editing X");
+      await editor.click('#undo');
+      assert.equal(await x.inputValue(), before);
     }
 
     await guide.setViewportSize({ width: 320, height: 840 });
@@ -129,5 +136,62 @@ export async function checkCoordinates(browser, base) {
     assert.deepEqual(errors, []);
   } finally {
     await Promise.all([guide.close(), editor.close()]);
+  }
+}
+
+export async function checkInspectorWidths(browser, base) {
+  const page = await browser.newPage({ viewport: { width: 1140, height: 980 } });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.setDefaultTimeout(3500);
+  try {
+    await page.goto(base + '/design-system/#coordinates');
+    const lab = page.locator('#coordinate-demo');
+    for (const width of [240, 160, 280, 360]) {
+      await lab.locator(`[data-width="${width}"]`).click();
+      const options = lab.locator('[data-coordinate=selection] .inspector-type');
+      assert.ok(await options.evaluate(group => {
+        const rect = group.getBoundingClientRect();
+        const style = getComputedStyle(group);
+        const row = style.flexDirection === 'row';
+        const height = parseFloat(style.getPropertyValue(row ? '--segment-row' : '--control-h'));
+        return [...group.children].every(button => {
+          const box = button.getBoundingClientRect();
+          return box.height === height && box.top >= rect.top && box.bottom <= rect.bottom && button.scrollWidth <= button.clientWidth;
+        });
+      }), 'Node type options must fit at ' + width);
+      const panes = await lab.locator('[data-coordinate]').all();
+      assert.equal(panes.length, 2);
+      for (const host of panes) {
+        const y = host.locator('[data-axis=y]');
+        const x = host.locator('[data-axis=x]');
+        assert.equal(Math.round((await host.locator('.coordinate-pane').boundingBox()).width), width);
+        assert.equal(await host.locator('.pane-body, .pane-foot').evaluate(e => e.scrollWidth <= e.clientWidth), true);
+        await x.press('Tab');
+        assert.ok(await y.evaluate(e => e === document.activeElement));
+        assert.equal(Math.round((await y.locator('..').boundingBox()).height), 26);
+        await y.fill('525');
+        await y.press('Enter');
+        for (const [draft, key] of [['', 'Tab'], ['666', 'Escape'], ['-', 'Tab']]) {
+          await y.fill('');
+          if (draft) await y.pressSequentially(draft);
+          await y.press(key);
+          assert.deepEqual(await readout(host), ['525', '525', '505', '1']);
+        }
+        await y.fill('0');
+        await y.press('Tab');
+        assert.deepEqual(await readout(host), ['0', '0', '505', '2']);
+        await host.locator('[data-undo]').click();
+        assert.deepEqual(await readout(host), ['525', '525', '505', '1']);
+        await host.locator('[data-undo]').click();
+        assert.deepEqual(await readout(host), ['515', '515', '505', '0']);
+      }
+    }
+    await lab.locator('[data-coordinate=info] .pane-foot').waitFor();
+    await page.setViewportSize({ width: 320, height: 800 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
   }
 }

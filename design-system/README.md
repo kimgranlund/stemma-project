@@ -4,6 +4,10 @@ Run `npm start` and open [the guide](http://localhost:5173/design-system/). The 
 
 See the [design system handoff](HANDOFF.md) for the proposed handle comparison and reproducible measurements.
 
+## Compare the editor prototypes
+
+[Current Stemma, Noise and Stemma refined](editors.html) share an in-memory sample and the editor’s inspector and rendering code. Change a coordinate in any column or switch all details to Chat. The surrounding controls and chat examples are illustrative. These are design studies in dark mode. No project is opened or saved.
+
 ## Reopen a checked build
 
 The [review record](index.html#evidence) separates two checked examples from other live samples, gaps and proposals. A development checkout is unverified. To check a named revision, use a clean checkout of that commit with the repo dependencies installed. Run from its root.
@@ -55,6 +59,8 @@ The last command prints the commit and a command to serve the result. Run that c
 Choose a treatment, set the view and format, then press Play or scrub with the arrow keys. The clock has 144 intervals over six seconds. Frame 144 closes the loop. The static Applied view opens first. Use Copy frame link to return to the same paused frame. Use the same checked revision for consistent geometry. Stock isolates the base, Glyph mask exports black on transparency in Glyph framing and turning off Captions leaves the artwork clean. PNG output is 1920 px on the long edge. Print proof isolates one plate with its settings and notes for desktop review. It has no press profile or bleed.
 
 ## Component library
+
+[Compare the two inspectors](./#coordinates) at 160, 240, 280 or 360 px. Both use the editor’s coordinate fields. Enter 525, clear Y and press Tab, then type 0 and undo. Escape cancels a draft.
 
 Choose a family or search for a visible label such as Slider, Handle or Undo. The twelve drawings distinguish the families at a glance. Use the working examples below them to inspect the editor styles. Each link opens a starting state. Local drafts, slider values and command queries stay out of the URL.
 

@@ -87,7 +87,7 @@
             <span id="ghost-key"><i class="dash"></i>Original proposal</span>
           </div>
         </div>
-        <div class="inspector">
+        <div class="review-panel">
           <div class="strip"><span class="kicker" id="surface">Chat</span><button id="reset">Reset example</button></div>
           <h2 id="proposal-title">Raise the shoulder</h2>
           <p id="readout" role="status"></p>
@@ -201,7 +201,7 @@
         <p>Pick a family and try a control on a sample font. Switch starting states or copy a link to the example.</p>
       </div>
       <div id="kit-demo"></div>
-      <div class="sources"><a href="#states">Compare states</a><a href="#spacing">Try All masters</a><a href="#kerning">Edit a pair</a><a href="#alternates">Trace alternates</a><a href="#accents">Move a component</a><a href="#shared">Trace an accent</a><a href="#tension">Tune a curve</a><a href="#continuity">Compare joins</a><a href="#drag">Drag a node</a><a href="#controls">Control inspector</a><a href="#coordinates">Coordinate tests</a><a href="kit.js">Sheet source</a><a href="kit-check.mjs">Library checks</a></div>
+      <div class="sources"><a href="editors.html">Compare three editors</a><a href="#states">Compare states</a><a href="#spacing">Try All masters</a><a href="#kerning">Edit a pair</a><a href="#alternates">Trace alternates</a><a href="#accents">Move a component</a><a href="#shared">Trace an accent</a><a href="#tension">Tune a curve</a><a href="#continuity">Compare joins</a><a href="#drag">Drag a node</a><a href="#controls">Control inspector</a><a href="#coordinates">Coordinate tests</a><a href="kit.js">Sheet source</a><a href="kit-check.mjs">Library checks</a></div>
     </section>
 
     <section id="states" aria-labelledby="states-title">
@@ -696,6 +696,12 @@ console.log((to - from).toFixed(1));</code></pre>
           <div><h3><a href="?control=ring.ended#controls">Changed glyph</a></h3>
             <p>The editor grid draws the ring. The guide supplies a finished reply. Focus can move to o while the dashed outline stays on n.</p>
             <a href="./cell.js">Reply fixture</a></div>
+        </article>
+        <article data-scope="fields">
+          <div>Live fields<small>Shared behaviour</small></div>
+          <div><h3><a href="#coordinates">Blank Y</a></h3>
+            <p>Both panels restore the previous value when Y is blank. An explicit zero moves the point to the baseline.</p>
+            <a href="./coordinate-check.mjs">Editor comparison</a></div>
         </article>
         <article data-scope="gap">
           <div>Colour<small>Known exception</small></div>

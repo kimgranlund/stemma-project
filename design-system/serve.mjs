@@ -21,6 +21,7 @@ export const runtime = [
   'tension.js', 'tension.css', 'tension-proof.js',
   'continuity.js', 'continuity.css', 'continuity-proof.js',
   'drag.js', 'drag.css', 'drag-proof.js',
+  'editors.html', 'editors.js', 'editors.css',
   'keys.js', 'keys.css', 'key-sample.html', 'key-sample.js',
   'states.js', 'states.css', 'key-routes.js', 'key-routes.css', 'state-proofs.js', 'state-matrix.js',
   'kit-inputs.js', 'kit-inputs.css', 'kit-shell.js', 'kit-shell.css', 'kit-drawing.js', 'kit-drawing.css',

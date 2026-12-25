@@ -52,7 +52,7 @@ export async function checkContinuity(page, base) {
   await ready();
   assert.deepEqual(await current(), ['G2', '359', '0.30%']);
   await checkExamples(root, ['G2', 359, 512]);
-  await enter('summary');
+  await enter('.cj-code summary');
   for (const width of [320, 900, 1280]) {
     await page.setViewportSize({ width, height: 860 });
     const layout = await root.evaluate(el => {

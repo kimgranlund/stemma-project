@@ -122,10 +122,6 @@ export function mountShared(root) {
     dispose = () => { off(); unmountInfo(); unmount(); ui.dispose(); };
     draw();
   }
-  // Info replaces both fields after each edit.
-  new MutationObserver(() => {
-    for (const field of info.querySelectorAll('[data-axis]')) field.setAttribute('aria-label', field.dataset.axis.toUpperCase() + ' position');
-  }).observe(info, { childList: true, subtree: true });
   pick.onclick = () => {
     if (session.state.glyph !== source) session.canvas.setGlyph(source);
     session.canvas.setSelection([tipId]);
@@ -134,13 +130,6 @@ export function mountShared(root) {
       if (document.activeElement === target) get('[data-axis=y]')?.focus();
     });
   };
-  info.addEventListener('keydown', event => {
-    if (event.key !== 'Enter' || !event.target.dataset.axis) return;
-    const axis = event.target.dataset.axis;
-    requestAnimationFrame(() => {
-      if (document.activeElement === document.body) get('[data-axis=' + axis + ']')?.focus({ preventScroll: true });
-    });
-  });
   get('.sh-proof').onclick = e => { if (e.target.closest('[data-sh-point]')) pick.click(); };
   undo.onclick = () => {
     session.tools.history('undo');

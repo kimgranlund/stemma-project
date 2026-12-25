@@ -17,7 +17,7 @@ async function checkFile(page, url) {
   const response = await page.request.get(url.href, { maxRedirects: 0 });
   assert.equal(response.status(), 200, response.status() + ' ' + url.href);
   const html = response.headers()['content-type']?.includes('text/html') ?? false;
-  assert.equal(html, /\/(index\.html)?$/.test(url.pathname), 'Unexpected content type at ' + url.href);
+  assert.equal(html, /\/(index\.html|design-system\/editors\.html)?$/.test(url.pathname), 'Unexpected content type at ' + url.href);
   // Local editor and asset links have no fragment. Source line links go to the pinned repository.
   assert.equal(url.hash, '', 'Unsupported fragment on ' + url.href);
 }
@@ -27,6 +27,17 @@ export async function checkLinks(page, base, sha) {
   const hrefs = await page.locator('a[href]').evaluateAll(nodes => nodes.map(n => n.href));
   // A fragment on this page must never rescue a missing document.
   await assert.rejects(checkTargets(page, base, sha, [guide + 'missing-file.html#controls']), /404 .*missing-file/);
+  const comparison = guide + 'editors.html';
+  assert.ok(hrefs.includes(comparison), 'The component library links to the editor comparison');
+  const study = await page.context().browser().newPage();
+  try {
+    await study.goto(comparison);
+    await study.waitForSelector('article.noise .inspector input');
+    assert.equal(await study.locator('article:visible').count(), 3);
+    await study.click('#views [data-view="noise"]');
+    assert.equal(await study.locator('article:visible').count(), 1);
+    assert.ok(await study.locator('article.noise').isVisible());
+  } finally { await study.close(); }
   await checkTargets(page, base, sha, new Set(hrefs));
 }
 
