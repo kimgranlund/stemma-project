@@ -2,7 +2,10 @@
 // and test/saveAfterCutSave.test.js.
 const notFound = () => Object.assign(new Error('not found'), { name: 'NotFoundError' });
 
-/** An in-memory directory handle. A removed directory is detached: every call on it throws NotFoundError. */
+/**
+ * An in-memory directory handle. A removed directory is detached: every call on it throws NotFoundError. A write takes the
+ * whole buffer behind a view, as Safari's createWritable() does (WebKit 27.2), so a test that reads the bytes back catches a caller that hands over a view.
+ */
 export function dirHandle() {
   const entries = new Map();
   const self = {
@@ -24,7 +27,7 @@ export function dirHandle() {
         h = {
           kind: 'file',
           async getFile() { self.check(); return { arrayBuffer: async () => file.bytes.slice().buffer }; },
-          async createWritable() { self.check(); let next; return { write: async (b) => { next = b; }, close: async () => { file.bytes = next; } }; },
+          async createWritable() { self.check(); let next; return { write: async (b) => { next = typeof b === 'string' ? new TextEncoder().encode(b) : new Uint8Array(b.buffer.slice(0)); }, close: async () => { file.bytes = next; } }; },
         };
         entries.set(name, h);
       }

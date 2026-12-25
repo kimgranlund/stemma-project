@@ -228,7 +228,10 @@ export function createDirectoryFS(root, { syncAccess = false } = {}) {
 
   /** Write one file through the cached folders (fs.write retries it once when a folder went stale). */
   async function writeFile(path, data) {
-    const bytes = toBytes(data);
+    const given = toBytes(data);
+    // Safari's createWritable() writes the whole buffer behind a view, not the view (WebKit 27.2, checked 25 December 2026), and
+    // the glif writer gives views on one block of 16 MB: every glyph's file then held most of the font. So only whole buffers go.
+    const bytes = given.byteLength === given.buffer.byteLength ? given : given.slice();
     const { handle } = await fileAt(path, true);
     // createWritable() first: with many writes in flight it measured about
     // twice as fast as a sync access handle per file in Chromium (#190).
