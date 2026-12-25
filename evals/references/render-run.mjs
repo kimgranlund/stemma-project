@@ -66,7 +66,7 @@ async function run(mode, dir, file) {
   const proxy = live ? null : proposals(JSON.parse(readFileSync(file)));
   const model = live ? pick.model : 'proxy';
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-  const meta = { model, effort: live ? pick.effort : null, pin, view: await modelView(root),
+  const meta = { model, effort: live ? pick.effort : null, pin, view: await modelView(root, live ? pick.model : undefined),
     revision: git('rev-parse', 'HEAD'), dirty: !!git('status', '--porcelain'), maxRounds: 2, maxSteps: 24 };
   const rows = [];
   const save = (name, value) => writeFileSync(join(dir, name + '.json'), JSON.stringify(value, null, 1) + '\n');

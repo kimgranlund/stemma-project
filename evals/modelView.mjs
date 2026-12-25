@@ -16,13 +16,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const hash = (/** @type {string | Buffer} */ text) => createHash('sha256').update(text).digest('hex').slice(0, 12);
 
 /**
- * The gateway config as a recorded run meets it: all of it but the other models the page may pick. The evals send no pick, so
- * they run on the default model, and no run can say anything of the others.
- * @param {any} config
+ * The gateway config as a run meets it: all of it but the models the page may pick that the run is not made on. The runs that
+ * grade-runs.mjs reads (evals/agent-run.mjs) send no pick, so they are on the default model and say nothing of the others.
+ * @param {any} config @param {string} [picked] the model of a run that picks one, as the render study does
  */
-export function configSeen(config) {
+export function configSeen(config, picked) {
   const models = config.choices?.models;
-  return models ? { ...config, choices: { ...config.choices, models: models.filter((/** @type {any} */ m) => m?.id === config.model) } } : config;
+  return models ? { ...config, choices: { ...config.choices, models: models.filter((/** @type {any} */ m) => m?.id === config.model || (picked && m?.id === picked)) } } : config;
 }
 
 /** The keys a run must match to count as fresh. */
@@ -30,10 +30,10 @@ export const VIEW_KEYS = ['system', 'config', 'tools', 'skills'];
 
 /**
  * The hashes of what the model sees in the tree at root.
- * @param {string} root
+ * @param {string} root @param {string} [picked] the model of a run that picks one
  * @returns {Promise<{ system: string, config: string, tools: string, skills: string }>}
  */
-export async function modelView(root) {
+export async function modelView(root, picked) {
   const read = (p) => readFileSync(join(root, p));
   const { registry } = await import(pathToFileURL(join(root, 'src/kernel/index.js')).href);
   const { createModelTools } = await import(pathToFileURL(join(root, 'src/tools/modelTools.js')).href);
@@ -42,7 +42,7 @@ export async function modelView(root) {
   const config = JSON.parse(read('gateway/config.json').toString('utf8'));
   return {
     system: hash(read(join('gateway', config.systemFile ?? 'system.md'))),
-    config: hash(JSON.stringify(configSeen(config))),
+    config: hash(JSON.stringify(configSeen(config, picked))),
     tools: hash(JSON.stringify(createModelTools(registry).definitions())),
     skills: hash(skills),
   };

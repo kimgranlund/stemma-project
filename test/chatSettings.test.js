@@ -53,7 +53,9 @@ test('a browser that saved a 5.5 model goes on with the 5.6 one of its family, a
   assert.equal(reconcile({ model: 'claude-sonnet-5-6' }, twice).model, 'claude-sonnet-5-6', 'one that is still listed stays');
   const odd = { ...status, choices: { ...status.choices, models: [{ id: 'claude-3', label: 'Three' }, ...status.choices.models] } };
   assert.equal(reconcile({}, odd).model, 'claude-opus-5-6', 'no family is no match for a model without one');
-  for (const model of [undefined, 7, 'sonnet', 'claude-']) assert.equal(reconcile({ model }, status).model, 'claude-opus-5-6');
+  const two = { ...status, choices: { ...status.choices, models: [...status.choices.models, { id: 'claude-sonnet-5-4', label: 'Sonnet 5.4' }] } };
+  assert.equal(reconcile({ model: 'claude-sonnet-5-5' }, two).model, 'claude-sonnet-5-6', 'the first listed of the family');
+  for (const model of [undefined, 7, 'sonnet', 'claude-', 'claude-sonnet-new', 'my-claude-sonnet-5-5', ['claude-sonnet-5-5']]) assert.equal(reconcile({ model }, status).model, 'claude-opus-5-6');
 });
 
 test('a saved pick the gateway no longer lists falls back to its default, and junk is ignored', () => {
