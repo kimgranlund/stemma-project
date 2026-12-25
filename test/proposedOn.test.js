@@ -219,6 +219,8 @@ test('a record whose font cannot be used is left on disk, and the line says what
     [set((on) => { on.glyphs = { g1: glyph({ layers: {} }) }; }), /the glyph q has no layers/],
     [set((on) => { on.glyphs = { g1: glyph({ layers: { 'm-light': { paths: [{ id: 'p1', nodes: null }] } } }) }; }), /a layer of q has no paths that can be read/],
     [set((on) => { on.glyphs = { g1: glyph({ intermediates: { i1: null } }) }; }), /a layer of q has no paths that can be read/],
+    [set((on) => { on.args = { ...on.args, n: on.args.o }; }), /n and o have one id|o and n have one id/],
+    [set((on) => { on.names = { n: 'elsewhere' }; }), /n has two ids/],
     [set((on) => { on.kerning = []; }), /kerning is not a list of masters with ids/],
     [set((on) => { on.kerning[0].groups = { g: 'n' }; }), /the kerning of the master m-light cannot be read/],
     [set((on) => { on.kerning[0].kerning = { n: null }; }), /the kerning of the master m-light cannot be read/],
@@ -243,6 +245,18 @@ test('a glyph of a family never saved before is found by its id after a change, 
     if (opens) ({ t } = await reopen(t, rootFS));
     assert.deepEqual([accepted(t).said, t.session.font.glyphs.en.layers['m-light'].width], [['landed', []], 640], `${opens}`);
   }
+});
+
+test('a reopened kerning proposal shows the pair as it was when it was made, and the glyphs beside it on the masters whole', async () => {
+  const rootFS = createMemoryFS(), a = setup({ rootFS });
+  for (const e of SAVED) edit(a.session, e);
+  const id = a.session.tools.edit([kern('n', 'o', -50), { op: 'addMissingAnchors', args: {}, glyph: 'n' }], { propose: true }).proposal;
+  const shows = (/** @type {any} */ p) => plain([p.kerning, Object.values(p.after.n.layers).map((l) => l.anchors)]);
+  const was = shows(a.session.state.proposals.get(id));
+  assert.ok(was[1][0].length > 0 && JSON.stringify(was[0]).includes('-10'));
+  for (const e of [kern('n', 'o', -20), kern('v', 'o', -77)]) edit(a.session, e);
+  const { t } = await reopen(a, rootFS), [p] = t.session.state.proposals.values();
+  assert.deepEqual(shows(p), was);
 });
 
 test('what a reopened proposal shows is what it showed when it was made, a base renamed since included', async () => {

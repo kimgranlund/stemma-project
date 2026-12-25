@@ -201,6 +201,21 @@ test('a proposal opened again after the folder changed does not undo that change
   useSurface('node');
 });
 
+test('a folder read again passes on that a proposal is an earlier Stemma\'s', async () => {
+  const folder = await sampleProject();
+  const { call } = await serverOn(folder);
+  await call('edit', { steps: [{ op: 'setKerningPair', args: { first: 'n', second: 'o', value: -50 } }], why: 'Kern n o' });
+  await call('project', { action: 'save' });
+  const [name] = await readdir(join(folder, 'proposals')), path = join(folder, 'proposals', name);
+  const { on, ...rec } = JSON.parse(await readFile(path, 'utf8'));
+  assert.ok(on);
+  await writeFile(path, JSON.stringify(rec));
+  await call('edit', WIDEN_O);
+  const { reloaded } = JSON.parse((await call('project', { action: 'save' })).text);
+  assert.match(reloaded.proposals[0].note, /^saved by an earlier Stemma/);
+  useSurface('node');
+});
+
 test('a save that would overwrite a file changed on disk is refused whole, and the MCP session works on (#364)', async () => {
   const folder = await sampleProject();
   const { host, call } = await serverOn(folder);

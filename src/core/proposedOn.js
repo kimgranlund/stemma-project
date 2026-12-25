@@ -68,6 +68,13 @@ export function checkProposedOn(on) {
     }
   }
   for (const k of ['args', 'names']) for (const [name, id] of Object.entries(on[k])) if (typeof id !== 'string') bad(`${name} has no id in ${k}`);
+  // One glyph has one id and one name, else a step would land on another glyph than the one it names.
+  const nameOf = new Map(), idOf = new Map();
+  for (const [name, id] of [...Object.entries(on.glyphs).map(([gid, g]) => [g.name, gid]), ...Object.entries(on.args), ...Object.entries(on.names)]) {
+    if ((nameOf.get(id) ?? name) !== name) bad(`${nameOf.get(id)} and ${name} have one id`);
+    if ((idOf.get(name) ?? id) !== id) bad(`${name} has two ids`);
+    nameOf.set(id, name); idOf.set(name, id);
+  }
   for (const k of ['kerning', 'masters']) {
     if (on[k] === undefined) continue;
     if (!Array.isArray(on[k]) || !on[k].length || on[k].some((/** @type {any} */ m) => !isObject(m) || typeof m.id !== 'string')) bad(`${k} is not a list of masters with ids`);
