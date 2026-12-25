@@ -6,7 +6,7 @@
 import { registry } from '../kernel/index.js';
 import { addressesOf, localizeArgs, localizeNested, checkStep } from '../core/compose.js';
 import { masterById, resolveTarget, splitTarget, brokenComponents, everyLayer, targetLabel, glyphNamed } from '../core/model.js';
-import { ensureGlyphIds, ulid } from '../core/ids.js';
+import { ensureGlyphIds, glyphNameOf, ulid } from '../core/ids.js';
 import { kerningChanges } from '../core/kerning.js';
 import { PROJECT_FIELDS, fieldsDiff, applyFields, fieldChanges, readField, fieldHash, isScalarLeaf, fieldLabel } from '../core/projectFields.js';
 
@@ -198,9 +198,9 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
    * The error commit throws for a partial accept that would break components. required: the names to pick as well, as the
    * proposal has them, which is how a pick is read; the message says the name a glyph has now beside it where they differ.
    * @param {any} p @param {any[]} broken @param {Set<string>} inProposal @param {Record<string, any>} changes
-   * @param {{ toPick: (name: string) => string | undefined, say: (name: string) => string, missing: (name: string) => boolean }} names for one of the font's names, the proposal's to pick as well and both for a message; missing: whether the font lost that glyph since
+   * @param {{ toPick: (name: string) => string | undefined, say: (name: string) => string, missing: (name: string) => boolean, whole: boolean }} names for one of the font's names, the proposal's to pick as well and both for a message; missing: whether the font lost that glyph since; whole: whether nothing was left out, so there is no selection to revise
    */
-  function componentRefusal(p, broken, inProposal, changes, { toPick, say, missing }) {
+  function componentRefusal(p, broken, inProposal, changes, { toPick, say, missing, whole }) {
     const needed = [...new Set(broken.flatMap((b) => [b.base, b.host]))]
       .filter((n) => inProposal.has(n) && !Object.hasOwn(changes, n) && toPick(n) !== undefined);
     const required = [...new Set(needed.map(toPick))];
@@ -211,10 +211,19 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
       byPlacement.get(k).masters.push(targetLabel(s.font, b.target));
     }
     const list = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
+    // A component the font has already can be taken out of the way first, and one that the proposal places cannot. The edit can rename the glyph
+    // that places it and its base, so for a whole accept both are said as the font has them.
+    const inFont = (/** @type {any} */ b) => {
+      const id = changes[b.host]?.id, host = id == null || glyphNamed(s.font, b.host)?.id === id ? b.host : glyphNameOf(s.font, id) ?? b.host;
+      const placed = everyLayer(glyphNamed(s.font, host) ?? { layers: {} }).flatMap(([, l]) => l.components ?? []).find((/** @type {any} */ c) => c.id === b.placement);
+      // A record can put the component on another glyph: then its base of today is not the one that goes.
+      const goes = () => !Object.values({ ...s.font.glyphs, ...changes }).some((g) => g?.id === glyphNamed(s.font, placed.base)?.id);
+      return whole && placed && Object.hasOwn(changes, placed.base) && (placed.base === b.base || goes()) ? { host, base: placed.base } : null;
+    };
     const lines = [...byPlacement.values()].map((b) => (b.reason === 'cycle'
       ? `${say(b.host)} would place ${say(b.base)} (${b.placement}) in a loop in ${list(b.masters)}.`
-      : `${say(b.host)} uses ${say(b.base)} (${b.placement}) in ${list(b.masters)}, which ${missing(b.base) ? 'is not in the font any more' : `this selection ${Object.hasOwn(changes, b.base) ? 'renames or deletes' : 'leaves out'}`}.`));
-    const fix = required.length ? ` Include ${list(needed.map(say))} to keep the new component, or revise your selection.` : ' Revise your selection.';
+      : `${say(inFont(b)?.host ?? b.host)} uses ${say(inFont(b)?.base ?? b.base)} (${b.placement}) in ${list(b.masters)}, which ${missing(b.base) ? 'is not in the font any more' : `${whole ? 'the proposal' : 'this selection'} ${whole || Object.hasOwn(changes, b.base) ? 'renames or deletes' : 'leaves out'}`}.`));
+    const fix = required.length ? ` Include ${list(needed.map(say))} to keep the new component, or revise your selection.` : !whole ? ' Revise your selection.' : broken.every(inFont) ? ` Decompose or change ${list([...new Set(broken.map((b) => say(inFont(b)?.host ?? b.host)))])} first, or reject the proposal.` : ' Reject the proposal, and make the edit again without that component.';
     const err = new Error(`${p.id} was not accepted. ${lines.join(' ')}${fix} ${p.id} is still open.`);
     Object.assign(err, { code: 'component-broken', proposal: p.id, broken: [...byPlacement.values()], required });
     return err;

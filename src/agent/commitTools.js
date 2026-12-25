@@ -644,7 +644,7 @@ export function commitTools(shared) {
       // An accept that takes none of the glyphs shown would land the kerning alone, or close the proposal with nothing landed (Kim, 22 December 2026).
       const shown = Object.keys(p.after), out = shown.filter((n) => !wanted(n));
       if (shown.length && out.length === shown.length) {
-        const left = shown.filter((n) => !gone.has(n)), kerns = p.masters && kerningDiffers(p.masters.before, p.masters.after);
+        const there = shown.filter((n) => !gone.has(n)), free = there.filter((n) => p.before[n] || !glyphNamed(s.font, n)), left = free.length ? free : there, kerns = p.masters && kerningDiffers(p.masters.before, p.masters.after);
         throw refuse(`${kerns ? 'also changes kerning, and' : 'was not accepted, because'} this selection leaves out every glyph it shows: ${left.length ? `pick at least one (${someNames(left.map((n) => both(n, follow(n))))}), accept the whole proposal, or reject it` : 'they are gone from the font, so accept the whole proposal or reject it'}.`);
       }
       // A mistyped name beside a right one would lose the edit it was meant for, or land one meant to be left out (#731).
@@ -866,8 +866,8 @@ export function commitTools(shared) {
       // A proposal that waited has its maker in by (author, once reopened from a file); a direct edit is its caller's.
       const entry = { label: p.why, ...(p.by ? shared.stepAuthor(p.author ?? p.by, { acceptedBy: who, turn }) : shared.stepAuthor(who, { turn })), ...(p.proposedIn != null ? { proposedIn: p.proposedIn } : {}), glyphs: {} };
       const changes = {};
-      // The names glyphs leave, by id: a glyph that lands under a new name left one of them.
-      const leaving = new Map(Object.keys(after).filter((n) => !after[n] && glyphNamed(s.font, n)?.id).map((n) => [s.font.glyphs[n].id, n]));
+      // The names glyphs leave, by id: one that lands under a new name had one of them.
+      const had = new Map(Object.keys(after).filter((n) => glyphNamed(s.font, n)?.id && after[n]?.id !== s.font.glyphs[n].id).map((n) => [s.font.glyphs[n].id, n]));
       /** @type {Record<string, any>} */
       const unrounded = {};
       for (const name of names) {
@@ -875,7 +875,8 @@ export function commitTools(shared) {
         let next = Object.hasOwn(after, name) ? after[name] : now;
         if (next === now) continue;
         unrounded[name] = next;
-        if (next) next = asLands(now ?? glyphNamed(s.font, leaving.get(next.id)), next); // a renamed glyph is rounded against itself before the rename
+        // A renamed glyph is rounded against itself before the rename, also where two change names with each other.
+        if (next) next = asLands(now?.id === next.id ? now : glyphNamed(s.font, had.get(next.id)) ?? now, next);
         entry.glyphs[name] = { before: now, after: next };
         changes[name] = next;
       }
@@ -884,7 +885,7 @@ export function commitTools(shared) {
       // Accepting part of a proposal must not leave a component pointing at a glyph
       // the person left out: refuse before anything changes, and keep the proposal open.
       const broken = [...newlyBrokenComponents(changes), ...otherBases(s.font, after, changes)];
-      if (broken.length) throw componentRefusal(p, broken, new Set(Object.keys(after)), changes, { toPick, say, missing });
+      if (broken.length) throw componentRefusal(p, broken, new Set(Object.keys(after)), changes, { toPick, say, missing, whole: !glyphs && !exceptGlyphs });
       // Nor may it leave a rule, a link or a corner component pointing at a glyph it leaves out or deletes, where the whole would not.
       const cut = cutLinks(p, out, after, changes, missing);
       if (cut.length) {

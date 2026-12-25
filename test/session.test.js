@@ -1481,6 +1481,74 @@ test('an accept never takes back what the designer did to a glyph since: it says
   assert.deepEqual(orUndoes(again.s, again.p, () => again.s.tools.commit(again.p)), { undoes: 'x was deleted' });
 });
 
+test('what is left of names in an accept: a swap rounds nothing, and a refusal names what can be done (#731)', () => {
+  const { width, rename, make, place, restore } = heldSteps, accept = (/** @type {any} */ s, /** @type {any[]} */ steps, /** @type {any} */ part = {}, /** @type {any[]} */ since = []) => {
+    const p = s.tools.edit(steps, { propose: true }).proposal;
+    for (const e of since) s.tools.edit([e]);
+    return s.tools.commit(p, part);
+  };
+  // Each glyph is rounded beside itself, not beside the one that had the name.
+  const s = fresh(), f = structuredClone(s.font), w = (/** @type {string} */ n) => s.font.glyphs[n].layers['m-light'].width;
+  f.glyphs.o.layers['m-light'].width = 600.4; f.glyphs.v.layers['m-light'].width = 500.6;
+  s.state.font = f;
+  s.tools.edit([rename('o', 't'), rename('v', 'o'), rename('t', 'v')]);
+  assert.deepEqual([w('v'), w('o')], [600.4, 500.6]);
+  s.tools.edit([rename('o', 't'), rename('v', 'o'), rename('t', 'v'), width('v', 510.4)]);
+  assert.deepEqual([w('o'), w('v')], [600.4, 510]);
+  // Two with one id are each rounded beside the one of their name.
+  const twins = fresh(), of = structuredClone(twins.font);
+  of.glyphs.n.layers['m-light'].width = 560.4;
+  of.glyphs.q = { ...structuredClone(of.glyphs.n), name: 'q', unicodes: [] };
+  of.glyphs.q.layers['m-light'].width = 700.4;
+  twins.state.font = of;
+  twins.tools.edit(['n', 'q'].map((glyph) => ({ op: 'addAnchor', glyph, args: { name: 'top', x: 280, y: 500 } })));
+  assert.deepEqual(['n', 'q'].map((n) => twins.font.glyphs[n].layers['m-light'].width), [560.4, 700.4]);
+  // Also where one of them is renamed, whichever comes first.
+  for (const [from, other] of [['n', 'q'], ['q', 'n']]) {
+    const t = fresh();
+    t.state.font = structuredClone(of);
+    t.tools.edit([rename(from, 'r'), { op: 'addAnchor', glyph: other, args: { name: 'top', x: 280, y: 500 } }]);
+    assert.deepEqual(['r', other].map((n) => t.font.glyphs[n].layers['m-light'].width), from === 'n' ? [560.4, 700.4] : [700.4, 560.4]);
+  }
+  // A whole accept has no selection to revise.
+  const c = fresh();
+  for (const e of [make('c'), place('c', 'o')]) c.tools.edit([e]);
+  assert.throws(() => accept(c, [restore({ o: null })]), /c uses o \(c1\) in Light and Bold, which the proposal renames or deletes\. Decompose or change c first, or reject the proposal\. \$p\d+ is still open\.$/);
+  // The names are those the font has, also where the edit changes them; and doing as it says lets the edit land.
+  for (const [steps, uses] of /** @type {[any[], string][]} */ ([[[rename('c', 'd'), restore({ o: null })], 'c uses o'], [[rename('c', 't'), rename('v', 'c'), rename('t', 'v'), restore({ o: null })], 'c uses o'], [[rename('o', 'q'), restore({ q: null })], 'c uses o']])) {
+    const h = fresh();
+    for (const e of [make('c'), place('c', 'o')]) h.tools.edit([e]);
+    assert.throws(() => accept(h, steps), (/** @type {any} */ e) => e.message.includes(`${uses} (c1) in Light and Bold, which the proposal renames or deletes. Decompose or change c first, or reject the proposal.`), JSON.stringify(steps));
+    h.tools.edit([{ op: 'decomposeComponents', glyph: 'c', args: {} }]);
+    assert.ok(accept(h, steps).undoLabel);
+  }
+  // Two with one id that both place it are each named, and a record that puts the component on another glyph names that one.
+  const pair = fresh();
+  for (const e of [make('c'), place('c', 'o')]) pair.tools.edit([e]);
+  const both = structuredClone(pair.font), other = structuredClone(both.glyphs.c);
+  both.glyphs.d = { ...structuredClone(both.glyphs.c), name: 'd', unicodes: [] };
+  pair.state.font = both;
+  assert.throws(() => accept(pair, [width('c', 700), restore({ o: null })]), /c uses o \(c1\).*d uses o \(c1\).*Decompose or change c and d first/);
+  delete both.glyphs.d;
+  for (const l of Object.values(other.layers)) l.components[0].base = 'v';
+  pair.state.font = structuredClone(both);
+  assert.throws(() => accept(pair, [restore({ c: other, v: null }), width('o', 640)]), /c uses v \(c1\).*Reject the proposal, and make the edit again/);
+  // A part speaks of the selection, by the names it is picked by.
+  const part = fresh();
+  for (const e of [make('c'), place('c', 'o')]) part.tools.edit([e]);
+  assert.throws(() => accept(part, [rename('c', 'd'), restore({ o: null }), width('n', 640)], { exceptGlyphs: ['n'] }), /d uses o \(c1\) in Light and Bold, which this selection renames or deletes\. Revise your selection\./);
+  // One that the edit places beside one the font has.
+  assert.throws(() => accept(c, [place('n', 'o'), restore({ o: null })]), /Reject the proposal, and make the edit again without that component\./);
+  assert.throws(() => accept(fresh(), [place('n', 'o'), restore({ o: null })]), /which the proposal renames or deletes\. Reject the proposal, and make the edit again without that component\./);
+  // A name that another glyph has by now is not offered, unless it is all there is.
+  assert.throws(() => accept(fresh(), [make('x'), width('n', 640)], { glyphs: [] }, [make('x')]), /pick at least one \(n\)/);
+  assert.throws(() => accept(fresh(), [make('x')], { glyphs: [] }, [make('x')]), /pick at least one \(x\)/);
+  // A record beside the glyph that has its id is a new glyph, and the edit says so.
+  const z = fresh(), said = z.tools.edit([restore({ z: structuredClone(z.font.glyphs.o) })]).warnings;
+  assert.deepEqual(said, ['newId: z is a new glyph with an id of its own: another glyph has the id in the record']);
+  assert.deepEqual(z.tools.edit([restore({ z: structuredClone(z.font.glyphs.z) })]).warnings, []);
+});
+
 test('a later change to a point off the grid, or to an anchor beside a moved stem, is judged as it lands (#987)', () => {
   const { width } = heldSteps;
   const handle = (/** @type {number} */ x, y = 440) => ({ op: 'moveHandle', glyph: 'n', args: { id: 'h5', x, y } }), anchor = (/** @type {number} */ x) => ({ op: 'setAnchor', glyph: 'n', args: { id: 'a9', x, y: 500 } });
