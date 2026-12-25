@@ -29,6 +29,7 @@ import { vocab } from '../vocab/index.js';
 import { treatments } from './registry.generated.js';
 
 export { treatments };
+export { pairingProblem } from './pairing.js';
 
 /** Treatments that draw from another glyph, named by their source param (corner and head components). */
 export const SOURCED = new Set(Object.entries(treatments).filter(([, t]) => /** @type {any} */ (t).params?.properties?.source).map(([k]) => k));

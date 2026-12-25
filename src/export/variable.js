@@ -22,6 +22,7 @@ import { parseXML, firstElement } from '../formats/xml.js';
 import { fromElement, num } from '../formats/plist.js';
 import { featureVariations, variationLookups } from './featureVars.js';
 import { componentLoop, flatPaths, directionFlips, reversed, segmentList, compositeOK, asF2Dot14 } from './outlines.js';
+import { pairingProblem } from '../treatments/index.js';
 import { perMasterReason, layersUnplaced } from '../core/interpolate.js';
 import { pairingMismatch } from '../core/checks.js';
 import { designspaceProblems } from '../core/designspace.js';
@@ -176,19 +177,15 @@ function compatibleGlyph(name, layers, flats, exported, maxErr, labels) {
   const paths = layers.map((l, k) => flatPaths(l, flats[k]).closed);
   const perMaster = paths.length > 1 ? perMasterReason(paths.flat()) : null;
   if (perMaster) return { problem: perMaster };
+  const unpaired = pairingProblem(paths);
+  if (unpaired) return { problem: unpaired };
   const n = paths[0].length;
-  if (paths.some((p) => p.length !== n)) return { problem: `${paths.map((p) => p.length).join(' / ')} closed paths in the masters` };
   // Deltas pair points by index, so a path run backwards in one master folds between them: refused (#524). One that
   // starts elsewhere may only lose area there, which is a hint, not a refusal, as at an instance (test/collapse.test.js).
   /** @type {string[]} */
   const hints = [];
   for (let i = 0; i < n; i++) {
-    const ref = paths[0][i].points;
-    const found = paths.map((ps) => {
-      const pts = ps[i].points;
-      // Where the points differ in kind or number, the segments below say how.
-      return pts.length === ref.length && pts.every((p, j) => p.kind === ref[j].kind) ? pairingMismatch(paths[0][i], ps[i]) : null;
-    });
+    const found = paths.map((ps) => pairingMismatch(paths[0][i], ps[i])); // the same segments, so the same points in kind and number
     if (found.includes('reversed')) {
       const { odd, other, tie } = oddMasters(found.map((m) => m === 'reversed'), labels);
       return { problem: `${pathName(paths[0][i].id, layers[0])} runs the other way in ${odd} than in ${other}; reverse it ${tie ? 'in one of them' : 'there'}` };
@@ -200,10 +197,6 @@ function compatibleGlyph(name, layers, flats, exported, maxErr, labels) {
   }
   const flips = directionFlips(paths[0]);
   const segs = paths.map((ps) => ps.map((p, i) => segmentList(flips[i] ? reversed(p) : p)));
-  for (let i = 0; i < n; i++) {
-    const types = segs[0][i].map((s) => s.type).join();
-    if (segs.some((m) => m[i].map((s) => s.type).join() !== types)) return { problem: `path ${i + 1} has a line in one master where another has a curve, or more segments` };
-  }
   // Per contour: quadratics for each cubic, with the same piece count in every master.
   const contours = layers.map(() => []);
   for (let i = 0; i < n; i++) {
