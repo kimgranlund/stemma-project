@@ -13,7 +13,7 @@ import { createImageDraft, createImageShelf } from './agent/images.js';
 import { mountChatImages } from './ui/chatImages.js';
 import { createWorkerPool } from './workers/pool.js';
 import { movedPoints } from './canvas/render.js';
-import { createStageHalf, drawHalf, fitHalf, followOrigin, refitHalf, stillFitted } from './canvas/stageHalf.js';
+import { createStageHalf, drawHalf, fitHalf, followOrigin, refitHalf, stillFitted, keptViewHolds } from './canvas/stageHalf.js';
 import { sceneEntryAt } from './canvas/sceneContext.js';
 import { mountTensionControl } from './canvas/tensionControl.js';
 import { mountBoundsControl } from './canvas/boundsControl.js';
@@ -338,7 +338,7 @@ function keptView() {
  */
 function restoreView(/** @type {import('./ui/panels/index.js').KeptView} */ v) {
   const half = halves[v.half];
-  if (v.fitted || !v.scene || half.scene() !== v.scene || !!session.state.split !== v.split) { fit(); return; }
+  if (!keptViewHolds(v, half.scene(), !!session.state.split)) { fit(); return; }
   half.view.set(v);
   keepView = half;
   requestAnimationFrame(() => { keepView = null; }); // the effect reads it before the next frame; with the same glyph in view it never runs

@@ -11,7 +11,7 @@ import { runCommand } from '../src/agent/cli.js';
 import { registry } from '../src/kernel/index.js';
 import { createView, inHand } from '../src/canvas/view.js';
 import { createStage } from '../src/canvas/render.js';
-import { drawHalf, fitHalf, followOrigin, holdPresses, pressPlace, refitHalf, stillFitted } from '../src/canvas/stageHalf.js';
+import { drawHalf, fitHalf, followOrigin, holdPresses, keptViewHolds, pressPlace, refitHalf, stillFitted } from '../src/canvas/stageHalf.js';
 import { sceneContext, sceneEntryAt, sceneFitBox } from '../src/canvas/sceneContext.js';
 import { createSelectTool } from '../src/canvas/selectTool.js';
 import { createPenTool } from '../src/canvas/penTool.js';
@@ -215,6 +215,15 @@ test('a press whose release was never heard ends with proof that the pointer is 
   assert.deepEqual(state(), [false, 2], 'the end of the new press ends the hold');
   send(page, 'pointerdown', 23, { pointerType: 'touch' });
   assert.equal(presses.held, false, 'with nothing held, a press elsewhere holds nothing');
+});
+
+test('a kept view is put back only where it was taken, and never where there was no scene (#754)', () => {
+  const kept = { fitted: false, scene: 'letter', split: false };
+  assert.equal(keptViewHolds(kept, 'letter', false), true);
+  for (const [what, view, scene, split] of /** @type {[string, any, string | null, boolean][]} */ ([
+    ['fitted', { ...kept, fitted: true }, 'letter', false], ['another scene', kept, 'word', false], ['a scene that is gone', kept, null, false],
+    ['no scene, then or now', { ...kept, scene: null }, null, false], ['Split has opened', kept, 'letter', true], ['Split has closed', { ...kept, split: true }, 'letter', false],
+  ])) assert.equal(keptViewHolds(view, scene, split), false, what);
 });
 
 test('the tools hear the end of the last press once: from the browser where the stage does, else from the stage (#754)', () => {

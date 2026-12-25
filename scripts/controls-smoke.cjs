@@ -270,7 +270,7 @@ async function copyDialog(page) {
   for (const small of [{ width: 320, height: 640 }, { width: 1280, height: 240 }]) {
     await page.setViewportSize(small);
     await open();
-    const fits = await page.evaluate(() => { const d = document.querySelector('[data-act="copy-dialog"]'), f = d.querySelector('input').getBoundingClientRect(), r = d.getBoundingClientRect(); return f.left >= r.left && f.right <= r.right && r.right <= innerWidth; });
+    const fits = await page.evaluate(() => { const d = document.querySelector('[data-act="copy-dialog"]'), f = d.querySelector('input').getBoundingClientRect(), r = d.getBoundingClientRect(), all = d.querySelector('.report-fields'); return all.scrollWidth <= all.clientWidth && f.left >= r.left && f.right <= r.right && r.right <= innerWidth; });
     now = await at();
     check(now.on === 'family' && fits, `at ${small.width} by ${small.height} the field has focus and is in the dialog (${JSON.stringify({ ...now, fits })})`);
     await page.keyboard.press('Escape');

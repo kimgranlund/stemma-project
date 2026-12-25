@@ -309,6 +309,8 @@ test('letting go of the slider hands the focus back to the canvas, whether it wr
     r.s.tools.history('undo'); r.control.update();
     r.fire('pointerdown'); r.to(0.8); r.to(start); r.fire('pointerup');
     assert.deepEqual([r.s.state.undoStack.length, r.input.blurred], [0, 2], 'let go where it began');
+    r.fire('pointerdown'); r.fire('pointerup');
+    assert.equal(r.input.blurred, 2, 'a press that moved nothing leaves the focus where the press put it');
   } finally { r.dispose(); }
 });
 
