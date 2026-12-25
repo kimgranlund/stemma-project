@@ -260,7 +260,8 @@ export function glifOfOutline(name, unicodes, width, contours) {
 
 /**
  * The master whose glif carries a glyph's fields: the default master's, or, for a glyph the default
- * master lacks, the first master in font order that has it (the UFO reader takes them from the same one).
+ * master lacks, the first master in font order that has it. The UFO reader takes them from the glif that holds the id, which is
+ * this one unless another program changed the default or the order since.
  * @param {{ layers: Record<string, unknown> }} glyph @param {string} defaultId @param {string[]} masterIds
  */
 export function glyphSourceMaster(glyph, defaultId, masterIds) {

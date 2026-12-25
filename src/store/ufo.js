@@ -557,14 +557,17 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
   const def = perMaster.find((p) => p.master.id === font.defaultMaster);
   const names = [...new Set([...def.order, ...perMaster.flatMap((p) => [...p.order, ...p.glyphs.keys()])])].filter((n) => perMaster.some((p) => p.glyphs.has(n)));
   for (const name of names) {
-    const fromDefault = def.glyphs.get(name);
-    const first = fromDefault ?? perMaster.map((p) => p.glyphs.get(name)).find(Boolean);
-    const glyph = { name, unicodes: first.unicodes, ...first.glyphFields, layers: {} };
+    const drawn = perMaster.map((p) => p.glyphs.get(name)).filter(Boolean), first = def.glyphs.get(name) ?? drawn[0];
+    // The file that was its source at the last save holds the glyph's fields, also where another program has listed the masters in
+    // another order since, or made another the default (#1033). What the source of now says for itself comes first.
+    const holder = first.glyphFields.id ? first : drawn.find((g) => g.glyphFields.id) ?? first;
+    const glyph = { name, unicodes: first.unicodes, ...holder.glyphFields, ...first.glyphFields, layers: {} };
+    const given = (/** @type {any} */ g) => g === first || (g === holder && first.glyphFields.note == null && first.glyphFields.label == null);
     if (!glyph.category || !glyph.case) Object.assign(glyph, guessCategory(glyph.unicodes), pick(glyph, ['category', 'case']));
     for (const p of perMaster) {
       const g = p.glyphs.get(name);
       // The glif the glyph's fields came from gives up its copies of them; every other layer keeps its own.
-      if (g) glyph.layers[p.master.id] = ownLayer(g, p.master.id, g === first);
+      if (g) glyph.layers[p.master.id] = ownLayer(g, p.master.id, given(g));
       const smart = p.smart.get(name);
       if (smart?.length) (glyph.smartLayers ??= {})[p.master.id] = smart.map((l, k) => ({ ...l, smartId: l.smartId ?? `s${k + 1}`, masterId: p.master.id }));
     }

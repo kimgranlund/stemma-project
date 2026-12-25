@@ -79,6 +79,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `geometry.test.js` | Tests `src/core/geometry.js`. |
 | `glifBytes.test.js` | The byte .glif writer (src/store/glif.js, writeGlifBytes): the bytes are writeGlif's text as UTF-8, for every fixture glif and the sample font, and at each edge of its fast paths: … |
 | `glyphCells.test.js` | The glyph cells' window and SVG cache (src/ui/glyphCells.js; docs/design/ui-components.md, "Glyph cells"). |
+| `glyphFieldsHeld.test.js` | A glyph's own fields are read from the file that holds its id, whatever order or default master another program gave the sources (#1033). |
 | `glyphFiles.test.js` | A glyph file its folder's contents.plist does not list is not Stemma's (src/store/glyphFiles.js, #872): a save keeps it byte for byte, a new glyph does not write over it, and an … |
 | `glyphProperties.test.js` | A glyph's colour label, tags and note (src/core/glyphProperties.js): the op, the .glif and UFO round trips, and the .glyphs import and export. |
 | `glyphThumbs.test.js` | Glyphs drawn small in the chat (src/agent/glyphThumbs.js) and the trace's summary line (src/agent/chatPanel.js): which glyphs a step changed and where, which nodes moved, and the … |
