@@ -57,8 +57,9 @@ function normalizeSwaps(list, target) {
  * (its placements are already drawn out and cannot be redrawn), or when the
  * swap makes a component cycle.
  * blended: glyphs with no drawing of their own here, whose live placements need not follow (followSwaps in variable.js).
+ * notes: told of the live placements of or after a glyph of a swap that could not follow before it either, and so stay where they were.
  */
-export function swapLayers(font, layers, swaps, { skip = new Set(), styleName = '', blended = new Set() } = {}) {
+export function swapLayers(font, layers, swaps, { skip = new Set(), styleName = '', blended = new Set(), notes = null } = {}) {
   if (!swaps?.length) return layers;
   const out = { ...layers };
   const bad = (why) => { throw new Error(`${styleName}: the swap ${why}`); };
@@ -105,6 +106,13 @@ export function swapLayers(font, layers, swaps, { skip = new Set(), styleName = 
     const list = fresh.slice(0, 5).map((q) => `${q.glyph}: ${q.reason}`).join('; ');
     bad(`leaves ${fresh.length} live placement${fresh.length === 1 ? '' : 's'} unable to follow the new drawing: ${list}`);
   }
+  // Only a placement of a glyph that a swap changed, or after one, could have moved.
+  const swapped = (/** @type {string} */ n, /** @type {Set<string>} */ seen) => participants.has(n) || (!seen.has(n) && Boolean(seen.add(n)) && (out[n]?.components ?? []).some((/** @type {any} */ c) => swapped(c.base, seen)));
+  const kept = r.problems.filter((q) => {
+    const all = out[q.glyph].components;
+    return !blended.has(q.glyph) && all.slice(0, all.findIndex((/** @type {any} */ c) => c.id === q.id) + 1).some((/** @type {any} */ c) => swapped(c.base, new Set()));
+  });
+  if (kept.length) notes?.add(`${styleName}: ${kept.length} live placement${kept.length === 1 ? ' stays' : 's stay'} where the drawing before the swap had ${kept.length === 1 ? 'it' : 'them'}: ${kept.slice(0, 5).map((q) => `${q.glyph} (${q.reason})`).join(', ')}${kept.length > 5 ? ' ...' : ''}.`);
   return out;
 }
 

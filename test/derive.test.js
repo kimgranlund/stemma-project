@@ -312,6 +312,7 @@ test('derive: a binding that could not follow before the swap does not block the
   font.settings = { font: { derivedStyles: { [masters[0]]: { angle: 9, swaps: [['H', 'O']] } } }, agent: {} };
   const r = await compileFonts(font, { format: 'ttf', tree, srcDir: 'src', only: 'Italic' });
   assert.deepEqual(r.failed, []);
+  assert.ok(r.notes.some((n) => /^Italic: 1 live placement stays where the drawing before the swap had it: Hq \(q has no _top anchor\)/.test(n)), r.notes.join('\n'));
   // A negative control: O loses its top, so the bound q can no longer follow H's drawing after the swap.
   for (const m of masters) { font.glyphs.q.layers[m].anchors = [{ id: 'a3', name: '_top', x: 0, y: 0 }]; delete font.glyphs.O.layers[m].anchors; }
   const bad = await compileFonts(font, { format: 'ttf', tree, srcDir: 'src', masters: true });

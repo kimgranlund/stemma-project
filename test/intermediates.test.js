@@ -1527,6 +1527,85 @@ test('the variable italic follows the layers of what a swapped drawing was made 
     assert.ok(Math.abs(first[5][0] - (20 + 220 + 500 * lean)) <= 1.5, `the dot sits on the anchor of o: ${first}`);
     for (const wght of [400, 500, 600, 700]) assert.deepEqual(shaper(marked, { wght }).points('marked'), first, `marked at ${wght}, no anchors in ${lacks}, ${brace}`);
   }
+  // So does the drawing of a composite that takes part in a swap itself, under the name that has it then.
+  for (const lacks of [[], ['n', 'o'], ['o'], ['n'], ['dot'], ['n', 'o', 'dot']]) for (const brace of [false, true]) {
+    const font = structuredClone(live);
+    font.settings.font.derivedStyles.Light.swaps = [['marked', 'bar']];
+    font.glyphs.bar = { name: 'bar', unicodes: [0x7c], layers: structuredClone(font.glyphs.dot.layers) };
+    for (const name of lacks) font.glyphs[name].layers.Mid.anchors = [];
+    // The mark sits elsewhere in Bold, so that its place in the middle is neither end's.
+    for (const name of ['n', 'o']) font.glyphs[name].layers.Bold.anchors[0].x += 80;
+    font.glyphs.marked.layers.Bold.components[1].transform[4] += 80;
+    if (brace) {
+      font.masters.splice(1, 1);
+      font.designspace.intermediates = [{ id: 'i1', name: '{500}', master: 'Light', location: { wght: 500 } }];
+      for (const g of /** @type {any[]} */ (Object.values(font.glyphs))) if (g.layers.Mid) { g.intermediates = { i1: { ...g.layers.Mid, masterId: 'Light' } }; delete g.layers.Mid; }
+    }
+    const bytes = /** @type {any} */ (await compileVariable(font, { italic: true })).font.bytes;
+    for (const wght of [300, 400, 500, 600, 700]) {
+      const x = shaper(bytes, { wght }).points('bar')[5][0], want = 20 + 70 + 80 * (wght - 300) / 400 + 500 * lean;
+      assert.ok(Math.abs(x - want) <= 1.5, `the mark of bar is at ${x}, not ${want}, at ${wght}, no anchors in ${lacks}, ${brace}`);
+    }
+    // Where the glyph with the anchor changes places too, it is drawn in, and the export says that the mark has nothing to follow.
+    font.settings.font.derivedStyles.Light.swaps.push(['n', 'o']);
+    await assert.rejects(compileVariable(font, { italic: true }), /the swap leaves 1 live placement unable to follow the new drawing: bar/);
+  }
+  // Drawn in a master where the anchor is missing, a mark has nothing to follow, and the export says that it stays.
+  const stays = structuredClone(live), kept = /Mid Italic.*: 1 live placement stays where the drawing before the swap had it: marked \(nothing placed before dot has a top anchor\)\./;
+  stays.glyphs.marked.layers.Mid = { ...structuredClone(stays.glyphs.marked.layers.Light), masterId: 'Mid' };
+  const said = async (/** @type {any} */ font) => [.../** @type {any} */ (await compileVariable(font, { italic: true })).notes].join('\n');
+  assert.doesNotMatch(await said(stays), /live placement/);
+  for (const name of ['n', 'o']) stays.glyphs[name].layers.Mid.anchors = [];
+  assert.match(await said(stays), kept);
+  delete stays.glyphs.marked.layers.Mid;
+  assert.doesNotMatch(await said(stays), /live placement/);
+  // Nothing is said of one that sits on a glyph the swap leaves alone.
+  const apart = structuredClone(live);
+  apart.glyphs.marked.layers.Mid = { ...structuredClone(apart.glyphs.marked.layers.Light), masterId: 'Mid' };
+  for (const name of ['n', 'o']) apart.glyphs[name].layers.Mid.anchors = [];
+  apart.glyphs.bar = { name: 'bar', unicodes: [0x7c], layers: structuredClone(apart.glyphs.o.layers) };
+  apart.settings.font.derivedStyles.Light.swaps = [['o', 'bar']];
+  assert.doesNotMatch(await said(apart), /live placement/);
+  // Nor of a mark before the glyph that the swap changes; but where the mark itself changes, it is.
+  for (const l of Object.values(apart.glyphs.marked.layers)) l.components.push({ id: 'c3', base: 'o', transform: [1, 0, 0, 1, 500, 0] });
+  assert.doesNotMatch(await said(apart), /live placement/);
+  for (const l of Object.values(apart.glyphs.marked.layers)) l.components.pop();
+  const marks = structuredClone(apart);
+  marks.glyphs.bar.layers = structuredClone(marks.glyphs.dot.layers);
+  marks.settings.font.derivedStyles.Light.swaps = [['dot', 'bar']];
+  assert.match(await said(marks), /Mid Italic.*1 live placement stays .*: marked/);
+  // Through a glyph that places one, it is.
+  apart.glyphs.via = { name: 'via', unicodes: [0x76], layers: Object.fromEntries(['Light', 'Mid', 'Bold'].map((m) => [m, { ...makeLayer('via', m, 400, []), components: [{ id: 'c1', base: 'o', transform: [1, 0, 0, 1, 0, 0] }] }])) };
+  for (const l of Object.values(apart.glyphs.marked.layers)) l.components[0].base = 'via';
+  assert.match(await said(apart), /Mid Italic.*1 live placement stays .*: marked/);
+  // A glyph with no drawing where an axis ends goes back to the default master's past its last one, and the export names it.
+  const short = structuredClone(live), ends = /1 glyph has no drawing at the end of an axis, and past the last one it has goes back to the default master's, as fontmake builds it: marked\. Draw it there too\./;
+  const notesOf = async (/** @type {any} */ font) => [.../** @type {any} */ (await compileVariable(font)).notes].join('\n');
+  short.glyphs.marked.layers.Mid = { ...structuredClone(short.glyphs.marked.layers.Light), masterId: 'Mid' };
+  assert.doesNotMatch(await notesOf(short), /end of an axis/);
+  // In the italic it is named by the drawing that is missing, whatever name a swap gives it, and also where its components are drawn there.
+  const other = structuredClone(short);
+  delete other.glyphs.o.layers.Bold;
+  assert.match(await said(other), /1 glyph has no drawing at the end of an axis, .*: o\. Draw it/);
+  other.glyphs.o.layers.Bold = structuredClone(short.glyphs.o.layers.Bold);
+  delete other.glyphs.marked.layers.Bold;
+  assert.match(await said(other), ends);
+  // The .notdef that the export adds is not the designer's to draw.
+  const far = italicFont({ own: false });
+  far.masters[1].location = { wght: 600 };
+  far.designspace.intermediates[0].location = { wght: 700 };
+  assert.match(await notesOf(far), /4 glyphs have no drawing at the end of an axis.*: o, nn, ring, mix\./);
+  const last = short.glyphs.marked.layers.Bold;
+  delete short.glyphs.marked.layers.Bold;
+  assert.match(await notesOf(short), ends);
+  assert.doesNotMatch(await notesOf({ ...short, glyphs: { ...short.glyphs, marked: { ...short.glyphs.marked, layers: { Light: short.glyphs.marked.layers.Light } } } }), /end of an axis/);
+  // The same below the default master; one in the middle is no end, and one drawn in the default master alone does not vary.
+  short.masters[0].location = { wght: 700 }; short.masters[2].location = { wght: 300 }; short.designspace.axes[0].default = 700;
+  assert.match(await notesOf(short), ends);
+  delete short.glyphs.marked.layers.Mid;
+  assert.doesNotMatch(await notesOf(short), /end of an axis/);
+  short.glyphs.marked.layers.Bold = last;
+  assert.doesNotMatch(await notesOf(short), /end of an axis/);
   // An intermediate layer of marked itself counts in the blend: at 600, which Mid draws without anchors, all of it is halfway from 500 to 700.
   const own = structuredClone(live);
   own.masters[1].location = { wght: 600 };

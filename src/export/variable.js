@@ -319,13 +319,13 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const skipped = skipExportGlyphs(font);
   // The glyph whose drawing a name has after the italic's swaps, and the other way round: a glyph takes part in one swap.
   const partner = new Map((slant?.recipe.swaps ?? []).flatMap(([a, b]) => [[a, b], [b, a]])), drawnAs = (/** @type {string} */ n) => partner.get(n) ?? n;
-  // The glyphs of a source that it has no drawing of and that take no part in a swap.
-  const blendedIn = (/** @type {Record<string, any>} */ all, /** @type {(n: string) => any} */ has) => new Set(slant?.recipe.swaps?.length ? Object.keys(all).filter((n) => !partner.has(n) && !has(n)) : []);
+  // The names of a source whose drawing, the one the swaps give them, it does not have.
+  const blendedIn = (/** @type {Record<string, any>} */ all, /** @type {(n: string) => any} */ has) => new Set(slant?.recipe.swaps?.length ? Object.keys(all).filter((n) => !has(drawnAs(n))) : []);
   const resolved = masterTargets.map((t) => {
     const r = resolveExportTarget(font, t, { tree, srcDir, axes });
     const all = { ...r.layers, ...glyphsWithout(font, t.id, axes) }, blended = blendedIn(all, (n) => r.layers[n]);
     // flat: every glyph there, also one this master has no drawing of. layers: those whose drawing it has, under the name that has it now.
-    const flat = slant ? { ...swapLayers(font, all, slant.recipe.swaps, { skip: skipped, blended, styleName: `${italicName(t.styleName)} (variable italic)` }) } : all;
+    const flat = slant ? { ...swapLayers(font, all, slant.recipe.swaps, { skip: skipped, blended, notes, styleName: `${italicName(t.styleName)} (variable italic)` }) } : all;
     return { ...r, unswapped: r.layers, flat, blended, layers: Object.fromEntries(Object.entries(flat).filter(([n]) => r.layers[drawnAs(n)])) };
   });
   skippedTreatments('export variable', resolved.flatMap((r) => r.skipped), { omitSkipped }).forEach((n) => notes.add(n));
@@ -335,7 +335,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const braced = (font.designspace?.intermediates ?? []).filter((im) => font.masters.some((m) => m.id === im.master) && Object.values(font.glyphs).some((g) => g.intermediates?.[im.id])).map((im) => {
     const at = resolveExportTarget(font, { kind: 'instance', styleName: im.name, location: { ...Object.fromEntries(axes.map((a) => [a.tag, a.default])), ...im.location } }, { tree, srcDir, axes, sparse: true });
     const blended = blendedIn(at.layers, (n) => font.glyphs[n].intermediates?.[im.id]);
-    const flat = slant ? { ...swapLayers(font, at.layers, slant.recipe.swaps, { skip: skipped, blended, styleName: `${im.name} (variable italic)` }) } : at.layers;
+    const flat = slant ? { ...swapLayers(font, at.layers, slant.recipe.swaps, { skip: skipped, blended, notes, styleName: `${im.name} (variable italic)` }) } : at.layers;
     const own = Object.fromEntries(Object.entries(flat).filter(([n]) => font.glyphs[drawnAs(n)]?.intermediates?.[im.id]));
     return { name: im.name, location: { ...Object.fromEntries(axes.map((a) => [a.tag, a.default])), ...im.location }, layers: own, flat, id: im.id, blended };
   }).filter((b) => Object.keys(b.layers).length);
@@ -418,6 +418,10 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
 
   const problems = [];
   let open = 0, decomposed = 0, sparse = 0;
+  /** @type {string[]} */
+  const short = []; // the glyphs whose own drawings end before the font's do, on an axis they vary along
+  const reach = (/** @type {{ tag: string, default: number }} */ a, /** @type {(i: number) => boolean} */ of) => { const at = allLocations.filter((_, i) => of(i)).map((l) => l[a.tag] ?? a.default); return [Math.min(...at), Math.max(...at)]; };
+  const endsShort = (/** @type {boolean[]} */ has) => axes.some((a) => { const [lo, hi] = reach(a, (i) => has[i]), [from, to] = reach(a, () => true); return (hi > a.default && hi < to) || (lo < a.default && lo > from); });
   const glyphs = [], gvarGlyphs = [], hvarRows = [];
   // Whether the components of a name's drawing, at any depth, are drawn in a source. A swapped drawing has the glyphs of a swap that it places drawn
   // in as they were (swapLayers): from there down (was) a name is the glyph as it was, whose drawing its partner has now.
@@ -437,6 +441,8 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   for (const name of glyphNames) {
     let has = sources.map((r) => !!r.layers[name]);
     if (!has.slice(0, locations.length).every(Boolean)) sparse++;
+    // By the drawings it has itself, before its components add any, and by the name they have in the font.
+    if (has.includes(false) && names.includes(name) && endsShort(has)) short.push(drawnAs(name));
     let idx = [], layers = [], flatsFor = [];
     const pick = () => {
       idx = has.map((h, i) => (h ? i : -1)).filter((i) => i >= 0);
@@ -704,6 +710,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
 
   if (open) notes.add(`${open} glyph${open === 1 ? ' has' : 's have'} open paths, which are left out: fonts hold closed outlines only.`);
   if (decomposed) notes.add(`${decomposed} glyph${decomposed === 1 ? ' has' : 's have'} components decomposed, because a component is mirrored, scaled differently between masters, mixed with outlines or left out of the font.`);
+  if (short.length) notes.add(`${short.length} glyph${short.length === 1 ? ' has' : 's have'} no drawing at the end of an axis, and past the last one ${short.length === 1 ? 'it has goes' : 'they have go'} back to the default master's, as fontmake builds it: ${short.slice(0, 5).join(', ')}${short.length > 5 ? ' ...' : ''}. Draw ${short.length === 1 ? 'it' : 'them'} there too.`);
   if (sparse) notes.add(`${sparse} glyph${sparse === 1 ? ' is' : 's are'} missing from some masters and vary only between the masters that have ${sparse === 1 ? 'it' : 'them'}.`);
   if (skip.size) notes.add(`${[...skip].filter((n) => font.glyphs[n]).length} glyph${skip.size === 1 ? ' is' : 's are'} left out as public.skipExportGlyphs asks.`);
   notes.add('Overlapping paths are kept, as fontmake does for variable fonts: each master is interpolated as drawn.');

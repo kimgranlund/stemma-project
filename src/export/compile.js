@@ -346,10 +346,11 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   // overlaps handled once and sheared; the masters are never touched. Overlap removal is not
   // run again when the glyphs are emitted.
   let overlapsDone = false;
-  const derivedNotes = [];
+  const derivedNotes = [], kept = new Set();
   if (target.kind === 'derived' && !resolved.problems.length) {
     const { recipe } = target;
-    let layers = swapLayers(font, resolved.layers, recipe.swaps, { skip: skipExportGlyphs(font), styleName: target.styleName });
+    let layers = swapLayers(font, resolved.layers, recipe.swaps, { skip: skipExportGlyphs(font), styleName: target.styleName, notes: kept });
+    derivedNotes.push(...kept);
     let notdefAdded = false;
     if (recipe.swaps?.length) derivedNotes.push(`${target.styleName}: ${recipe.swaps.map((p) => p.join(' and ')).join(', ')} swapped drawings, advances and anchors; Unicode, export and kerning stay with the names.`);
     // The .notdef box is slanted with the rest when the font has none of its own.
