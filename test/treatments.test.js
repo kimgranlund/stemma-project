@@ -1752,6 +1752,55 @@ test('a hook with a round end keeps its channel even at a join, and in two maste
   assert.deepEqual(bold.loops.map((/** @type {any[]} */ l) => l.length), light.loops.map((/** @type {any[]} */ l) => l.length));
 });
 
+/** A made-up outline as a path, from its nth node on and either way round. @param {number[][]} outline [x, y, 1 for a handle] @param {number} [first] @param {boolean} [back] @param {string} [id] */
+const outlinePath = (outline, first = 0, back = false, id = 'p1') => {
+  const way = back ? [...outline].reverse() : outline;
+  return { id, closed: true, points: [...way.slice(first), ...way.slice(0, first)].map(([x, y, handle], i) => ({ id: `n${i}`, x: Math.round(x), y: Math.round(y), kind: handle ? 'handle' : 'node', ...(handle ? {} : { nodeType: 'corner' }) })) };
+};
+/** The skeleton of made-up outlines, and the longest way between two samples of its one branch. @param {any[]} paths */
+const oneBranch = (paths) => {
+  const sk = /** @type {any} */ (skeletonOf(paths, { spacing: 8, reach: 10, blunt: true })), b = sk.branches?.[0];
+  if (sk.branches?.length !== 1) return { closed: null, gap: Infinity };
+  const mid = b.a.map((/** @type {any} */ p, /** @type {number} */ i) => ({ x: (p.x + b.b[i].x) / 2, y: (p.y + b.b[i].y) / 2 })), next = b.closed ? [...mid.slice(1), mid[0]] : mid.slice(1);
+  return { closed: b.closed, gap: Math.max(...next.map((/** @type {any} */ p, /** @type {number} */ i) => Math.hypot(p.x - mid[i].x, p.y - mid[i].y))) };
+};
+/** A heavy U: stems s wide, w across, its foot b thick, r round inside and R outside. */
+const heavyU = (/** @type {number} */ s, /** @type {number} */ w, /** @type {number} */ b, /** @type {number} */ r, /** @type {number} */ R) => [[0, 700], [0, R], [0, R * 0.45, 1], [R * 0.45, 0, 1], [R, 0], [w - R, 0], [w - R * 0.45, 0, 1], [w, R * 0.45, 1], [w, R], [w, 700], [w - s, 700], [w - s, b + r], [w - s, b + r * 0.45, 1], [w - s - r * 0.45, b, 1], [w - s - r, b], [s + r, b], [s + r * 0.45, b, 1], [s, b + r * 0.45, 1], [s, b + r], [s, 700]];
+
+test('a bend whose inner wall is read in two parts keeps both its stems, from any first node and either way round (#683)', () => {
+  // Tight inside and round outside. The outer wall paired with one part of the inner wall alone, so one stem had no samples and the lines cut across it.
+  for (const [s, w, b, r, R] of [[160, 440, 120, 30, 150], [160, 440, 160, 30, 220], [200, 600, 160, 60, 150], [160, 520, 120, 100, 150]]) for (const back of [false, true]) {
+    const outline = heavyU(s, w, b, r, R);
+    for (let first = 0; first < outline.length; first++) {
+      if ((back ? [...outline].reverse() : outline)[first][2]) continue;
+      const { gap } = oneBranch([outlinePath(outline, first, back)]);
+      assert.ok(gap < 24, `U ${s} ${w} ${b} ${r} ${R} from node ${first}${back ? ', the other way' : ''}: ${gap.toFixed(0)} units without a sample`);
+    }
+  }
+  // The joined wall keeps its place from master to master: else the channel of the narrower U runs the other way, and crosses itself between them.
+  const wide = outlinePath(heavyU(160, 440, 120, 30, 150), 11), layers = { A: { ...makeLayer('g', 'A', 500, []), paths: [wide] }, B: { ...makeLayer('g', 'B', 500, []), paths: [{ ...wide, points: wide.points.map((p) => ({ ...p, x: Math.round(p.x * 0.85) })) }] } };
+  const masters = { A: { id: 'A', name: 'A' }, B: { id: 'B', name: 'B' } };
+  assert.equal(/** @type {any} */ (inline.plan(/** @type {any} */ (layers.B), 'shape:*', { width: 14 }, { unitsPerEm: 1000, glyphs: { g: { name: 'g', layers } }, masters, master: masters.B, layer: 'B' })).reason, undefined);
+});
+
+test('a stroke of two bends with both walls split, and a ring split anywhere, are each read whole (#683)', () => {
+  // Three stems, joined at the foot and at the head: each wall is the inner one of one bend, and one wall joins only once the other has.
+  const snake = (/** @type {number} */ s, /** @type {number} */ g, /** @type {number} */ b, /** @type {number} */ r, /** @type {number} */ R) => {
+    const [a, B, C, D, E] = [s, s + g, 2 * s + g, 2 * s + 2 * g, 3 * s + 2 * g];
+    return [[0, 700], [0, R], [0, R * 0.45, 1], [R * 0.45, 0, 1], [R, 0], [C - R, 0], [C - R * 0.45, 0, 1], [C, R * 0.45, 1], [C, R], [C, 700 - b - r], [C, 700 - b - r * 0.45, 1], [C + r * 0.45, 700 - b, 1], [C + r, 700 - b], [D - r, 700 - b], [D - r * 0.45, 700 - b, 1], [D, 700 - b - r * 0.45, 1], [D, 700 - b - r], [D, 0],
+      [E, 0], [E, 700 - R], [E, 700 - R * 0.45, 1], [E - R * 0.45, 700, 1], [E - R, 700], [B + R, 700], [B + R * 0.45, 700, 1], [B, 700 - R * 0.45, 1], [B, 700 - R], [B, b + r], [B, b + r * 0.45, 1], [B - r * 0.45, b, 1], [B - r, b], [a + r, b], [a + r * 0.45, b, 1], [a, b + r * 0.45, 1], [a, b + r], [a, 700]];
+  };
+  for (const [s, g, b, r, R] of [[160, 60, 160, 30, 180], [160, 140, 160, 30, 180], [180, 60, 110, 30, 150]]) for (const back of [false, true]) {
+    const { gap } = oneBranch([outlinePath(snake(s, g, b, r, R), 0, back)]);
+    assert.ok(gap < 24, `two bends ${s} ${g} ${b} ${r} ${R}: ${gap.toFixed(0)} units without a sample`);
+  }
+  const box = (/** @type {number} */ x0, /** @type {number} */ y0, /** @type {number} */ x1, /** @type {number} */ y1, /** @type {number} */ r) => { const k = r * 0.45; return [[x0, y0 + r], [x0, y0 + k, 1], [x0 + k, y0, 1], [x0 + r, y0], [x1 - r, y0], [x1 - k, y0, 1], [x1, y0 + k, 1], [x1, y0 + r], [x1, y1 - r], [x1, y1 - k, 1], [x1 - k, y1, 1], [x1 - r, y1], [x0 + r, y1], [x0 + k, y1, 1], [x0, y1 - k, 1], [x0, y1 - r]]; };
+  for (const [s, w, b, r, R] of [[150, 60, 110, 20, 150], [150, 160, 110, 20, 200], [120, 60, 80, 20, 150]]) for (const back of [false, true]) {
+    const { closed, gap } = oneBranch([outlinePath(box(0, 0, 2 * s + w, 700, R), 0, back, 'p1'), outlinePath(box(s, b, s + w, 700 - b, r), 0, !back, 'p2')]);
+    assert.ok(closed && gap < 24, `ring ${s} ${w} ${b} ${r} ${R}: ${closed ? `${gap.toFixed(0)} units without a sample` : 'not one ring'}`);
+  }
+});
+
 /** Reads one outline's channel, and says how far it turns one way and at once back, in degrees: a jag. */
 function channels() {
   const turn = (/** @type {any} */ a, /** @type {any} */ b, /** @type {any} */ c) => {
