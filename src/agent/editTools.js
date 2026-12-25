@@ -22,7 +22,7 @@ import { pathOps } from '../pathops/index.js';
 import { asksDesigner, landsChanges, idEpochsOf, argGlyphIdsOf, namingOf } from './commitTools.js';
 import { UnseenChange } from './unseen.js';
 import { hatchWarnings } from './hatchWarnings.js';
-import { warningKeys } from './acceptWarnings.js';
+import { namedWarnings, warningKeys } from './acceptWarnings.js';
 import { callerLabel, decide } from '../core/policy.js';
 import { designspacePreview } from './designspacePreview.js';
 import { editDiff, diffText } from './diffFormat.js';
@@ -321,16 +321,17 @@ export function editTools(shared) {
       warnings.push(...hatchWarnings(r, normalized, after, defaultGlyph));
       // A plan takes no $p number, so the handles a later line makes keep their numbers on replay.
       const id = plan ? '$plan' : shared.nextId('$p');
+      const hasFontOps = normalized.some((st) => registry.get(st.op).scope === 'font');
       const proposal = {
         id, why: why || describeSteps(steps), steps: normalized, master: m, viewDefault, allMasters, defaultGlyph,
-        hasFontOps: normalized.some((st) => registry.get(st.op).scope === 'font'),
+        hasFontOps,
         // A restore puts back stored coordinates as they were, and a duplicated master copies them: rounding would change them.
         exact: normalized.every((st) => st.op === 'restoreGlyphs' || EXACT_NAMESPACES.includes(registry.get(st.op).namespace)),
         meta: metaDiff(font, r.font),
         // The exact project leaves the edit writes, and a hash of each as it was (issue #60).
         ...fieldRecord(font, r.font), masterIds: font.masters.map((/** @type {any} */ m) => m.id), styleResults: r.results.filter((/** @type {any} */ x) => x.op === 'setDerivedStyle'),
         before, after, order: Object.keys(r.font.glyphs), created: r.created, renamed: r.renamed, naming: namingOf(r),
-        warnings: summarizeWarnings(warnings), warned: warningKeys(font, after, warnings), fontRev: font.rev,
+        warnings: Object.keys(after).length > 1 ? namedWarnings(summarizeWarnings, warnings, hasFontOps) : summarizeWarnings(warnings), warned: warningKeys(font, after, warnings), fontRev: font.rev,
         // Every glyph as it was, for one the edit does not show (takenBack.js). In memory alone, and shared with the font.
         glyphsThen: font.glyphs,
         // Which renaming of point ids each glyph's layers were at (#65): ids the steps name mean other points after one.

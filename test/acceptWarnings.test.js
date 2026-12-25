@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSession } from '../src/agent/session.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
-import { warningKeys } from '../src/agent/acceptWarnings.js';
+import { namedWarnings, warningKeys } from '../src/agent/acceptWarnings.js';
 import { decisionReply } from '../src/ui/decisions.js';
 
 const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
@@ -105,6 +105,23 @@ test('an accept that lands nothing warns of nothing', () => {
   assert.deepEqual([r.accepted, r.stale, r.warnings, s.font === at], [[], ['zz'], undefined, true]);
 });
 
+test('an edit of several glyphs names the glyph of a warning, and an edit of one does not (#1041)', () => {
+  const s = fresh(), widen = (/** @type {string} */ glyph) => ({ op: 'setWidth', args: { width: 640 }, glyph }), words = 'incompatible: Path 0 differs in point count or closure between m-light and m-bold';
+  s.state.font = { ...s.font, glyphs: { ...s.font.glyphs, v: { ...s.font.glyphs.v, layers: s.font.glyphs.n.layers } } };
+  unmatch(s, 'n');
+  assert.deepEqual(s.tools.edit([widen('n')], { propose: true }).warnings, [words]);
+  const p = s.tools.edit([widen('n'), widen('v')], { propose: true });
+  assert.deepEqual(p.warnings, [`${words} (n)`]);
+  assert.deepEqual(s.state.proposals.get(p.proposal).warnings.map((/** @type {any} */ w) => [w.code, `${w.code}: ${w.message}`]), [['incompatible', `${words} (n)`]]);
+  // Accepted again on a changed font, it is known as one the proposal showed.
+  s.tools.edit([widen('o')]);
+  assert.ok(!('warnings' in s.tools.commit(p.proposal, { byPerson: true })));
+  unmatch(s, 'v');
+  assert.deepEqual(s.tools.edit([widen('n'), { ...widen('v'), args: { width: 650 } }, { ...widen('n'), args: { width: 650 } }]).warnings, [`${words} (n, v)`]);
+  // One that names its glyph first is left as it is.
+  assert.deepEqual(namedWarnings((ws) => ws, [{ code: 'a', message: 'n has no top', glyph: 'n' }, { code: 'a', message: 'no top', glyph: 'n' }, { code: 'a', message: 'no top', glyph: null }], false).map((w) => w.message), ['n has no top', 'no top (n)', 'no top (n)']);
+});
+
 test('a mismatch that is new in one glyph is said though the proposal showed the same words for another', () => {
   for (const [was, since] of [['n', 'v'], ['v', 'n']]) {
     const s = fresh(), widen = (/** @type {string} */ glyph) => ({ op: 'setWidth', args: { width: 640 }, glyph });
@@ -114,7 +131,7 @@ test('a mismatch that is new in one glyph is said though the proposal showed the
     const p = s.tools.edit([widen('n'), widen('v')], { propose: true });
     assert.equal(p.warnings.length, 1);
     unmatch(s, since);
-    assert.deepEqual(s.tools.commit(p.proposal, { byPerson: true }).warnings, [`${p.warnings[0]} (${since})`]);
+    assert.deepEqual(s.tools.commit(p.proposal, { byPerson: true }).warnings, [p.warnings[0].replace(`(${was})`, `(${since})`)]);
   }
 });
 
@@ -186,7 +203,7 @@ test('a mismatch that is new in a glyph the edit renames is said, whatever it sh
     const p = s.tools.edit([to('n'), to('v')], { propose: true });
     assert.equal(p.warnings.length, 1);
     unmatch(s, since);
-    assert.deepEqual(s.tools.commit(p.proposal, { byPerson: true }).warnings, [`${p.warnings[0]} (${since}.alt)`]);
+    assert.deepEqual(s.tools.commit(p.proposal, { byPerson: true }).warnings, [p.warnings[0].replace(`(${was}.alt)`, `(${since}.alt)`)]);
   }
   // Two that an edit makes are known by their names.
   const w = { code: 'incompatible', message: 'x' };
