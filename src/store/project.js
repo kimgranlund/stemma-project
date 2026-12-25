@@ -39,7 +39,7 @@ import { fileError, readOf } from './fileFaults.js';
 import { escapeAttr } from '../formats/xml.js';
 import { writeGlifBytes } from './glif.js';
 import { eachFile, holdsFile } from './fs.js';
-import { glyphFilesOnDisk, glyphOfFile } from './glyphFiles.js';
+import { glyphFilesOnDisk, glyphOfFile, layersOf } from './glyphFiles.js';
 import { parseCheckpoint } from './checkpoints.js';
 import { settlePlaces } from './places.js';
 import { isOriginals, addKept, keepOriginals, takesName, freeName } from './originals.js';
@@ -404,10 +404,13 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
     if (!byDir.delete(dir) || !from || from === dir) return; // each master once
     if (byDir.has(from)) await copyFromDonor(byDir.get(from));
     const src = join(sourcesDir, from) + '/', dst = join(sourcesDir, dir) + '/';
+    // Its own smart layers are written above. Another layer in such a folder (#1013) is one its list has there that no smart layer of it took.
+    const others = new Set(layersOf(files.get(dst + 'layercontents.plist')).map(([, folder]) => folder).filter((folder) => !files.has(`${dst}${folder}/contents.plist`)));
     for (const p of [...existing, ...copied.keys()]) {
       if (!p.startsWith(src)) continue;
       const rel = p.slice(src.length);
-      if (/^glyphs(\.com\.stemma\.smart\.\d+)?\//.test(rel) || files.has(dst + rel) || existing.has(dst + rel)) continue;
+      const smart = /^glyphs\.com\.stemma\.smart\.\d+_*(?=\/)/.exec(rel)?.[0];
+      if (rel.startsWith('glyphs/') || (smart && !others.has(smart)) || files.has(dst + rel) || existing.has(dst + rel)) continue;
       copied.set(dst + rel, copied.get(p) ?? await fs.read(p));
       files.set(dst + rel, copied.get(dst + rel));
     }

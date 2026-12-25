@@ -3,14 +3,16 @@
 // does not list is somebody else's: a save leaves it as it is, and an open says it is there. So is a layer's folder that
 // its UFO's layercontents.plist does not list: which folder a new layer may take is decided here too (#935).
 //
-// Exports: glyphFilesOnDisk (what a save asks), glyphOfFile (whose a written file is), unlistedGlyphFiles (what an open says).
+// Exports: glyphFilesOnDisk (what a save asks), glyphOfFile (whose a written file is), unlistedGlyphFiles (what an open says),
+// layersOf (a listing's layers).
 
 import { join, dirname, basename, toText } from '../formats/filePaths.js';
 import { parsePlist } from '../formats/plist.js';
 import { filesListed, layersListed } from './plistTypes.js';
-import { DEFAULT_FOLDER } from './ufoLayers.js';
+import { DEFAULT_FOLDER, looksSmart } from './ufoLayers.js';
 
-const SMART_FOLDER = /\.ufo\/glyphs\.com\.stemma\.smart\.\d+$/;
+/** A folder a save gives a smart layer: with _ added where another layer has it (#1013). */
+const SMART_FOLDER = /\.ufo\/glyphs\.com\.stemma\.smart\.\d+_*$/;
 /** A smart layer's name, in a UFO folder of any name. */
 const SMART_NAME = /^com\.stemma\.smart\.\d+$/;
 
@@ -31,7 +33,7 @@ function listingOf(data) {
 }
 
 /** The layers a UFO's layercontents.plist lists, [name, folder] each; none when it is missing or cannot be read. @param {Uint8Array | string | null | undefined} data @returns {string[][]} */
-function layersOf(data) {
+export function layersOf(data) {
   try { return data ? layersListed(parsePlist(toText(data))) : []; } catch { return []; }
 }
 
@@ -89,6 +91,8 @@ export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, d
   for (const ufo of ufos) { const p = join(ufo, 'layercontents.plist'); if (existing.has(p)) layers.set(ufo, layersOf(await bytesOf(p))); }
   /** A smart layer's folder that its UFO does not list was never read, so nothing in it is Stemma's (#935). @param {string} dir */
   const isUnlistedSmart = (dir) => SMART_FOLDER.test(dir) && !layers.get(dirname(dir))?.some(([, folder]) => folder === basename(dir));
+  /** Whether this is a smart layer's folder: another program's layer can have one of that kind, and one of that name another folder (#1013). @param {string} dir */
+  const isListedSmart = (dir) => SMART_FOLDER.test(dir) && !!layers.get(dirname(dir))?.some((row) => row[1] === basename(dir) && looksSmart(row));
   /** Every path, in lower case: made when a layer needs a new folder. @type {string[] | null} */
   let lowered = null;
   const wasRead = (/** @type {string} */ name) => defaults.some((dir) => {
@@ -111,13 +115,13 @@ export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, d
     layerFolders: (ufo, name) => (layers.get(ufo) ?? []).flatMap(([n, folder]) => (n === name && !SMART_NAME.test(name) ? [folder] : [])),
     /**
      * Whether a layer that has no folder yet must leave this one alone: something is there, in any case of its name, and this
-     * open neither read it nor wrote it (an undo takes a layer out of the listing, and a redo wants its folder back).
+     * open neither read it nor wrote it (an undo takes a layer out of the listing, and a redo wants its folder back), nor is it a smart layer's.
      * @param {string} folder
      */
     isFolderTaken(folder) {
       const name = folder.toLowerCase();
       lowered ??= inSources.map((p) => p.toLowerCase());
-      return lowered.some((p) => p === name || p.startsWith(`${name}/`)) && !isOurs(folder);
+      return lowered.some((p) => p === name || p.startsWith(`${name}/`)) && !isOurs(folder) && !isListedSmart(folder);
     },
     /** The names a new glyph file in this folder may not take, in lower case. @param {string} dir */
     takenIn: (dir) => [...keptIn(dir)].map((file) => file.toLowerCase()),
@@ -139,8 +143,10 @@ export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, d
     unused(files) {
       const out = [];
       const written = new Set([...files.keys()].filter((p) => p.endsWith('.ufo/metainfo.plist')).map(dirname));
+      /** Whether the save lists this folder for a layer still, as another program's that had it beside the smart layer. In any case, as some disks compare names. @param {string} dir */
+      const isListed = (dir) => layersOf(files.get(join(dirname(dir), 'layercontents.plist'))).some(([, folder]) => folder.toLowerCase() === basename(dir).toLowerCase());
       for (const dir of new Set([...folders.keys(), ...contents.keys()])) {
-        const smartUnused = SMART_FOLDER.test(dir) && !isUnlistedSmart(dir) && written.has(dirname(dir)) && !files.has(join(dir, 'contents.plist'));
+        const smartUnused = isListedSmart(dir) && !isListed(dir) && written.has(dirname(dir)) && !files.has(join(dir, 'contents.plist'));
         if (!smartUnused && !files.has(join(dir, 'contents.plist'))) continue;
         const kept = keptIn(dir);
         for (const file of folders.get(dir) ?? []) if (!kept.has(file) && !files.has(join(dir, file))) out.push(join(dir, file));
