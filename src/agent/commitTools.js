@@ -634,8 +634,6 @@ export function commitTools(shared) {
       let changedSince = [];
       /** What the steps warn of when they run again; null while they have not. @type {any[] | null} */
       let said = null;
-      /** The names they give. @type {any[]} */
-      let moves = [];
       const renamed = renamedSince.size > 0;
       const moved = renamed ? names : names.filter((name) => s.font.glyphs[name] !== p.before[name]);
       // Point ids were renamed in a glyph since the proposal was made (or the renaming was undone):
@@ -666,8 +664,7 @@ export function commitTools(shared) {
           const r = runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, viewDefault: p.viewDefault });
           said = [...r.warnings, ...hatchWarnings(r, steps, r.font.glyphs, p.defaultGlyph)];
           // A pair takes the names the edit gives its glyphs, stays under a name drawn over, and goes with either of its glyphs.
-          moves = namingOf(r.results);
-          const whole = steps.some((st) => st.op === 'restoreProject');
+          const moves = namingOf(r.results), whole = steps.some((st) => st.op === 'restoreProject');
           const landsAs = (/** @type {string} */ n) => { const to = moves.reduce((k, { renamed }) => renamed[k] ?? k, n); return glyphNamed(s.font, n) && !glyphNamed(r.font, to) ? undefined : to; };
           // The kerning and project fields as they were and as they are, under the names the edit leaves: a restore names each glyph itself.
           /** @type {Map<string, string>} */
@@ -887,7 +884,7 @@ export function commitTools(shared) {
       emit('commit');
       if (viewChanged || entry.order || entry.meta || entry.masters) emit('glyph');
       // No step landed, no label: an undo would take back the step before it.
-      const warnings = said && lands ? acceptWarnings(summarizeWarnings, p, fontWas, said, changes, takes, moves) : [];
+      const warnings = said && lands ? acceptWarnings(summarizeWarnings, p, fontWas, said, changes, takes) : [];
       return { accepted, stale, ...(warnings.length ? { warnings } : {}), undoLabel: lands ? p.why : null, kerningChanged: !!entry.masters && kerningDiffers(entry.masters.before, entry.masters.after), changed: [...(entry.order && !accepted.length ? ['glyph order'] : []), ...(entry.masters && entry.meta ? ['masters'] : []), ...(entry.meta?.keys ?? [])], ...(entry.fields ? { fields: labelledFields(s.font, entry.fields) } : {}) };
     },
     /**
