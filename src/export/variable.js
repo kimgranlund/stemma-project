@@ -351,6 +351,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   model.supports.slice(1).forEach(regionIndex);
   const submodels = new Map();
   const allLocations = [...locations, ...braced.map((b) => b.location)];
+  const placeOf = allLocations.map((l) => axes.map((a) => normalizeValue(l[a.tag] ?? a.default, [a.min, a.default, a.max])).join(' '));
   const mastersOnly = allLocations.map((_, i) => (i < locations.length ? '1' : '0')).join('');
   const modelFor = (has) => {
     const key = has.map(Number).join('');
@@ -422,9 +423,15 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     let g = pick();
     // A glyph drawn out of its components is defined wherever one of them is (ufo2ft's
     // ensureCompositeDefinedAtComponentLocations, 3.11.0, read 13 December 2026): at an intermediate
-    // it lacks, it takes its own drawing blended there, with the components as drawn there.
+    // it lacks, it takes its own drawing blended there, with the components as drawn there. An intermediate source
+    // draws every glyph at its place, so of the layers that several masters have at one place, one is enough.
     if (!g.problem && g.kind === 'simple' && braced.length && placed.get(name)?.size) {
-      const more = has.map((h, i) => h || (i >= resolved.length && Boolean(sources[i].flat[name]) && usesBraced(name, i - resolved.length)));
+      const taken = new Set(placeOf.filter((_, i) => has[i]));
+      const more = has.map((h, i) => {
+        if (h || i < resolved.length || taken.has(placeOf[i]) || !sources[i].flat[name] || !usesBraced(name, i - resolved.length)) return h;
+        taken.add(placeOf[i]);
+        return true;
+      });
       if (more.some((h, i) => h !== has[i])) { has = more; g = pick(); }
     }
     if (g.problem) { problems.push(`${name} (${g.problem})`); continue; }

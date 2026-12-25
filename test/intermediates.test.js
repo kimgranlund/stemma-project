@@ -1399,6 +1399,21 @@ test('the variable italic is the upright slanted at every weight, also a composi
       want.forEach(([x, y], i) => assert.ok(Math.abs(got[i][0] - (x + y * lean)) <= 1.5 && Math.abs(got[i][1] - y) <= 1, `${name} at ${wght}${own ? '' : ', no layer of its own'}: point ${i} is at ${got[i]}, not ${[x + y * lean, y]}`));
     }
   }
+  // Bases with a layer at one place in different masters, and one there beside the composite's own.
+  for (const own of [true, false]) {
+    const font = italicFont({ own }), box = font.glyphs.o.layers.Bold.paths[0];
+    font.designspace.intermediates.push({ id: 'i2', name: '{500} Bold', master: 'Bold', location: { wght: 500 } });
+    font.glyphs.o.intermediates = { i2: { ...makeLayer('o', 'Bold', 400, [{ closed: true, points: box.points.map((/** @type {any} */ q) => [q.x + 90, q.y]) }]), components: [] } };
+    if (own) font.glyphs.nn.intermediates = { i2: { ...font.glyphs.nn.intermediates.i1, masterId: 'Bold' } };
+    const [upright, italic] = [await compileVariable(font), await compileVariable(font, { italic: true })].map((r) => /** @type {any} */ (r).font.bytes);
+    for (const wght of [300, 400, 500, 600, 700]) for (const name of ['n', 'o', 'mix', 'nn', 'ring']) {
+      const want = shaper(upright, { wght }).points(name), got = shaper(italic, { wght }).points(name);
+      want.forEach(([x, y], i) => assert.ok(Math.abs(got[i][0] - (x + y * lean)) <= 1.5 && Math.abs(got[i][1] - y) <= 1, `${name} at ${wght}, two layers at one place (${own}): point ${i} is at ${got[i]}, not ${[x + y * lean, y]}`));
+    }
+    // In the upright too, a composite with a path of its own is drawn out of its components.
+    font.glyphs.nn.layers.Light.paths = [box]; font.glyphs.nn.layers.Bold.paths = [box];
+    if (!own) assert.ok(await compileVariable(font));
+  }
   // Glyphs that change places take the layers of their drawings along, and those of a glyph of the swap that is drawn in.
   for (const swap of [['n', 'o'], ['nn', 'n'], ['mix', 'n'], ['mix', 'o']]) for (const own of [true, false]) {
     const font = italicFont({ own, swaps: [swap] }), [upright, italic] = [await compileVariable(font), await compileVariable(font, { italic: true })].map((r) => /** @type {any} */ (r).font.bytes);
