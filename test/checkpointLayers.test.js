@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMemoryFS } from '../src/store/fs.js';
 import { writeSources } from '../src/store/ufo.js';
-import { intermediatesChanged, intermediatesThere } from '../src/core/intermediateList.js';
+import { intermediatesChanged, intermediatesThere, restoreOverChanged } from '../src/core/intermediateList.js';
 import { setup } from './support/files.js';
 
 /** @typedef {{ op: string, args: Record<string, any>, glyph?: string, master?: string }} Step */
@@ -160,9 +160,9 @@ test('an older checkpoint says which glyphs come back without the layers they ma
   assert.deepEqual(layersOf(gone.s, 'n'), []);
   assert.deepEqual(gone.said, ['the intermediate and smart layers of o stay as they are now.', 'n came back without any intermediate layer they may have had.']);
   const part = await older(smart('o'), [drop('o')]);
-  assert.deepEqual(part.said, ['o has axes and no smart layer, and any deleted since does not come back.']);
+  assert.deepEqual(part.said, ['o has axes, and a smart layer deleted since does not come back.']);
   const master = await older(smart('o'), [{ op: 'deleteMaster', args: { master: 'Bold' } }]);
-  assert.deepEqual(master.said, ['the intermediate and smart layers of o stay as they are now.', 'Bold came back without smart layers.']);
+  assert.deepEqual(master.said, ['the intermediate and smart layers of o stay as they are now.', 'o has axes, and a smart layer deleted since does not come back.', 'Bold came back without smart layers.']);
 });
 
 test('an older checkpoint keeps a smart layer only inside the range and off the master', async () => {
@@ -291,9 +291,10 @@ test('a checkpoint whose layers cannot be read, or are missing, is refused, and 
   const rootFS = createMemoryFS(), t = setup({ rootFS });
   edit(t.session, add('n'));
   await t.run('checkpoint base');
-  rewrite(rootFS, (c) => { const g = Object.values(c.glyphs).find((/** @type {any} */ x) => x.name === 'n'); g.intermediates.i7 = g.intermediates.i1; return c; });
+  // With the master it was in, and as a record that does not say one.
+  rewrite(rootFS, (c) => { const g = Object.values(c.glyphs).find((/** @type {any} */ x) => x.name === 'n'); g.intermediates.i7 = g.intermediates.i1; g.intermediates.i8 = { object: g.intermediates.i1.object }; return c; });
   const r = await t.run('restore base');
-  assert.deepEqual([layersOf(t.session, 'n'), r.notes], [['i1'], ['n has a layer in the checkpoint that its list of intermediate layers lacks or has in another master (i7); it is left out.']]);
+  assert.deepEqual([layersOf(t.session, 'n'), r.notes], [['i1'], ['n has a layer in the checkpoint that its list of intermediate layers lacks or has in another master (i7, i8); it is left out.']]);
 });
 
 test('the layers a restore was planned over are others by id, master, place or glyph, not by name', () => {
@@ -398,7 +399,7 @@ test('a checkpoint whose save failed is another one once such a layer changed (#
 });
 
 test('an older checkpoint never says all is as it was where a layer can have been deleted since', async () => {
-  const LOST = 'it can not tell which glyphs drew at Light {400}, so a drawing deleted there since does not come back.', AXES = 'o has axes and no smart layer, and any deleted since does not come back.';
+  const LOST = 'it can not tell which glyphs drew at Light {400}, so a drawing deleted there since does not come back.', AXES = 'o has axes, and a smart layer deleted since does not come back.';
   // The only smart layer of o: nothing else differs.
   const smartOne = await older(smart('o'), [{ op: 'deleteSmartLayer', args: { glyph: 'o', id: 's1' } }]);
   assert.equal(smartOne.s.font.glyphs.o.smartLayers, undefined);
@@ -476,4 +477,14 @@ test('a layer drawn while the checkpoint before a restore is saved stops it, in 
 test('steps whose list of layers is no list of layers are refused as such', () => {
   const { session: s } = setup(), glyphs = { n: s.font.glyphs.n };
   for (const over of [[null], [{ id: 'i1', glyphs: 'x' }], [{ glyphs: [] }]]) assert.throws(() => edit(s, { op: 'restoreGlyphs', args: { glyphs, over } }), /args\.over/);
+});
+
+test('a place that moves is not said of a glyph the restore deletes, or replaces under its name', async () => {
+  const { session: s, run } = setup();
+  all(s, [add('n'), add('o')]);
+  await run('checkpoint base');
+  all(s, [drop('n'), { op: 'createGlyph', args: { glyph: 'n' } }, { op: 'createGlyph', args: { glyph: 'q' } }, add('n'), add('q'), place('i1', 450)]);
+  assert.deepEqual((await run('restore base')).warnings.filter((/** @type {string} */ w) => w.startsWith('intermediateMoved')), ['intermediateMoved: the intermediate layer Light {450} goes from wght 450 to wght 400, with the drawing of o']);
+  // What is no list of layers is the schema's to refuse, not this comparison's.
+  assert.equal(restoreOverChanged(s.font, [{ op: 'restoreGlyphs', args: { over: [null] } }]), null);
 });

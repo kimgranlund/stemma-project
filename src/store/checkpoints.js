@@ -275,7 +275,7 @@ export async function planRestore(font, checkpoint, readObjects) {
       /** @type {[string, any][]} */
       const ims = Object.entries(rec.intermediates ?? {}), smart = Object.entries(rec.smartLayers ?? {});
       // The list says which master a layer is in. A checkpoint edited by hand can name one the list lacks, or has in another master.
-      const [there, gone] = [true, false].map((is) => ims.filter(([iid, x]) => (entries.get(iid)?.master === x.master) === is));
+      const [there, gone] = [true, false].map((is) => ims.filter(([iid, x]) => (entries.has(iid) && entries.get(iid).master === x.master) === is));
       if (gone.length) notes.push(`${rec.name} has a layer in the checkpoint that its list of intermediate layers lacks or has in another master (${gone.map(([iid]) => iid).join(', ')}); it is left out.`);
       if (there.length) g.intermediates = Object.fromEntries(there.map(([iid, x]) => [iid, layerOf(x.object, entries.get(iid).master, iid)]));
       const known = smart.filter(([mid]) => masters.some((/** @type {any} */ m) => m.id === mid));
@@ -306,7 +306,7 @@ export async function planRestore(font, checkpoint, readObjects) {
   const layerNotes = older?.sentences() ?? [], over = intermediatesThere(font);
   // The masters go back first, so restoreGlyphs finds a layer slot for every master it restores. A restore that waits is refused over other layers than it was planned over.
   const args = { glyphs, order: checkpoint.order, ...(layerNotes.length ? { notes: layerNotes } : {}) };
-  const steps = project ? [{ op: 'restoreProject', args: { ...project, over, redrawn: [...need.map(([gid]) => gid), ...deleted.map((n) => font.glyphs[n].id).filter(Boolean)] } }, { op: 'restoreGlyphs', args }] : [{ op: 'restoreGlyphs', args: { ...args, over } }];
+  const steps = project ? [{ op: 'restoreProject', args: { ...project, over, redrawn: Object.values(font.glyphs).filter((g) => g.id && Object.hasOwn(glyphs, g.name)).map((g) => g.id) } }, { op: 'restoreGlyphs', args }] : [{ op: 'restoreGlyphs', args: { ...args, over } }];
   return { args, project, steps, scope, changed, created, deleted, renamed, notes, layerNotes };
 }
 
