@@ -7909,6 +7909,31 @@
    ]
   },
   {
+   "id": "check-trap-drawn-apart",
+   "category": "check",
+   "request": "Draw a bar and a stem across it as a t, trap the join, and check it.",
+   "glyph": "n",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"t\"}},{\"op\":\"addPath\",\"glyph\":\"t\",\"args\":{\"points\":[[0,0],[260,0],[260,300],[0,300]]}},{\"op\":\"addPath\",\"glyph\":\"t\",\"args\":{\"points\":[[200,500],[200,{\"Light\":-20,\"Bold\":40}],[200,{\"Light\":-70,\"Bold\":-10},\"o\"],[210,-150,\"o\"],[230,-200],[400,-200],[400,500]]}}] -- A bar and a stem across it",
+    "edit [{\"op\":\"attachTreatment\",\"glyph\":\"t\",\"args\":{\"type\":\"inkTrap\",\"target\":{\"junction\":\"nx5x8\"},\"params\":{\"depth\":20,\"aperture\":16}}}] -- Trap the join",
+    "check t"
+   ],
+   "expect": [
+    {
+     "result": "warnings.0.code",
+     "equals": "incompatible"
+    },
+    {
+     "result": "warnings.0.message",
+     "matches": "with t1 drawn in, path 1 has a line in one master where another has a curve"
+    },
+    {
+     "result": "warnings.length",
+     "equals": 1
+    }
+   ]
+  },
+  {
    "id": "check-inline-on-intermediate",
    "category": "check",
    "request": "Inline the n, give it its own drawing at weight 450 between Light and Bold, make the stem there 60 units thinner from the left, then check it.",

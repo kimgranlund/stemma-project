@@ -230,6 +230,60 @@ test('CLI: apply with flags, key=value params and a quoted selector', async () =
   await assert.rejects(() => s.tools.apply('inkTrap', ['n6'], { depht: 3 }), /depht/);
 });
 
+test('check names a trap whose drawn outlines do not pair between the masters, just where a variable font refuses the glyph', async () => {
+  const { compileVariable } = await import('../src/export/variable.js');
+  // A bar and a stem across it. The stem's left side is a line down to turn, then a curve: it crosses the bar's foot (y 0) on the
+  // line where turn is below 0, and on the curve where it is above. The trap sits where it crosses the bar's top (y 300).
+  const node = (/** @type {string} */ id, /** @type {number} */ x, /** @type {number} */ y) => ({ id, kind: 'node', nodeType: 'corner', x, y }), handle = (/** @type {string} */ id, /** @type {number} */ x, /** @type {number} */ y) => ({ id, kind: 'handle', x, y });
+  const layer = (/** @type {string} */ mid, /** @type {number} */ turn) => ({ glyph: 'n', masterId: mid, width: 600, seq: 11, paths: [
+    { id: 'p1', closed: true, points: [node('n1', 0, 0), node('n2', 260, 0), node('n3', 260, 300), node('n4', 0, 300)] },
+    { id: 'p2', closed: true, points: [node('n5', 200, 500), node('n6', 200, turn), handle('h7', 200, turn - 50), handle('h8', 210, -150), node('n9', 230, -200), node('n10', 400, -200), node('n11', 400, 500)] },
+  ] });
+  const read = async (/** @type {number} */ boldTurn, /** @type {(bold: any) => void} */ change = () => {}) => {
+    const font = /** @type {any} */ (createSampleFont());
+    font.glyphs.n.layers = { 'm-light': layer('m-light', -20), 'm-bold': layer('m-bold', boldTurn) };
+    change(font.glyphs.n.layers['m-bold']);
+    const s = createSession({ font, glyph: 'n' });
+    s.tools.edit([{ op: 'attachTreatment', args: { type: 'inkTrap', target: { junction: 'nx4x6' }, params: { depth: 20, aperture: 16 } } }, { op: 'attachTreatment', args: { type: 'chamfer', target: { node: 'n11' }, params: { length: 20 } } }], { why: 'Trap the join, and cut a far corner' });
+    const warned = (/** @type {any[]} */ w) => w.filter((x) => x.code === 'incompatible' || x.code === 'treatmentSkipped');
+    const out = { one: warned(s.tools.check()), many: warned((await s.tools.check('all')).warnings), refused: await compileVariable(s.font, {}).then(() => null, (e) => e.message) };
+    s.tools.edit([{ op: 'detachTreatment', args: { ids: ['t1'] } }], { why: 'Detach' });
+    return { ...out, bare: warned(s.tools.check()) };
+  };
+  const apart = await read(40);
+  assert.match(apart.refused, /n \(path 1 has a line in one master where another has a curve, or more segments\)/);
+  assert.deepEqual(apart.one, [{ glyph: 'n', master: '', code: 'incompatible', message: 'with t1 drawn in, path 1 has a line in one master where another has a curve, or more segments: a variable font that holds n is refused. Detach it, or redraw the glyph so that its strokes cross on the same segments in every master' }]);
+  assert.deepEqual([apart.many, apart.bare], [apart.one, []]);
+  assert.deepEqual(await read(-30), { one: [], many: [], refused: null, bare: [] });
+  // Masters that do not pair as stored are said once, as they were.
+  const stored = await read(40, (bold) => bold.paths.push({ id: 'p3', closed: true, points: [node('n12', 500, 0), node('n13', 550, 0), node('n14', 550, 50)] }));
+  assert.deepEqual([stored.one.map((w) => w.message), stored.bare.length], [['Master m-bold has 3 paths, m-light has 2'], 1]);
+});
+
+test('check does not call a hatch, a treatment that is not drawn or a glyph the font leaves out incompatible, and says when one master alone has the trap', async () => {
+  const said = (/** @type {any} */ s) => s.tools.check('n').then((/** @type {any} */ r) => r.warnings.filter((/** @type {any} */ w) => w.code === 'incompatible').map((/** @type {any} */ w) => w.message));
+  // A hatch draws each master's own lines, here in other numbers.
+  const hatch = fresh('n');
+  hatch.tools.edit([{ op: 'attachTreatment', args: { type: 'fillLines', target: { shape: '*' }, params: { pattern: 'hatch' } } }], { why: 'Hatch' });
+  const lines = Object.entries(hatch.font.glyphs.n.layers).map(([mid, l]) => liveLayer(l, treatmentEnv(hatch.font, mid)).layer.paths.length);
+  assert.notEqual(lines[0], lines[1]);
+  assert.deepEqual(await said(hatch), []);
+  // A trap in Light alone.
+  const alone = async (/** @type {(font: any) => void} */ change = () => {}, depth = 20) => {
+    const font = /** @type {any} */ (createSampleFont());
+    font.glyphs.n.layers['m-light'].treatments = [{ id: 't1', type: 'chamfer', target: { node: font.glyphs.n.layers['m-light'].paths[0].points[0].id }, params: { length: depth } }];
+    change(font);
+    return createSession({ font, glyph: 'n' });
+  };
+  assert.match((await said(await alone()))[0], /^with t1 drawn in, .*: a variable font that holds n is refused\. Attach it in every master, or detach it$/);
+  // The same, not drawn: treatmentSkipped says why.
+  const skipped = await alone(() => {}, -5);
+  assert.deepEqual([await said(skipped), (await skipped.tools.check('n')).warnings.filter((/** @type {any} */ w) => w.code === 'treatmentSkipped').length], [[], 1]);
+  // The default master has no n, so a variable font leaves it out.
+  const left = await alone((font) => { font.masters.push({ ...structuredClone(font.masters[1]), id: 'm-black', name: 'Black', location: { wght: 900 } }); const l = font.glyphs.n.layers; l['m-black'] = { ...structuredClone(l['m-light']), masterId: 'm-black' }; delete l['m-light']; });
+  assert.deepEqual(await said(left), []);
+});
+
 // #59: a live treatment whose junction disappears is kept, reported, and never baked or exported silently.
 async function lostTrap() {
   const s = createSession({ font: overlapFont() });
