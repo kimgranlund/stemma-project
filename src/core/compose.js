@@ -284,7 +284,8 @@ export function runStepsOnGlyph(registry, glyph, masterId, steps, opts = {}) {
  * @param {Font} font
  * @param {string} masterId the default layer target
  * @param {Step[]} steps
- * @param {{ allMasters?: boolean, defaultGlyph?: string, viewDefault?: boolean }} [opts] viewDefault: masterId is only the layer in view, so a glyph without that layer runs in its master
+ * @param {{ allMasters?: boolean, defaultGlyph?: string, viewDefault?: boolean, onFail?: (step: Step) => void }} [opts] viewDefault: masterId is only the layer in view, so a glyph without that layer runs in its master
+ *   onFail: hears each step that fails, and the rest still run; without it the first one throws
  */
 export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
   let current = font;
@@ -298,32 +299,37 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
   /** @type {string | null} */
   let lastCreated = null;
   for (const step of steps) {
-    checkStep(step);
-    const def = registry.get(step.op);
-    registry.admit(step.op);
-    if (def.scope === 'font') {
-      const r = def.fn(current, step.args ?? {}, { font: current, masterId });
-      current = r.font;
-      warnings.push(...r.warnings);
-      results.push({ op: step.op, ...r.info });
-      for (const name of r.info.created ?? []) { created.push(name); lastCreated = name; }
-      for (const [from, to] of /** @type {[string, string][]} */ (Object.entries(r.info.renamed ?? {}))) {
-        renamed[from] = to;
-        if (lastCreated === from) lastCreated = to;
-        if (opts.defaultGlyph === from) opts = { ...opts, defaultGlyph: to };
+    try {
+      checkStep(step);
+      const def = registry.get(step.op);
+      registry.admit(step.op);
+      if (def.scope === 'font') {
+        const r = def.fn(current, step.args ?? {}, { font: current, masterId });
+        current = r.font;
+        warnings.push(...r.warnings);
+        results.push({ op: step.op, ...r.info });
+        for (const name of r.info.created ?? []) { created.push(name); lastCreated = name; }
+        for (const [from, to] of /** @type {[string, string][]} */ (Object.entries(r.info.renamed ?? {}))) {
+          renamed[from] = to;
+          if (lastCreated === from) lastCreated = to;
+          if (opts.defaultGlyph === from) opts = { ...opts, defaultGlyph: to };
+        }
+        continue;
       }
-      continue;
+      const name = step.glyph ?? lastCreated ?? opts.defaultGlyph;
+      const g = glyphNamed(current, name);
+      if (!g || name == null) throw new Error(`No glyph ${name}. Create it first with createGlyph, or name an existing glyph.`);
+      // A master this run added is named by its name or id only once it exists.
+      const target = step.master != null && !g.layers[step.master] ? resolveTarget(current, step.master) ?? step.master : step.master;
+      // A default that is only the layer in view ('m1~i1', opts.viewDefault) runs in the master for a glyph with no drawing there (#251).
+      const fallback = opts.viewDefault && target == null && !targetLayer(g, masterId) ? masterOfTarget(masterId) : masterId;
+      const r = runOnGlyph(registry, g, target ?? fallback, step, { allMasters: step.allMasters ?? opts.allMasters, env: { font: current, masterId } });
+      current = { ...current, glyphs: { ...current.glyphs, [name]: r.glyph } };
+      warnings.push(...r.warnings.map((w) => ({ ...w, glyph: name })));
+    } catch (err) {
+      if (!opts.onFail) throw err;
+      opts.onFail(step);
     }
-    const name = step.glyph ?? lastCreated ?? opts.defaultGlyph;
-    const g = glyphNamed(current, name);
-    if (!g || name == null) throw new Error(`No glyph ${name}. Create it first with createGlyph, or name an existing glyph.`);
-    // A master this run added is named by its name or id only once it exists.
-    const target = step.master != null && !g.layers[step.master] ? resolveTarget(current, step.master) ?? step.master : step.master;
-    // A default that is only the layer in view ('m1~i1', opts.viewDefault) runs in the master for a glyph with no drawing there (#251).
-    const fallback = opts.viewDefault && target == null && !targetLayer(g, masterId) ? masterOfTarget(masterId) : masterId;
-    const r = runOnGlyph(registry, g, target ?? fallback, step, { allMasters: step.allMasters ?? opts.allMasters, env: { font: current, masterId } });
-    current = { ...current, glyphs: { ...current.glyphs, [name]: r.glyph } };
-    warnings.push(...r.warnings.map((w) => ({ ...w, glyph: name })));
   }
   // Placements bound live to anchors follow what the steps changed, in the same edit (src/core/bindings.js).
   const touched = Object.keys(current.glyphs).filter((n) => current.glyphs[n] !== font.glyphs[n]);

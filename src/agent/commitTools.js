@@ -152,9 +152,10 @@ export function namingOf(results) {
  * @param {any} font the font now
  * @param {ReadonlyMap<string, { now: string, id: string }>} renamedSince the glyphs renamed since the proposal was made, by the name it knows them by
  * @param {ReadonlySet<string>} gone the names of the glyphs gone since @param {(name: string) => boolean} wanted whether the accept takes the glyph the proposal knows by that name
+ * @param {Set<string>} [failed] takes the glyph of a step that names another's now, which throws without it
  * @returns {{ steps: any[], relied: Map<string, boolean>, left: Set<string> }} relied: names of glyphs a step makes and a later one uses, true where that one lands; left: names of glyphs left out that are other glyphs' now
  */
-function followSteps(p, font, renamedSince, gone, wanted) {
+function followSteps(p, font, renamedSince, gone, wanted, failed) {
   /** @type {Map<string, { now: string, id: string, early?: boolean }>} */
   const names = new Map(renamedSince);
   const lost = new Set(gone), given = new Map(); // given: each name a step so far gave a glyph, and the name the proposal knows that glyph by
@@ -190,7 +191,8 @@ function followSteps(p, font, renamedSince, gone, wanted) {
         st = { ...st, args: { ...st.args, glyphs: others } };
       }
       const other = uses.find((n) => lost.has(n) && !left.has(n) && glyphNamed(font, n));
-      if (other) throw taken(other);
+      if (other && !failed) throw taken(other);
+      if (other) { failed?.add(/** @type {string} */ (on)); return []; }
     }
     for (const n of uses) if (made.has(n)) relied.set(n, !out || !!relied.get(n));
     let next = fontOp ? st : { ...st, glyph: on };
@@ -284,6 +286,35 @@ function followSteps(p, font, renamedSince, gone, wanted) {
 
 /** Why an edit that waited no longer lands: the name means another glyph now. @param {string} name */
 const taken = (name) => new Error(`${name} is another glyph now`);
+
+/** What stale calls a glyph that is gone, where another the proposal shows has its name now. @param {string} name */
+const deleted = (name) => `${name} (deleted)`;
+
+/** How often an accept runs an edit to leave out what fails: once to find it, once without it, and once more for what used that. Each run is the whole edit on the main thread (P-005). */
+const MOST_RUNS = 3;
+
+/**
+ * An edit with no step on the font, run without the glyphs that are gone and those with a step that fails. The steps run together, since
+ * one can use what another did to its own glyph. ran is null where something still fails in the last run.
+ * @param {any} p @param {any} font @param {Map<string, { now: string, id: string }>} renamedSince @param {ReadonlySet<string>} gone @param {(name: string) => boolean} wanted
+ * @returns {{ cannot: Set<string>, ran: (ReturnType<typeof followSteps> & { r: ReturnType<typeof runStepsOnFont> }) | null }} cannot: by the names the proposal knows them by
+ */
+function runWithout(p, font, renamedSince, gone, wanted) {
+  const on = (/** @type {any} */ st) => st.glyph ?? p.defaultGlyph, cannot = new Set(p.steps.map(on).filter((/** @type {string} */ n) => gone.has(n)));
+  for (let run = 0; run < MOST_RUNS; run++) {
+    const failed = new Set(), steps = p.steps.filter((/** @type {any} */ st) => !cannot.has(on(st)));
+    const known = new Map(steps.map((/** @type {any} */ st) => [renamedSince.get(on(st))?.now ?? on(st), on(st)]));
+    /** @type {any} */
+    let followed, r;
+    try {
+      followed = followSteps({ ...p, steps }, font, renamedSince, gone, wanted, failed);
+      r = runStepsOnFont(registry, font, p.master, followed.steps, { allMasters: p.allMasters, viewDefault: p.viewDefault, onFail: (st) => { failed.add(known.get(st.glyph)); } });
+    } catch { break; } // what follows the steps failed: the accept runs it again, and says so
+    if (!failed.size) return { cannot, ran: { ...followed, r } };
+    for (const name of failed) cannot.add(name);
+  }
+  return { cannot: new Set(), ran: null };
+}
 
 /**
  * A name among those to land where the edit, run again, would do to the glyph there what the proposal never showed: take
@@ -509,7 +540,7 @@ export function commitTools(shared) {
     const tried = (/** @type {string[]} */ glyphs) => {
       try {
         const { undoLabel, stale } = shared.tools.commit(p.id, { ...as, glyphs, trial: true });
-        return undoLabel ? glyphs.filter((n) => !landsOn(n).some((now) => stale.includes(now))) : [];
+        return undoLabel ? glyphs.filter((n) => ![deleted(n), ...landsOn(n)].some((said) => stale.includes(said))) : [];
       } catch (/** @type {any} */ err) { if (err.code === 'stale-glyphs') undoes = err; return /^stale/.test(err.code) ? [] : glyphs; }
     };
     const together = tried(out);
@@ -667,12 +698,22 @@ export function commitTools(shared) {
       // A font op reads the whole font (a code point another glyph took meanwhile), so any change since counts.
       const fontMoved = p.hasFontOps && s.font.rev !== p.fontRev;
       const rerun = (moved.length && (p.hasFontOps || renamed)) || fontMoved || mastersMoved || metaStale(p.meta);
+      const stepsOn = (/** @type {string} */ name) => p.steps.filter((/** @type {any} */ st) => (st.glyph ?? p.defaultGlyph) === name);
+      // Without a step on the font, a glyph that is gone, or that has a step that does not run any more, is left out with all its steps, and the rest lands (#1045).
+      const { cannot, ran } = rerun && !p.hasFontOps ? runWithout(p, s.font, renamedSince, gone, wanted) : { cannot: new Set(), ran: null };
+      const landing = (/** @type {string} */ name) => wanted(name) && !cannot.has(name);
+      if (cannot.size) {
+        names = [...new Set(Object.keys(p.after).filter(landing).flatMap(landsOn))];
+        // The name of one that is gone can be that of another it shows by now.
+        const another = (/** @type {string} */ n) => gone.has(n) && Object.keys(p.after).some((o) => !gone.has(o) && follow(o) === n);
+        stale.push(...Object.keys(p.after).filter((n) => wanted(n) && cannot.has(n)).map((n) => (another(n) ? deleted(n) : follow(n))));
+      }
       if (rerun) {
         // The font changed while the proposal was open: run the whole edit again on it,
         // with the glyphs it names followed to their current names.
         try {
-          const { steps, relied, left } = followSteps(p, s.font, renamedSince, gone, wanted);
-          const r = runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, viewDefault: p.viewDefault });
+          const { steps, relied, left } = ran ?? followSteps(p, s.font, renamedSince, gone, wanted);
+          const r = ran?.r ?? runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, viewDefault: p.viewDefault });
           said = [...r.warnings, ...hatchWarnings(r, steps, r.font.glyphs, p.defaultGlyph)];
           // A pair takes the names the edit gives its glyphs, stays under a name drawn over, and goes with either of its glyphs.
           const moves = namingOf(r.results), whole = steps.some((st) => st.op === 'restoreProject');
@@ -719,7 +760,7 @@ export function commitTools(shared) {
           // Whole: what it does to every glyph the font has now lands too, under the name it gives it, such as a composite
           // made meanwhile whose base it renames. Only a glyph it makes now and did not show is left out.
           if (!glyphs && !exceptGlyphs) names = [...new Set([...names, ...Object.keys(after).filter((n) => glyphNamed(s.font, n) || (after[n]?.id && glyphNameOf(s.font, after[n].id)))])];
-          const lost = unshownLoss(p, s.font, r.font, names, wanted);
+          const lost = unshownLoss(p, s.font, r.font, names, landing);
           if (lost) throw taken(lost);
           order = Object.keys(r.font.glyphs);
           mastersAfter = r.font.masters !== s.font.masters ? r.font.masters : null;
@@ -777,7 +818,6 @@ export function commitTools(shared) {
         const why = staleDesignspace?.held.length ? ` It would now need review: ${staleDesignspace.held[0]}.` : '';
         throw Object.assign(new Error(`${p.id} is stale: the masters, instances or axes changed since its designspace preview was shown, so it would land differently.${why} Reject it and make the edit again. ${p.id} is still open.`), { code: 'stale-designspace', proposal: p.id });
       }
-      const stepsOn = (name) => p.steps.filter((st) => (st.glyph ?? p.defaultGlyph) === name);
       if (!rerun && gone.size) {
         // The glyph is gone, or one its steps name, and another has the name now.
         stale.push(...names.filter((name) => [name, ...stepsOn(name).flatMap((st) => glyphArgs(st).flatMap(([, list]) => list))].some((n) => gone.has(n) && glyphNamed(s.font, n))));
