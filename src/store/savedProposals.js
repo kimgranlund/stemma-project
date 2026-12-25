@@ -1,8 +1,11 @@
 // Open edit and export proposals kept in the project's proposals/ folder: written by each save and rebuilt
-// on open (an edit from its steps, an export by asking for it again), so a proposal survives a reload. Split from files.js, whose save and
+// on open (an edit from its steps, on the font it was made on, an export by asking for it again), so a proposal survives a reload. Split from files.js, whose save and
 // open hooks it extends.
 
-import { proposalRecord, proposalPath, snapshotGlyph, sameHash } from './checkpoints.js';
+import { proposalRecord, proposalText, proposalPath, snapshotGlyph, sameHash } from './checkpoints.js';
+import { readSources, writeSources } from './ufo.js';
+import { checkProposedOn, fontProposedOn } from '../core/proposedOn.js';
+import { glyphNamed } from '../core/model.js';
 import { ulid } from '../core/ids.js';
 import { FIELD_HASH } from '../core/projectFields.js';
 import { CALLER_KINDS } from '../core/policy.js';
@@ -31,7 +34,7 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
     };
     for (const p of session.state.proposals.values()) {
       stamp(p);
-      extra.extraFiles[proposalPath(p.fileId)] = JSON.stringify(await proposalRecord(session.font, p, { now: now() }), null, 2) + '\n';
+      extra.extraFiles[proposalPath(p.fileId)] = proposalText(await proposalRecord(session.font, p, { now: now() }));
     }
     // A held export (issue #365): the request and who asked, not the files. It is built when it is
     // accepted, from the font as it is then; a skill proposal is not kept.
@@ -70,26 +73,39 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
     return { proposal: r.proposal, why: p.why, export: rec.format };
   }
 
-  /** Run a saved edit proposal's steps again, held, on the font as it is now. @param {any} rec @param {string} id the file's id */
+  /** A font's masters and project fields as a save and an open give them back. @param {any} font */
+  const asOpened = (font) => { const { files, designspace } = writeSources(font, 'S'); return readSources(files, designspace).font; };
+
+  /**
+   * Run a saved edit proposal's steps again, held, on the font it was made on (#975): an accept then finds what the designer
+   * changed since, as in one session. A record an earlier Stemma saved does not hold that font, so its steps run on the font as it is.
+   * @param {any} rec @param {string} id the file's id
+   */
   async function reopenEdit(rec, id) {
-    const r = session.tools.edit(rec.steps, { toolSteps: true, why: rec.why, propose: true, proposeReason: 'saved proposal', caller: callerOf(rec), master: rec.master, allMasters: rec.allMasters, glyph: rec.defaultGlyph });
+    if (rec.on !== undefined) checkProposedOn(rec.on);
+    const font = rec.on && fontProposedOn(rec.on, session.font, asOpened, rec.fields);
+    // The glyph that was in view may be gone; its steps then name their own.
+    const glyph = font && !glyphNamed(font, rec.defaultGlyph) ? Object.keys(font.glyphs)[0] : rec.defaultGlyph;
+    const r = session.tools.edit(rec.steps, { toolSteps: true, why: rec.why, propose: true, proposeReason: 'saved proposal', caller: callerOf(rec), master: rec.master, allMasters: rec.allMasters, glyph, ...(font ? { on: { font, viewDefault: rec.on.viewDefault } } : {}) });
     const p = session.state.proposals.get(r.proposal);
+    p.record = rec;
     p.fileId = id; p.createdAt = rec.created;
     // Its undo step names who made it, whichever caller it reopens as (docs/design/undo-authors.md).
     p.author = CALLER_KINDS.includes(rec.by) ? rec.by : 'person';
     // The leaves as they were when it was proposed, not as the re-run read them: a field changed
     // since is then stale, and commit refuses it rather than overwrite the change (issue #60).
-    if (rec.reads && rec.fieldHash === FIELD_HASH) p.reads = { ...p.reads, ...rec.reads };
+    if (!rec.on && rec.reads && rec.fieldHash === FIELD_HASH) p.reads = { ...p.reads, ...rec.reads };
     // A glyph that changed since the proposal was made: accept rebases it by stable id.
     const changedSince = [];
     for (const { name, glyphId } of rec.glyphs ?? []) {
       const g = glyphId && Object.values(session.font.glyphs).find((x) => x.id === glyphId);
+      if (glyphId && !g) changedSince.push(name); // deleted
       if (!g || !rec.base?.[glyphId]) continue;
       const snap = await snapshotGlyph(session.font, g);
       if (Object.entries(rec.base[glyphId]).some(([m, h]) => snap[m] && !sameHash(snap[m], h))) changedSince.push(name);
     }
     for (const f of session.staleReads(p)) changedSince.push(`(${f.key})`);
-    return { proposal: r.proposal, why: rec.why, glyphs: r.glyphs, ...(changedSince.length ? { changedSince } : {}) };
+    return { proposal: r.proposal, why: rec.why, glyphs: r.glyphs, ...(changedSince.length ? { changedSince } : {}), ...(rec.on ? {} : { note: 'saved by an earlier Stemma: what changed between the proposal and this open cannot be told, so look at it before you accept it' }) };
   }
 
   /**

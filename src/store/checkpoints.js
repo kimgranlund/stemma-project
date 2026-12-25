@@ -8,7 +8,7 @@
 //   objects/<2 hex>/<62 hex>.json     the project fields (version 2): masters with their metrics,
 //                                     zones, locations, kerning and groups, the family name, the
 //                                     default master, the designspace and the derived italics
-//   proposals/<ulid>.json             an open proposal: its steps, not its result
+//   proposals/<ulid>.json             an open proposal: its steps and the font it was made on (on), not its result
 //
 // A checkpoint with no version holds glyphs only (made before issue #60): restoring it leaves the
 // project fields as they are, says so, and is refused when a master it has was deleted since.
@@ -17,7 +17,8 @@
 // checkpoints is stored once. They are only ever added.
 //
 // A proposal is saved as data, { steps, master, allMasters, defaultGlyph, why },
-// and rebuilt on open by running its steps again. base records the hash of
+// and rebuilt on open by running its steps again on the font it was made on
+// (on, src/core/proposedOn.js). base records the hash of
 // each touched glyph when it was proposed, so a reopened proposal can say
 // that its glyph changed since (accept then rebases by stable id).
 
@@ -29,6 +30,7 @@ import { shortPaths } from '../core/shortPaths.js';
 import { unreadableText } from './unreadable.js';
 import { guessCategory } from '../core/unicode.js';
 import { nameSources } from '../core/designspace.js';
+import { proposedOn } from '../core/proposedOn.js';
 import { FIELD_HASH, PROJECT_FIELDS } from '../core/projectFields.js';
 
 export const objectPath = (hash) => `objects/${hash.slice(0, 2)}/${hash.slice(2)}.glif`;
@@ -230,8 +232,13 @@ export async function planRestore(font, checkpoint, readObjects) {
   return { args: { glyphs, order: checkpoint.order }, project, scope, changed, created, deleted, renamed, notes };
 }
 
-/** An open proposal as saved data. */
+/**
+ * An open proposal as saved data. One opened from a file is written back as it was read: what it was made on does not change
+ * while it waits, and one that an earlier Stemma saved without it (on) stays so, since the font it was made on is not known.
+ * @param {any} font @param {any} p @param {{ now?: number }} [opts]
+ */
 export async function proposalRecord(font, p, { now = Date.now() } = {}) {
+  if (p.record) return p.record;
   const glyphs = [], base = {};
   for (const name of Object.keys(p.after)) {
     const before = p.before[name];
@@ -248,6 +255,14 @@ export async function proposalRecord(font, p, { now = Date.now() } = {}) {
     ...(typeof p.by === 'string' ? { by: p.author ?? p.by } : {}),
     // Version 2 (issue #60): the project leaves the proposal writes, each with a hash of the value it
     // read, so a proposal reopened after an independent change to one of them is found stale.
-    ...(p.reads && Object.keys(p.reads).length ? { version: 2, fieldHash: FIELD_HASH, reads: p.reads, fields: p.fields.map((f) => f.key) } : {}),
+    ...(p.reads && Object.keys(p.reads).length ? { version: 2, fieldHash: FIELD_HASH, reads: p.reads, fields: p.fields.map((/** @type {any} */ f) => f.key) } : {}),
+    // Version 3 (#975): the font it was made on, as far as it shows or leans on it, which is what it is opened on again.
+    ...(p.madeOn ? { version: 3, on: proposedOn(p) } : {}),
   };
+}
+
+/** A proposal's file: its parts a line each, and all of the font it was made on in one. @param {any} record */
+export function proposalText({ on, ...record }) {
+  const text = JSON.stringify(record, null, 2);
+  return `${on === undefined ? text : `${text.slice(0, -2)},\n  "on": ${JSON.stringify(on)}\n}`}\n`;
 }

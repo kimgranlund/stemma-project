@@ -298,7 +298,7 @@ function bufferedFS(disk) {
 /**
  * What a save found when the folder had changed on disk since this session read it, and what the reload
  * made of the session: sent with the save's result, or as the refusal's text.
- * @typedef {{ changed: string[], proposals: { proposal: string, was?: string, why: string, changedSince?: string[], again?: boolean }[], closed: { was: string, why: string }[], dropped: { was: string, why: string, problem: string }[], edits: string[], note?: string }} Reloaded
+ * @typedef {{ changed: string[], proposals: { proposal: string, was?: string, why: string, changedSince?: string[], note?: string, again?: boolean }[], closed: { was: string, why: string }[], dropped: { was: string, why: string, problem: string }[], edits: string[], note?: string }} Reloaded
  */
 
 /**
@@ -413,7 +413,7 @@ const some = (items, most = 8) => (items.length > most ? `${items.slice(0, most)
 function proposalLines(r) {
   const out = [];
   const moved = r.proposals.filter((p) => p.was);
-  if (moved.length) out.push(`Open proposals, rebuilt on the font as it is on disk: ${moved.map((p) => `${p.was} is now ${p.proposal} (${p.why})`).join('; ')}.`);
+  if (moved.length) out.push(`Open proposals, opened again beside the font as it is on disk: ${moved.map((p) => `${p.was} is now ${p.proposal} (${p.why})`).join('; ')}.`);
   const added = r.proposals.filter((p) => !p.was && !p.again);
   if (added.length) out.push(`Proposals saved in the folder meanwhile: ${added.map((p) => `${p.proposal} (${p.why})`).join('; ')}.`);
   const again = r.proposals.filter((p) => !p.was && p.again);
@@ -574,10 +574,10 @@ export async function openHost({ folder, from = null, family = null, surface = '
       if (b.settling && !conflicts.length) continue; // the skill this very save wrote (fileExport.js, acceptSkill): accepted, not dropped
       const p = b.file ? now.get(b.file) : null;
       const path = `proposals/${b.file}.json`;
-      if (p) { carried.add(p.id); out.proposals.push({ proposal: p.id, was: b.was, why: p.why, ...(notes.get(p.id)?.changedSince ? { changedSince: notes.get(p.id).changedSince } : {}) }); }
+      if (p) { carried.add(p.id); out.proposals.push({ proposal: p.id, was: b.was, why: p.why, ...(notes.get(p.id)?.changedSince ? { changedSince: notes.get(p.id).changedSince } : {}), ...(notes.get(p.id)?.note ? { note: notes.get(p.id).note } : {}) }); }
       else if (b.skill) out.dropped.push({ was: b.was, why: b.why, problem: 'a skill proposal is not kept when the folder is read again; propose it again' });
       else if (path in baseline && !there.has(path)) out.closed.push({ was: b.was, why: b.why });
-      else out.dropped.push({ was: b.was, why: b.why, problem: problems.find((x) => x.file === path)?.problem ?? 'it could not be rebuilt on the font as it is on disk' });
+      else out.dropped.push({ was: b.was, why: b.why, problem: problems.find((x) => x.file === path)?.problem ?? 'it could not be opened again' });
     }
     // One open in the folder that was not open here: saved there meanwhile, or in the folder all along (accepted here, and the accept not saved).
     for (const p of now.values()) if (!carried.has(p.id)) out.proposals.push({ proposal: p.id, why: p.why, ...(`proposals/${p.fileId}.json` in baseline ? { again: true } : {}) });

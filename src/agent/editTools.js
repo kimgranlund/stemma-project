@@ -281,12 +281,15 @@ export function editTools(shared) {
      * toolSteps: a tool made the steps (draw, system, a reopened proposal), so they may hold the operations that a
      * caller other than the designer is not offered by name (agent: 'line' in the registry). line: the steps come from a
      * command line, where the chat's agent may give them too.
-     * @param {{ why?: string, toolSteps?: boolean, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[], line?: boolean, caller?: import('../core/policy.js').CallerKind, turn?: number | null }} [opts]
+     * on: for a saved proposal opened again, the font it was made on, which the steps run on (their masters are ids already), and whether it named no master.
+     * @param {{ why?: string, toolSteps?: boolean, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[], line?: boolean, on?: { font: any, viewDefault?: boolean }, caller?: import('../core/policy.js').CallerKind, turn?: number | null }} [opts]
      */
-    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped, toolSteps = false, line = false, caller: given, turn: givenTurn = null } = {}) {
+    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped, toolSteps = false, line = false, on, caller: given, turn: givenTurn = null } = {}) {
       // Who asks: the caller a tool passes (one that waits on workers takes it before it waits), else the
       // caller whose call is running now (asCaller), else the person. turn, the chat request answered, goes with it.
       const { caller, turn } = given ? { caller: given, turn: givenTurn } : shared.whoNow();
+      if (on && !propose) throw new Error('edit: on is for a proposal opened again');
+      const font = on?.font ?? s.font;
       if (!Array.isArray(steps)) steps = [steps];
       for (const st of steps) checkStep(st); // one envelope (A2), before anything reads a step
       for (const st of steps) registry.get(st.op); // an unknown operation fails before anything runs
@@ -304,12 +307,12 @@ export function editTools(shared) {
       steps = steps.map((st) => { const r = registry.renamed(st); if (!r) return st; renames.push({ ...r.warning, glyph: null }); return r.step; });
       const normalized = normalizeSteps(steps);
       const defaultGlyph = glyph ?? s.glyph;
-      if (!glyphNamed(s.font, defaultGlyph) && !normalized.some((st) => registry.get(st.op).scope === 'font')) throw noGlyph(s.font, defaultGlyph);
-      const m = master ? resolveTarget(s.font, master) ?? master : s.master;
-      const viewDefault = !master; // no master named: the layer in view, or the master for glyphs without it
+      if (!glyphNamed(font, defaultGlyph) && !normalized.some((st) => registry.get(st.op).scope === 'font')) throw noGlyph(font, defaultGlyph);
+      const m = master ? resolveTarget(font, master) ?? master : s.master;
+      const viewDefault = on?.viewDefault ?? !master; // no master named: the layer in view, or the master for glyphs without it
       const noting = notingMasters(normalized);
-      const r = runStepsOnFont(noting.registry, s.font, m, normalized, { allMasters, defaultGlyph, viewDefault });
-      const { before, after } = diffGlyphs(s.font, r.font);
+      const r = runStepsOnFont(noting.registry, font, m, normalized, { allMasters, defaultGlyph, viewDefault });
+      const { before, after } = diffGlyphs(font, r.font);
       // Compatibility is judged on the result, not between steps: a glyph drawn one master at a time is incompatible halfway.
       const warnings = [...renames, ...r.warnings.filter((w) => w.code !== 'incompatible').map((w) => ({ ...w, glyph: w.glyph ?? null }))];
       for (const [name, g] of Object.entries(after)) if (g) warnings.push(...checkGlyph(g).filter((w) => w.code === 'incompatible').map((w) => ({ ...w, glyph: name })));
@@ -321,24 +324,24 @@ export function editTools(shared) {
         hasFontOps: normalized.some((st) => registry.get(st.op).scope === 'font'),
         // A restore puts back stored coordinates as they were, and a duplicated master copies them: rounding would change them.
         exact: normalized.every((st) => st.op === 'restoreGlyphs' || EXACT_NAMESPACES.includes(registry.get(st.op).namespace)),
-        meta: metaDiff(s.font, r.font),
+        meta: metaDiff(font, r.font),
         // The exact project leaves the edit writes, and a hash of each as it was (issue #60).
-        ...fieldRecord(s.font, r.font),
+        ...fieldRecord(font, r.font),
         before, after, order: Object.keys(r.font.glyphs), created: r.created, renamed: r.renamed, naming: namingOf(r.results),
-        warnings: summarizeWarnings(warnings), fontRev: s.font.rev,
+        warnings: summarizeWarnings(warnings), fontRev: font.rev,
         // Which renaming of point ids each glyph's layers were at (#65): ids the steps name mean other points after one.
-        idEpochs: idEpochsOf(s.font, Object.keys(after)),
+        idEpochs: idEpochsOf(font, Object.keys(after)),
         // The glyphs its arguments name, by id, so commit follows a rename made meanwhile (I2).
-        argGlyphIds: argGlyphIdsOf(s.font, normalized),
+        argGlyphIds: argGlyphIdsOf(font, normalized),
         // Kerning groups and pairs live on the masters: the edit carries the masters before and after.
-        masters: r.font.masters !== s.font.masters ? { before: s.font.masters, after: r.font.masters } : null,
-        kerning: kerningPreview(s.font.masters, r.font.masters, noting.added),
+        masters: r.font.masters !== font.masters ? { before: font.masters, after: r.font.masters } : null,
+        kerning: kerningPreview(font.masters, r.font.masters, noting.added),
       };
       proposal.groups = atomicGroups(proposal);
-      const agent = settingsOf(s.font).agent;
+      const agent = settingsOf(font).agent;
       const masters = normalized.map((st) => stepMasters(st, m, allMasters));
       // A structural edit in one master of several is an exception: the person sees its compatibility first.
-      const local = s.font.masters.length > 1 && normalized.find((st) => (st.scope === 'this' && registry.get(st.op).masters === 'all') || st.op === 'renamePoints' || st.op === 'setLayerFrom');
+      const local = font.masters.length > 1 && normalized.find((st) => (st.scope === 'this' && registry.get(st.op).masters === 'all') || st.op === 'renamePoints' || st.op === 'setLayerFrom');
       if (local) propose = true;
       const glyphCount = Object.keys(after).length;
       // A kerning edit counts the glyph pairs it changes against the same threshold.
@@ -356,7 +359,7 @@ export function editTools(shared) {
       const tags = normalized.find((st) => registry.get(st.op).namespace === 'anatomy');
       if (tags) { propose = true; proposal.personOnly = 'anatomy'; }
       // Baking a corner or head component cuts it loose from its source: the designer reviews the geometry first.
-      const bakesProfile = normalized.some((st) => st.op === 'bakeTreatments' && Object.values(glyphNamed(s.font, st.glyph ?? defaultGlyph)?.layers ?? {})
+      const bakesProfile = normalized.some((st) => st.op === 'bakeTreatments' && Object.values(glyphNamed(font, st.glyph ?? defaultGlyph)?.layers ?? {})
         .some((l) => (l.treatments ?? []).some((t) => SOURCED.has(t.type) && (!st.args?.ids || st.args.ids.includes(t.id)))));
       if (bakesProfile) { propose = true; proposeReason ??= 'baking a corner or head component detaches it from its profile or head glyph, so its geometry is reviewed first'; }
       const warningText = proposal.warnings.map((w) => `${w.code}: ${w.message}`);
@@ -370,10 +373,10 @@ export function editTools(shared) {
       else if (proposal.meta) extra.changes = proposal.meta.keys;
       if (proposal.fields.length) extra.fields = labelledFields(r.font, proposal.fields);
       if (proposal.kerning) extra.kerning = kerningSummary(proposal.kerning);
-      const union = unionPreview(normalized, before, after, defaultGlyph, (mid) => s.font.masters.find((x) => x.id === mid)?.name ?? mid, allMasters);
+      const union = unionPreview(normalized, before, after, defaultGlyph, (mid) => font.masters.find((x) => x.id === mid)?.name ?? mid, allMasters);
       if (union.length) extra.union = union;
       // An edit to the axes, master places or default shows what moves, with proofs (#88).
-      const ds = proposal.masters || proposal.meta ? designspacePreview(s.font, r.font, defaultGlyph) : null;
+      const ds = proposal.masters || proposal.meta ? designspacePreview(font, r.font, defaultGlyph) : null;
       if (ds) {
         extra.designspace = ds;
         proposal.designspace = ds;
@@ -409,6 +412,8 @@ export function editTools(shared) {
         if (!c.undoLabel) warningText.push('noChange: the edit left the font as it was, so no undo step was added');
         return { applied: true, why: proposal.why, glyphs: c.accepted, ...extra, masters, stale: c.stale, steps: steps.length, undoLabel: c.undoLabel, glyphInView: s.glyph, warnings: warningText };
       }
+      // What it was made on, for its saved record (src/core/proposedOn.js).
+      /** @type {any} */ (proposal).madeOn = font;
       // The answer that made it, so the glyphs the person accepts are marked as that answer's (turnSteps.js).
       if (turn != null) proposal.proposedIn = turn;
       // Who made it: a caller that may not accept may still reject its own (commitTools).
