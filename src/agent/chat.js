@@ -160,6 +160,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     busy: false,
     /** @type {number | null} the newest request's number, which each of its tool calls carries */
     turn: null,
+    kept: false, // the newest request is in messages
     controller: null,
     active: new Map(), // skills loaded in this request: name -> record. They limit the tools until the request ends.
   };
@@ -326,6 +327,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
    * @param {{ context?: string | null, view?: string | null, fromCard?: boolean, images?: ReadonlyArray<import('./images.js').Attachment> }} [opts]
    */
   async function send(text, { context = null, view = null, images = [], fromCard = false } = {}) {
+    if (!chat.busy) chat.kept = false; // before the checks: a message refused here is not kept either
     if (typeof text !== 'string') throw new Error('The message must be text.');
     if (!text.trim() && !images.length) throw new Error('The message is empty.');
     const imgWhy = imageProblem(images);
@@ -386,7 +388,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           const done = labels.length ? `${labels.length} edit${labels.length === 1 ? '' : 's'} applied and kept in undo: ${labels.join('; ')}.` : 'No edits were applied.';
           const note = `${why} ${done}`;
           chat.messages = [...pending, { role: 'assistant', content: [{ type: 'text', text: `(${note})` }] }];
-          kept = true;
+          kept = chat.kept = true;
           keepImages();
           emit({ type: 'error', code: 'limit', message: note });
           return false;
@@ -464,7 +466,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
         }
         pending = [...pending, { role: 'assistant', content }];
         chat.messages = pending;
-        kept = true;
+        kept = chat.kept = true;
         keepImages();
         emit({ type: 'complete', stopReason: turn.stopReason, model: turn.message.model ?? null, usage: numbers(turn.usage) });
         return true;
@@ -496,6 +498,8 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     get busy() { return chat.busy; },
     /** The number of the newest request, which the undo steps its calls landed carry, or null before the first. */
     get turn() { return chat.turn; },
+    /** Whether the chat kept the newest request. One stopped at a limit is kept, though send answers false. */
+    get kept() { return chat.kept; },
     /** Names of the skills active in the request being answered. */
     get activeSkills() { return [...chat.active.keys()]; },
     /** The session script (every caller's acts as CLI lines, src/agent/script.js); the chat's own tool calls when the session keeps none. */
