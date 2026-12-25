@@ -37,6 +37,7 @@ import { mountDecisionCards } from './ui/decisionCards.js';
 import { acceptStatus, agentProposal, decisionReply } from './ui/decisionCards.js';
 import { mountQuestionCards } from './ui/questionCards.js';
 import { createDiagnostics, fileFailureEntry } from './diag/capture.js';
+import { EXPORT_FORMATS } from './export/formats.js';
 import { installGlobalCapture } from './diag/hooks.js';
 import { mountProblems } from './ui/problems.js';
 import { mountScenes } from './ui/sceneViews.js';
@@ -486,14 +487,18 @@ const exporting = new Set(); // a second click while the file is written neither
 async function acceptExport(id) {
   if (exporting.has(id)) return;
   exporting.add(id);
-  const asked = agentProposal(session, id);
+  const asked = agentProposal(session, id), held = session.state.exports.get(id);
   try {
     const r = await session.tools.project({ action: 'accept', id }, { by: 'person' });
     // Writing a file is never replayed: the script keeps a comment that says it happened.
     session.noteLine(`# accepted ${id}: ${r.skill ? `skill ${r.skill}` : `exported ${r.exported}`} (not replayed)`);
     statusMsg = r.skill ? `${r.action === 'delete' ? 'Deleted' : 'Saved'} skill ${r.skill}${r.note ? `. ${r.note}` : ''}` : `Exported ${r.exported}`;
     tellAgent(asked, 'accept', r);
-  } catch (err) { statusMsg = err.message; tellAgent(asked, 'accept', null, err.message); }
+  } catch (err) {
+    statusMsg = err.message; tellAgent(asked, 'accept', null, err.message);
+    // The status line is soon written over, so it stays in Problems too (#1090).
+    recordFailedFileAction(held?.kind === 'skill' ? { action: 'save', file: `The change to skill ${held.name}`, error: err } : { action: 'export', file: EXPORT_FORMATS[/** @type {keyof typeof EXPORT_FORMATS} */ (held?.format)]?.label ?? 'The font', error: err });
+  }
   finally { exporting.delete(id); }
   updateStatus();
 }
@@ -702,10 +707,10 @@ mountProposals({
 });
 
 /**
- * An open, a save, Save as or a link that failed stays in the Problems UI (notice, bell, tab row), where the status
+ * An open, a save, Save as, a link or an export that failed stays in the Problems UI (notice, bell, tab row), where the status
  * line's message would be replaced by the next one (docs/design/problems-and-diagnostics.md, decisions of 16 and
  * 18 December 2026). The source says which side refused: the store worker (client.js marks its refusals) or the page.
- * @param {{ action: 'open' | 'save' | 'save as' | 'link', file: string, error: any }} failure
+ * @param {{ action: 'open' | 'save' | 'save as' | 'link' | 'export', file: string, error: any }} failure
  */
 function recordFailedFileAction(failure) {
   diagnostics.record(fileFailureEntry(failure));

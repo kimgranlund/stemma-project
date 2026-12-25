@@ -12,7 +12,7 @@ import { exportTargets, resolveExportTarget, refuseUnplaced, skipExportGlyphs, s
 import { staticScalars } from './feaScalars.js';
 import { fontLayout } from './features.js';
 import { designAxes, fitsAxis } from '../formats/designspace.js';
-import { glyphOutline } from './outlines.js';
+import { componentLoop, glyphOutline } from './outlines.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, postNamesFit, customNameCount, POST_NAMES_MAX, makeGlyfLoca, otRound } from './tables.js';
 import { caltRule, caltFeatureText, feaDefinesCalt } from '../core/alternates.js';
 import { featuresFromNamesOf, unicodesByName } from '../core/nameFeatures.js';
@@ -239,14 +239,13 @@ function buildGlyphs(font, resolved, flavor, { keepOverlaps, maxErr }, notes) {
   // TrueType composites: glyph ids, their bounds and maxp counts from the glyphs they place.
   if (flavor === 'ttf') {
     const byName = new Map(glyphs.map((g) => [g.name, g]));
-    const stats = (g, seen = new Set()) => {
+    const stats = (g, /** @type {string[]} */ path = []) => {
       if (g.stats) return g.stats;
       if (!g.components) return (g.stats = { points: g.contours.reduce((s, c) => s + c.length, 0), contours: g.contours.length, depth: 0, pts: g.contours.flat() });
-      if (seen.has(g.name)) throw new Error(`Component loop at ${g.name}`);
-      seen.add(g.name);
+      if (path.includes(g.name)) throw componentLoop(g.name, path);
       const acc = { points: 0, contours: 0, depth: 0, pts: [] };
       for (const c of g.components) {
-        const s = stats(byName.get(c.base), seen);
+        const s = stats(byName.get(c.base), [...path, g.name]);
         const [a, b, cc, d, dx, dy] = c.transform;
         acc.points += s.points; acc.contours += s.contours; acc.depth = Math.max(acc.depth, s.depth + 1);
         for (const p of s.pts) acc.pts.push({ x: otRound(a * p.x + cc * p.y + dx), y: otRound(b * p.x + d * p.y + dy) });

@@ -123,6 +123,12 @@ function boundsOfPoints(contours) {
   return b;
 }
 
+/**
+ * The error of a glyph that places itself through what it places, with the whole way round (#1090).
+ * @param {string} name @param {string[]} path the glyphs from the first one looked at to the one that places it
+ */
+export const componentLoop = (name, path) => new Error(`${name} places itself through its components (${[...path.slice(path.indexOf(name)), name].join(' → ')}), so it has no outline. Remove one of these placements`);
+
 /** A TrueType composite is kept when it has no outline of its own and every component can be one. */
 export function compositeOK(layer, font, exported) {
   if (layer.paths.length || !layer.components?.length) return false;
