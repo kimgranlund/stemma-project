@@ -90,7 +90,7 @@
  * @property {Anchor[]} [anchors]
  * @property {Treatment[]} [treatments]
  * @property {number} seq the highest id number used
- * @property {string} [idEpoch] changes when ids come to name other points (renamePoints, setLayerFrom)
+ * @property {string} [idEpoch] changes when ids come to name other points (renamePoints, setLayerFrom); how it is saved: src/core/idEpoch.js
  * @property {Record<string, number>} [location] a part layer's place on its glyph axes
  * @property {string} [smartId] the id that ties a part layer to its master layer
  * @property {{ left?: SpacingRule, right?: SpacingRule }} [metricsKeys] spacing links (src/core/spacing.js)

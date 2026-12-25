@@ -97,6 +97,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `headComponent.test.js` | Head components (src/treatments/headComponent.js): a _head glyph docked on an open path's end by its anchors. |
 | `helpers.js` |  |
 | `icons.test.js` | Icons are Phosphor SVGs vendored in src/vendor/phosphor/ (Kim's choice, 2026-12-15). |
+| `idEpoch.test.js` | The mark of renamed point ids is saved with the layer and with an open proposal (#1034, src/core/idEpoch.js), so an accept after a reopen or a restore is refused where the … |
 | `ids.test.js` | Stable glyph ids: references made before a rename still point at the same glyph after it. |
 | `images.test.js` | Images in the chat (docs/design/chat-images.md): the pure helpers, the chat's image blocks and script lines, the gateway's checks, the save to attachments/ and the problem report. |
 | `inPlaceWrites.test.js` | A save killed while it writes a file in place, in a folder that takes no new file or no new name (#943, docs/design/stemma-project-folder.md, decision of 23 December 2026). |

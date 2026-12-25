@@ -364,6 +364,23 @@ test('a proposal the client rejected stays rejected after a refused save (#364 r
   useSurface('node');
 });
 
+test('a proposal held in one host is refused after another renamed the point ids it names in the folder (#1034)', async () => {
+  const folder = await sampleProject();
+  const [held, other] = [await openHost({ folder }), await openHost({ folder })];
+  const at = { glyph: 'v', master: 'Bold', allMasters: false };
+  held.session.tools.edit([{ op: 'moveNodes', args: { ids: ['n2'], dx: 7, dy: 0 }, ...at }], { why: 'Mine', propose: true });
+  const r = other.session.tools.edit([{ op: 'renamePoints', args: { path: 'p1', map: { n2: 'n3', n3: 'n2' } }, ...at }], { why: 'Rename' });
+  if (r.proposal) other.session.tools.commit(r.proposal);
+  await other.run('save');
+  const said = await held.run('save');
+  assert.match(said.reloaded.note, /had changed on disk/);
+  const [mine] = held.session.state.proposals.values();
+  assert.equal(mine.why, 'Mine');
+  const font = held.session.font;
+  assert.throws(() => held.session.tools.commit(mine.id), (/** @type {any} */ e) => e.code === 'stale-ids');
+  assert.equal(held.session.font, font);
+});
+
 test('accepting an export settles it when its save reads a changed folder again, and says so (#365 review)', async () => {
   const folder = await sampleProject();
   const out = await tempDir('stemma-out-');

@@ -21,6 +21,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `glyphNames.js` | The code points that glyph names outside ASCII and Latin-1 say, for a glyph made by name ("quoteright", "idotless"). |
 | `glyphProperties.js` | A glyph's organising properties, as Glyphs has them: a colour label, tags and a note. |
 | `html.js` | Text placed into HTML or SVG markup. |
+| `idEpoch.js` | The mark of a layer whose point ids came to name other points (#65), and the form of it that files and proposals keep (#1034). |
 | `ids.js` | Stable ids for glyphs, and the lookups between a glyph's id and its name. |
 | `inStep.js` | Whether two paths of a glyph are in step between two of its layers where their boxes cannot tell: two wedges either side of a diagonal cover much the same ground, and a few units … |
 | `inspection.js` | What the Masters scene's inspector shows for one glyph (GitHub issue #65): two sources side by side as interpolation pairs them, read-only. |
