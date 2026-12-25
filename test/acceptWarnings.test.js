@@ -200,6 +200,10 @@ test('a step under a name the edit changes later warns, by the name the glyph la
     [(s) => [off(s, 'n'), to('n', 'en')], / \(en\)$/],
     [(s) => [to('n', 'tmp'), off(s, 'n', 'tmp'), to('o', 'n'), to('tmp', 'o')], /[^)]$/],
     [(s) => [off(s, 'n'), to('n', 'tmp'), to('o', 'n'), to('tmp', 'o')], /[^)]$/],
+    [(s) => [to('n', 'x'), off(s, 'n', 'x'), to('x', 'y'), to('o', 'x')], /[^)]$/],
+    [(s) => [to('n', 'tmp'), to('o', 'n'), off(s, 'o', 'n'), to('n', 'o'), to('tmp', 'n')], /[^)]$/],
+    [(s) => [to('n', 'en'), off(s, 'n', 'en')], / \(en\)$/],
+    [(s) => [off(s, 'n'), { op: 'deleteGlyph', args: { glyph: 'n' } }, { op: 'createGlyph', args: { glyph: 'n' } }], /[^)]$/],
   ])) {
     const s = fresh();
     s.tools.edit([{ op: 'createGlyph', args: { glyph: 'part' } }, { op: 'addGlyphAxis', args: { glyph: 'part', name: 'Height', min: 0, max: 300 } }]);
@@ -220,4 +224,13 @@ test('a mismatch in a glyph that takes the name another had is said of the name 
   const { warnings } = s.tools.commit(p.proposal, { byPerson: true });
   assert.equal(warnings.length, 1);
   assert.match(warnings[0], /^incompatible: .* \(n\)$/);
+});
+
+test('a mismatch shown of a glyph made under a name it took is not said again when the one that had it was renamed since', () => {
+  const s = fresh();
+  const p = s.tools.edit([{ op: 'deleteGlyph', args: { glyph: 'n' } }, { op: 'createGlyph', args: { glyph: 'n' } }, { op: 'addPath', args: { points: [[0, 0], [50, 0], [50, 50]] }, glyph: 'n', master: 'm-light', allMasters: false }], { propose: true, allMasters: false });
+  assert.match(p.warnings.join(), /^incompatible: /);
+  edit(s, 'renameGlyph', { glyph: 'n', to: 'm' });
+  const r = s.tools.commit(p.proposal, { byPerson: true });
+  assert.deepEqual([r.accepted.includes('n'), r.warnings], [true, undefined]);
 });
