@@ -218,6 +218,13 @@ export function drawHalf(half, session, shared) {
 }
 
 /**
+ * Whether a view that a panel kept can be put back as it was: it was not left fitted, its half shows the scene it was
+ * taken in (a half that shows no editing scene has none), and Split has not opened or closed since.
+ * @param {{ fitted: boolean, scene: string | null, split: boolean }} kept @param {string | null} scene what its half shows now @param {boolean} split
+ */
+export const keptViewHolds = (kept, scene, split) => !kept.fitted && !!kept.scene && kept.scene === scene && kept.split === split;
+
+/**
  * Fit the half's scene into its own box, above the floating bar when the bar sits in this half.
  * @param {StageHalf} half @param {any} session @param {number} below pixels the bar covers at the foot
  */
