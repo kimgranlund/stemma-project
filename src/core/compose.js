@@ -8,7 +8,7 @@
 //   runStepsOnFont(registry, font, masterId, steps, opts)        steps that may create, rename or delete glyphs
 
 import { checkCompatibility } from './checks.js';
-import { localId, masterById, resolveTarget, splitTarget, masterOfTarget, layerInView as targetLayer, withLayerInView as withTargetLayer, glyphNamed } from './model.js';
+import { localId, parseAddress, masterById, resolveTarget, splitTarget, masterOfTarget, layerInView as targetLayer, withLayerInView as withTargetLayer, glyphNamed } from './model.js';
 import { resolveBindings, liveGlyphs } from './bindings.js';
 import { SurfaceRefusal } from './registry.js';
 /** @import { Layer, Glyph, Font } from './types.js' */
@@ -27,6 +27,30 @@ function withIntermediates(glyph) {
   return { ...glyph.layers, ...Object.fromEntries(Object.entries(glyph.intermediates).map(([iid, l]) => [`${l.masterId}~${iid}`, l])) };
 }
 
+/** The arguments that hold an id or an address, or a list of them. */
+const ID_LISTS = ['ids', 'segments'], ID_ARGS = ['id', 'segment', 'nodeId', 'path', 'a', 'b'];
+
+/** The keys of a treatment's target that hold one. */
+const TARGET_IDS = ['node', 'junction', 'ending', 'shape'];
+
+/** The full addresses in the arguments that localizeArgs strips, in the order of its keys, and in those that localizeNested does. @param {Record<string, any>} [args] */
+export const addressesOf = (args = {}) => [...[...ID_LISTS, ...ID_ARGS].map((key) => args[key]), ...TARGET_IDS.map((key) => args.target?.[key]), Array.isArray(args.endings) ? args.endings.map((e) => e?.segment) : undefined]
+  .flat().filter((x) => typeof x === 'string').map(parseAddress).filter((a) => a.glyph);
+
+/**
+ * Strip the full addresses a level down: in a treatment's target and in the endings of tagEndings. A step is kept without them, so that a
+ * saved proposal does not name a master by the name it had.
+ * @param {Record<string, any>} [args] @returns {Record<string, any>}
+ */
+export function localizeNested(args = {}) {
+  const { target, endings } = args, keys = TARGET_IDS.filter((key) => typeof target?.[key] === 'string');
+  return {
+    ...args,
+    ...(keys.length ? { target: { ...target, ...Object.fromEntries(keys.map((key) => [key, localId(target[key])])) } } : {}),
+    ...(Array.isArray(endings) ? { endings: endings.map((e) => (typeof e?.segment === 'string' ? { ...e, segment: localId(e.segment) } : e)) } : {}),
+  };
+}
+
 /**
  * Strip full addresses down to local ids in the usual id-bearing arguments.
  * @param {Record<string, any>} [args]
@@ -35,8 +59,8 @@ function withIntermediates(glyph) {
 export function localizeArgs(args = {}) {
   /** @type {Record<string, any>} */
   const out = { ...args };
-  for (const key of ['ids', 'segments']) if (Array.isArray(out[key])) out[key] = out[key].map(localId);
-  for (const key of ['id', 'segment', 'nodeId', 'path', 'a', 'b']) if (typeof out[key] === 'string') out[key] = localId(out[key]);
+  for (const key of ID_LISTS) if (Array.isArray(out[key])) out[key] = out[key].map(localId);
+  for (const key of ID_ARGS) if (typeof out[key] === 'string') out[key] = localId(out[key]);
   return out;
 }
 

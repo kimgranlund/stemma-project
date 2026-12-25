@@ -9,6 +9,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `about.test.js` | about.html: its plates are the ones the code draws today, and what it links to in the repo exists. |
 | `acceptRest.test.js` | A whole accept after a glyph was renamed: one glyph that cannot land is left out, and the rest of the edit lands (#1045). |
 | `acceptWarnings.test.js` | An accept that runs its steps again, since the font changed while it waited, says what they warn of now (#1040). |
+| `addresses.test.js` | An edit follows every address it is given, or is refused (#1057): a step runs on one glyph, in one layer or in every master. |
 | `agent-evals.test.js` | Tests `src/tools/lookupSchema.js`, `src/agent/session.js`, `src/agent/cli.js`. |
 | `alternates.test.js` | Contextual alternates (calt): the rule on the glyphs, the editor's evaluator and trace, and the GSUB that export writes, shaped live by HarfBuzz (harfbuzzjs, … |
 | `anatomy.test.js` | The counter and stem detectors (src/measure/anatomy.js) against the prototype's geom.counters and geom.stems, through test/fixtures/prototype/detectors.json: the prototype's test … |

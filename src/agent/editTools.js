@@ -307,7 +307,7 @@ export function editTools(shared) {
       // An old op name still works for one release; the step's result says what it is called now.
       const renames = [];
       steps = steps.map((st) => { const r = registry.renamed(st); if (!r) return st; renames.push({ ...r.warning, glyph: null }); return r.step; });
-      const normalized = normalizeSteps(steps);
+      const normalized = normalizeSteps(steps, allMasters);
       const defaultGlyph = glyph ?? s.glyph;
       if (!glyphNamed(font, defaultGlyph) && !normalized.some((st) => registry.get(st.op).scope === 'font')) throw noGlyph(font, defaultGlyph);
       const m = master ? resolveTarget(font, master) ?? master : s.master;
