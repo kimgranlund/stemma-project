@@ -478,7 +478,7 @@ function kernedNames(masters) {
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function commitTools(shared) {
-  const { s, emit, finish, diffGlyphs, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, keepMasterInView, ensureView, pruneSelection, viewIdEpoch } = shared;
+  const { s, emit, finish, diffGlyphs, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, setToOwnValue, keepMasterInView, ensureView, pruneSelection, viewIdEpoch } = shared;
 
   /**
    * The links a part would cut: dead in the font it leaves, and neither dead now nor in the whole edit, which one to a glyph
@@ -567,11 +567,14 @@ export function commitTools(shared) {
       if (p.personOnly && !reject && !byPerson) {
         throw new Error(`${p.id} tags stroke endings, which the designer confirms. They accept it with the Confirm button or the command "accept ${p.id}"; commit cannot. Ask them to check the tags.`);
       }
+      const staleFields = (/** @type {string[]} */ keys) => {
+        const now = keys.map((key) => `${fieldLabel(s.font, key)} (now ${JSON.stringify(readField(s.font, key)) ?? 'absent'})`);
+        return Object.assign(new Error(`${p.id} is stale: ${now.join(', ')} changed since it was proposed. Reject it and make the edit again on the font as it is now. ${p.id} is still open.`), { code: 'stale-metadata', proposal: p.id, fields: keys });
+      };
       // A project leaf the proposal writes changed since it was made: a re-run would overwrite that change silently.
       const staleLeaves = reject ? [] : staleReads(p);
       if (staleLeaves.length) {
-        const now = staleLeaves.map((f) => `${f.label} (now ${JSON.stringify(readField(s.font, f.key)) ?? 'absent'})`);
-        throw Object.assign(new Error(`${p.id} is stale: ${now.join(', ')} changed since it was proposed. Reject it and make the edit again on the font as it is now. ${p.id} is still open.`), { code: 'stale-metadata', proposal: p.id, fields: staleLeaves.map((f) => f.key) });
+        throw staleFields(staleLeaves.map((f) => f.key));
       }
       if (reject) { s.proposals.delete(p.id); s.log.push({ tool: 'commit', proposal: p.id, rejected: true }); emit('commit'); return { rejected: p.id }; }
       // A glyph renamed while the proposal was open is found by its id and the edit follows it to its new name.
@@ -693,6 +696,9 @@ export function commitTools(shared) {
           changedSince = later.clashes;
           if (whole && !changedSince.length && newDesignspaceFaults(s.font, later.font).length) throw Object.assign(new Error('the designspace would be invalid'), { clash: true });
           r.font = later.font;
+          // Changed since, and set by a step to what it was: the proposal showed no change there, and would take that one back.
+          const own = changedSince.length ? [] : setToOwnValue(p, fieldChanges(s.font, r.font), (key) => Object.hasOwn(p.reads, key));
+          if (own.length) throw Object.assign(new Error('it takes back a later change'), { own });
           // A glyph a range did not make this time, since the designer made one of that name, is not the one the proposal showed.
           // A step left out drew on that one too, which matters only where it is a glyph that lands.
           const kept = [...relied].find(([name, landing]) => !r.created.includes(name) && (landing || names.includes(name)));
@@ -739,6 +745,7 @@ export function commitTools(shared) {
           }
         } catch (/** @type {any} */ err) {
           if (err.back) throw refuseBack(err.back, err.clashes);
+          if (err.own) throw staleFields(err.own);
           // Where its name is another glyph's now, picking it too would go stale until that one has another name. One of a range can be left out with another's name taken.
           if (err.clash) throw refuse('is stale: with what changed since it was proposed, it would leave masters, instances or axes that clash, such as two with one name or place. Reject it and make the edit again on the font as it is now.', { code: 'stale-designspace' });
           const { name, at, by, again } = err.needs ?? {}, free = `and ${at} is another glyph's name now.`, inUse = at && glyphNamed(s.font, at);
