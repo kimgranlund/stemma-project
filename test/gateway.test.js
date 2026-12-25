@@ -68,10 +68,17 @@ test('Fable never runs on an API key: not picked, not configured, and not to tak
   const fable = 'claude-fable-5-2', cfg = loadConfig(), { system: _s, ...file } = cfg;
   const api = fakeApi([]);
   for (const body of [{ model: fable }, { model: 'claude-opus-5-6', fallbacks: [{ model: 'claude-opus-5-5' }, { model: fable }] }, { model: 'claude-opus-5-6', fallbacks: [fable] }, { model: 'Claude-Fable-6' },
-    { model: 'claude-opus-5-6', tools: [{ type: 'advisor', name: 'advisor', model: fable }] }, { model: new String(fable) }, { model: 'claude-opus-5-6', fallbacks: fable }]) {
+    { model: 'claude-opus-5-6', tools: [{ type: 'advisor', name: 'advisor', model: fable }] }, { model: new String(fable) }, { model: 'claude-opus-5-6', fallbacks: fable }, { model: 'claude-opus-5-6', toJSON: () => ({ model: fable }) }]) {
     await assert.rejects(open(body, KEY, { version: 'v', fetchImpl: api.fetchImpl }), /never runs on an API key.*Nothing was sent/, JSON.stringify(body));
   }
   assert.equal(api.seen.length, 0, 'the key went nowhere');
+  // A body that writes itself differently each time: what is checked is the very text that is sent.
+  let asked = 0;
+  const sent = fakeApi([{ status: 200, body: '' }]);
+  await open({ toJSON: () => ({ model: asked++ ? fable : 'claude-opus-5-6' }) }, KEY, { version: 'v', fetchImpl: sent.fetchImpl });
+  assert.deepEqual([asked, sent.seen[0].body.model], [1, 'claude-opus-5-6']);
+  class Odd { model = 'claude-opus-5-6'; toJSON() { return { model: fable }; } }
+  await assert.rejects(open(new Odd(), KEY, { version: 'v', fetchImpl: api.fetchImpl }), /never runs on an API key/);
   assert.equal(notOnAKey({ model: 'claude-opus-5-6', fallbacks: 'default', messages: [{ role: 'user', content: 'Which model is claude-fable-5-2?' }], system: 'Not fable', tools: [{ name: 'draw', description: 'A fable', input_schema: { properties: { model: { type: 'string', description: 'fable' } } } }] }), null, 'what is only said is not a model');
   assert.equal(notOnAKey(createGateway(cfg, { key: KEY }).body(hi)), null);
   const dir = mkdtempSync(join(tmpdir(), 'gw-')), at = join(dir, 'config.json');
@@ -91,10 +98,10 @@ test('Fable never runs on an API key: not picked, not configured, and not to tak
 
 test('no other program of the repo names the Messages API or its libraries, so a paid run goes through the check above', () => {
   const root = new URL('../', import.meta.url), callers = [];
-  for (const dir of ['bin', 'design-system', 'evals', 'gateway', 'scripts', 'src', '.github']) for (const f of /** @type {string[]} */ (readdirSync(new URL(dir, root), { recursive: true }))) {
+  for (const dir of ['bin', 'design-system', 'evals', 'gateway', 'scripts', 'src', 'test', '.github', '.']) for (const f of /** @type {string[]} */ (readdirSync(new URL(dir, root), { recursive: dir !== '.' }))) {
     if (/\.(m?js|cjs|json|ya?ml|py|sh)$/.test(f) && !f.includes('node_modules') && !f.startsWith('vendor/') && /api\.anthropic\.com|['"]x-api-key['"]\s*:|@anthropic-ai\/|(import|from) anthropic\b/.test(readFileSync(new URL(`${dir}/${f}`, root), 'utf8'))) callers.push(`${dir}/${f}`);
   }
-  assert.deepEqual(callers, ['gateway/upstream.mjs']);
+  assert.deepEqual(callers, ['gateway/upstream.mjs', 'test/gateway.test.js'], 'and this file, which hands it a stand-in');
 });
 
 test('the body sent upstream comes from the gateway, not the page', () => {

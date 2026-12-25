@@ -25,10 +25,10 @@ const NOT_ON_A_KEY = /fable/i;
 /**
  * The model of a request that may not run on an API key: any `model` in what is sent, or a name in `fallbacks`. What people
  * and models write (messages, system) is not looked at.
- * @param {any} body @returns {string | null}
+ * @param {any} body the plain data that is sent, as JSON.parse gives it @returns {string | null}
  */
 export function notOnAKey(body) {
-  const { messages: _m, system: _s, ...settings } = body, sent = JSON.parse(JSON.stringify(settings)); // as it is sent, whatever it was made of
+  const { messages: _m, system: _s, ...sent } = body;
   /** @type {any[]} */
   const named = [sent.fallbacks].flat();
   JSON.stringify(sent, (key, value) => { if (key === 'model') named.push(value); return value; });
@@ -116,7 +116,7 @@ export async function open(body, key, {
   version, betas = [], workspace = null, endpoint = ENDPOINT, retries = 2,
   connectTimeoutMs = 30000, signal, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), fetchImpl = globalThis.fetch,
 } = {}) {
-  const never = notOnAKey(body);
+  const payload = JSON.stringify(body), never = notOnAKey(JSON.parse(payload)); // the very text that is sent, whatever the body was made of
   if (never) throw new UpstreamError(`${never} never runs on an API key (Kim, 23 December 2026; docs/design/model-gateway.md); pick another model. Nothing was sent.`);
   const headers = {
     'content-type': 'application/json',
@@ -127,7 +127,6 @@ export async function open(body, key, {
   if (betas.length) headers['anthropic-beta'] = betas.join(',');
   if (workspace) headers['anthropic-workspace-id'] = workspace;
   const secrets = [key, workspace];
-  const payload = JSON.stringify(body);
   for (let attempt = 0; ; attempt++) {
     let failure;
     // The connect timeout covers the wait for headers only; it is cleared before the body streams.
