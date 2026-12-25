@@ -232,10 +232,10 @@ export function inspectorDetails(session, ui, pinned = false) {
     return tpl`<div data-inspector="one">
       ${Head(() => inspectorTitle(m() ?? first), master)}
       ${!pinned && first.point.kind === 'node' ? tpl`<ui-segmented role="group" aria-label="Node type" class="segmented inspector-type">${NODE_TYPES.map((t) => tpl`<button type="button" data-node-type=${t.type} title=${t.title} aria-pressed=${() => String(type() === t.type)} onClick=${() => { if (type() !== t.type) commit([{ op: 'setNodeType', args: { ids: [p().id], type: t.type } }], `Make ${t.type === 'g2' ? 'super-smooth' : t.type}`); }}>${t.label}</button>`)}</ui-segmented>` : ''}
-      ${Head(() => 'Position')}
+      ${pinned ? '' : Head(() => 'Position')}
       <div class="field-grid">${Field(first.point.id, 'x', () => p().x)}${Field(first.point.id, 'y', () => p().y)}</div>
       ${pinned && first.point.kind === 'node' ? () => Rows([['Type', NODE_TYPES.find(t => t.type === type())?.label ?? type()]]) : ''}
-      ${() => (shape().length ? [Head(() => (first.point.kind === 'node' ? 'Shape' : 'Handle')), Rows(shape())] : '')}
+      ${() => (shape().length ? [pinned ? '' : Head(() => (first.point.kind === 'node' ? 'Shape' : 'Handle')), Rows(shape())] : '')}
       ${() => (others().length ? [Head(() => 'Other masters'), Rows(others())] : '')}
       ${addressRow('Point ID', () => (m() ?? first).address)}
     </div>`;
@@ -247,7 +247,7 @@ export function inspectorDetails(session, ui, pinned = false) {
     const c = () => m() ?? first;
     return tpl`<div data-inspector="component">
       ${Head(() => inspectorTitle(c()), () => c().base)}
-      ${Head(() => 'Position')}
+      ${pinned ? '' : Head(() => 'Position')}
       <div class="field-grid">${Field(first.id, 'x', () => c().x)}${Field(first.id, 'y', () => c().y)}</div>
       ${() => Rows([['Follows', c().bind]])}
       ${addressRow('Component ID', () => c().address)}

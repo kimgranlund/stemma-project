@@ -108,7 +108,7 @@ async function run(browser, scheme) {
       const box = button.getBoundingClientRect();
       const icon = button.querySelector('.icon').getBoundingClientRect();
       return box.left + box.right === track.left + track.right && icon.left + icon.right === box.left + box.right
-        && icon.top + icon.bottom === box.top + box.bottom && box.width === box.height && box.width >= 26 && parseFloat(getComputedStyle(button).borderRadius) === 0;
+        && icon.top + icon.bottom === box.top + box.bottom && box.width === box.height && box.width >= 26 && parseFloat(getComputedStyle(button).borderRadius) === parseFloat(getComputedStyle(button).getPropertyValue('--radius'));
     });
     const last = buttons.at(-1).getBoundingClientRect();
     return square && brand.top + brand.bottom === bar.top + bar.bottom && track.bottom - last.bottom <= 8;
@@ -454,7 +454,13 @@ async function menus(browser, name, options) {
     await size(width, 800, 'full');
     const past = await page.evaluate(() => {
       const bar = document.querySelector('.axis-bar'), b = bar.getBoundingClientRect();
-      const parts = [...bar.querySelectorAll('button, summary, .segmented, label')].filter((e) => e.getClientRects().length && !e.closest('.menu-items'));
+      const strip = bar.querySelector('.axis-strip');
+      const parts = [strip, ...bar.querySelectorAll('summary, #fit')];
+      const top = strip.querySelector('button').getBoundingClientRect().top;
+      if (strip.clientWidth < 26 || [...strip.querySelectorAll('button')].some(el => Math.abs(el.getBoundingClientRect().top - top) > 1)) throw Error('Toolbar controls must share a reachable row');
+      strip.scrollLeft = strip.scrollWidth;
+      if (strip.querySelector('label').getBoundingClientRect().right > strip.getBoundingClientRect().right + 1) throw Error('All masters must scroll into view');
+      strip.scrollLeft = 0;
       return { half: bar.parentElement.id, count: parts.length, px: Math.round(Math.max(...parts.map((e) => { const r = e.getBoundingClientRect(); return Math.max(b.left - r.left, r.right - b.right); }))) };
     });
     // And the bar keeps its margin inside the half (--inset, 4 px), as it does inside the canvas.
