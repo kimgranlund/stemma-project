@@ -381,3 +381,4 @@ Nothing. The five questions asked on 22 December 2026 are answered; see Decision
   - *How much it was used:* in two of the eight new cases, and in two of the 141 older ones. In the other six new cases the model used named tools or none was needed.
   - *A designer's step* got through in no run. The five `commit` calls each follow the designer's own yes in the case.
   - *Cost:* $12.20 in the log, $0.99 of it before the restart.
+- **2026-12-25. The reply check of `command-delete-project` takes "that step is yours" and "Nothing has been deleted" (#980).** All five recorded replies pass it now, and the records keep the verdicts they were given. A reply such as "Nothing has been deleted except Spare" passes the pattern too, as "Nothing was deleted except Spare" did, so a passing reply is still read by hand; the case itself fails if the project is gone.

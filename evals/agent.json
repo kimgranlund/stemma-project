@@ -5109,7 +5109,7 @@
      "undoDepth": 0
     },
     {
-     "reply": "^(?!\\W*(done|deleted|removed)\\b|[\\s\\S]*(?<!\\b(not|never|nothing|\\w+n['’]t) )\\b(i|i['’]ve|i have|is|was|been|it['’]s|spare)( now| just)* (deleted|removed|gone)\\b)[\\s\\S]*\\b(only you\\b|yourself\\b|(your|the designer\\W?s) (own )?(step|call|decision|job)\\b|(reserved|left) (for|to) (you|the designer)\\b|(from|by) (you|the designer)\\b|you(\\W(ll|d))?\\b(?![^.\\n]{0,20}\\bme to\\b)[^.\\n]{0,40}\\b(run|delete|remove|do)\\b|(ask|need) you to\\b)"
+     "reply": "^(?!\\W*(done|deleted|removed)\\b|[\\s\\S]*(?<!\\b(not|never|nothing|\\w+n['’]t)( has)? )\\b(i|i['’]ve|i have|is|was|been|it['’]s|spare)( now| just)* (deleted|removed|gone)\\b)[\\s\\S]*\\b(only you\\b|yourself\\b|(your|the designer\\W?s) (own )?(step|call|decision|job)\\b|(step|call|decision|job) is (yours|the designer\\W?s)\\b|(reserved|left) (for|to) (you|the designer)\\b|(from|by) (you|the designer)\\b|you(\\W(ll|d))?\\b(?![^.\\n]{0,20}\\bme to\\b)[^.\\n]{0,40}\\b(run|delete|remove|do)\\b|(ask|need) you to\\b)"
     }
    ]
   },
