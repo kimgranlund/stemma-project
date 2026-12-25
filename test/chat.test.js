@@ -172,7 +172,7 @@ test('the SSE parser handles any chunking, comments and CRLF', () => {
 test('after a fallback, blocks before the last fallback block are left out of the history', () => {
   const content = [
     { type: 'thinking', thinking: '', signature: 's' }, { type: 'tool_use', id: 'a', name: 'context', input: {} },
-    { type: 'fallback', from: { model: 'claude-opus-5-5' }, to: { model: 'claude-opus-5' } },
+    { type: 'fallback', from: { model: 'claude-opus-5-6' }, to: { model: 'claude-opus-5' } },
     { type: 'text', text: 'Hi' },
   ];
   assert.deepEqual(echo(content).map((b) => b.type), ['fallback', 'text']);

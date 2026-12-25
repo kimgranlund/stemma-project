@@ -4,7 +4,7 @@
  * blocks: { type: 'text', text } | { type: 'thinking', thinking } | { type: 'tool_use', id, name, input }
  * (or raw: 'not json' for a malformed input) | { type: 'fallback', from, to }.
  */
-export function turnEvents(blocks, { stopReason = 'end_turn', stopDetails = null, model = 'claude-opus-5-5', id = 'msg_test' } = {}) {
+export function turnEvents(blocks, { stopReason = 'end_turn', stopDetails = null, model = 'claude-opus-5-6', id = 'msg_test' } = {}) {
   const ev = [{ type: 'message_start', message: { id, type: 'message', role: 'assistant', model, content: [], usage: { input_tokens: 10, output_tokens: 1 } } }];
   blocks.forEach((b, index) => {
     if (b.type === 'text') {

@@ -112,3 +112,30 @@ test('a change to what the model sees needs a clean run recorded with the new vi
   // An unreadable base view counts as changed.
   assert.equal(needsFreshRun(null, view, []).missing, true);
 });
+
+test('the other models of the picker need no run; everything else in the gateway config does', async () => {
+  const { configSeen, modelView, hash } = await import('../evals/modelView.mjs');
+  const config = JSON.parse(read('gateway/config.json')), { choices } = config, [first, ...others] = choices.models;
+  const seen = (c, picked) => hash(JSON.stringify(configSeen(c, picked)));
+  assert.equal(first.id, config.model);
+  assert.ok(others.length);
+  assert.equal((await modelView(fileURLToPath(new URL('..', import.meta.url)))).config, seen(config));
+  assert.equal(seen({ ...config, choices: { ...choices, models: [first] } }), seen(config), 'one that leaves the list');
+  assert.equal(seen({ ...config, choices: { ...choices, models: [{ id: 'claude-x-9', label: 'X' }, ...choices.models] } }), seen(config), 'one that joins it');
+  for (const [what, changed] of Object.entries({
+    'the default model': { ...config, model: others[0].id },
+    'its own settings': { ...config, choices: { ...choices, models: [{ ...first, request: { fallbacks: null } }, ...others] } },
+    'the efforts': { ...config, choices: { ...choices, efforts: ['medium'] } },
+    'the request': { ...config, request: { ...config.request, max_tokens: 1 } },
+    'the betas': { ...config, betas: [] },
+    'the API version': { ...config, anthropicVersion: 'x' },
+    'the prompt file': { ...config, systemFile: 'x.md' },
+    'the limits': { ...config, limits: { ...config.limits, maxImages: 1 } },
+  })) assert.notEqual(seen(changed), seen(config), what);
+  // A run that picks a model of its own counts that one too, as the render study does.
+  const sonnet = 'claude-sonnet-5-6', other = { ...config, choices: { ...choices, models: choices.models.map((m) => (m.id === sonnet ? { ...m, request: { fallbacks: null } } : m)) } };
+  assert.equal(seen(other), seen(config));
+  assert.notEqual(seen(other, sonnet), seen(config, sonnet));
+  assert.equal((await modelView(fileURLToPath(new URL('..', import.meta.url)), sonnet)).config, seen(config, sonnet));
+  assert.match(read('evals/references/render-run.mjs'), /modelView\(root, live \? pick\.model : undefined\)/);
+});

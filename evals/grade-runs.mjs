@@ -12,8 +12,8 @@
 //   node evals/grade-runs.mjs evals/runs/x.json      grade one file against the cases in the tree
 //
 // With --base it also warns (exit code 0) when the change edits or deletes an existing case, and
-// fails when it changes what the model sees (system prompt, gateway config, tool list or built-in
-// skills, hashed by evals/modelView.mjs) without adding a clean run recorded with the new ones
+// fails when it changes what the model sees (system prompt, gateway config but for the other models
+// the page may pick, tool list or built-in skills, hashed by evals/modelView.mjs) without adding a clean run recorded with the new ones
 // (Kim, 13 December 2026).
 //
 // What it cannot show: that a model wrote the script. A session can hand-write one;
