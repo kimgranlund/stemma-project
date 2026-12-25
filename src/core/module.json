@@ -24,6 +24,7 @@
     "html.js",
     "ids.js",
     "inspection.js",
+    "inStep.js",
     "intermediateList.js",
     "interpolate.js",
     "kerning.js",

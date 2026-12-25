@@ -21,6 +21,7 @@
 import { pathDirection, defaultMasterOf, glyphNamed } from './model.js';
 import { reversedPoints } from './geometry.js';
 import { pairingMismatch } from './checks.js';
+import { boxesOf, sameWay } from './inStep.js';
 /** @import { Point, Path, Layer, Font } from './types.js' */
 
 /**
@@ -128,6 +129,9 @@ function pathOrder(refPaths, paths) {
     if (best >= 0) taken.add(best);
     return best;
   });
+  // Two whose boxes nearly coincide stay as they are paired where their ink lies the same way in both, as the drawing has it (#727).
+  const A = boxesOf(refPaths), B = boxesOf(paths);
+  order.forEach((j, i) => { if (j > i && order[j] === i && sameWay(refPaths, paths, A, B, i, j)) { order[i] = i; order[j] = j; } });
   // Each pair must be the nearest both ways; an exact tie (within TIE) counts as not nearest.
   const certain = order.every((j, i) => j >= 0
     && b.every((_, k) => k === j || !fits(i, k) || d(i, k) - d(i, j) > TIE)

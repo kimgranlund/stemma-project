@@ -11,6 +11,7 @@ import { lineEntries, masterEntries } from '../src/core/scenes.js';
 import { measureLayer } from '../src/measure/index.js';
 import { glyphAt, glyphSources } from '../src/core/interpolate.js';
 import { correspondence } from '../src/core/correspondence.js';
+import { boxesOf, sameWay } from '../src/core/inStep.js';
 import { pointInPolygon } from '../src/core/geometry.js';
 import { readSources, writeSources, designAxes } from '../src/store/ufo.js';
 import { resolveExportTarget } from '../src/export/sources.js';
@@ -1185,6 +1186,8 @@ test('fill lines: two parts whose boxes nearly coincide are not refused for a fe
   for (const [name, [light, bold]] of Object.entries(cases)) {
     const b = flowSession([light, bold], ['*'], undefined, 'concentric');
     assert.deepEqual([b.why('Light'), b.why('Bold')], [null, null], name);
+    // Nor does landmarks offer to swap them.
+    assert.deepEqual(correspondence(b.s.font, 'b').masters[0].findings, [], name);
     // Half way too each ring, drawn as two edges, stays inside its own part.
     const half = /** @type {any} */ (glyphAt(b.s.font, 'b', { wght: 500 }, { axes: designAxes(b.s.font), draw: (l, m) => b.s.live(l, m).layer })).layer;
     assert.equal(half.paths.length, 4, name);
@@ -1195,7 +1198,44 @@ test('fill lines: two parts whose boxes nearly coincide are not refused for a fe
   }
   // A true swap of two such wedges is refused.
   const wedges = (/** @type {number} */ w, /** @type {number} */ g) => [[[0, 0], [w - g, 0], [0, 400 - g]], [[w, 400], [g, 400], [w, g]]];
-  assert.match(flowSession([wedges(300, 40), wedges(320, 40).reverse()], ['*'], undefined, 'concentric').why('Bold'), /in another order in Bold/);
+  const swap = flowSession([wedges(300, 40), wedges(320, 40).reverse()], ['*'], undefined, 'concentric');
+  assert.match(swap.why('Bold'), /in another order in Bold/);
+  const [found] = correspondence(swap.s.font, 'b').masters[0].findings;
+  assert.deepEqual([found.kind, found.repair?.map((r) => r.op).includes('setPathOrder')], ['order', true], 'landmarks mends it');
+  // Where each wedge has the other's number of points, the numbers are what is said, not an order that would send each across.
+  const [near, far] = wedges(300, 40), more = (/** @type {number[][]} */ [a, b, c]) => [a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], b, c];
+  const uneven = flowSession([[more(near), far], [near, more(far)]], ['*'], undefined, 'concentric');
+  assert.deepEqual(correspondence(uneven.s.font, 'b').masters[0].findings.map((f) => [f.kind, f.repair]), [['points', null], ['points', null]]);
+  // So is a counter listed before its contour, where the thick side of the letter is the other one: the ink then seems in step.
+  const heavy = [[[[0, 1], [320, -3], [315, 517], [1, 514]], [[56, 508], [304, 509], [305, 101], [55, 100]]], [[[55, 408], [307, 412], [304, 7], [55, 6]], [[-4, -3], [321, -2], [318, 512], [-3, 513]]]];
+  for (const pair of [heavy, [...heavy].reverse()]) {
+    // Rings find the outer path by its shape, so they draw; landmarks says which is which.
+    const thick = flowSession(pair, ['*'], undefined, 'concentric');
+    assert.equal(thick.why('Bold'), null);
+    const [turned] = correspondence(thick.s.font, 'b').masters[0].findings;
+    assert.deepEqual([turned.kind, turned.repair?.some((r) => r.op === 'setPathOrder')], ['order', true]);
+    assert.deepEqual(correspondence(flowSession([pair[0], [...pair[1]].reverse()]).s.font, 'b').masters[0].findings, [], 'in step');
+  }
+  // A box in a box is not a path in a path: two wedges in step, of which the one box holds the other's, and in the next layer the other way.
+  const [one, other] = [[[[0, 0], [300, 0], [0, 300]], [[290, 290], [10, 290], [290, 10]]], [[[10, 10], [290, 10], [10, 290]], [[300, 300], [0, 300], [300, 0]]]].map((l) => makeLayer('b', 'Light', 600, l.map((points) => ({ closed: true, points }))).paths);
+  assert.equal(sameWay(one, other, boxesOf(one), boxesOf(other), 0, 1), true);
+  const stepped = (/** @type {number[][][][]} */ lists) => {
+    const [a, b] = lists.map((l) => makeLayer('b', 'Light', 600, l.map((points) => ({ closed: true, points }))).paths);
+    return sameWay(a, b, boxesOf(a), boxesOf(b), 0, 1);
+  };
+  assert.equal(stepped([[[[0, 0], [300, 0], [0, 300]], [[300, 300], [10, 280], [280, 10]]], [[[0, 0], [290, 20], [20, 290]], [[300, 300], [0, 300], [300, 0]]]]), true, 'wedges whose tips lie in one another');
+  const nested = [boxAt(0, 0, 300, 300), boxAt(80, 2, 218, 296)];
+  for (const both of [nested, [...nested].reverse()]) assert.equal(stepped([both, both]), true, 'a counter that stays inside its contour');
+  // A round contour with its nodes on the diagonals is wider than the box of its nodes, and its counter lies in it all the same.
+  const light = [[[367, 415, 'smooth'], [283, 510, 'o'], [147, 510, 'o'], [63, 415, 'smooth'], [-21, 320, 'o'], [-21, 166, 'o'], [63, 71, 'smooth'], [147, -24, 'o'], [283, -24, 'o'], [367, 71, 'smooth'], [452, 166, 'o'], [452, 320, 'o']],
+    [[335, 423, 'smooth'], [402, 348, 'o'], [402, 227, 'o'], [335, 152, 'smooth'], [269, 78, 'o'], [162, 78, 'o'], [96, 152, 'smooth'], [29, 227, 'o'], [29, 348, 'o'], [96, 423, 'smooth'], [162, 498, 'o'], [269, 498, 'o']]];
+  const counter = [[335, 334, 'smooth'], [401, 259, 'o'], [401, 138, 'o'], [335, 63, 'smooth'], [269, -12, 'o'], [161, -12, 'o'], [95, 63, 'smooth'], [29, 138, 'o'], [29, 259, 'o'], [95, 334, 'smooth'], [161, 408, 'o'], [269, 408, 'o']];
+  assert.equal(stepped(/** @type {any} */ ([light, [counter, light[0]]])), false, 'a round counter listed before its contour');
+  // Three that go round by their numbers of points stay a round: no path is named twice.
+  const longer = (/** @type {number[][]} */ loop, /** @type {number} */ n) => Array.from({ length: n }).reduce((/** @type {any} */ l) => [l[0], [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2], ...l.slice(1)], loop);
+  const lid = boxAt(0, 600, 300, 40), round = flowSession([[near, longer(far, 1), longer(lid, 1)], [longer(near, 2), far, lid]], ['*'], undefined, 'concentric');
+  const told = correspondence(round.s.font, 'b').masters[0];
+  assert.deepEqual(told.order, [1, 2, 0].map((k) => told.paths[k].path));
   // Nor do nodes crowded at one end of a long side in one layer, and at the other end in the next, hide it: those move the
   // middle of the nodes, and not that of the area. Both drew, the ring and the strand of each part crossing to the other's.
   const crowded = {

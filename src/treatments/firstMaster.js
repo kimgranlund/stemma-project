@@ -2,8 +2,7 @@
 // concentric patterns of fill with lines) match every other layer to, so that the glyph's layers interpolate; whether its parts come in another order in a
 // later layer (movedPaths); and whether the first master is itself the one that differs (oddFirst).
 
-import { PAIRING_MARGIN } from '../core/checks.js';
-import { flattenPath } from '../core/model.js';
+import { boxesOf, clearlyCloser, sameWay } from '../core/inStep.js';
 
 /**
  * The glyph's first master's layer, when it is not this one. The layer drawn is the env's (`layer`, such as 'm1~i1'),
@@ -32,19 +31,6 @@ function boxRound(boxes) {
   return all;
 }
 
-/** Each path's box, by its nodes. @param {any[]} paths */
-const boxesOf = (paths) => paths.map((path) => {
-  const b = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const p of path.points) {
-    if (p.kind !== 'node') continue;
-    if (p.x < b[0]) b[0] = p.x;
-    if (p.y < b[1]) b[1] = p.y;
-    if (p.x > b[2]) b[2] = p.x;
-    if (p.y > b[3]) b[3] = p.y;
-  }
-  return b;
-});
-
 /** The boxes in the box of them all, which runs from 0 to 1 each way. @param {number[][]} boxes */
 function inOwnBox(boxes) {
   const all = boxRound(boxes), w = all[2] - all[0] || 1, h = all[3] - all[1] || 1;
@@ -68,60 +54,6 @@ const passing = (A, B, round) => round.some((i, n) => round.slice(n + 1).some((j
 
 /** How far apart two boxes are in size, squared. @param {number[]} a @param {number[]} b */
 const sizesApart = (a, b) => (a[2] - a[0] - b[2] + b[0]) ** 2 + (a[3] - a[1] - b[3] + b[1]) ** 2;
-
-/** Whether one pairing is at least PAIRING_MARGIN times closer than another, both as squared distances, the margin `check` uses for a path's start. @param {number} than @param {number} asIs */
-const clearlyCloser = (than, asIs) => than * PAIRING_MARGIN ** 2 < asIs;
-
-/** Two boxes nearly coincide where they share at least this part of the ground they cover together; then neither their places nor their sizes tell the paths apart. */
-const ONE_PLACE = 0.5;
-/** And the middles of their areas do where they lie at least this part of a box's longest side from each other. */
-const APART = 0.1;
-
-/** The part two boxes share of the ground they cover together. @param {number[]} a @param {number[]} b */
-function shared(a, b) {
-  const both = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
-  return both / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - both || 1);
-}
-
-/**
- * The middle of the area a path encloses: nodes crowded at one end of a side move the middle of the nodes, and not this one.
- * Null where it is not among the path's points, as where a path crosses itself and its loops cancel out.
- * @param {any} path
- */
-function middleOf(path) {
-  const pts = flattenPath(path), [o] = pts, box = [Infinity, Infinity, -Infinity, -Infinity];
-  let x = 0, y = 0, sum = 0;
-  for (const [i, p] of pts.entries()) {
-    // Counted from the first point, so that a path far from 0, 0 keeps its precision.
-    const q = pts[(i + 1) % pts.length], c = (p.x - o.x) * (q.y - o.y) - (q.x - o.x) * (p.y - o.y);
-    sum += c;
-    x += (p.x + q.x - 2 * o.x) * c;
-    y += (p.y + q.y - 2 * o.y) * c;
-    box[0] = Math.min(box[0], p.x); box[1] = Math.min(box[1], p.y); box[2] = Math.max(box[2], p.x); box[3] = Math.max(box[3], p.y);
-  }
-  const mx = o.x + x / (3 * sum), my = o.y + y / (3 * sum);
-  return mx >= box[0] && mx <= box[2] && my >= box[1] && my <= box[3] ? [mx, my] : null;
-}
-
-/** The way from the middle of one path's area to another's, as a part of the longest side of the first one's box; null where that is too short to tell. @param {any} p @param {any} q @param {number[]} box */
-function wayBetween(p, q, box) {
-  const a = middleOf(p), b = middleOf(q);
-  if (!a || !b) return null;
-  const side = Math.max(box[2] - box[0], box[3] - box[1]) || 1, way = [(b[0] - a[0]) / side, (b[1] - a[1]) / side];
-  return Math.hypot(way[0], way[1]) < APART ? null : way;
-}
-
-/**
- * Whether two paths whose boxes nearly coincide in both lists, as two wedges either side of a diagonal, are in step after
- * all: a few units decide which box is nearer which, but the ink lies the same way from the one to the other in both (#727).
- * Asked only of two that their boxes say are swapped.
- * @param {any[]} ref @param {any[]} own @param {number[][]} A the boxes of ref @param {number[][]} B of own @param {number} i @param {number} j
- */
-function sameWay(ref, own, A, B, i, j) {
-  if (shared(A[i], A[j]) < ONE_PLACE || shared(B[i], B[j]) < ONE_PLACE) return false;
-  const a = wayBetween(ref[i], ref[j], A[i]), b = wayBetween(own[i], own[j], B[i]);
-  return !!a && !!b && clearlyCloser((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2, (a[0] + b[0]) ** 2 + (a[1] + b[1]) ** 2);
-}
 
 /**
  * The paths, by their place in the lists, that change places among themselves between two lists paired by place, each with
