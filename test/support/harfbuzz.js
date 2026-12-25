@@ -5,6 +5,7 @@
 //
 //   const f = shaper(bytes);                     a font's bytes, a Uint8Array
 //   f.shape('BC', { calt: false }, 'en')        -> [{ glyph, cluster, xAdvance, xOffset, yOffset }]
+//   f.points('n')                               the points HarfBuzz draws the glyph with, [[x, y], …], in order
 //   f.glyphOrder                                 every glyph name, by glyph id, as HarfBuzz reads them
 //
 // Features are an object of tag: true | false | number; {} is the shaper's defaults. A variable
@@ -27,6 +28,11 @@ export function shaper(bytes, variations = null) {
   const glyphOrder = Array.from({ length: numGlyphs }, (_, gid) => font.glyphName(gid));
   return {
     glyphOrder,
+    /** @param {string} name @returns {number[][]} */
+    points(name) {
+      const numbers = (font.glyphToPath(glyphOrder.indexOf(name)).match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+      return numbers.flatMap((x, i) => (i % 2 ? [] : [[x, numbers[i + 1]]]));
+    },
     shape(text, features = {}, lang = null) {
       const buf = new hb.Buffer();
       buf.addText(text);
