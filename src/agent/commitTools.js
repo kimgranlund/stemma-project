@@ -14,6 +14,7 @@ import { restoreOverChanged } from '../core/intermediateList.js';
 import { newDesignspaceFaults } from '../core/designspace.js';
 import { caltRule } from '../core/alternates.js';
 import { keepLater, nameLeft, setsKerning } from './commitLater.js';
+import { fieldsBack } from './fieldsBack.js';
 import { takenBack, takenBackText } from './takenBack.js';
 import { acceptWarnings } from './acceptWarnings.js';
 import { hatchWarnings } from './hatchWarnings.js';
@@ -569,9 +570,9 @@ export function commitTools(shared) {
       if (p.personOnly && !reject && !byPerson) {
         throw new Error(`${p.id} tags stroke endings, which the designer confirms. They accept it with the Confirm button or the command "accept ${p.id}"; commit cannot. Ask them to check the tags.`);
       }
-      const staleFields = (/** @type {string[]} */ keys) => {
-        const now = keys.map((key) => `${fieldLabel(s.font, key)} (now ${JSON.stringify(readField(s.font, key)) ?? 'absent'})`);
-        return Object.assign(new Error(`${p.id} is stale: ${now.join(', ')} changed since it was proposed. Reject it and make the edit again on the font as it is now. ${p.id} is still open.`), { code: 'stale-metadata', proposal: p.id, fields: keys });
+      const staleFields = (/** @type {string[]} */ keys, /** @type {import('./fieldsBack.js').FieldBack[]} */ parts = []) => {
+        const now = [...keys.map((key) => ({ label: fieldLabel(s.font, key), now: readField(s.font, key) })), ...parts].map((f) => `${f.label} (now ${JSON.stringify(f.now) ?? 'absent'})`);
+        return Object.assign(new Error(`${p.id} is stale: ${now.join(', ')} changed since it was proposed. Reject it and make the edit again on the font as it is now. ${p.id} is still open.`), { code: 'stale-metadata', proposal: p.id, fields: [...new Set([...keys, ...parts.map((f) => f.key)])] });
       };
       // A project leaf the proposal writes changed since it was made: a re-run would overwrite that change silently.
       const staleLeaves = reject ? [] : staleReads(p);
@@ -703,7 +704,10 @@ export function commitTools(shared) {
           r.font = later.font;
           // Changed since, and set by a step to what it was: the proposal showed no change there, and would take that one back.
           const own = changedSince.length ? [] : ownValuesChanged(p, fieldChanges(s.font, r.font), (key) => Object.hasOwn(p.reads, key), r.results);
-          if (own.length) throw Object.assign(new Error('it takes back a later change'), { own });
+          const parts = whole ? [] : fieldsBack(p, s.font, r.font);
+          const takes = () => Object.assign(new Error('it takes back a later change'), { own, parts });
+          // Where its places were previewed, the preview's own refusal is said first.
+          if (own.length || (parts.length && !p.designspace)) throw takes();
           // A glyph a range did not make this time, since the designer made one of that name, is not the one the proposal showed.
           // A step left out drew on that one too, which matters only where it is a glyph that lands.
           const kept = [...relied].find(([name, landing]) => !r.created.includes(name) && (landing || names.includes(name)));
@@ -747,10 +751,11 @@ export function commitTools(shared) {
             // What the edit itself changes, and what it would hold for review: not the places it leaves alone.
             const shown = (d) => JSON.stringify([designspaceLines(d).filter((l) => !/^Proof of |other places? unchanged$/.test(l)), d?.held ?? []]);
             if (shown(now) !== shown(p.designspace)) staleDesignspace = now;
+            else if (parts.length) throw takes();
           }
         } catch (/** @type {any} */ err) {
           if (err.back) throw refuseBack(err.back, err.clashes);
-          if (err.own) throw staleFields(err.own);
+          if (err.own) throw staleFields(err.own, err.parts);
           // Where its name is another glyph's now, picking it too would go stale until that one has another name. One of a range can be left out with another's name taken.
           if (err.clash) throw refuse('is stale: with what changed since it was proposed, it would leave masters, instances or axes that clash, such as two with one name or place. Reject it and make the edit again on the font as it is now.', { code: 'stale-designspace' });
           const { name, at, by, again } = err.needs ?? {}, free = `and ${at} is another glyph's name now.`, inUse = at && glyphNamed(s.font, at);
