@@ -22,7 +22,7 @@
 
 import { registry } from '../kernel/index.js';
 import { decide } from '../core/policy.js';
-import { settingsOf, glyphNamed } from '../core/model.js';
+import { settingsOf, glyphNamed, everyLayer, targetSpelling } from '../core/model.js';
 import { measureFont } from '../draw/measure.js';
 import { editedSinceDrawn } from '../core/skeleton.js';
 import { drawSteps } from './editTools.js';
@@ -280,7 +280,7 @@ export function systemTools(shared) {
       const rec = /** @type {any} */ (g.skeleton);
       // Live treatments target this outline's nodes and junctions, which a redraw replaces; bake or
       // detach them first.
-      const treated = s.font.masters.filter((/** @type {any} */ m) => g.layers[m.id]?.treatments?.length).map((/** @type {any} */ m) => m.name);
+      const treated = everyLayer(g).filter(([, l]) => l.treatments?.length).map(([target]) => targetSpelling(s.font, target));
       if (treated.length) {
         if (named.includes(name)) throw new Error(`system redraw: ${name} has live treatments in ${treated.join(', ')}, which a redraw would leave without their targets; bake or detach them first`);
         skipped.push({ glyph: name, masters: treated, reason: 'live treatments' });
@@ -299,7 +299,7 @@ export function systemTools(shared) {
       if (from && recipes[from]) {
         try { sk = compileRecipe(from, recipes, s.font.settings?.font?.system?.names ?? {}); } catch (err) { throw new Error(`system redraw: ${name}: ${/** @type {Error} */ (err).message}`); }
       }
-      try { steps.push(...drawSteps(s.font, name, sk, { master: s.master, held: rec.values }).steps); } catch (err) { refused.push(`${name}: ${/** @type {Error} */ (err).message}`); continue; }
+      try { steps.push(...drawSteps(s.font, name, sk, { held: rec.values }).steps); } catch (err) { refused.push(`${name}: ${/** @type {Error} */ (err).message}`); continue; }
       redrawn.push(name);
     }
     if (refused.length) throw new Error(`system redraw: ${refused.length === 1 ? 'a letter does' : `${refused.length} letters do`} not draw, so nothing was redrawn. ${refused.join(' | ')}`);

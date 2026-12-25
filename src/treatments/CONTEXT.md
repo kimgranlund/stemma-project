@@ -10,6 +10,6 @@
 
 **Settled decisions** ([docs/INDEX.md](../../docs/INDEX.md)): SD4.
 
-**Design decisions that name this folder** (each doc's Decisions section, by date): [agent-tool-api.md](../../docs/design/agent-tool-api.md) 2026-12-12, 2026-12-15, 2026-12-25; [code-rubric.md](../../docs/design/code-rubric.md) 2026-12-12, 2026-12-16; [glyph-creation.md](../../docs/design/glyph-creation.md) 2026-12-25; [line-fill.md](../../docs/design/line-fill.md) 2026-12-19, 2026-12-20, 2026-12-21, 2026-12-22, 2026-12-23, 2026-12-25.
+**Design decisions that name this folder** (each doc's Decisions section, by date): [agent-tool-api.md](../../docs/design/agent-tool-api.md) 2026-12-12, 2026-12-15, 2026-12-25; [code-rubric.md](../../docs/design/code-rubric.md) 2026-12-12, 2026-12-16; [line-fill.md](../../docs/design/line-fill.md) 2026-12-19, 2026-12-20, 2026-12-21, 2026-12-22, 2026-12-23, 2026-12-25.
 
 <!-- end of generated part -->

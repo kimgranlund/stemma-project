@@ -7742,6 +7742,40 @@
    ]
   },
   {
+   "id": "recipe-replace-own-drawing",
+   "category": "anchor",
+   "request": "Udieresis has a drawing of its own, with a rounded corner. Build it from U and its mark in its place.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"U\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":60,\"y\":0,\"width\":480,\"height\":700}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"top\",\"x\":300,\"y\":700}},{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"dieresiscomb\",\"unicodes\":[\"U+0308\"],\"category\":\"Mark\",\"width\":0}},{\"op\":\"addRectangle\",\"args\":{\"x\":40,\"y\":40,\"width\":120,\"height\":40}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"_top\",\"x\":100,\"y\":0}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"top\",\"x\":100,\"y\":120}},{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"Udieresis\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":0,\"y\":0,\"width\":90,\"height\":90}}] -- Parts",
+    "apply roundCorner 'Udieresis / all >> corner' --radius 10",
+    "recipes U+dieresiscomb=Udieresis --build --replace -- Build Udieresis",
+    "check Udieresis"
+   ],
+   "expect": [
+    {
+     "result": "warnings",
+     "equals": []
+    },
+    {
+     "component": "Udieresis/Light",
+     "base": "dieresiscomb",
+     "x": 200,
+     "y": 700,
+     "bind": "live"
+    },
+    {
+     "component": "Udieresis/Bold",
+     "base": "dieresiscomb",
+     "x": 200,
+     "y": 700
+    },
+    {
+     "metrics": "Udieresis/Light",
+     "width": 600
+    }
+   ]
+  },
+  {
    "id": "recipe-stacked-marks-follow",
    "category": "anchor",
    "request": "Build U-dieresis-acute from U and its marks, then move the dieresis's top anchor 12 to the right in Light; the acute follows.",

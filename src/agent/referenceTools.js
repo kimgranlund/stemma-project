@@ -17,7 +17,8 @@ import { outlineQuality } from '../measure/quality.js';
 import { imageHash } from '../core/backgroundImage.js';
 import { toBase64 } from './images.js';
 import { measureFont } from '../draw/measure.js';
-import { detachAll, liveLayer, treatmentEnv } from '../treatments/index.js';
+import { liveLayer, treatmentEnv } from '../treatments/index.js';
+import { detachAll } from './clearGlyph.js';
 import { flattenPath } from '../core/model.js';
 
 /** @import { SpecimenRecord } from '../reference/record.js' */

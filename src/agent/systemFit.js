@@ -148,7 +148,7 @@ export async function fitSystem(shared, { piece: given, master, kase = 'upper' }
   const pathsWith = (/** @type {string} */ glyph, /** @type {Record<string, number>} */ values) => {
     const withSpec = runStepsOnFont(registry, s.font, m.id, [{ op: 'setSystem', args: { case: kase, master: m.id, values } }]).font;
     const rec = s.font.glyphs[glyph].skeleton;
-    const steps = drawSteps(withSpec, glyph, rec.skeleton, { master: m.id, held: rec.values }).steps;
+    const steps = drawSteps(withSpec, glyph, rec.skeleton, { held: rec.values }).steps;
     return runStepsOnFont(registry, withSpec, m.id, steps, { defaultGlyph: glyph }).font.glyphs[glyph].layers[m.id].paths;
   };
   /** One letter's error with these values: the mean miss over its system facets, and how many. */

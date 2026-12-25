@@ -11,7 +11,7 @@
 import { componentClosure, masterById, glyphNamed } from '../core/model.js';
 import { anchorMap } from '../core/bindings.js';
 import { codePointForName } from '../core/unicode.js';
-import { detachAll } from '../treatments/index.js';
+import { clearGlyph, treatmentsOf } from './clearGlyph.js';
 
 /** The statuses, in the order a recipe is judged; the first that applies is its status. */
 const RECIPE_STATUS = ['invalid', 'cycle', 'missing', 'empty', 'dotless', 'missingAnchor', 'ambiguous', 'custom', 'duplicate', 'ready'];
@@ -91,11 +91,9 @@ function planRecipe(font, line, { replace = false } = {}) {
       const cp = codePointForName(r.target);
       steps.push({ op: 'createGlyph', args: { glyph: r.target, ...(cp != null ? { unicodes: [cp] } : {}) } });
     } else {
-      // Paths and components run in every master, so one master's ids name them all.
-      const first = Object.values(existing.layers)[0];
-      steps.push(...detachAll(existing));
-      for (const p of first.paths) steps.push({ op: 'deletePath', glyph: r.target, args: { path: p.id } });
-      for (const c of first.components ?? []) steps.push({ op: 'deleteComponent', glyph: r.target, args: { id: c.id } });
+      steps.push(...clearGlyph(existing));
+      const detaches = treatmentsOf(existing);
+      if (detaches.length) out.detaches = detaches;
     }
     steps.push({ op: 'addComponent', glyph: r.target, args: { base, useWidth: true, live: true } });
     for (let i = 1; i < r.ingredients.length; i++) steps.push({ op: 'addComponent', glyph: r.target, args: { base: names[i], anchor: anchors[i] } });
