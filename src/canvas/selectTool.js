@@ -467,9 +467,9 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   /**
    * What Copy and Paste say: on the status line, or over the canvas where Proof, Grid and Table leave that line out (#920).
    * Over the canvas it names the glyph, which those scenes need not show.
-   * @param {{ warnings?: any[], error?: string }} status @param {string} [text] over the canvas, when it says more
+   * @param {{ error: string }} status @param {string} [text] over the canvas, when it says more
    */
-  function say(status, text = status.error ?? '') {
+  function say(status, text = status.error) {
     if (editingInView(session.state)) onStatus?.(status); else tell(text, { ms: TOLD_MS });
   }
 
@@ -490,12 +490,17 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     say({ error: [`Copied ${what} from ${session.state.glyph}${runs.length ? ` (${closed} closed, ${runs.length - closed} open)` : ''}`, ...not].join('; ') });
   }
 
+  /** What an operation says without its example, which is for one who types it. @param {string} message */
+  const brief = (message) => message.split('\n')[0];
+
   /** Cmd-V: the copied runs and anchors with fresh ids, in every master, as one undo step; the paste is selected. */
   function paste() {
-    const before = new Set([...layer().paths, ...(layer().anchors ?? [])].map((x) => x.id));
     // Counted in every master: one added since the copy gets no path, though the others do.
     const counts = () => Object.values(session.glyph.layers).map((/** @type {any} */ l) => l.paths.length), had = counts();
     try {
+      // A glyph can have no drawing in the master in view.
+      if (!layer()) throw new Error(`${session.state.glyph} has no layer in ${targetLabel(session.font, session.state.master)}, so nothing was pasted; show a master that it is drawn in`);
+      const before = new Set([...layer().paths, ...(layer().anchors ?? [])].map((x) => x.id));
       const { steps, left } = stepsInto(session.font, session.glyph, clipboard.copied.steps);
       if (!steps.length) throw new Error(`nothing was pasted: ${left.join('; ')}`);
       const r = session.canvas.commitSteps(steps, `Paste from ${clipboard.copied.from}`);
@@ -503,9 +508,9 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       session.canvas.setSelection([...added.flatMap((p) => p.points.map((q) => q.id)), ...(layer().anchors ?? []).flatMap((a) => (before.has(a.id) ? [] : [a.id]))]);
       const n = Math.max(added.length, ...counts().map((c, i) => c - had[i]));
       const what = [n ? `${n} ${n > 1 ? 'paths' : 'path'}` : '', anchorWords(steps)].filter(Boolean).join(' and ');
-      const done = [`Pasted ${what} into ${session.state.glyph}`, ...left].join('; '), warnings = r.warnings ?? [];
-      say(warnings.length ? { warnings: [...warnings, ...left.map((message) => ({ code: 'anchorLeftOut', message, ids: [] }))] } : { error: done }, [done, ...warnings.map((/** @type {any} */ w) => w.message)].join(' · '));
-    } catch (err) { say({ error: `Paste: ${err.message}` }, `Paste into ${session.state.glyph}: ${err.message.split('\n')[0]}`); }
+      const done = [`Pasted ${what} into ${session.state.glyph}`, ...left].join('; ');
+      say({ error: [done, ...(r.warnings ?? []).map((/** @type {any} */ w) => brief(w.message))].join(' · ') });
+    } catch (err) { say({ error: `Paste: ${brief(err.message)}` }, `Paste into ${session.state.glyph}: ${brief(err.message)}`); }
   }
 
   /**

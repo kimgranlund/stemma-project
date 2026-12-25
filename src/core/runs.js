@@ -139,12 +139,13 @@ export function runsAsSteps(font, glyph, selection, { dx = 0, dy = 0, view } = {
 
 /**
  * A copied x or y for the masters the font has now. Where those it was copied from agree, their number stands for every
- * other master too, as a plain number does, so one added since the copy is drawn as well.
+ * other master too, as a plain number does, so one added since the copy is drawn as well. One deleted since has no say,
+ * unless none of them is left.
  * @param {any} v @param {Font} font @returns {any}
  */
 function forMasters(v, font) {
   if (typeof v !== 'object') return v;
-  const vals = Object.entries(v).flatMap(([t, n]) => (t === masterOfTarget(t) ? [n] : []));
+  const from = Object.keys(v).filter((t) => t === masterOfTarget(t)), here = from.filter((t) => masterById(font, t)), vals = (here.length ? here : from).map((t) => v[t]);
   return vals.every((n) => n === vals[0]) ? { ...Object.fromEntries(font.masters.map((m) => [m.id, vals[0]])), ...v } : v;
 }
 

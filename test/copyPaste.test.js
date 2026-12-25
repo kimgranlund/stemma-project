@@ -7,7 +7,7 @@ import { createSelectTool } from '../src/canvas/selectTool.js';
 import { createView } from '../src/canvas/view.js';
 import { IS_MAC } from '../src/canvas/keymap.js';
 import { makeLayer, layerInView } from '../src/core/model.js';
-import { runsAsSteps } from '../src/core/runs.js';
+import { runsAsSteps, stepsInto } from '../src/core/runs.js';
 import { runCommand } from '../src/agent/cli.js';
 
 const metrics = { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 };
@@ -31,12 +31,12 @@ function font() {
 /** A Select tool on s, and the keys. */
 function tool(f = font(), master = 'L') {
   globalThis.window ??= /** @type {any} */ (new EventTarget());
-  const session = createSession({ font: f, glyph: 's' }), said = /** @type {string[]} */ ([]), last = { warnings: /** @type {any[]} */ ([]) };
+  const session = createSession({ font: f, glyph: 's' }), said = /** @type {string[]} */ ([]);
   session.canvas.setMaster(master);
-  const t = createSelectTool({ session, view: createView({ zoom: 1, tx: 0, ty: 1000 }), input: /** @type {any} */ (new EventTarget()), requestRender() {}, onEmptyClick() {}, clipboard: { copied: null }, onStatus: (/** @type {any} */ m) => { last.warnings = m.warnings ?? []; said.push([m.error, ...(m.warnings ?? []).map((/** @type {any} */ w) => w.message)].filter(Boolean).join(' · ')); } });
+  const t = createSelectTool({ session, view: createView({ zoom: 1, tx: 0, ty: 1000 }), input: /** @type {any} */ (new EventTarget()), requestRender() {}, onEmptyClick() {}, clipboard: { copied: null }, onStatus: (/** @type {any} */ m) => { said.push(m.error); } });
   const press = (/** @type {string} */ k) => { said.length = 0; window.dispatchEvent(Object.assign(new Event('keydown'), { key: k, code: `Key${k.toUpperCase()}`, shiftKey: false, altKey: false, metaKey: IS_MAC, ctrlKey: !IS_MAC })); return said.join(' | '); };
   const points = () => session.layer.paths[0].points.map((/** @type {any} */ p) => p.id);
-  return { session, press, points, warnings: () => last.warnings, pick: (/** @type {string[]} */ ...ids) => session.canvas.setSelection(ids), dispose: () => t.dispose() };
+  return { session, press, points, pick: (/** @type {string[]} */ ...ids) => session.canvas.setSelection(ids), dispose: () => t.dispose() };
 }
 /** The width of a layer's last path. @param {any} session @param {string} glyph @param {string} target */
 const stem = (session, glyph, target) => { const xs = layerInView(session.font.glyphs[glyph], target)?.paths.at(-1)?.points.map((p) => p.x) ?? []; return Math.max(...xs) - Math.min(...xs); };
@@ -148,11 +148,79 @@ test('a master added since the copy leaves the anchor behind and not the paths',
     session.canvas.setGlyph('o');
     session.tools.edit([{ op: 'addMaster', args: { name: 'Black', location: { wght: 900 }, from: 'Bold' } }], { why: 'a third master' });
     const said = t.press('v');
-    assert.match(said, /the anchor top was left out: the copy has no place for it in Black$/);
-    assert.deepEqual(t.warnings().at(-1), { code: 'anchorLeftOut', message: 'the anchor top was left out: the copy has no place for it in Black', ids: [] });
+    assert.match(said, /^Pasted 1 path into o; the anchor top was left out: the copy has no place for it in Black · addPath did not run in Black: /);
+    assert.doesNotMatch(said, /Example/);
     assert.equal(session.font.glyphs.o.layers.L.paths.length, 2);
     assert.deepEqual(anchors(session, 'o').L, []);
   } finally { t.dispose(); }
+});
+
+test('an anchor and a height that agree between the masters go to a master added since the copy too, and one deleted since has no say (#1030)', () => {
+  const add = { op: 'addMaster', args: { name: 'Black', location: { wght: 900 }, from: 'Bold' } };
+  const f = font();
+  f.glyphs.s.layers.B.anchors = [{ id: 'a1', name: 'top', x: 100, y: 760 }];
+  for (const [fonts, since] of /** @type {[any, any[]][]} */ ([[f, [add]], [font(), [add, { op: 'deleteMaster', args: { master: 'Bold' } }]]])) {
+    const t = tool(fonts), { session } = t;
+    try {
+      t.pick(...t.points(), 'a1');
+      t.press('c');
+      session.canvas.setGlyph('z');
+      for (const step of since) { const { proposal } = session.tools.edit([step], { why: 'since' }); if (proposal) session.tools.commit(proposal); }
+      const black = session.font.masters.find((/** @type {any} */ m) => m.name === 'Black').id, { layers } = session.font.glyphs.z;
+      const said = t.press('v');
+      if (since.length > 1) assert.equal(said, 'Pasted 1 path and the anchor top into z');
+      assert.deepEqual(layers.L.paths.length + 1, session.font.glyphs.z.layers.L.paths.length);
+      assert.deepEqual(session.font.glyphs.z.layers[black].anchors.map((/** @type {any} */ a) => [a.name, a.x, a.y]), [['top', 100, 760]]);
+      if (since.length > 1) assert.equal(stem(session, 'z', black), 60);
+    } finally { t.dispose(); }
+  }
+});
+
+test('where every master copied from is gone, their agreed number still stands for those there are (#1030)', () => {
+  const f = font();
+  for (const l of [f.glyphs.s.layers.L, f.glyphs.s.layers.B]) l.anchors = [{ id: 'a1', name: 'top', x: 1, y: 700 }];
+  // The intermediate layer has another place, so the copy has one for each.
+  const { steps } = runsAsSteps(f, f.glyphs.s, ['a1']), now = { ...f, masters: [{ ...f.masters[0], id: 'N', name: 'New' }] };
+  const [{ args }] = stepsInto(now, { name: 'x', unicodes: [], layers: { N: drawing('x', 'N', 5) } }, steps).steps;
+  assert.deepEqual([args.x.N, args.y.N], [1, 700]);
+});
+
+test('a paste into a glyph with no layer for the master in view says so, and changes nothing (#1030)', () => {
+  const f = font();
+  delete f.glyphs.o.layers.L;
+  const t = tool(f), { session } = t;
+  try {
+    t.pick(...t.points());
+    t.press('c');
+    session.canvas.setGlyph('o');
+    const was = session.font;
+    assert.equal(t.press('v'), 'Paste: o has no layer in Light, so nothing was pasted; show a master that it is drawn in');
+    assert.equal(session.font, was);
+    session.canvas.setMaster('B');
+    assert.equal(t.press('v'), 'Pasted 1 path into o');
+  } finally { t.dispose(); }
+});
+
+test('a script whose acts had an intermediate layer in view replays on that layer (#1030)', async () => {
+  const a = createSession({ font: font(), glyph: 's' }), b = createSession({ font: font(), glyph: 's' });
+  a.canvas.setMaster('L~i1');
+  a.canvas.commitSteps([{ op: 'moveNodes', args: { ids: [a.layer.paths[0].points[0].id], dx: 5, dy: 0 } }], 'Move');
+  const lines = a.state.script.map((/** @type {any} */ e) => e.line);
+  assert.ok(lines.includes('master Light~i1'), lines.join());
+  for (const line of lines) await runCommand(b, line);
+  for (const at of ['L', 'B', 'L~i1']) assert.deepEqual(layerInView(b.font.glyphs.s, at), layerInView(a.font.glyphs.s, at), at);
+  assert.equal(b.state.master, 'L~i1');
+  assert.deepEqual(await runCommand(b, 'master'), { master: 'Light', layer: 'Light~i1' });
+  assert.deepEqual(await runCommand(b, 'master bold'), { master: 'Bold' });
+  assert.deepEqual(await runCommand(b, 'master light~i1'), { master: 'Light', layer: 'Light~i1' });
+  await assert.rejects(runCommand(b, 'master Light~i9'), /No intermediate layer i9 in master Light/);
+  await assert.rejects(runCommand(b, 'master Black~i1'), /no master Black~i1\. Masters: Light, Bold/);
+  // A master's own name can hold the mark.
+  const f = font();
+  f.masters[1].name = 'Light~i1';
+  const c = createSession({ font: f, glyph: 's' });
+  await runCommand(c, 'master Light~i1');
+  assert.equal(c.state.master, 'B');
 });
 
 test('an anchor that a source lacks and a component are said', () => {
