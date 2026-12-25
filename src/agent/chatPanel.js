@@ -304,6 +304,8 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   /** @type {{ text: string, typed: boolean }[]} */
   const waiting = [];
   let waitingLine = null;
+  /** What the agent hears with the next message to it, and not before. @type {string[]} */
+  let later = [];
   const waitingText = () => `Sends when the agent finishes: ${waiting.map((w) => w.text).join(' ')}`;
 
   /**
@@ -311,11 +313,18 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
    * agent's proposal, or a request typed in ⌘K (typed: true, so it counts as the person's next request
    * and the presence marks start again, as they do from the composer). It goes to the agent at once, starting its next turn, or
    * waits for the turn that is running; the words being typed in the composer stay where they are.
+   * later: it starts nothing, and goes along with the next message to the agent.
    * @param {string} text
-   * @param {{ typed?: boolean }} [opts]
+   * @param {{ typed?: boolean, later?: boolean }} [opts]
    */
-  function deliver(text, { typed = false } = {}) {
+  function deliver(text, { typed = false, later: hold = false } = {}) {
     if (!text?.trim()) return;
+    if (hold) {
+      later.push(text.trim());
+      line('attached', `${text.trim()} The agent hears this with your next message.`);
+      log.scrollTop = log.scrollHeight;
+      return;
+    }
     if (!chat.busy) { submit(text.trim(), { typed }); return; }
     waiting.push({ text: text.trim(), typed });
     waitingLine ??= line('attached waiting', '');
@@ -392,7 +401,8 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     // The log says what went with the message, under it.
     if (attached) line('attached', `with ${attached.label}`);
     if (thread) line('attached', `about ${thread.label}`);
-    const context = [thread?.note, attached?.note].filter(Boolean).join('\n') || null;
+    const told = later;
+    const context = [...told, thread?.note, attached?.note].filter(Boolean).join('\n') || null;
     // The images are the agent's to use while the turn runs (reference calibrate, addImage);
     // they are written to the project only if the turn is kept, below (issue #276).
     for (const att of sent) images?.shelf.hold(att);
@@ -400,6 +410,8 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     try { kept = await chat.send(text, { context, view: session.viewContext?.()?.note ?? null, images: sent, fromCard: delivered != null && !typed }); turn = chat.turn; }
     catch (err) { line('error', err.message); }
     finally { showBusy(false); reply = null; }
+    // A turn that was not kept told the agent nothing, so what waited goes with the next one.
+    if (kept) later = later.filter((t) => !told.includes(t));
     // A kept turn's images are in the chat, so the next save writes them; otherwise (refused,
     // failed, stopped) the chat kept nothing, and they wait in the composer again. An image a
     // layer now traces over stays either way, so the canvas can draw it and a save writes it.

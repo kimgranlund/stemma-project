@@ -5,7 +5,7 @@
 
 import { createDecisionTracker } from './decisions.js';
 // What the agent hears when the person settles its proposal from a card or the Decisions tab.
-export { acceptStatus, agentProposal, decisionReply } from './decisions.js';
+export { acceptStatus, agentProposal, decisionReply, hearsLater } from './decisions.js';
 import { skillProposalHtml, skillButtonLabel } from './skillProposal.js';
 import { escapeHtml } from '../core/html.js';
 import { masterOfTarget } from '../core/model.js';
