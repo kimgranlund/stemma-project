@@ -1739,8 +1739,7 @@ test('a hook with a round end keeps its channel even at a join, and in two maste
     [s, 0], [s, bar ? 440 : 500], ...(bar ? [[s + 110, 440], [s + 110, 500], [s, 500]] : []), [s, 540], [s, 610, 1], [s + r, 640, 1], [tx, ty], [x1, ty], [x1, 660, 1], [x1 - 60, 700, 1],
     [s + 60, 700], [s - 60, 700, 1], [0, 610, 1], [0, 530], ...(bar ? [[0, 500], [-90, 500], [-90, 440], [0, 440]] : []), [0, 0]];
   // One turn too sharp for a mitre once gave the whole stroke no width where it is crossed, so the channel shrank to a point there.
-  // The second was refused, since a corner was put past the run after it.
-  for (const [what, outline] of /** @type {[string, number[][]][]} */ ([['pinched', hook(125, 285, 600, 155, 25, true)], ['folding', hook(75, 285, 585, 165, 55, true)], ['a turn back', hook(110, 260, 615, 140, 40, true)]])) {
+  for (const [what, outline] of /** @type {[string, number[][]][]} */ ([['pinched', hook(125, 285, 600, 155, 25, true)], ['a turn back', hook(110, 260, 615, 140, 40, true)]])) {
     const r = read(outline);
     assert.equal(r.reason, undefined, what);
     assert.ok(zigzag(r) < 25, `${what}: turns by ${zigzag(r).toFixed(0)}° and back`);

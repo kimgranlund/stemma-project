@@ -914,7 +914,7 @@ function turnAt(a, b, c) {
  * samples either side, one per run of such samples. The skeleton rounds a corner off over a few
  * samples (and cuts a ring's corner where its path starts), so each corner is made sharp: the
  * samples round it give way to the point where the straight runs either side of it meet, unless
- * another corner is too close for a straight run, or they meet past where the run after it starts. The stroke's points change in place; its
+ * another corner is too close for a straight run. The stroke's points change in place; its
  * corner events are returned.
  * @param {Stroke} st @returns {Event[]}
  */
@@ -951,7 +951,7 @@ function cornersOf(st) {
     if (next && span(run.i1, next.i0) < 4 * K) continue;
     const pa = P[wrap(A)], pa2 = P[wrap(A2)], pb = P[wrap(B)], pb2 = P[wrap(B2)];
     const x = lineIntersection(pa, { x: pa.x - pa2.x, y: pa.y - pa2.y }, pb, { x: pb2.x - pb.x, y: pb2.y - pb.y });
-    if (!x || x.s < 0 || x.u > 0 || norm(x.point.x - pa.x, x.point.y - pa.y) > 2 * norm(pb.x - pa.x, pb.y - pa.y)) continue;
+    if (!x || x.s < 0 || norm(x.point.x - pa.x, x.point.y - pa.y) > 2 * norm(pb.x - pa.x, pb.y - pa.y)) continue;
     for (let i = A + 1; i < B; i++) gone[wrap(i)] = 1;
     gone[run.best] = 0;
     put[run.best] = x.point;
