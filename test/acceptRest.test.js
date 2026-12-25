@@ -34,6 +34,8 @@ test('a glyph that is gone is left out of a whole accept, and a renamed one land
       // Its name is that of another glyph the proposal shows, which lands.
       [[width('n'), width('o')], [drop('o'), rename('n', 'o')], ['o'], ['o (deleted)']],
       [[width('n'), width('o'), width('v')], [drop('o'), rename('n', 'en'), rename('v', 'o')], ['en', 'o'], ['o (deleted)']],
+      // Both have the one name and neither lands.
+      [[width('n'), width('o'), { op: 'addComponent', args: { base: 'v' }, glyph: 'n' }], [drop('o'), drop('v'), rename('n', 'o')], [], ['o', 'o (deleted)']],
       // One that uses the glyph that is gone goes with it.
       [[width('n'), { op: 'addComponent', args: { base: 'o' }, glyph: 'v' }], [drop('o'), rename('n', 'en')], ['en'], ['v']],
       [[width('v'), { op: 'addComponent', args: { base: 'o' }, glyph: 'n' }], [drop('o'), rename('v', 'o')], ['o'], ['n']],
@@ -61,6 +63,9 @@ test('one whose step no longer runs is left out as well, with all of its steps',
     // Renamed as well, it is named as it is now.
     const both = await accept(steps, [{ op: 'deletePath', args: { path }, glyph: 'o' }, rename('n', 'en'), rename('o', 'oh')], opens);
     assert.deepEqual([both.r.accepted, both.r.stale], [['en'], ['oh']], `${opens} ${both.r.message}`);
+    // With the two names swapped, it is the one that failed that is named.
+    const swap = await accept(steps, [{ op: 'deletePath', args: { path }, glyph: 'o' }, rename('n', 'x'), rename('o', 'n'), rename('x', 'o')], opens);
+    assert.deepEqual([swap.r.accepted, swap.r.stale], [['o'], ['n']], `${opens} ${swap.r.message}`);
     // One the person leaves out themselves is not said to be.
     const part = await accept(steps, [drop('o'), rename('n', 'en')], opens, { exceptGlyphs: ['o'] });
     assert.deepEqual([part.r.accepted, part.r.stale], [['en'], []], `${opens} ${part.r.message}`);
@@ -115,26 +120,28 @@ test('a step that uses what another glyph\'s step did lands with it after a rena
   assert.equal(s.font.glyphs.z.layers['m-light'].width, 640, 'as it was shown');
 });
 
-test('many glyphs whose steps fail are not tried without end', async () => {
-  const s = setup().session, names = Array.from({ length: 22 }, (_, i) => `t${i}`);
+test('many glyphs whose steps fail are found together, and a chain of them is not followed without end', async () => {
+  const s = setup().session, names = Array.from({ length: 30 }, (_, i) => `t${i}`);
   s.tools.edit(names.flatMap((glyph) => [{ op: 'createGlyph', args: { glyph } }, { op: 'addAnchor', args: { name: 'top', x: 1, y: 1 }, glyph }]));
-  const move = (/** @type {string} */ glyph) => ({ op: 'moveAnchor', args: { id: s.font.glyphs[glyph].layers['m-light'].anchors[0].id, dx: 5, dy: 0 }, glyph });
-  const take = (/** @type {string} */ glyph) => ({ op: 'deleteAnchor', args: { id: s.font.glyphs[glyph].layers['m-light'].anchors[0].id }, glyph });
-  const held = (/** @type {number} */ gone) => {
-    const { proposal } = s.tools.edit([width('n'), ...names.map(move)], { propose: true }), at = s.font;
-    s.tools.edit([...names.slice(0, gone).map(take)]);
+  const at = s.font, id = (/** @type {string} */ glyph) => at.glyphs[glyph].layers['m-light'].anchors[0].id;
+  const move = (/** @type {string} */ glyph) => ({ op: 'moveAnchor', args: { id: id(glyph), dx: 5, dy: 0 }, glyph }), take = (/** @type {string} */ glyph) => ({ op: 'deleteAnchor', args: { id: id(glyph) }, glyph });
+  /** @param {Step[]} steps @param {Step[]} later */
+  const held = (steps, later) => {
+    s.state.font = at; s.state.glyph = 'n';
+    const { proposal } = s.tools.edit(steps, { propose: true });
+    s.tools.edit(later);
     s.tools.edit([rename('n', 'en')]);
-    const r = s.tools.commit(proposal, { byPerson: true });
-    s.state.font = at;
-    return r;
+    const { accepted, stale } = s.tools.commit(proposal, { byPerson: true });
+    return [[...accepted].sort(), [...stale].sort()];
   };
-  assert.deepEqual([held(20).accepted.includes('en'), held(21).accepted], [true, []]);
-  // Those that are gone take no more runs.
-  const { proposal } = s.tools.edit([width('n'), ...names.map(move)], { propose: true });
-  s.tools.edit(names.map(drop));
-  s.tools.edit([rename('n', 'en')]);
-  const r = s.tools.commit(proposal, { byPerson: true });
-  assert.deepEqual([r.accepted, r.stale.length], [['en'], 22]);
+  assert.deepEqual(held([width('n'), ...names.map(move)], names.slice(1).map(take)), [['en', 't0'], names.slice(1).sort()]);
+  assert.deepEqual(held([width('n'), ...names.map(move)], names.map(drop)), [['en'], [...names].sort()]);
+  // t0 fails, so t1 has no anchor to place on, and so on: two such links are followed, and a longer chain lands nothing.
+  const link = (/** @type {number} */ k) => ['addAnchor', 'addComponent', 'addComponent'].map((op, i) => ({ op, args: i === 0 ? { name: `a${k}`, x: 5, y: 5 } : i === 1 ? { base: `t${k - 1}` } : { base: 'o', anchor: `a${k - 1}` }, glyph: `t${k}` }));
+  const marks = [0, 1, 2, 3].map((k) => ({ op: 'addAnchor', args: { name: `_a${k}`, x: 5, y: 5 }, glyph: 'o' }));
+  const chain = (/** @type {number} */ length) => [width('n'), ...marks, link(0)[0], move('t0'), ...Array.from({ length }, (_, k) => link(k + 1)).flat()];
+  assert.deepEqual(held(chain(1), [take('t0')]), [['en', 'o'], ['t0', 't1']]);
+  assert.deepEqual(held(chain(2), [take('t0')]), [[], ['en', 'o', 't0', 't1', 't2']]);
 });
 
 test('picking by name tells a glyph that is gone from the one that has its name now', async () => {
