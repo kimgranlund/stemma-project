@@ -46,9 +46,9 @@ import { soundEntries, textOfNumber, unreadableProblem } from './unreadable.js';
 import { sourcesAtDefault, defaultByPlace, defaultByIds, soundAxis, soundPlace, instanceProblems, ruleProblems, namedDefault, sayMapFirst, wayTo } from './designspaceNumbers.js';
 import { unlistedGlyphFiles } from './glyphFiles.js';
 import { fileError, passFault, readOf } from './fileFaults.js';
-import { DEFAULT_FOLDER, DEFAULT_NAME, SMART_LAYER, inListOrder, isSmartLayer, looksSmart, settleLayers, unreadSource } from './ufoLayers.js';
+import { DEFAULT_FOLDER, DEFAULT_NAME, SMART_LAYER, inListOrder, isSmartLayer, looksSmart, settleLayers, unreadBackground, unreadSource } from './ufoLayers.js';
 import { DICT, INFO_TYPES, LIST, NUMBER, TEXT } from './fontInfoTypes.js';
-import { dictAtTop, filesListed, isDict, isList, isNumber, isText, kindOf, layersListed, rightTypes, textOfValue, wrongTypeProblem } from './plistTypes.js';
+import { dictAtTop, filesListed, isDict, isList, isNumber, isText, kindOf, layersListed, rightTypes, saidOfWrong, textOfValue, wrongTypeProblem } from './plistTypes.js';
 
 /** @import { Master } from '../core/types.js' */
 
@@ -135,6 +135,9 @@ export function ufoDirsOf(font, taken = () => false) {
  * @param {any} font @param {any} m @param {Map<string, string>} ufoDirs @returns {string | null}
  */
 export function donorDir(font, m, ufoDirs) {
+  // A designspace can name one UFO for two masters: the second gets a UFO of its own, with what the first one's holds beside the drawing (#1004).
+  const shared = !m.ufo?.copyFrom && font.masters.find((/** @type {any} */ x) => x !== m && x.ufo?.dir && x.ufo.dir === m.ufo?.dir && ufoDirs.get(x.id) === x.ufo.dir);
+  if (shared) return m.ufo.dir;
   const asked = m.ufo?.copyFrom?.toLowerCase();
   if (!asked) return null;
   const donor = font.masters.find((/** @type {any} */ x) => x !== m && wishedDir(font, x).toLowerCase() === asked);
@@ -196,21 +199,21 @@ export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], 
     if (m.groups) files.set(join(ufo, 'groups.plist'), writePlist(sortKeys(m.groups)));
     if (m.kerning) files.set(join(ufo, 'kerning.plist'), writePlist(sortKeys(Object.fromEntries(Object.entries(m.kerning).map(([l, row]) => [l, sortKeys(row)])))));
     // Smart layers of part glyphs (src/core/smart.js): the k-th smart layer of every glyph in UFO layer com.stemma.smart.k.
-    // A loop: a spread of one argument per glyph overflows a worker's stack at 65,535 glyphs (issue #481).
-    let smartCount = 0;
-    for (const n of order) smartCount = Math.max(smartCount, font.glyphs[n].smartLayers?.[m.id]?.length ?? 0);
+    const smartCount = smartLayersOf(font, m);
     // Another program's layer can have the folder a smart layer would get, so that one takes the next name free (#1013). It is found again by its name.
     const ims = (font.designspace?.intermediates ?? []).filter((im) => im.master === m.id);
+    // An old checkpoint can have a row for the drawing among them (#965).
+    const beside = (m.ufo?.layers ?? []).filter(([, f]) => f !== DEFAULT_FOLDER);
     /** The folders a layer was read from or last saved to. @param {any} im @returns {string[]} */
     const had = (im) => (im.layer != null ? [im.layer] : layerFolders(ufo, im.name));
-    const others = new Set([...(m.ufo?.layers ?? []).map(([, f]) => f), ...ims.flatMap(had)].map((f) => f.toLowerCase()));
+    const others = new Set([...beside.map(([, f]) => f), ...ims.flatMap(had)].map((f) => f.toLowerCase()));
     const smartLayers = Array.from({ length: smartCount }, (_, i) => {
       let folder = `glyphs.${SMART_LAYER}${i + 1}`;
       if (others.has(folder.toLowerCase())) do folder += '_'; while (others.has(folder.toLowerCase()) || isFolderTaken(join(ufo, folder)));
       return [`${SMART_LAYER}${i + 1}`, folder];
     });
     // glyphs is the master's own: a layer that has the name of the default layer is another one.
-    const usedFolders = new Set([DEFAULT_FOLDER, ...[...smartLayers, ...(m.ufo?.layers ?? [])].map(([, f]) => f.toLowerCase())]);
+    const usedFolders = new Set([DEFAULT_FOLDER, ...[...smartLayers, ...beside].map(([, f]) => f.toLowerCase())]);
     // A layer keeps the folder it was read from or last saved to; the others then take one that is free (#935). Without case, as some disks compare names.
     const folders = new Map();
     for (const im of [...ims.filter((im) => im.layer != null), ...ims.filter((im) => im.layer == null)]) {
@@ -228,7 +231,7 @@ export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], 
       }
       return [im.name, folder];
     });
-    const layers = [[m.ufo?.defaultLayer ?? DEFAULT_NAME, DEFAULT_FOLDER], ...smartLayers, ...imLayers, ...(m.ufo?.layers ?? [])];
+    const layers = [[m.ufo?.defaultLayer ?? DEFAULT_NAME, DEFAULT_FOLDER], ...smartLayers, ...imLayers, ...beside];
     files.set(join(ufo, 'layercontents.plist'), writePlist(inListOrder(layers, m.ufo?.layerOrder)));
     ims.forEach((im, i) => {
       const folder = imLayers[i][1];
@@ -271,6 +274,13 @@ export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], 
   return { files, designspace: join(dir, dsFile), ufoDirs };
 }
 
+/** How many smart layers a master's UFO gets: as many as the glyph with the most. A loop, as a spread of one argument per glyph overflows a worker's stack at 65,535 glyphs (issue #481). @param {any} font @param {any} m */
+function smartLayersOf(font, m) {
+  let most = 0;
+  for (const n of Object.keys(font.glyphs)) most = Math.max(most, font.glyphs[n].smartLayers?.[m.id]?.length ?? 0);
+  return most;
+}
+
 function writeDesignspace(font, ufoDirs) {
   const def = defaultMasterOf(font);
   const tags = new Set(font.masters.flatMap((m) => Object.keys(m.location ?? {})));
@@ -301,7 +311,8 @@ function writeDesignspace(font, ufoDirs) {
   for (const m of font.masters) {
     // The default layer's name says which is meant only while no layer beside it has it too.
     const own = m.ufo?.defaultLayer ?? DEFAULT_NAME;
-    const shared = font.designspace?.intermediates?.some((/** @type {any} */ im) => im.master === m.id && im.name === own) || m.ufo?.layers?.some((/** @type {string[]} */ [name]) => name === own);
+    const shared = font.designspace?.intermediates?.some((/** @type {any} */ im) => im.master === m.id && im.name === own) || m.ufo?.layers?.some((/** @type {string[]} */ [name]) => name === own)
+      || (isSmartLayer([own]) && Number(own.slice(SMART_LAYER.length)) <= smartLayersOf(font, m));
     const layer = m.ufo?.namesLayer && !shared ? own : undefined;
     out.push(`    <source${attrString({ filename: ufoDirs.get(m.id), name: names.get(m.id), layer, familyname: m.ufo?.fontinfo?.familyName ?? font.familyName, stylename: m.name })}>`);
     out.push('      <location>');
@@ -443,7 +454,10 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
   const sourceEls = elements(firstElement(root, 'sources') ?? { children: [] }, 'source');
   // One that names the default layer means what one with no layer does ("If no layer attribute is given assume the foreground
   // layer should be used", https://fonttools.readthedocs.io/en/latest/designspaceLib/xml.html, read 23 December 2026).
-  const masterEls = sourceEls.filter((el) => (!el.attrs.layer && !namesNamelessLayer(tree, dsDir, el, sourceEls, parsed, faults)) || namesDefaultLayer(tree, join(dsDir, el.attrs.filename), el.attrs.layer, parsed, faults));
+  const sure = sourceEls.filter((el) => (!el.attrs.layer && !namesNamelessLayer(tree, dsDir, el, sourceEls, parsed, faults)) || namesDefaultLayer(tree, join(dsDir, el.attrs.filename), el.attrs.layer, parsed, faults));
+  // Where none of a UFO's sources says so, the first that names its drawing by a name that another layer has too means the drawing: the font would lack that master (#1004).
+  const isFor = (/** @type {any} */ el) => (/** @type {any} */ o) => join(dsDir, o.attrs.filename ?? '') === join(dsDir, el.attrs.filename ?? ''); // one file can be spelled two ways
+  const masterEls = sourceEls.filter((el) => sure.includes(el) || (!sure.some(isFor(el)) && el === sourceEls.filter(isFor(el)).find((o) => o.attrs.layer && namesDefaultLayer(tree, join(dsDir, o.attrs.filename), o.attrs.layer, parsed, faults, true))));
   if (!masterEls.length) throw stop(`${designspacePath} names no sources.`);
   const axisEls = axesEl ? elements(axesEl, 'axis') : [];
   const atDefault = sourcesAtDefault(text, axisEls, masterEls);
@@ -551,6 +565,8 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null, faults
       continue;
     }
     const layer = entry[0];
+    // The line about the layer's new name is about the source too, since a save writes it there.
+    if (renamed.length) report.problems.find((x) => x.places?.some((place) => place.file === join(p.ufo, 'layercontents.plist') && place.used === layer))?.places?.push({ kind: 'changed', file: designspacePath, at: [...wayTo(root, s.el), 'layer'], was: s.layer, used: layer, master: p.master.id });
     took.add(JSON.stringify([s.filename, layer]));
     const id = ids.intermediateIds?.[intermediates.length] ?? `i${intermediates.length + 1}`;
     for (const u of s.unread) report.problems.push({ ...u, places: u.places.map((place) => ({ ...place, master: p.master.id })) });
@@ -725,17 +741,17 @@ function readLayerGlyphs(tree, ufo, dir, report, parsed, where, master, faults) 
 /** A UFO's layers: the drawing's, the others, their order and what is to be said of the list (settleLayers). @param {Map<string, any>} tree @param {string} ufo @param {string[][] | undefined} rows none without a list @param {Map<string, any> | null} parsed @param {any} [value] the list as it is in the file @param {(row: string[]) => boolean} [isIntermediate] */
 function layersIn(tree, ufo, rows = [[DEFAULT_NAME, DEFAULT_FOLDER]], parsed, value, isIntermediate) {
   const contents = join(ufo, DEFAULT_FOLDER, 'contents.plist');
-  return settleLayers(rows, { file: join(ufo, 'layercontents.plist'), hasDrawing: tree.has(contents) || !!parsed?.has(contents), placeOf: (row) => value.indexOf(row) + 1, isIntermediate });
+  return settleLayers(rows, { file: join(ufo, 'layercontents.plist'), hasDrawing: tree.has(contents) || !!parsed?.has(contents), hasFolder: (folder) => [...tree.keys()].some((p) => dirname(p) === join(ufo, folder)), count: value?.length, placeOf: (row) => value.indexOf(row) + 1, isIntermediate });
 }
 
-/** Whether a designspace source's layer is its UFO's default one, and no other there has that name. A list that is no plist stops the open, since without it nobody can tell; past that fault the source counts as a master, so that the rest of its UFO is read. @param {Map<string, any>} tree @param {string} ufo @param {string} name @param {Map<string, any> | null} parsed @param {import('./fileFaults.js').FileFaults} [faults] */
-function namesDefaultLayer(tree, ufo, name, parsed, faults) {
+/** Whether a designspace source's layer is its UFO's default one, and no other there has that name; shared: whether one there may have it too. A list that is no plist stops the open, since without it nobody can tell; past that fault the source counts as a master, so that the rest of its UFO is read. @param {Map<string, any>} tree @param {string} ufo @param {string} name @param {Map<string, any> | null} parsed @param {import('./fileFaults.js').FileFaults} [faults] @param {boolean} [shared] */
+function namesDefaultLayer(tree, ufo, name, parsed, faults, shared = false) {
   if (!tree.has(join(ufo, 'metainfo.plist'))) return false;
   const list = join(ufo, 'layercontents.plist'), value = plistAt(tree, list, parsed, faults);
   if (faults?.has(list)) return true;
   try {
     const { names, others, misnamed } = layersIn(tree, ufo, value === undefined ? undefined : layersListed(value), parsed, value);
-    return names.includes(name) && !(name === DEFAULT_NAME && misnamed.some(([was]) => was === DEFAULT_NAME)) && !others.some(([other]) => other === name);
+    return names.includes(name) && (shared || (!(name === DEFAULT_NAME && misnamed.some(([was]) => was === DEFAULT_NAME)) && !others.some(([other]) => other === name)));
   } catch { return false; } // a list with no drawing that stops the open does so where its UFO is read; the source of any other UFO is kept as written
 }
 
@@ -794,6 +810,18 @@ function* readUFO(tree, ufo, report, parsed, styleName, faults, /** @type {strin
   const { drawing, others, misnamed, problems } = readOf(layerList, () => layersIn(tree, ufo, rows, parsed, list, (row) => named.includes(row)), faults) ?? layersIn(tree, ufo, undefined, parsed);
   for (const p of problems) report.problems.push(p);
   const layers = others.filter((l) => !isSmartLayer(l));
+  // What no source names is a background, which is not read: only whether its list of files can be (#1020).
+  const intermediate = new Set(named.map(([, dir]) => dir));
+  const asked = new Set(report.problems.map((p) => p.file)); // two masters can share a UFO, and two rows a folder
+  for (const [name, dir] of layers) {
+    const file = join(ufo, dir, 'contents.plist');
+    if (intermediate.has(dir) || asked.has(file)) continue;
+    asked.add(file);
+    const own = /** @type {import('./fileFaults.js').FileFaults} */ (new Map()), value = plistAt(tree, file, parsed, own), wrong = /** @type {import('./plistTypes.js').WrongType[]} */ ([]);
+    if (value !== undefined) filesListed(value, wrong);
+    const why = own.get(file)?.message ?? (wrong.length ? saidOfWrong(wrong) : undefined);
+    if (why !== undefined) report.problems.push(unreadBackground(file, name, why, wrong.some((w) => w.at.length)));
+  }
   const asListed = { ...(drawing[0] && drawing[0] !== DEFAULT_NAME ? { defaultLayer: drawing[0] } : {}), ...(rows && others.length && rows.some(([, folder]) => folder === DEFAULT_FOLDER) ? { layerOrder: [...new Set(rows.map(([, folder]) => folder))] } : {}) };
   // Smart layers, in layer order: glyph name -> [layer].
   const smart = new Map();
