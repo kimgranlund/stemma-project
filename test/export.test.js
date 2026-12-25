@@ -599,8 +599,8 @@ test('an export says which components are left out and which loop, in the glyphs
   assert.equal((await build('ttf')).failed.length, 0);
   for (const l of Object.values(loop.glyphs.v.layers)) /** @type {any} */ (l).paths = [];
   assert.equal(await size(), 0);
-  assert.match((await build('ttf')).failed[0].reason, /Component loop at v/);
-  await assert.rejects(compileVariable(loop, {}), /Component loop at v/);
+  assert.match((await build('ttf')).failed[0].reason, /^v places itself through its components \(v → v\)/);
+  await assert.rejects(compileVariable(loop, {}), /v places itself through its components \(v → v\)/);
 
   const many = /** @type {any} */ (createSampleFont());
   for (let i = 0; i < 7; i++) place(many, 'n', `gone${i}`);

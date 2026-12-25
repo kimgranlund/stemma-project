@@ -291,7 +291,7 @@ test('the right pane has four tabs, Problems last', () => {
 });
 
 // #486, #491: a File menu action that fails stays in the Problems list, saying what was not read or written.
-test('a failed open, save, Save as, link and sync each name what was not done and the side that refused', () => {
+test('a failed open, save, Save as, link, sync and export each name what was not done and the side that refused', () => {
   const err = (message, extra = {}) => Object.assign(new Error(message), extra);
   const open = fileFailureEntry({ action: 'open', file: 'Broken.otf', error: err('bad magic', { side: 'worker' }) });
   assert.equal(open.message, 'Broken.otf could not be opened: bad magic');
@@ -310,6 +310,10 @@ test('a failed open, save, Save as, link and sync each name what was not done an
   assert.equal(fileFailureEntry({ action: 'link', file: 'Fonts', error: err('Permission denied', { name: 'NotAllowedError' }) }).message, 'Fonts was not linked for saving: Permission denied');
   assert.equal(fileFailureEntry({ action: 'link', file: 'Fonts', error: err('The folder was moved', { stage: 'sync', folder: 'Fonts' }) }).message, 'Fonts was not linked for saving (the font was saved in this browser): The folder was moved');
   assert.match(fileFailureEntry({ action: 'link', file: 'Fonts', error: err('Permission denied', { name: 'NotAllowedError' }) }).detail, /; NotAllowedError$/);
+  const out = fileFailureEntry({ action: 'export', file: 'Variable font (.ttf)', error: err('U places itself', { side: 'worker' }) });
+  assert.deepEqual([out.message, out.source, out.detail], ['Variable font (.ttf) was not exported: U places itself', 'worker', 'export; refused by the store worker']);
+  const after = fileFailureEntry({ action: 'export', file: 'Variable font (.ttf)', error: err('The folder was moved', { stage: 'sync', exported: 'Eve-VF.ttf' }) });
+  assert.equal(after.message, 'Eve-VF.ttf was exported, but the save after it failed: The folder was moved');
   // Each lands in the buffer as an error the bell counts.
   const d = createDiagnostics();
   d.record(save);

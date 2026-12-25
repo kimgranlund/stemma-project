@@ -35,7 +35,7 @@ const themeTitle = (t) => (t === 'system' ? 'Follow the light or dark setting of
  * extraItems: [{ label, act, run }] added at the foot of the menu (the Problems commands); run is called on click.
  * attachments: files the chat holds for the project (createFileService's attachments; the chat's images).
  * theme: the page's theme (src/ui/theme.js mountTheme); with none the menu has no Theme rows.
- * @param {{ session: any, el: HTMLElement, storageScope?: string | null, onStatus?: (message: string) => void, tell?: (message: string) => void, onOpened?: (font: any) => void, onFailed?: (failure: { action: 'open' | 'save' | 'save as' | 'link', file: string, error: any }) => void, extraItems?: Array<{ label: string, act: string, run: () => unknown }>, attachments?: any, theme?: { get: () => import('./theme.js').Theme, set: (theme: import('./theme.js').Theme) => void, forced?: () => boolean } | null }} options
+ * @param {{ session: any, el: HTMLElement, storageScope?: string | null, onStatus?: (message: string) => void, tell?: (message: string) => void, onOpened?: (font: any) => void, onFailed?: (failure: { action: 'open' | 'save' | 'save as' | 'link' | 'export', file: string, error: any }) => void, extraItems?: Array<{ label: string, act: string, run: () => unknown }>, attachments?: any, theme?: { get: () => import('./theme.js').Theme, set: (theme: import('./theme.js').Theme) => void, forced?: () => boolean } | null }} options
  */
 export function mountFileControls({ session, el, storageScope = null, onStatus = () => {}, onOpened = () => {}, onFailed = () => {}, extraItems = [], attachments = null, theme = null, tell = () => {} }) {
   const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
@@ -53,6 +53,8 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   const project = (req) => session.tools.project(req, { by: 'person' });
   /** What a failed open reads, for the Problems entry. @param {string | (() => string)} file */
   const opening = (file) => ({ action: /** @type {const} */ ('open'), file });
+  /** What a failed export was to write, for the same. @param {string} file */
+  const exportOf = (file) => ({ action: /** @type {const} */ ('export'), file });
   /** The font a save writes, by the name the person knows it by. */
   const fontName = () => session.font?.familyName || files.projectId || 'The font';
 
@@ -120,7 +122,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
 
   function fillFormats() {
     q('formats').innerHTML = Object.entries(files.formats).map(([k, f]) => `<button type="button" role="menuitem" data-format="${k}" title="${escapeHtml(f.summary)}">${escapeHtml(f.label)}</button>`).join('');
-    for (const b of q('formats').querySelectorAll('[data-format]')) b.onclick = () => run(() => noted(project({ action: 'export', format: b.dataset.format, direct: true }), (r) => `# exported ${/** @type {any} */ (r).exported} from the File menu (not replayed)`), (r) => `Exported ${r.exported}${[...r.notes, ...(r.format === 'zip' ? r.written ?? [] : [])].map((n) => ` · ${n}`).join('')}`);
+    for (const b of q('formats').querySelectorAll('[data-format]')) b.onclick = () => run(() => noted(project({ action: 'export', format: b.dataset.format, direct: true }), (r) => `# exported ${/** @type {any} */ (r).exported} from the File menu (not replayed)`), (r) => `Exported ${r.exported}${[...r.notes, ...(r.format === 'zip' ? r.written ?? [] : [])].map((n) => ` · ${n}`).join('')}`, exportOf(files.formats[b.dataset.format].label));
   }
 
   /**
@@ -174,7 +176,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
         : '<button type="button" role="menuitem" disabled>None yet</button>';
       const savedName = (/** @type {HTMLElement} */ b) => String(b.textContent).replace(/ \(open\)$/, '');
       for (const b of q('projects').querySelectorAll('[data-project]')) b.onclick = () => { if (b.dataset.project !== files.projectId && confirmDiscard()) run(() => noted(openSaved(b.dataset.project, savedName(b)), () => `# open ${b.dataset.project} --discard (drops unsaved changes; not replayed)`), openedMsg, opening(savedName(b))); };
-      for (const b of q('projects').querySelectorAll('[data-download]')) b.onclick = () => run(() => downloadSaved(b.dataset.download), (r) => `Downloaded ${r.fileName}`);
+      for (const b of q('projects').querySelectorAll('[data-download]')) b.onclick = () => run(() => downloadSaved(b.dataset.download), (r) => `Downloaded ${r.fileName}`, exportOf(`${String(b.textContent).replace(/^Download /, '')} (.stemma.zip)`));
       // Every project but the open one can be deleted: a click moves it to the trash, Shift-click deletes it for good.
       const others = list.filter((p) => !p.current);
       q('delete-projects').innerHTML = others.map((p) => `<button type="button" role="menuitem" data-delete="${p.id}" data-name="${escapeHtml(p.name)}" title="Move to the trash; Shift-click deletes it for good and frees its room now">Delete ${escapeHtml(p.name)}…</button>`).join('');
@@ -202,9 +204,9 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
    * Run one action and show its result in the status line. `failure` names the action and what it reads or writes
    * (the file, folder or project an open reads, the font a save writes, the copy Save as makes, the folder a link
    * keeps): an action that throws is passed to onFailed, which keeps it where it stays (the Problems UI, #486 and
-   * #491). An export, a delete or freeing storage passes none, and a cancelled picker (AbortError) never is.
+   * #491), and so is an export (#1090). A delete or freeing storage passes none, and a cancelled picker (AbortError) never is.
    * @param {() => Promise<any>} fn @param {(r: any) => string} msg
-   * @param {{ action: 'open' | 'save' | 'save as' | 'link', file: string | (() => string) }} [failure]
+   * @param {{ action: 'open' | 'save' | 'save as' | 'link' | 'export', file: string | (() => string) }} [failure]
    */
   async function run(fn, msg, failure) {
     closeMenus();
@@ -301,8 +303,9 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     await run(async () => noted(files.openFiles({ files: await readFileList(e.target.files), discard: true }), () => '# opened a folder from disk (not replayed)'), openedMsg, opening(() => e.target.files[0]?.webkitRelativePath?.split('/')[0] || 'the folder'));
     e.target.value = '';
   };
-  q('svg-one').onclick = () => { closeMenus(); exportImages(false).catch((err) => status(`Image export failed: ${err.message}`)); };
-  q('svg-all').onclick = () => { closeMenus(); exportImages(true).catch((err) => status(`Image export failed: ${err.message}`)); };
+  const imagesFailed = (/** @type {string} */ file) => (/** @type {any} */ error) => { status(`Image export failed: ${error.message}`); onFailed({ ...exportOf(file), error }); };
+  q('svg-one').onclick = () => { closeMenus(); exportImages(false).catch(imagesFailed('SVG of the glyph in view')); };
+  q('svg-all').onclick = () => { closeMenus(); exportImages(true).catch(imagesFailed('SVG of every glyph')); };
   // The theme rows are radios (APG menuitemradio, as the View menu's rows are checkboxes): the one checked is the theme
   // in force, read again each time the menu opens, and a choice applies at once and leaves the menu open.
   /** Check the row of the theme chosen; the page calls it when the theme changes elsewhere (another tab). */

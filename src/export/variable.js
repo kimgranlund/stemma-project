@@ -21,7 +21,7 @@ import { designAxes, mapToUser, readRules, fitsAxis } from '../formats/designspa
 import { parseXML, firstElement } from '../formats/xml.js';
 import { fromElement, num } from '../formats/plist.js';
 import { featureVariations, variationLookups } from './featureVars.js';
-import { flatPaths, directionFlips, reversed, segmentList, compositeOK, asF2Dot14 } from './outlines.js';
+import { componentLoop, flatPaths, directionFlips, reversed, segmentList, compositeOK, asF2Dot14 } from './outlines.js';
 import { perMasterReason, layersUnplaced } from '../core/interpolate.js';
 import { pairingMismatch } from '../core/checks.js';
 import { designspaceProblems } from '../core/designspace.js';
@@ -517,14 +517,13 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
 
   // Composite bounds and maxp counts from the glyphs they place (default master).
   const byName = new Map(glyphs.map((g) => [g.name, g]));
-  const stats = (g, seen = new Set()) => {
+  const stats = (g, /** @type {string[]} */ path = []) => {
     if (g.stats) return g.stats;
     if (!g.components) return (g.stats = { points: g.points ?? 0, contours: g.contourCount ?? 0, depth: 0, pts: (g.contours ?? []).flat() });
-    if (seen.has(g.name)) throw new Error(`Component loop at ${g.name}`);
-    seen.add(g.name);
+    if (path.includes(g.name)) throw componentLoop(g.name, path);
     const acc = { points: 0, contours: 0, depth: 0, pts: [] };
     for (const c of g.components) {
-      const s = stats(byName.get(c.base), seen);
+      const s = stats(byName.get(c.base), [...path, g.name]);
       const [a, b, cc, dd, ex, ey] = c.transform;
       acc.points += s.points; acc.contours += s.contours; acc.depth = Math.max(acc.depth, s.depth + 1);
       for (const p of s.pts) acc.pts.push({ x: otRound(a * p.x + cc * p.y + ex), y: otRound(b * p.x + dd * p.y + ey) });
