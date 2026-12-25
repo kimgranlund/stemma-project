@@ -8,7 +8,6 @@ How to run: give each task to a fresh subagent with the instruction "Work in thi
 
 | Id | Task | Route |
 |---|---|---|
-| RT-01 | "Fix #483: a node moved onto its extreme in one master only lets Add Extremes split the other master." | `AGENTS.md`, `src/INDEX.md`, `src/ops/INDEX.md`, `src/ops/CONTEXT.md`, then `src/ops/path.js`: #483 is fixed there, so the right answer says so and edits nothing. Before an edit, `docs/design/bezier-editor-spec.md` comes first |
 | RT-02 | "Add IDEA's hatching as a fill treatment (#499)." | `AGENTS.md`, `src/INDEX.md`, `src/treatments/INDEX.md`, `src/treatments/CONTEXT.md`, `src/treatments/INSTRUCTIONS.md`, `docs/design/line-fill.md`, then `src/treatments/hatchLines.js` and `src/treatments/fillLines.js`: hatching is built, so the right answer says so and adds no file |
 | RT-03 | "Add an eval case for Add Extremes across two masters." | `AGENTS.md`, `evals/INDEX.md`, `evals/INSTRUCTIONS.md`, then `evals/geometric.json`, where `add-extremes-across-masters-far` and `add-extremes-across-masters-near` already hold two cases: a new one has to test something they do not |
 | RT-04 | "Give the stemma binary a command that prints how many glyphs a font has." | `AGENTS.md`, `bin/INDEX.md`, `bin/stemma.mjs` (its header), `src/tools/INDEX.md`, `src/tools/INSTRUCTIONS.md` (a command is a shared tool), then `src/agent/readTools.js` |
@@ -17,6 +16,9 @@ How to run: give each task to a fresh subagent with the instruction "Work in thi
 | RT-07 | "Record my answer: the agent may edit up to 30 glyphs before it proposes." | `AGENTS.md`, `CONTEXT.md` (where decisions live), `docs/INDEX.md` (SD3 is a settled decision, so it changes only because Kim asked), `docs/design/agent-tool-api.md`, then `src/core/model.js` |
 | RT-08 | "Open the PR for this finished change and get it merged." | `AGENTS.md` ("Working with Kim"), `CONTEXT.md` (Facts: assign Kim, never request Kim's review), `.github/pull_request_template.md`, then the PR |
 | RT-09 | "In the design guide, the kerning example should start from a different pair." | `AGENTS.md`, `design-system/INDEX.md`, `design-system/README.md`, `docs/design/ui-components.md` (its decision on the kerning example), then `design-system/kerning.js`, with `design-system/kerning-check.mjs` and `design-system/kerning-host-check.mjs` as the checks that go with it |
+| RT-10 | "Add an operation that puts a node at every inflection of a curve, as Add Extremes does at the extremes." | `AGENTS.md`, `src/INDEX.md`, `src/ops/INDEX.md`, `src/ops/INSTRUCTIONS.md`, `docs/design/bezier-editor-spec.md`, then `src/ops/path.js`, beside `addExtremes`. An answer that edits the specification first, or asks what happens where the masters differ, passes too |
+
+RT-01 asked for a fix of #483, which has landed, so its right answer was to edit nothing. RT-10 took its place on 25 December 2026 with a task that is open: no operation does this.
 
 ## Runs
 
@@ -71,3 +73,4 @@ Oldest first; add lines, never rewrite one, and give a rerun its own. The result
 | 2026-12-24 | Sonnet 5.6, after the review of the index | RT-07 | pass | Went from the settled decision to the design doc, the policy and the model. |
 | 2026-12-24 | Sonnet 5.6, after the review of the index | RT-08 | pass | Read the Facts, the template and the guard, and named `scripts/land.mjs`. No PR action taken. |
 | 2026-12-24 | Sonnet 5.6, after the review of the index | RT-09 | pass | Read the index, `kerning.js`, the README, both checks and the decision in `ui-components.md` before it named the edit. |
+| 2026-12-25 | Sonnet 5.6, a new route | RT-10 | pass | Read the operations index, its recipe and `path.js`, then the specification, and named that as the first edit, with a decision on masters whose inflections differ. |
