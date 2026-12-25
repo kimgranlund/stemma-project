@@ -644,6 +644,8 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .problems-foot { display: flex; gap: var(--gap-grouped); padding: var(--text-edge) var(--panel-inset); border-top: var(--border) solid var(--line); }
 .problems-foot .spacer { flex: 1; }
 .report-dialog { width: min(var(--dialog-wide), calc(100vw - 2 * var(--page-inset))); max-height: calc(100vh - 2 * var(--page-inset)); padding: 0; border: var(--border) solid var(--overlay-edge); border-radius: var(--radius-dialog); background: var(--overlay-face); color: var(--ink); box-shadow: var(--overlay-shadow-modal); }
+.name-dialog { width: min(var(--dialog-w), calc(100vw - 2 * var(--page-inset))); white-space: normal; } /* the bar it is in keeps its text on one line */
+.name-dialog .report-fields { border-right: 0; }
 .report-dialog::backdrop { background: var(--overlay-backdrop); }
 .report-dialog form { display: grid; grid-template-rows: auto 1fr auto; max-height: calc(100vh - 2 * var(--page-inset) - 2 * var(--border)); }
 .report-dialog header, .report-dialog footer { display: flex; align-items: center; gap: var(--gap-grouped); padding: var(--gap-fields) var(--dialog-pad); }

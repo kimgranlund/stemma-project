@@ -7,6 +7,8 @@
 // of a button shows: hover, held and disabled faces differ from rest in light and dark, the focus ring on a solid face
 // has its inner gap, in forced colours a pressed segment is Highlight, and a font that fails to open stays in the
 // Problems list (a notice, the bell's count and a row, issue #486), and so does a save that fails (#491).
+// Then the dialog that asks for the name of a copy, that every id a control points to is on the page, and that a menu
+// holds rows alone (#1015).
 // Then that the browser asks before a reload that would lose an edit, and not after a save (#956).
 
 const { chromium } = require('playwright');
@@ -144,12 +146,8 @@ async function keyboard(page) {
   // Tab past the last item leaves the menu and closes it, and focus stays on the page.
   await page.keyboard.press('Tab');
   check(await page.evaluate(() => !document.querySelector('[data-menu="app"]').open && document.activeElement !== document.body), 'Tab past the last item closes the menu and moves on');
-  // The name field in the menu is reached by Down from the item above it.
-  await page.focus('[data-menu="app"] > summary');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  check(await page.evaluate(() => document.activeElement?.tagName) === 'INPUT', 'Down reaches the name field in the menu');
-  await page.keyboard.press('Escape');
+  await copyDialog(page);
+  await markup(page);
 
   // The app menu: Down opens it on its first item, Down and Up move, Escape closes and returns focus.
   await page.focus('[data-menu="app"] > summary');
@@ -160,7 +158,7 @@ async function keyboard(page) {
   const a = await page.evaluate(() => document.activeElement?.textContent);
   await page.keyboard.press('ArrowDown');
   const b = await page.evaluate(() => document.activeElement?.textContent);
-  check(a !== b && (await page.evaluate(() => document.querySelector('[data-menu="app"] [role="menu"]').contains(document.activeElement))), 'Down moves to the next item or field');
+  check(a !== b && (await page.evaluate(() => document.querySelector('[data-menu="app"] [role="menu"]').contains(document.activeElement))), 'Down moves to the next item');
   await page.keyboard.press('ArrowUp');
   check(await page.evaluate(() => document.activeElement?.textContent) === a, 'Up moves back');
   await page.keyboard.press('Escape');
@@ -241,6 +239,70 @@ async function keyboard(page) {
   await page.keyboard.press('Tab');
   check(await page.evaluate(() => document.activeElement === document.body), 'after a press on the canvas, Tab steps points, not focus');
   await page.keyboard.press('Escape');
+}
+
+/** The name of a copy is asked for in a dialog, not in the menu (#1015). */
+async function copyDialog(page) {
+  const at = () => page.evaluate(() => ({ open: document.querySelector('[data-act="copy-dialog"]').open, menu: document.querySelector('[data-menu="app"]').open, on: document.activeElement?.name || document.activeElement?.tagName }));
+  const open = async () => { await page.focus('[data-menu="app"] > summary'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); };
+  const family = () => page.evaluate(() => window.stemma.session.font.familyName), was = await family(), glyph = () => page.evaluate(() => window.stemma.session.state.glyph);
+  const saved = () => page.evaluate(() => document.querySelector('[data-act="save-state"]').dataset.state), before = await saved();
+  await open();
+  let now = await at();
+  check(now.open && !now.menu && now.on === 'family', `Save as a copy closes the menu and asks for the name in a dialog (${JSON.stringify(now)})`);
+  await page.keyboard.press('Enter');
+  check((await at()).open && await family() === was, 'with no name nothing is saved and the dialog stays');
+  await page.keyboard.type('  ');
+  await page.keyboard.press('Enter');
+  check((await at()).open && await family() === was, 'nor with a name of spaces');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+s' : 'Control+s');
+  await page.waitForTimeout(300);
+  check(before !== 'saved' && await saved() === before, `⌘S saves nothing behind the dialog (${before})`);
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+  check(!await page.evaluate(() => document.getElementById('cmdk').open), 'the shortcuts of the page wait while the dialog is open');
+  await page.keyboard.press('Escape');
+  now = await at();
+  check(!now.open && now.on === 'SUMMARY', `Escape closes it and focus is on the menu's button (${JSON.stringify(now)})`);
+  // A small window, or a large one at 400% zoom: the name can be typed at once, and nothing is cut at the side.
+  const size = page.viewportSize();
+  for (const small of [{ width: 320, height: 640 }, { width: 1280, height: 240 }]) {
+    await page.setViewportSize(small);
+    await open();
+    const fits = await page.evaluate(() => { const d = document.querySelector('[data-act="copy-dialog"]'), f = d.querySelector('input').getBoundingClientRect(), r = d.getBoundingClientRect(); return f.left >= r.left && f.right <= r.right && r.right <= innerWidth; });
+    now = await at();
+    check(now.on === 'family' && fits, `at ${small.width} by ${small.height} the field has focus and is in the dialog (${JSON.stringify({ ...now, fits })})`);
+    await page.keyboard.press('Escape');
+  }
+  await page.setViewportSize(size);
+  await open();
+  const view = await glyph();
+  await page.keyboard.type('Copy of it');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.stemma.session.font.familyName === 'Copy of it', null, { timeout: 5000 }).catch(() => {});
+  now = await at();
+  check(await family() === 'Copy of it' && !now.open && await glyph() === view, `Enter saves the copy under the name and closes the dialog (${await family()}, ${JSON.stringify(now)})`);
+}
+
+/** What the page's markup says of itself: ids that exist, menus of rows alone, and a list that has the choice it names. */
+async function markup(page) {
+  await page.click('.cmdk-open');
+  const said = () => page.evaluate(() => { const i = document.getElementById('cmdk-input'), id = i.getAttribute('aria-activedescendant'); return { expanded: i.getAttribute('aria-expanded'), rows: document.querySelectorAll('#cmdk-list [role="option"]').length, id, there: !!(id && document.getElementById(id)) }; });
+  // It always has a choice, since any words can be asked of the agent, so its list says it is open.
+  for (const words of ['', 'zzqx', 'n']) {
+    await page.fill('#cmdk-input', words);
+    const s = await said();
+    check(s.expanded === 'true' && s.rows > 0 && s.there, `⌘K with ${JSON.stringify(words)}: the list is open and its choice is on the page (${JSON.stringify(s)})`);
+  }
+  await page.keyboard.press('Escape');
+  const wrong = await page.evaluate(() => {
+    const names = ['aria-controls', 'aria-labelledby', 'aria-describedby', 'aria-activedescendant', 'aria-owns', 'for'], out = [];
+    for (const n of names) for (const el of document.querySelectorAll(`[${n}]`)) for (const id of el.getAttribute(n).split(/\s+/)) if (!id || !document.getElementById(id)) out.push(`${el.tagName.toLowerCase()} ${n}="${id}"`);
+    for (const el of document.querySelectorAll('[role="menu"] :is(input, textarea, select)')) if (!/^menuitem/.test(el.getAttribute('role') ?? '')) out.push(`a ${el.tagName.toLowerCase()} in a menu`);
+    return out;
+  });
+  check(!wrong.length, `every id a control points to is on the page, and no menu holds a field (${wrong.join(', ')})`);
 }
 
 async function splitPan(page) {

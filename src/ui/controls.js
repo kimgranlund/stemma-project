@@ -195,8 +195,8 @@ function keepInside(menu, signal) {
  * Up and Down move and wrap, Home and End go to the ends, Escape closes and returns focus to the trigger, and choosing an
  * item closes. A checkbox or radio row (menuitemcheckbox, menuitemradio) is an item too: Space toggles or chooses it and
  * keeps the menu open, Enter does the same and closes, and Left and Right do nothing, since there is no menubar. Tab
- * and Shift-Tab move as they do anywhere, through a field in the menu too (a name to save under), and the menu closes
- * once focus leaves it. Up and Down also leave that field for the items around it.
+ * and Shift-Tab move as they do anywhere, and the menu closes once focus leaves it. A menu holds rows alone: what needs a
+ * field asks for it in a dialog (#1015).
  */
 class UIMenuButton extends Base {
   /** @type {AbortController | null} */
@@ -208,12 +208,11 @@ class UIMenuButton extends Base {
     const summary = details?.querySelector('summary');
     if (!details || !summary) return;
     summary.setAttribute('aria-haspopup', 'menu');
-    /** Items and fields in their order on the page, the ones that can take focus now. */
-    const stops = () => /** @type {HTMLElement[]} */ ([...details.querySelectorAll('[role="menuitem"], [role="menu"] input')])
+    /** The rows in their order on the page, the ones that can take focus now. */
+    const items = () => /** @type {HTMLElement[]} */ ([...details.querySelectorAll('[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]')])
       .filter((el) => !el.matches(':disabled, [aria-disabled="true"]') && /** @type {HTMLElement} */ (el).offsetParent !== null);
     // A checkbox row (role menuitemcheckbox, as the View menu's) or a radio row (menuitemradio, as the File menu's
     // theme) is an item the keyboard opens on, and it toggles without closing.
-    const items = () => stops().filter((el) => el.matches('[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'));
     const close = (/** @type {boolean} */ refocus) => { details.open = false; if (refocus) summary.focus(); };
     summary.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && details.open) { e.preventDefault(); close(true); return; }
@@ -260,13 +259,11 @@ class UIMenuButton extends Base {
           return;
         }
       }
-      const all = stops();
+      const all = items();
       const at = all.indexOf(/** @type {HTMLElement} */ (e.target));
       if (at < 0) return;
-      // In a text field, Home and End move the caret; only Up and Down leave it. A checkbox or radio row takes them all,
-      // and Up and Down move between radio rows without choosing one, as APG's menuitemradio does; Space chooses.
-      const field = /** @type {HTMLElement} */ (e.target).matches('input:not([type="checkbox"]):not([type="radio"])');
-      if ((field && e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || modified(e)) return;
+      // Up and Down move between radio rows without choosing one, as APG's menuitemradio does; Space chooses.
+      if (modified(e)) return;
       const to = nextIndex(e.key, at, all.length, 'vertical');
       if (to === null) return;
       e.preventDefault();
@@ -278,7 +275,7 @@ class UIMenuButton extends Base {
     }, { signal });
     details.addEventListener('click', (e) => {
       const item = /** @type {HTMLElement} */ (e.target).closest?.('[role="menuitem"]');
-      if (item && item.getAttribute('type') !== 'submit') close(true);
+      if (item) close(true);
     }, { signal });
   }
   disconnectedCallback() { this.#ac?.abort(); }

@@ -16,7 +16,7 @@ function fakeElement() {
   /** @type {Map<string, any>} */
   const found = new Map();
   return /** @type {any} */ ({
-    dataset: {}, innerHTML: '', textContent: '', addEventListener() {}, contains: () => false, hasAttribute: () => false, querySelectorAll: () => [],
+    dataset: {}, innerHTML: '', textContent: '', addEventListener() {}, close() {}, contains: () => false, hasAttribute: () => false, querySelectorAll: () => [],
     querySelector(/** @type {string} */ selector) { if (!found.has(selector)) found.set(selector, fakeElement()); return found.get(selector); },
   });
 }

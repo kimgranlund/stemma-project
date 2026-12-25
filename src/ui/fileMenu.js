@@ -61,10 +61,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       <summary class="brand" title="${keyText('File: save, open and export (Cmd-S saves)')}">Stemma</summary>
       <div class="menu-items" role="menu">
         <button type="button" role="menuitem" data-act="save" title="Save to this browser; also writes to the linked folder">Save <kbd>${keyText('⌘S')}</kbd></button>
-        <form data-act="save-as" class="menu-group" title="Save the open font as a new project with its own family name and folder; the copy stays open and the original is unchanged">
-          <input name="family" type="text" placeholder="Family name of the copy" aria-label="Family name of the copy" autocomplete="off">
-          <button type="submit" role="menuitem">Save as a copy</button>
-        </form>
+        <button type="button" role="menuitem" data-act="save-as" title="Save the open font as a new project with its own family name and folder; the copy stays open and the original is unchanged">Save as a copy…</button>
         <hr>
         <div class="menu-label muted small">Open, saved in this browser</div>
         <div data-act="projects" class="menu-group"></div>
@@ -88,6 +85,16 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
         ${extraItems.length ? `<hr>${extraItems.map((it) => `<button type="button" role="menuitem" data-extra="${escapeHtml(it.act)}">${escapeHtml(it.label)}</button>`).join('')}` : ''}
       </div>
     </details></ui-menu-button>
+    <dialog class="report-dialog name-dialog" data-act="copy-dialog" aria-labelledby="copy-title">
+      <form data-act="copy-form">
+        <header><h2 id="copy-title">Save as a copy</h2></header>
+        <div class="report-fields">
+          <label>Family name of the copy <input name="family" autocomplete="off" required pattern=".*\\S.*" title="A name with at least one letter or digit" autofocus></label>
+          <p class="muted small">The copy stays open. The original is unchanged.</p>
+        </div>
+        <footer><button type="button" data-act="copy-cancel">Cancel</button><button type="submit" class="primary">Save copy</button></footer>
+      </form>
+    </dialog>
     <span class="save-state muted small" data-act="save-state" aria-live="polite"></span>
     <input type="file" data-act="zip-input" accept=".zip,application/zip" hidden>
     <input type="file" data-act="glyphs-input" accept=".glyphs,.zip" hidden>
@@ -219,9 +226,21 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
 
   const save = () => run(() => session.recorded('save', () => project({ action: 'save' })), savedMsg, { action: 'save', file: fontName });
   q('save').onclick = save;
-  q('save-as').onsubmit = (e) => {
+  const copyDialog = q('copy-dialog');
+  q('save-as').onclick = () => {
+    // The dialog gives focus back to what had it, which has to be there still: the menu's button, not a row of the shut menu.
+    closeMenus();
+    /** @type {HTMLElement} */ (el.querySelector('[data-menu="app"] > summary')).focus();
+    copyDialog.showModal();
+  };
+  q('copy-cancel').onclick = () => copyDialog.close();
+  signal.addEventListener('abort', () => copyDialog.close());
+  // The page's own shortcuts would act behind the dialog.
+  copyDialog.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => e.stopPropagation(), { signal });
+  q('copy-form').onsubmit = (/** @type {SubmitEvent} */ e) => {
     e.preventDefault();
-    const input = q('save-as').elements.family;
+    copyDialog.close();
+    const input = q('copy-form').elements.family;
     const name = input.value;
     run(() => session.recorded(`save --as ${quoteWord(name)}`, () => project({ action: 'copy', name })), (r) => { input.value = ''; return `${r.kept ? `${keptMsg(r)} · ` : ''}Saved a copy as ${r.familyName} (${r.saved}); ${r.copiedFrom ? 'the original is unchanged' : 'it is a new project'}`; }, name.trim() ? { action: 'save as', file: name.trim() } : undefined);
   };
@@ -307,7 +326,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   };
 
   window.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); if (!copyDialog.open) save(); }
   }, { capture: true, signal });
   document.addEventListener('click', (e) => { if (!el.contains(/** @type {Node} */ (e.target))) closeMenus(); }, { signal });
 
