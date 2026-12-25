@@ -413,10 +413,17 @@ test('a reopened proposal says when its glyph changed since; one that no longer 
 
   const b = setup({ rootFS });
   const o = await b.files.open({ project: id });
-  assert.equal(o.proposals.length, 1);
-  assert.deepEqual(o.proposals[0].changedSince, ['n']);
-  assert.ok(o.problems.some((p) => /no longer applies/.test(p.problem)));
-  await b.files.save();
+  // Each is opened on the glyphs it was made on (#975), so the one on K is there to look at, and goes stale when it is accepted.
+  assert.deepEqual(o.proposals.map((p) => [p.why, p.changedSince]), [['Widen', ['n']], ['On K', ['K']]]);
+  const was = b.session.font;
+  assert.deepEqual([(await b.run(`accept ${o.proposals[1].proposal}`)).stale, b.session.font === was], [['K'], true]);
+  assert.deepEqual(o.problems.filter((p) => /no longer applies/.test(p.problem)), []);
+  // One whose operation Stemma does not have cannot be opened, and its file stays.
+  const file = [...rootFS.files.keys()].find((x) => x.includes('/proposals/')) ?? '';
+  rootFS.files.set(file, new TextEncoder().encode(textAt(rootFS, '.json', '/proposals/').replaceAll('"moveNodes"', '"noSuchOperation"')));
+  const d = setup({ rootFS });
+  assert.ok((await d.files.open({ project: id })).problems.some((p) => /no longer applies/.test(p.problem)));
+  await d.files.save();
   assert.equal([...rootFS.files.keys()].filter((x) => x.includes('/proposals/')).length, 2, 'the broken one stays on disk');
 });
 
@@ -579,7 +586,7 @@ test('a saved proposal reopened after its field changed elsewhere is stale, and 
   await a.run('propose setFamilyName familyName="Stemma Sans" -- Rename');
   await a.run('save');
   const rec = JSON.parse(textAt(rootFS, '.json', '/proposals/'));
-  assert.equal(rec.version, 2);
+  assert.equal(rec.version, 3);
   assert.deepEqual(rec.fields, ['familyName']);
   const id = (await a.run('projects'))[0].id;
   // Elsewhere, the family is renamed without the proposal.

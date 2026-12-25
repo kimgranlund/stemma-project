@@ -183,6 +183,24 @@ test('an MCP server keeps saving after the designer accepts and saves from the s
   useSurface('node');
 });
 
+test('a proposal opened again after the folder changed does not undo that change when it is accepted (#975)', async () => {
+  const folder = await sampleProject();
+  const { host, call } = await serverOn(folder);
+  await call('edit', { steps: [{ op: 'setKerningPair', args: { first: 'n', second: 'o', value: -50 } }], why: 'Kern n o' });
+  await call('edit', { steps: [{ op: 'setKerningPair', args: { first: 'v', second: 'o', value: -30 } }], why: 'Kern v o' });
+  assert.equal((await call('project', { action: 'save' })).isError, false);
+  // The designer sets one of the two pairs elsewhere.
+  const designer = shell(folder, '-e', 'edit setKerningPair first=n second=o value=-20', '--save');
+  assert.equal(designer.status, 0, designer.stderr);
+  await call('edit', WIDEN_O);
+  const save = await call('project', { action: 'save' }), { reloaded } = JSON.parse(save.text);
+  const now = (/** @type {string} */ why) => reloaded.proposals.find((/** @type {any} */ p) => p.why === why).proposal;
+  assert.throws(() => host.session.tools.commit(now('Kern n o'), { byPerson: true, caller: 'person' }), /is stale: the kerning of n o changed since it was proposed/);
+  host.session.tools.commit(now('Kern v o'), { byPerson: true, caller: 'person' });
+  assert.deepEqual(host.session.font.masters[0].kerning, { n: { o: -20 }, v: { o: -30 } });
+  useSurface('node');
+});
+
 test('a save that would overwrite a file changed on disk is refused whole, and the MCP session works on (#364)', async () => {
   const folder = await sampleProject();
   const { host, call } = await serverOn(folder);

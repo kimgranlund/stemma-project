@@ -34,6 +34,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `policy.js` | Who may change the font directly: one table, keyed by the kind of caller and by what an act does, so every caller (the canvas, the chat, the shell, an MCP client, a web page, a CI … |
 | `problemIds.js` | The places of a problem an open found or of what a save drops, and the id of each (docs/design/triage.md, "How a problem is named"). |
 | `projectFields.js` | Typed project fields: the font-level data an edit can change besides glyphs (issue #60). |
+| `proposedOn.js` | The font a proposal was made on, as saved data and put together again (#975, docs/design/stemma-project-folder.md). |
 | `registry.js` | The operation registry. |
 | `runs.js` | Runs of a selection: the pieces of outline that copy and paste carry, and the selected anchors with them. |
 | `scenes.js` | Scenes: what the canvas shows (docs/design/screen-layout.md). |

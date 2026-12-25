@@ -35,6 +35,7 @@
     "policy.js",
     "problemIds.js",
     "projectFields.js",
+    "proposedOn.js",
     "registry.js",
     "runs.js",
     "scenes.js",
