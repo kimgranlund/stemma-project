@@ -40,14 +40,12 @@ export async function checkGeometry(browser, base) {
     const root = guide.locator('#geometry');
     const press = (key, w) => root.locator('[data-' + key + '="' + w + '"]').press('Enter');
     const inspect = async () => {
-      const boxes = [await bounds(guide, 'selection', '--control-h'), await bounds(guide, 'info', '--control-h-inline')];
+      const boxes = [await bounds(guide, 'selection', '--control-h'), await bounds(guide, 'info', '--control-h')];
       for (const [i, box] of boxes.entries()) {
         const target = root.locator('.geo-diagram svg').nth(i).locator('rect').nth(1);
         assert.equal(Number(await target.getAttribute('width')), box.width);
         assert.equal(Number(await target.getAttribute('height')), box.height);
-        // The long Info row label can crowd the ring at the minimum width on wider system fonts.
-        const narrow = await root.locator('[data-measure="160"]').getAttribute('aria-pressed') === 'true';
-        if (i === 0 || !narrow) assert.ok(box.fits, 'The entire ring should fit');
+        assert.ok(box.fits, 'The entire ring should fit');
         assert.equal(await root.locator('.geo-diagram strong').nth(i).isVisible(), !box.fits);
       }
       return boxes;
@@ -81,8 +79,14 @@ export async function checkGeometry(browser, base) {
     await guide.setViewportSize({ width: 320, height: 820 });
     await press('measure', 160);
     await root.locator('select').selectOption('decimal');
-    assert.match(await root.locator('.geo-diagram p').first().textContent(), /over/);
+    // Stacking gives the decimal more room at 160 than two columns at 240.
+    const fitReadout = root.locator('.geo-diagram p').first();
+    assert.match(await fitReadout.textContent(), /spare/);
+    await press('measure', 240);
+    assert.match(await fitReadout.textContent(), /spare/);
     await root.locator('select').selectOption('script');
+    assert.match(await fitReadout.textContent(), /over/);
+    await press('measure', 160);
     await root.getByRole('checkbox').check();
     await guide.reload();
     assert.equal(await root.locator('select').inputValue(), 'script');

@@ -94,7 +94,7 @@ export function mountGeometry(root) {
       ${['Selection', 'Pinned Info'].map((name, i) => `<div>
         <h4>${name}</h4>
         <div class="geo-diagram"></div>
-        <div><a href="../src/app.css"><code>${i ? '.info-grid input' : '.field-in'}</code></a> · ${link(i ? '--control-h-inline' : '--control-h')}</div>
+        <div><a href="../src/app.css"><code>.field-in</code></a> · ${link('--control-h')}</div>
       </div>`).join('')}
     </div>
     <p class="geo-help">Measurements in CSS pixels. The drawings simulate focus using ${link('--focus-w')} and ${link('--focus-o')}. Text trials use the same space as the draft. They leave the stored point unchanged.</p>
@@ -174,7 +174,7 @@ export function mountGeometry(root) {
       status.textContent = 'Proof link copied. Draft edits stay in this tab.';
     } catch { window.prompt('Copy the proof link', url); }
   };
-  // Info can replace the field when it commits. Observe the published result, not a transient input.
+  // Observe the published result, not a transient input.
   const observer = new MutationObserver(refresh);
   for (const host of hosts) observer.observe(host, { childList: true, subtree: true });
   lab.addEventListener('scroll', event => {

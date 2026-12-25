@@ -90,6 +90,8 @@ Limits: a pull request branched before previews existed builds, but its page has
 
 ## Decisions
 
+- **2026-12-22. Editor preview.** The chat panel refreshes the gateway description on window or composer focus, on reconnect and after a failed turn. No message is resent. Fixed-status examples stay isolated.
+
 Made on 11 December 2026 for this first version, open to Kim's review in the pull request.
 
 - **2026-12-25. Opus 5.5 and Sonnet 5.5 leave the picker for their 5.6 versions (Kim).** This replaces "The 5.5 models stay on the list" in the entry of 21 December. The page may pick Opus 5.6, Sonnet 5.6 and Haiku 5.5, which has no newer version. A browser that saved a model that is gone goes on with the one listed of its family, at the effort it had: Sonnet 5.5 becomes Sonnet 5.6, not the default. A page that was open when the gateway changed is refused with the list until it is loaded again. Recordings and past eval runs keep the model they were made with, and so does the price list that costs them.

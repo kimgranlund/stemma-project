@@ -564,6 +564,15 @@ async function run(browser, scheme) {
   if (!files) check(/No project store/.test(await text(I)), `${scheme}: Italic says when no project store is attached`);
   else {
     const row = page.locator(`${I} li[data-target]`).first();
+    for (const width of [160, 240]) {
+      await page.evaluate((w) => stemma.layout.setWidth('left', w), width);
+      const fits = await row.evaluate((li) => {
+        const fields = [...li.querySelectorAll('label')].map((label) => label.getBoundingClientRect());
+        const box = li.getBoundingClientRect();
+        return fields.length === 4 && fields.every((r, i) => r.left >= box.left && r.right <= box.right && (!i || r.top > fields[i - 1].bottom));
+      });
+      check(fits, `${scheme}: Italic keeps its labels and fields on separate rows at ${width}`);
+    }
     await row.locator('input[name="angle"]').fill('9');
     await row.locator('button[type="submit"]').click();
     await page.waitForFunction((sel) => /Builds/.test(document.querySelector(`${sel} li[data-target]`)?.textContent ?? ''), I);

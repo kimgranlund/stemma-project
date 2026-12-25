@@ -8,7 +8,8 @@ async function read(root, weight, initial = null) {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const panel = el.querySelector('[data-inspector=one]');
     const inspector = {
-      address: panel.querySelector('.section-count').textContent,
+      master: panel.querySelector('.section-count').textContent,
+      address: panel.querySelector('.inspector-address').textContent.replace(/^Point ID/, ''),
       selected: panel.querySelector('[data-node-type][aria-pressed=true]').textContent,
       position: [...panel.querySelectorAll('[data-axis]')].map(n => n.value),
       rows: [...panel.querySelectorAll('.pane-row')].map(row => row.textContent),
@@ -85,6 +86,7 @@ async function compareContinuity(guide, editor) {
       const [actual, expected] = await Promise.all([read(root, weight), read(panel, weight, initial)]);
       const at = stage + ' ' + weight;
       assert.deepEqual([expected.edits, expected.type], [edits, type], at);
+      assert.equal(expected.inspector.master, 'Bold', at);
       assert.deepEqual([expected.inspector.address, expected.inspector.selected], ['o/Bold/p1/n8', type], at);
       assert.deepEqual(expected.inspector.position, [String(x), '512'], at);
       assert.ok(expected.inspector.rows.includes('Continuity' + grade), at);

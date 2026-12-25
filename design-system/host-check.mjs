@@ -53,7 +53,7 @@ export async function checkHosts(browser, base) {
       for (const width of [280, 360, 480]) {
         await guide.locator('.demo').evaluate((grid, px) => grid.style.gridTemplateColumns = '1fr ' + px + 'px', width);
         await editor.evaluate(px => stemma.layout.setWidth('right', px), width);
-        for (const pane of [guide.locator('#proposal .inspector'), editor.locator('#right-pane')]) {
+        for (const pane of [guide.locator('#proposal .review-panel'), editor.locator('#right-pane')]) {
           assert.equal((await pane.boundingBox()).width, width);
           assert.ok(await pane.evaluate(el => el.scrollWidth <= el.clientWidth), 'overflow at ' + width);
         }

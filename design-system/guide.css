@@ -35,8 +35,8 @@ section { scroll-margin-top: var(--page-inset); }
 .legend i { width: var(--slot); border-top: var(--composite-edge) solid var(--outline-stroke); }
 .legend .point { width: var(--text-edge); height: var(--text-edge); border: none; border-radius: 50%; background: var(--selection); }
 .legend .dash { border-top: var(--composite-edge) dashed var(--agent); }
-#proposal .inspector { border-inline-start: var(--border) solid var(--ground-edge); display: flex; flex-direction: column; align-items: stretch; padding: var(--panel-inset); gap: var(--gap-fields); }
-#proposal .inspector h2 { font-size: 2.2rem; margin-top: var(--gap-groups); }
+#proposal .review-panel { border-inline-start: var(--border) solid var(--ground-edge); display: flex; flex-direction: column; align-items: stretch; padding: var(--panel-inset); gap: var(--gap-fields); }
+#proposal .review-panel h2 { font-size: 2.2rem; margin-top: var(--gap-groups); }
 #readout, .note { font-size: var(--text-read); line-height: var(--line-body); }
 .note { margin-top: auto; padding-top: var(--gap-grouped); }
 #card .chat-log { overflow: visible; }
@@ -99,8 +99,8 @@ footer { justify-content: space-between; font-size: var(--text-read); }
 @media (max-width: 56rem) {
   .intro { align-items: start; flex-direction: column; }
   .demo, .chapter { grid-template-columns: minmax(0,1fr); }
-  #proposal .inspector { border: none; border-top: var(--border) solid var(--ground-edge); padding: var(--gap-fields); }
-  #proposal .inspector h2 { margin: 0; }
+  #proposal .review-panel { border: none; border-top: var(--border) solid var(--ground-edge); padding: var(--gap-fields); }
+  #proposal .review-panel h2 { margin: 0; }
   #card, #decisions { max-width: var(--pane-right); }
   .caption span { width: 100%; }
 }

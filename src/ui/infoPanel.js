@@ -9,7 +9,7 @@ import { render } from '../vendor/solid/web/web.js';
 import { Switch, Match, createMemo, untrack } from '../vendor/solid/solid-js/solid.js';
 import { tpl } from './panels/solid.js';
 import { infoModel, glyphInfo } from './infoModel.js';
-import { coordinateInput, sectionKey } from './inspector.js';
+import { inspectorDetails, sectionKey } from './inspector.js';
 import { editPlace, samePlace } from '../core/editPlace.js';
 
 
@@ -19,6 +19,7 @@ import { editPlace, samePlace } from '../core/editPlace.js';
  */
 export function mountInfo({ ui, session, root, measure }) {
   const commit = (steps, label) => session.canvas.commitSteps(steps, label);
+  const { One, Component } = inspectorDetails(session, ui, true);
   function Panel() {
     const model = createMemo(() => {
       // The preview matters only with one point selected: its coordinates follow a drag.
@@ -36,11 +37,12 @@ export function mountInfo({ ui, session, root, measure }) {
     const section = createMemo(() => { const kind = key().split(' ')[0]; history(); return untrack(() => (kind === 'one' ? One(as(kind)) : kind === 'component' ? Component(as(kind)) : null)); });
     // The glyph's own line, whatever is selected, as Glyphs' Info box shows it above the selection.
     const glyphLine = createMemo(() => { ui.font(); ui.glyph(); ui.master(); ui.allMasters(); const s = session.state; return glyphInfo(session.font, s.glyph, session.layer); });
-    return tpl`${() => GlyphLine(glyphLine())}<${Switch}>
+    return tpl`<div>${() => GlyphLine(glyphLine())}<${Switch}>
       <${Match} when=${() => model().kind === 'layer'}>${() => Layer(model())}</${Match}>
       <${Match} when=${() => model().kind === 'many'}>${() => tpl`<p data-info-selection>${`${manyText(model())} selected${model().byAgent ? ' by the agent' : ''}${model().size ? `, ${model().components ? 'the points ' : ''}${model().size.width} × ${model().size.height} u` : ''}.`}</p>`}</${Match}>
-      <${Match} when=${() => ['one', 'component'].includes(model().kind)}>${section}</${Match}>
-    </${Switch}>`;
+      <${Match} when=${() => ['one', 'component'].includes(model().kind)}><div data-info-selection class="inspector">${section}</div></${Match}>
+    </${Switch}>
+    ${() => model().kind === 'component' ? model().smart.map(SmartRow) : ''}</div>`;
   }
 
   /** "3 points", "2 components", "2 points and 1 component". @param {{ count: number, components: number }} m */
@@ -80,28 +82,6 @@ export function mountInfo({ ui, session, root, measure }) {
             onChange=${(e) => { if (samePlace(at, editPlace(session)) && session.layer.components?.some((k) => k.id === c.id)) commit([{ op: 'setComponentValues', args: { id: c.id, values: { [a.name]: Number(e.currentTarget.value) } } }], `Set ${a.name}`); }} /><output ref=${(el) => { out = el; }}>${a.shown}</output></span>`,
         ];
       })}</div>`;
-  }
-
-  /** One selected component: its base, offset (typing runs moveComponent, as a drag does) and its own sliders. */
-  function Component(m) {
-    return tpl`<div class="info-grid" data-info-selection>
-      <span class="muted">id</span><span>${() => m().address}</span>
-      <span class="muted">base</span><span>${() => m().base}</span>
-      ${Fields(m().id, m)}
-      <span class="muted">follows</span><span>${() => m().bind}</span>
-    </div>
-    ${() => m().smart.map(SmartRow)}`;
-  }
-
-  /** x and y, the fields the Selection pane has. @param {string} id @param {() => any} at */
-  const Fields = (id, at) => /** @type {const} */ (['x', 'y']).map((axis) => tpl`<span class="muted">${axis}</span><span>${coordinateInput(session, id, axis, () => at()[axis])}</span>`);
-
-  function One(m) {
-    return tpl`<div class="info-grid" data-info-selection>
-      <span class="muted">id</span><span>${() => m().address}</span>
-      ${Fields(m().point.id, () => m().point)}
-      ${() => [...m().rows, ...m().others].map(([k, v]) => [tpl`<span class="muted">${k}</span>`, tpl`<span>${v}</span>`])}
-    </div>`;
   }
 
   root.textContent = '';

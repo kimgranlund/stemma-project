@@ -41,11 +41,6 @@ if (field) {
   const root = get('#field');
   root.hidden = false;
   mountInfo({ root, session, ui: createViewState(session), measure: measureLayer });
-  function label() {
-    root.querySelector('[data-axis=x]')?.setAttribute('aria-label', 'X position');
-  }
-  new MutationObserver(label).observe(root, { subtree: true, childList: true });
-  label();
 }
 function selected() {
   return session.layer.paths.flatMap(path => path.points).find(p => session.state.selection.has(p.id));

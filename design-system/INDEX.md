@@ -37,6 +37,9 @@ Most parts are a set of files with about the same name: `<part>.js` builds the p
 | `drag-proof.js` |  |
 | `drag.css` |  |
 | `drag.js` |  |
+| `editors.css` |  |
+| `editors.html` |  |
+| `editors.js` | The same sample and actual inspector are shared across all visual treatments. |
 | `evidence.css` |  |
 | `evidence.js` | A source checkout has no attached browser result. |
 | `font-entries.js` | Reading, spacing and producing type. |

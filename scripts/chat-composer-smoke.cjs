@@ -151,9 +151,46 @@ async function turnLine(browser, scheme) {
   await context.close();
 }
 
+// The preview may restart while the designer still has a draft in a replay tab.
+async function reconnect(browser) {
+  const page = await browser.newPage();
+  const model = 'sample';
+  let mode = 'replay', sent = 0;
+  await page.route('**/api/messages', route => { sent++; return route.abort(); });
+  await page.route('**/api/status', route => mode === 'offline' ? route.abort() : route.fulfill({
+    json: { mode, model, effort: 'medium', choices: { models: [{ id: model, label: 'Sample' }], efforts: ['medium'] } },
+  }));
+  await page.goto(url);
+  const label = page.locator('[data-chat-mode]'), draft = page.locator('#chat textarea');
+  await label.filter({ hasText: 'replay' }).waitFor();
+  mode = 'offline';
+  await draft.focus();
+  await label.filter({ hasText: 'offline' }).waitFor();
+  await draft.fill('Unsent draft');
+  await draft.blur();
+  mode = 'live';
+  await draft.focus();
+  await page.locator('[data-chat-model]').waitFor();
+  check((await label.innerText()).includes('Sample') && await draft.inputValue() === 'Unsent draft' && sent === 0,
+    'Chat reconnects from replay through offline to live without sending or losing a draft');
+  for (const [name, expected] of [['status', 'Light'], ['inspect', 'n16'], ['metrics', 'Width'], ['check', 'No outline warnings.']]) {
+    if (name !== 'status') await page.reload();
+    await page.locator('[data-chat-model]').waitFor();
+    if (name === 'inspect') await page.evaluate(() => stemma.session.canvas.setSelection(['n16']));
+    await draft.fill('Unsent draft');
+    await page.click('[data-start=' + name + ']');
+    const output = page.locator('[data-chat-log] .msg.tool');
+    await output.waitFor({ timeout: 4000 });
+    check((await output.innerText()).includes(expected) && await draft.inputValue() === 'Unsent draft' &&
+      sent === 0 && await page.locator('.chat-start').isHidden(), '/' + name + ' runs locally and keeps the draft');
+  }
+  await page.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   try {
+    await reconnect(browser);
     for (const scheme of ['light', 'dark']) await run(browser, scheme, 'no-preference');
     await run(browser, 'dark', 'reduce');
     await Promise.all(['light', 'dark'].map((scheme) => turnLine(browser, scheme)));

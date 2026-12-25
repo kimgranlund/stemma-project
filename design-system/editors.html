@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" class="dark">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Editor comparison · Stemma design system</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../src/colors.css">
+<link rel="stylesheet" href="../src/tokens.css">
+<link rel="stylesheet" href="../src/app.css">
+<link rel="stylesheet" href="editors.css">
+<body class="classic-inspectors">
+<main>
+  <header class="top">
+    <div><a href="./#kit">← Design system</a><h1>Editor comparison</h1></div>
+    <div class="choices" id="views" role="group" aria-label="View">
+      <button data-view="all">Side by side</button>
+      <button data-view="current">Current</button>
+      <button data-view="noise">Noise</button>
+      <button data-view="refined">Refined</button>
+    </div>
+  </header>
+  <div class="tools-row"><p>One shared sample · lowercase n · Bold · point n16</p>
+    <a href="../" target="_blank" rel="noopener">Open editor for live chat ↗</a>
+    <div><button id="undo">Undo</button> <button id="reset">Reset sample</button></div>
+  </div>
+  <div id="studies"></div>
+  <footer>Try editing X or Y, or change the node type. The three previews share an in-memory font. Navigation, toolbars and chat are visual samples. Noise uses your local monospace font if Paper Mono is unavailable.</footer>
+</main>
+<script type="module" src="editors.js"></script>
+</body>
+</html>

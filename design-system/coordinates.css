@@ -20,6 +20,7 @@
   overflow: clip;
 }
 .coordinate-title, .coordinate-size { padding: var(--gap-fields) var(--panel-inset); }
+.coordinate-title button { font: var(--text-ui)/var(--line-ui) var(--ui-mono); }
 .coordinate-title h3 { font-size: 1.13rem; }
 .coordinate-window {
   overflow: auto;
@@ -75,3 +76,8 @@
 @container (width < 620px) {
   .coordinate-pair { grid-template-columns: minmax(0, 1fr); }
 }
+
+@container (width < 750px) {
+  #coordinate-demo:has([data-width="360"][aria-pressed="true"]) .coordinate-pair { grid-template-columns: minmax(0, 1fr); }
+}
+.coordinate-pane .inspector-address { margin-top: var(--gap-label); font: inherit; }
