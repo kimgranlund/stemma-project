@@ -198,14 +198,22 @@ export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], 
     // A loop: a spread of one argument per glyph overflows a worker's stack at 65,535 glyphs (issue #481).
     let smartCount = 0;
     for (const n of order) smartCount = Math.max(smartCount, font.glyphs[n].smartLayers?.[m.id]?.length ?? 0);
-    const smartLayers = Array.from({ length: smartCount }, (_, i) => [`${SMART_LAYER}${i + 1}`, `glyphs.${SMART_LAYER}${i + 1}`]);
+    // Another program's layer can have the folder a smart layer would get, so that one takes the next name free (#1013). It is found again by its name.
     const ims = (font.designspace?.intermediates ?? []).filter((im) => im.master === m.id);
+    /** The folders a layer was read from or last saved to. @param {any} im @returns {string[]} */
+    const had = (im) => (im.layer != null ? [im.layer] : layerFolders(ufo, im.name));
+    const others = new Set([...(m.ufo?.layers ?? []).map(([, f]) => f), ...ims.flatMap(had)].map((f) => f.toLowerCase()));
+    const smartLayers = Array.from({ length: smartCount }, (_, i) => {
+      let folder = `glyphs.${SMART_LAYER}${i + 1}`;
+      if (others.has(folder.toLowerCase())) do folder += '_'; while (others.has(folder.toLowerCase()) || isFolderTaken(join(ufo, folder)));
+      return [`${SMART_LAYER}${i + 1}`, folder];
+    });
     // glyphs is the master's own: a layer that has the name of the default layer is another one.
     const usedFolders = new Set([DEFAULT_FOLDER, ...[...smartLayers, ...(m.ufo?.layers ?? [])].map(([, f]) => f.toLowerCase())]);
     // A layer keeps the folder it was read from or last saved to; the others then take one that is free (#935). Without case, as some disks compare names.
     const folders = new Map();
     for (const im of [...ims.filter((im) => im.layer != null), ...ims.filter((im) => im.layer == null)]) {
-      const own = (im.layer != null ? [im.layer] : layerFolders(ufo, im.name)).find((/** @type {string} */ f) => !usedFolders.has(f.toLowerCase()));
+      const own = had(im).find((f) => !usedFolders.has(f.toLowerCase()));
       if (own === undefined) continue;
       usedFolders.add(own.toLowerCase());
       folders.set(im, own);
