@@ -109,6 +109,8 @@ test('a checkpoint from before the first save, restored twice, is nothing to res
   await s.run('checkpoint Before'); // its masters hold nothing of a UFO
   await s.run('save');
   await reopen(s);
+  assert.equal((await s.run('restore Before')).unchanged, true, 'a save and an open are no change (#1037)');
+  s.session.tools.edit([{ op: 'setMaster', args: { master: 'Bold', metrics: { xHeight: 501 } } }], { why: 'A change' });
   assert.ok((await s.run('restore Before')).applied);
   assert.equal((await s.run('restore Before')).unchanged, true);
 });
