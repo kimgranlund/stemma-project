@@ -18,6 +18,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `fileSave.js` | The save state of the files service: which undo steps are already in history/index.jsonl, the session id, the revision last saved, the linked folder, and save itself. |
 | `files.js` | The files service: save, open and export, shared by the header, the CLI and the agent. |
 | `fontFile.js` | A compiled font (.otf) -> one UFO 3, as a tree of files (Map of path -> text). |
+| `fontInfoTypes.js` | The type of each key of a UFO's fontinfo.plist, from the UFO 3 specification (https://unifiedfontobject.org/versions/ufo3/fontinfo.plist/, read 25 December 2026). |
 | `fs.js` | File system adapters with one small async interface, so the project code runs the same on OPFS, a folder the person linked, and memory (tests): list(prefix) every file path under … |
 | `glif.js` | .glif (UFO 3 glyph format 2) <-> one Stemma layer. |
 | `glyphFiles.js` | Which .glif files of a UFO are Stemma's to replace or remove, and which it only found there (#872, docs/design/stemma-project-folder.md, decision of 22 December 2026). |
@@ -45,7 +46,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `storedIds.js` | Vocabulary names in saved fonts: the model and the code use code names (inkTrap, serifPart), and files store the concept's id (treatment:ink-trap, anatomy:serif-part). |
 | `ufo.js` | UFO 3 masters and the designspace <-> the Stemma font model. |
 | `ufoLayers.js` | Which of a UFO's layers is the drawing, the order its list of them is written in, and what is said of a source whose layer is not read (#965, #989, … |
-| `unreadable.js` | Numbers a file holds that a font cannot: 1e999 (JavaScript reads it as Infinity), "nan" or any text that is no number. |
+| `unreadable.js` | What of a font's files cannot be read, in words, and what a CI run refuses to export. |
 | `zip.js` | .stemma.zip: the project tree as one file, for sharing and for saving in browsers that cannot write a folder (Firefox, Safari). |
 
 ### `glyphsApp/`

@@ -294,7 +294,7 @@ function axesAndInstances(font, axes, def, notes) {
   // The default master by id, so a reader need not guess it from the names (glyphsLib's get_regular_master reads this first).
   const customParameters = [{ name: 'Variable Font Origin', value: def.id }];
   const dAxes = designAxes(font);
-  const { instances: read, problems } = readInstances(font, dAxes);
+  const all = readInstances(font, dAxes), read = all.instances.filter((t) => !t.noPlace);
   // Without Axis Mappings, glyphsLib maps an axis from its instances' weight and width classes,
   // which a design location need not match; so any map or any instance writes them out.
   if (axes.length && (read.length || axes.some((a) => axisMap(a).length))) {
@@ -306,7 +306,9 @@ function axesAndInstances(font, axes, def, notes) {
     }
     customParameters.push({ name: 'Axis Mappings', value: mappings });
   }
-  for (const p of problems) notes.add(p);
+  // One with no readable place is left out and named, as the font exports leave it out.
+  for (const p of all.problems) if (!all.instances.some((t) => t.noPlace?.said === p)) notes.add(p);
+  for (const t of all.instances) if (t.noPlace) notes.add(t.noPlace.problem);
   const familyName = font.familyName;
   const instances = read.map((inst) => {
     const style = String(inst.styleMapStyleName ?? '');

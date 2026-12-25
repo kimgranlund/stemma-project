@@ -47,6 +47,7 @@ import { sourcesAtDefault, defaultByPlace, defaultByIds, soundAxis, soundPlace, 
 import { unlistedGlyphFiles } from './glyphFiles.js';
 import { fileError, passFault, readOf } from './fileFaults.js';
 import { DEFAULT_FOLDER, DEFAULT_NAME, SMART_LAYER, inListOrder, isSmartLayer, looksSmart, settleLayers, unreadSource } from './ufoLayers.js';
+import { DICT, INFO_TYPES, LIST, NUMBER, TEXT } from './fontInfoTypes.js';
 import { dictAtTop, filesListed, isDict, isList, isNumber, isText, kindOf, layersListed, rightTypes, textOfValue, wrongTypeProblem } from './plistTypes.js';
 
 /** @import { Master } from '../core/types.js' */
@@ -57,10 +58,8 @@ export const KERNING_FILES = ['groups.plist', 'kerning.plist'];
 const AXIS_NAMES = { wght: 'Weight', wdth: 'Width', opsz: 'Optical size', ital: 'Italic', slnt: 'Slant' };
 const METRIC_KEYS = ['ascender', 'descender', 'xHeight', 'capHeight'];
 
-const TEXT = { is: isText, wanted: 'a text' }, NUMBER = { is: isNumber, wanted: 'a number' }, LIST = { is: isList, wanted: 'a list' }, NUMBERS = { is: (/** @type {any} */ v) => isList(v) && v.every(isNumber), wanted: 'a list of numbers' }, DICT = { is: isDict, wanted: 'a dictionary' };
-/** The types of what the reader itself uses; any other key is kept as it is. unitsPerEm is settled on its own (settleUnits). */
-const INFO_TYPES = new Map(/** @type {[string, { is: (v: any) => boolean, wanted: string }][]} */ ([['familyName', TEXT], ['styleName', TEXT], ...METRIC_KEYS.map((k) => [k, NUMBER]), ['postscriptBlueValues', NUMBERS], ['postscriptOtherBlues', NUMBERS]]));
-const LIB_TYPES = new Map(/** @type {[string, { is: (v: any) => boolean, wanted: string }][]} */ ([[MASTER_ID_KEY, TEXT], ['public.glyphOrder', LIST]]));
+/** The keys of a UFO's lib.plist that the reader or an export uses; any other is kept as it is. */
+const LIB_TYPES = new Map(/** @type {[string, { is: (v: any) => boolean, wanted: string }][]} */ ([[MASTER_ID_KEY, TEXT], ['public.glyphOrder', LIST], ['public.skipExportGlyphs', LIST]]));
 
 /** Where <instances> sat among the designspace's other top-level elements. */
 const INSTANCES_SLOT = '<!-- stemma:instances -->';

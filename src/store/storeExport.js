@@ -4,7 +4,7 @@
 
 import { createMemoryFS } from './fs.js';
 import { loadProject, exportTree, findProjectRoot } from './project.js';
-import { refuseBadNumbers } from './unreadable.js';
+import { refuseDamage } from './unreadable.js';
 import { originalsNotes, isOriginals } from './originals.js';
 import { zipTree } from './zip.js';
 import { join, dirname, toText } from '../formats/filePaths.js';
@@ -44,7 +44,7 @@ export async function zipProject(fs, projectId) {
  *   glyphs         a Glyphs 3 .glyphs file (src/store/glyphsApp/writeGlyphs.js)
  *   glyphspackage  the same as a Glyphs 3 package folder, Name.glyphspackage, in a zip
  * Returns { bytes, fileName, files }.
- * strict: for a CI run, refuse what is built from a font whose files hold a number that is none. A zip, and a UFO that is
+ * strict: for a CI run, refuse what is built from a font whose files are damaged (refuseDamage). A zip, and a UFO that is
  * not drawn on, are the files' own text, so they still have it as it was written.
  * @param {any} fs the project's folder in the store
  * @param {string} projectId
@@ -62,7 +62,7 @@ export async function buildExportFile(fs, projectId, { format = 'zip', options =
   const name = (root ?? projectId).replace(/\.stemma$/, '');
   const read = async () => {
     const { font, report } = await loadProject(saved);
-    return { font, check: () => { if (strict) refuseBadNumbers(format, report.problems, { some: format !== 'variable' && !!(options.only || options.masters) }); } };
+    return { font, check: () => { if (strict) refuseDamage(format, report.problems, { some: format !== 'variable' && !!(options.only || options.masters) }); } };
   };
   if (format === 'ufo') {
     const out = new Map();
