@@ -14,7 +14,7 @@ Eval cases. `geometric.json` holds requests with reference calls and assertions 
 | `grade-runs.mjs` | Grade recorded live agent runs (evals/runs/*.json) independently of the session that recorded them (rule X10, docs/design/agent-evals.md, decision of 13 December 2026). |
 | `live-ci.mjs` | Record the agent runs a change claims, again, live, by hand with a key (rule X10, docs/design/agent-evals.md). |
 | `lookupFixture.mjs` | The same isolated synthetic digit and approved measurement for both #796 runners. |
-| `modelView.mjs` | What the model sees, as hashes: the system prompt (the file gateway/config.json names), the gateway config, the tool list (names, descriptions and input schemas, as the chat sends … |
+| `modelView.mjs` | What the model sees, as hashes: the system prompt (the file gateway/config.json names), the gateway config (without the other models the page may pick), the tool list (names, … |
 | `replay-drift.json` | Recorded runs (evals/runs) whose transcripts no longer replay because the code changed on purpose after they were recorded. |
 | `run.mjs` | Geometric eval runner. |
 | `spend.mjs` | A cap in dollars on live eval runs (evals/agent-run.mjs --max-cost USD --spend-log FILE). |

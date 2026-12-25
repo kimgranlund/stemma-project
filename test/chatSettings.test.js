@@ -15,7 +15,7 @@ test('with nothing saved the chat uses the gateway defaults: Opus 5.6 at medium'
   const s = createChatSettings({ storage: memoryStorage() });
   assert.deepEqual(s.useStatus(status), { model: 'claude-opus-5-6', effort: 'medium' });
   assert.deepEqual(s.pick(), { model: 'claude-opus-5-6', effort: 'medium' });
-  assert.equal(modelLabel(status, 'claude-sonnet-5-5'), 'Sonnet 5.5');
+  assert.equal(modelLabel(status, 'claude-sonnet-5-6'), 'Sonnet 5.6');
 });
 
 test('a pick is saved in this browser and comes back on the next load', () => {
@@ -23,12 +23,12 @@ test('a pick is saved in this browser and comes back on the next load', () => {
   const seen = [];
   const a = createChatSettings({ storage, onChange: (p) => seen.push(p) });
   a.useStatus(status);
-  a.set({ model: 'claude-sonnet-5-5' });
+  a.set({ model: 'claude-haiku-5-5' });
   a.set({ effort: 'high' });
-  assert.deepEqual(seen.at(-1), { model: 'claude-sonnet-5-5', effort: 'high' });
-  assert.deepEqual(JSON.parse(storage.map.get(STORAGE_KEY)), { model: 'claude-sonnet-5-5', effort: 'high' });
+  assert.deepEqual(seen.at(-1), { model: 'claude-haiku-5-5', effort: 'high' });
+  assert.deepEqual(JSON.parse(storage.map.get(STORAGE_KEY)), { model: 'claude-haiku-5-5', effort: 'high' });
   const b = createChatSettings({ storage });
-  assert.deepEqual(b.useStatus(status), { model: 'claude-sonnet-5-5', effort: 'high' });
+  assert.deepEqual(b.useStatus(status), { model: 'claude-haiku-5-5', effort: 'high' });
 });
 
 test('a 5.6 model that is not the default is kept, chosen or saved', () => {
@@ -41,15 +41,19 @@ test('a 5.6 model that is not the default is kept, chosen or saved', () => {
   assert.deepEqual(b.pick(), { model: 'claude-sonnet-5-6', effort: 'medium' });
 });
 
-test('a browser that saved Opus 5.5 keeps it, also when only the effort changes, until Opus 5.6 is picked', () => {
-  const storage = memoryStorage({ [STORAGE_KEY]: JSON.stringify({ model: 'claude-opus-5-5', effort: 'medium' }) });
-  const s = createChatSettings({ storage });
-  assert.deepEqual(s.useStatus(status), { model: 'claude-opus-5-5', effort: 'medium' });
-  s.set({ effort: 'high' });
-  assert.deepEqual(s.pick(), { model: 'claude-opus-5-5', effort: 'high' });
-  assert.deepEqual(JSON.parse(storage.map.get(STORAGE_KEY)), { model: 'claude-opus-5-5', effort: 'high' });
-  s.set({ model: 'claude-opus-5-6' });
-  assert.deepEqual(createChatSettings({ storage }).useStatus(status), { model: 'claude-opus-5-6', effort: 'high' });
+test('a browser that saved a 5.5 model goes on with the 5.6 one of its family, and keeps its effort', () => {
+  for (const [was, now] of [['claude-opus-5-5', 'claude-opus-5-6'], ['claude-sonnet-5-5', 'claude-sonnet-5-6'], ['claude-haiku-5-5', 'claude-haiku-5-5']]) {
+    const storage = memoryStorage({ [STORAGE_KEY]: JSON.stringify({ model: was, effort: 'high' }) }), s = createChatSettings({ storage });
+    assert.deepEqual(s.useStatus(status), { model: now, effort: 'high' });
+    assert.deepEqual(s.pick(), { model: now, effort: 'high' });
+    s.set({ effort: 'low' });
+    assert.deepEqual(JSON.parse(storage.map.get(STORAGE_KEY)), { model: now, effort: 'low' });
+  }
+  const twice = { ...status, choices: { ...status.choices, models: [{ id: 'claude-sonnet-5-7', label: 'Sonnet 5.7' }, ...status.choices.models] } };
+  assert.equal(reconcile({ model: 'claude-sonnet-5-6' }, twice).model, 'claude-sonnet-5-6', 'one that is still listed stays');
+  const odd = { ...status, choices: { ...status.choices, models: [{ id: 'claude-3', label: 'Three' }, ...status.choices.models] } };
+  assert.equal(reconcile({}, odd).model, 'claude-opus-5-6', 'no family is no match for a model without one');
+  for (const model of [undefined, 7, 'sonnet', 'claude-']) assert.equal(reconcile({ model }, status).model, 'claude-opus-5-6');
 });
 
 test('a saved pick the gateway no longer lists falls back to its default, and junk is ignored', () => {

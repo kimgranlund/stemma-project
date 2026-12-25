@@ -144,6 +144,7 @@ including Cyrillic, kanji and hiragana. A nominal mapping alone supplies no orna
 
 ## Decisions and open questions
 
+- **2026-12-25. The other models of the picker are left out of the hashed gateway config.** Kim asked for the 5.5 models to leave the picker, and rule X10 would have asked for a paid run of a model that nothing had changed for. The evals send no pick, so they run on the config's default model, and a run says nothing of the others. `configSeen` in `evals/modelView.mjs` leaves their entries out. The default model, its own settings, the request, the efforts, the betas and the limits still count, and so do the prompt, the tools and the skills. This narrows what Kim chose on 13 December 2026 to what a run can show. The hash of the config in runs recorded before today is of the whole file, and nothing compares it again.
 - **2026-12-22. Measure drawing separately from lookup.** Freeze a small cross-script comparison before
   running models. Treat simulated edits and blind model preferences only as exploratory evidence.
   The existing live agent grades and #797 criteria remain unchanged.
