@@ -10,7 +10,7 @@ import { polygonArea, lineNearest, pointInPolygon as pointInPolygonOf, segmentsC
 import { strandOutline, trimmed } from '../src/treatments/flowLines.js';
 import { wallsBeside } from '../src/treatments/inlineThrough.js';
 import { fillLines, distanceToEdges, selfCrosses } from '../src/treatments/fillLines.js';
-import { inline, nearestEdge, wallCheck, betweenMasters } from '../src/treatments/inline.js';
+import { inline, nearestEdge, wallCheck, betweenMasters, withoutStrays } from '../src/treatments/inline.js';
 import { skeletonOf, joinedSkeleton, tooLarge } from '../src/treatments/skeleton.js';
 import { measureLayer } from '../src/measure/index.js';
 import { registry } from '../src/kernel/index.js';
@@ -1679,8 +1679,6 @@ test('#461 slice 2b: forms the inline cannot draw, and shapes its checks refuse,
     ['D: a thin ring whose channel crosses its counter', tabRing(240, 500, 12, 20, 80, 40), /comes closer to the outline than one wall/],
     // The same at a light weight (walls 20, a tab 80 thick): the margin is 0.35 stem, so light shapes have deep ink too.
     ['C at a light weight', tabRing(240, 500, 20, 80, 60, 0), /has no stroke; the inline would miss it/],
-    // The 20-unit stub: the skeleton's centre line jogs toward it and back, so the channel would fold.
-    ['a stem with a 20-unit stub', [[[150, 0], [250, 0], [250, 450], [270, 450], [270, 520], [250, 520], [250, 700], [150, 700]]], /folds near/],
   ]);
   for (const [name, loops, reason, params] of cases) {
     const r = plan(loops, params);
@@ -1692,6 +1690,62 @@ test('#461 slice 2b: forms the inline cannot draw, and shapes its checks refuse,
   assert.ok(tab.ok, tab.reason);
   assert.deepEqual(tab.loops.map((/** @type {any[]} */ l) => Math.sign(polygonArea(l))), [-1, 1], 'the channel is a hole, the island inside it ink');
 });
+
+test('a channel turns smoothly where a serif leaves its arm, sharp outside and round inside, and leans past a small stub (#683)', () => {
+  const { read, zigzag } = channels();
+  // A stem with an arm along its top, whose end drops as a bracketed serif: `drop` deep, its bracket `round` across.
+  const arm = (/** @type {number} */ drop, /** @type {number} */ round) => [[0, 0], [90, 0], [90, 660], [400 - round, 660], [400 - round / 2, 660, 1], [400, 700 - drop + round / 2, 1], [410, 700 - drop], [440, 700 - drop], [440, 700], [0, 700]];
+  // At 150 by 60 the channel once turned by 94° and back on its way round the corner; at 180 by 90 it was refused as folding.
+  for (const [drop, round] of [[120, 60], [150, 60], [150, 90], [150, 120], [180, 90], [180, 120]]) for (const back of [false, true]) {
+    const r = read(arm(drop, round), back), what = `a serif ${drop} deep, its bracket ${round} across${back ? ', wound the other way' : ''}`;
+    assert.equal(r.reason, undefined, what);
+    assert.ok(zigzag(r) < 10, `${what}: turns by ${zigzag(r).toFixed(0)}° and back`);
+  }
+  // The channel leans toward a stub a fifth of the stem deep and back, by less than the stub's own depth.
+  for (const back of [false, true]) {
+    const r = read([[150, 0], [250, 0], [250, 450], [270, 450], [270, 520], [250, 520], [250, 700], [150, 700]], back);
+    assert.equal(r.reason, undefined);
+    assert.ok(zigzag(r) < 20, `turns by ${zigzag(r).toFixed(0)}° and back`);
+    const xs = r.loops.flat().map((/** @type {any} */ p) => p.x);
+    assert.ok(Math.min(...xs) > 190 && Math.max(...xs) < 220, `the channel lies from ${Math.min(...xs)} to ${Math.max(...xs)}`);
+  }
+});
+
+test('a sample goes only where the line darts aside and is narrower than on both sides, round a ring too (#683)', () => {
+  // A line along y = 0 whose fourth sample lies `off` to the side.
+  const read = (/** @type {number[]} */ widths, off = 20, closed = false) => ({ points: widths.map((_, i) => ({ x: i * 5, y: i === 3 ? off : 0 })), widths, branches: [0], closed });
+  const kept = (/** @type {any} */ r) => withoutStrays(r).points.map((/** @type {any} */ p) => p.x / 5);
+  const stray = withoutStrays(read([80, 80, 80, 50, 80, 80]));
+  assert.deepEqual(stray.points.map((p) => p.x), [0, 5, 10, 20, 25]);
+  assert.deepEqual(stray.widths, [80, 80, 80, 80, 80], 'its width goes with it');
+  for (const [what, r] of /** @type {[string, any][]} */ ([
+    ['a corner, wider than both sides', read([80, 80, 80, 120, 80, 80])], ['narrower than one side alone', read([80, 80, 80, 50, 40, 40])],
+    ['narrower than the other side alone', read([40, 40, 40, 50, 80, 80])], ['a gentle turn', read([80, 80, 80, 50, 80, 80], 1)],
+  ])) assert.equal(withoutStrays(r), r, what);
+  // A square ring read from the sample that darts aside: its neighbours are the ring's second sample and its last.
+  const ring = { points: [[50, 30], [60, 0], [100, 0], [100, 100], [0, 100], [0, 0], [40, 0]].map(([x, y]) => ({ x, y })), widths: [50, 80, 90, 90, 90, 90, 80], branches: [0], closed: true };
+  assert.deepEqual(kept(ring), [12, 20, 20, 0, 0, 8]);
+  assert.equal(withoutStrays({ ...ring, closed: false }).points.length, 7, 'an open line keeps its ends');
+});
+
+/** Reads one outline's channel, and says how far it turns one way and at once back, in degrees: a jag. */
+function channels() {
+  const turn = (/** @type {any} */ a, /** @type {any} */ b, /** @type {any} */ c) => {
+    const [ux, uy, vx, vy] = [b.x - a.x, b.y - a.y, c.x - b.x, c.y - b.y];
+    return (Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) * 180) / Math.PI;
+  };
+  return {
+    read(/** @type {number[][]} */ outline, back = false) {
+      const at = back ? [...outline].reverse() : outline;
+      const points = at.map(([x, y, handle], i) => ({ id: `n${i}`, x, y, kind: handle ? 'handle' : 'node', ...(handle ? {} : { nodeType: 'corner' }) }));
+      return /** @type {any} */ (inline.plan(/** @type {any} */ ({ ...makeLayer('g', 'm', 500, []), paths: [{ id: 'p1', closed: true, points }] }), 'shape:*', { width: 10 }, { unitsPerEm: 1000 }));
+    },
+    zigzag: (/** @type {any} */ r) => Math.max(...r.loops.flatMap((/** @type {any[]} */ l) => {
+      const n = l.length, t = l.map((p, i) => turn(l[(i - 1 + n) % n], p, l[(i + 1) % n]));
+      return t.map((v, i) => (v * t[(i + 1) % n] < 0 ? Math.min(Math.abs(v), Math.abs(t[(i + 1) % n])) : 0));
+    })),
+  };
+}
 
 test('#514: an inline draws a stroke that meets itself (P, b, e, 6, a ring with a tab in line with its foot), in masters that blend', () => {
   const bowl = (/** @type {number} */ s, /** @type {number} */ y0, /** @type {number} */ y1) => [[s, y0 + s], [s, y1 - s], [400 - s, y1 - s], [400 - s, y0 + s]];

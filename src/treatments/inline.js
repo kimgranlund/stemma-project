@@ -48,6 +48,7 @@ const DEEP = 0.35; // deep ink lies at least this many stems from the outline
 const ARM = { corner: 40, wide: 0.5, deep: 0.2, bare: 0.55, own: 0.6, both: 0.7 };
 const CORNER = 30; // degrees: a centre line that turns more within CORNER_SPAN samples has a corner
 const CORNER_SPAN = 3;
+const STRAY = 60; // degrees: a centre line that turns more at one sample, narrower than both beside it, has darted aside
 /** A jog: two corners within this many stems, that together turn under this many degrees, so one way and back; the stems either side it is straightened over; the part of its least width the straight piece keeps; and how many stems away the next corner, or the stroke's end, is at least. */
 const JOG = { apart: 0.2, turn: 30, over: 0.5, keeps: 0.45, alone: 0.35 };
 /** How a master is read again when its corners do not match the first master's: with every jog kept, then with jogs past the limits straightened too. The checks of what is drawn still apply. */
@@ -662,8 +663,8 @@ function readPart(paths, upm, where, jog = JOG, sks = new Map()) {
   // reading for the first master's jogs starts from them (#737). No reading writes into them; each takes its own copy.
   kept.strokes ??= j.strokes.map((read, k) => {
     const twice = read.closed ? j.joins.filter((J, ji) => passesTwice(sk.junctions[ji], J) && J.through[0] === k) : [];
-    const ring = twice.length ? upward(read, twice) : read;
-    const cum = cumulative(ring.points, ring.closed), sorted = [...ring.widths].sort((a, b) => a - b), median = sorted[sorted.length >> 1];
+    const even = withoutStrays(read), ring = twice.length ? upward(even, twice) : even;
+    const cum = cumulative(ring.points, ring.closed), sorted = [...read.widths].sort((a, b) => a - b), median = sorted[sorted.length >> 1];
     /** @type {Stroke} */
     const st = { ...ring, cum, length: cum[cum.length - 1], median, usable: ring.widths.map((w) => Math.min(w, CAP * median)), events: [], origin: 0, meets: [] };
     const sharp = { ...st, events: [] }, events = cornersOf(sharp);
@@ -794,6 +795,23 @@ function upward(ring, joins) {
   const h = hits.reduce((a, b) => (b.p.y < a.p.y ? b : a)), t = h.turn > 0 ? h.ta : h.tb;
   if (t.y > 0 || (t.y === 0 && t.x > 0)) return { ...ring, eight: true };
   return { ...ring, eight: true, points: [...ring.points].reverse(), widths: [...ring.widths].reverse(), branches: [...ring.branches].reverse() };
+}
+
+/**
+ * A joined stroke without its stray samples. Where a stroke turns a corner that is sharp outside and round inside, as
+ * where a serif leaves an arm, the skeleton takes samples from both walls, and now and then one lies off the line of the
+ * rest: the line darts to it and back. It is narrower than the samples either side; a true corner is wider (#683).
+ * @template {{ points: P[], widths: number[], branches: any[], closed: boolean }} T @param {T} read @returns {T}
+ */
+export function withoutStrays(read) {
+  const { points: P, widths: w, closed } = read, n = P.length;
+  const stray = P.map((p, i) => {
+    if (!closed && (i === 0 || i === n - 1)) return false;
+    const a = (i - 1 + n) % n, b = (i + 1) % n;
+    return w[i] < w[a] && w[i] < w[b] && Math.abs(turnAt(P[a], p, P[b])) > STRAY;
+  });
+  if (!stray.includes(true)) return read;
+  return { ...read, points: P.filter((_, i) => !stray[i]), widths: w.filter((_, i) => !stray[i]) };
 }
 
 /**
