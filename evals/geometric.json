@@ -4578,6 +4578,21 @@
    ]
   },
   {
+   "id": "draw-diagonal-after-sharp-v",
+   "category": "draw",
+   "request": "Redraw the v as one stroke with a sharp point, then draw the x to match.",
+   "calls": [
+    "draw v --replace --skeleton '{\"case\":\"lower\",\"width\":0.9,\"sides\":[\"diagonal\",\"diagonal\"],\"strokes\":[{\"points\":[[\"stem*0.7\",\"H\"],[\"W/2\",\"stem*1.1\"],[\"W - stem*0.7\",\"H\"]],\"width\":\"stem*1.1\",\"cap\":\"horizontal\"}]}'",
+    "draw x --replace"
+   ],
+   "expect": [
+    {
+     "result": "measurements.Bold.diagonal",
+     "matches": "^1(20|21)"
+    }
+   ]
+  },
+  {
    "id": "draw-replace-existing",
    "category": "draw",
    "request": "Redraw the o from the font's measurements.",

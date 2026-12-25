@@ -322,3 +322,24 @@ test('a letter whose masters hold different paths and components is drawn over i
   assert.deepEqual(everyLayer(s.font.glyphs.v).map(([, l]) => [l.paths.length, l.components?.length ?? 0]), [[2, 0], [2, 0]]);
   assert.ok(!s.font.glyphs.v.layers['m-bold'].paths.some((p) => p.id === extra.id));
 });
+
+test('the diagonal is read where the strokes of v stand apart, so letters after a heavy v with a sharp point keep their weight', async () => {
+  for (const [ch, kase, next] of [['v', 'lower', 'x'], ['V', 'upper', 'X']]) {
+    const s = createSession({ font: createSampleFont(), glyph: 'n' });
+    // One stroke down and up, its point raised so that the mitre ends near the baseline: solid at 0.35 of the height in Bold.
+    // Its weight is 1.1 stems, not the 0.92 that is taken when nothing can be read.
+    const sharp = { case: kase, width: 0.9, sides: ['diagonal', 'diagonal'], strokes: [{ points: [['stem*0.7', 'H'], ['W/2', 'stem*1.1'], ['W - stem*0.7', 'H']], width: 'stem*1.1', cap: 'horizontal' }] };
+    const drawn = (await runCommand(s, `draw ${ch} --replace --skeleton '${JSON.stringify(sharp)}'`)).measurements;
+    const bold = masterById(s.font, 'Bold'), H = kase === 'upper' ? bold.metrics.capHeight : bold.metrics.xHeight;
+    assert.equal(inkRuns(layerOf(s.font, ch, 'Bold'), { y: H * 0.35 }, s.font).length, 1, 'one run, of both strokes');
+    for (const m of s.font.masters) assert.ok(Math.abs(measureFont(s.font, m.id)[kase].diag - 1.1 * drawn[m.name].stem) < 1, `${ch} ${m.name}`);
+    const after = (await runCommand(s, `draw ${next} --replace`)).measurements;
+    for (const m of s.font.masters) assert.ok(Math.abs(after[m.name].diagonal - 1.1 * drawn[m.name].stem) < 1, `${next} ${m.name}`);
+  }
+  // A v that is one block at every height says nothing of its strokes: the stem does.
+  const s = createSession({ font: createSampleFont(), glyph: 'v' });
+  s.tools.edit([{ op: 'deletePath', args: { path: 'p1' } }, { op: 'addRectangle', args: { x: 0, y: 0, width: 300, height: 500 } }], { why: 'A block' });
+  const m = measureFont(s.font, masterById(s.font, 'Light').id);
+  assert.equal(m.lower.diag, Math.round(m.lower.stem * 0.92));
+  assert.equal(m.from['lower diagonal'], undefined);
+});
