@@ -11,6 +11,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `client.js` | The page's handle on the project store. |
 | `collectionFiles.js` | Local immutable packages alongside projects. |
 | `derivedStyles.js` | The derive tool, split from files.js; the file service exposes it as derive. |
+| `designspaceLib.js` | What the libs of a designspace hold that another type belongs to (#966): the font info of its variable fonts, in the <lib> of the file and of each <variable-font>, and the list of … |
 | `designspaceNumbers.js` | The numbers of a designspace that are none, such as 7OO, NaN or no text at all: found as the file is read, and said on opening with their places … |
 | `fileExport.js` | Export in the files service: what an export would write (exportSummary), the export tool, which holds a proposal when the caller policy says so (src/core/policy.js) or the caller … |
 | `fileFaults.js` | A file an open cannot read. |

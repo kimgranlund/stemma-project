@@ -18,6 +18,7 @@ import { caltRule, caltFeatureText, feaDefinesCalt } from '../core/alternates.js
 import { featuresFromNamesOf, unicodesByName } from '../core/nameFeatures.js';
 import { markAttachment } from './marks.js';
 import { derivedTargets, shearLayers, swapLayers, italicAngleOf, STYLE_MAP, titleCase } from './derive.js';
+import { checkInfoNumbers, checkInfoValues, infoList } from './infoLimits.js';
 import { writeSfnt } from './sfnt.js';
 import { autohintTarget } from './autohint.js';
 import { cffFromGlyphs } from './cffWrite.js';
@@ -161,7 +162,8 @@ export function resolveInfo(font, target, resolved) {
   const widthClass = fromMaster && info.openTypeOS2WidthClass != null ? v('openTypeOS2WidthClass')
     : wdth != null ? widthClassOf(wdth) : v('openTypeOS2WidthClass', 5);
   const bit = (list) => (list ?? []).reduce((s, b) => s | (1 << b), 0);
-  let fsSelection = bit(info.openTypeOS2Selection);
+  const familyClass = infoList(info.openTypeOS2FamilyClass) ?? [0], unicodeRanges = infoList(info.openTypeOS2UnicodeRanges), codePageRanges = infoList(info.openTypeOS2CodePageRanges);
+  let fsSelection = bit(infoList(info.openTypeOS2Selection));
   fsSelection |= { regular: 1 << 6, bold: 1 << 5, italic: 1, 'bold italic': (1 << 5) | 1 }[styleMapStyle];
   const macStyle = { regular: 0, bold: 1, italic: 2, 'bold italic': 3 }[styleMapStyle];
   const fullName = `${prefFamily} ${prefSub}`;
@@ -169,22 +171,22 @@ export function resolveInfo(font, target, resolved) {
   return {
     upm, familyName, styleName, psName, fullName, version,
     fontRevision: Number(`${versionMajor}.${String(versionMinor).padStart(3, '0')}`),
-    flags: bit(info.openTypeHeadFlags ?? [0, 1]), lowestRecPPEM: v('openTypeHeadLowestRecPPEM', 6), macStyle,
+    flags: bit(info.openTypeHeadFlags ? infoList(info.openTypeHeadFlags) : [0, 1]), lowestRecPPEM: v('openTypeHeadLowestRecPPEM', 6), macStyle,
     created: Number.isFinite(created) ? created : null,
     hheaAscender: otRound(v('openTypeHheaAscender', ascender + typoLineGap)),
     hheaDescender: otRound(v('openTypeHheaDescender', descender)),
     hheaLineGap: otRound(v('openTypeHheaLineGap', 0)),
     caretSlopeRise: italicAngle ? otRound(1000) : 1, caretSlopeRun: italicAngle ? otRound(1000 * tan(italicAngle)) : 0,
-    weightClass, widthClass, fsType: bit(info.openTypeOS2Type ?? [2]),
+    weightClass, widthClass, fsType: bit(info.openTypeOS2Type ? infoList(info.openTypeOS2Type) : [2]),
     subXSize: subX, subYSize: subYS, subYOffset: subY, subXOffset: otRound(v('openTypeOS2SubscriptXOffset', italicAngle ? -subY * tan(italicAngle) : 0)),
     supXSize: otRound(v('openTypeOS2SuperscriptXSize', subX)), supYSize: otRound(v('openTypeOS2SuperscriptYSize', subYS)), supYOffset: supY,
     supXOffset: otRound(v('openTypeOS2SuperscriptXOffset', italicAngle ? supY * tan(italicAngle) : 0)),
     strikeoutSize: otRound(v('openTypeOS2StrikeoutSize', underlineThickness)),
     strikeoutPosition: otRound(v('openTypeOS2StrikeoutPosition', xHeight ? xHeight * 0.6 : upm * 0.22)),
-    familyClass: ((info.openTypeOS2FamilyClass?.[0] ?? 0) << 8) + (info.openTypeOS2FamilyClass?.[1] ?? 0),
-    panose: (info.openTypeOS2Panose ?? [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]).map(Number),
-    unicodeRanges: info.openTypeOS2UnicodeRanges ? new Set(info.openTypeOS2UnicodeRanges) : null,
-    codePageRanges: info.openTypeOS2CodePageRanges ? new Set(info.openTypeOS2CodePageRanges) : null,
+    familyClass: (familyClass[0] << 8) + (familyClass[1] ?? 0),
+    panose: infoList(info.openTypeOS2Panose) ?? [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    unicodeRanges: unicodeRanges || info.openTypeOS2UnicodeRanges ? new Set(unicodeRanges) : null,
+    codePageRanges: codePageRanges || info.openTypeOS2CodePageRanges ? new Set(codePageRanges) : null,
     vendorID, fsSelection,
     typoAscender: otRound(v('openTypeOS2TypoAscender', ascender)), typoDescender: otRound(v('openTypeOS2TypoDescender', descender)), typoLineGap,
     winAscent: otRound(v('openTypeOS2WinAscent', ascender + typoLineGap)), winDescent: otRound(v('openTypeOS2WinDescent', Math.abs(descender))),
@@ -370,7 +372,9 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   }
   const notes = new Set([...skippedTreatments(target.styleName, resolved.skipped, { omitSkipped }), ...(resolved.hints ?? []), ...derivedNotes]);
   const rule = weightRule(axes, font.masters.map((m) => m.location?.wght).filter((v) => v != null));
+  checkInfoValues(resolved.info);
   const info = resolveInfo(font, target, { ...resolved, weightRule: rule });
+  checkInfoNumbers(info, resolved.info);
   checkFixedInfo(info).forEach((n) => notes.add(n));
   if (rule.note && !((target.kind === 'master' || target.source?.kind === 'master') && resolved.info.openTypeOS2WeightClass != null)) notes.add(rule.note);
   const maxErr = unitsPerEmOf(font) / 1000;

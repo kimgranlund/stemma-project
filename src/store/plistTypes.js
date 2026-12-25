@@ -3,7 +3,7 @@
 // out and the open says so with the words here (docs/design/stemma-project-folder.md, 23 December 2026).
 //
 // Exports: isDict, isList, isText, isNumber, isFileName (what a value is), kindOf (that in words), rightTypes,
-// dictAtTop, filesListed (contents.plist), layersListed (layercontents.plist), textOfValue, saidOfWrong, wrongTypeProblem.
+// dictAtTop, filesListed (contents.plist), layersListed (layercontents.plist), textOfValue, saidOfWrong, placeOfWrong, wrongTypeProblem.
 
 import { UnreadNumber, markOf, num, toPlistLines } from '../formats/plist.js';
 import { textOfNumber } from './unreadable.js';
@@ -85,11 +85,14 @@ const hasOwnText = (v) => (isList(v) || isDict(v) ? Object.keys(v).length > 0 : 
 /** How many entries a line names. */
 const NAMED = 5;
 
-/** What is of the wrong type, in words. @param {WrongType[]} wrong */
+/** What is of the wrong type, in words. more: those that the text only counts, for a reader with nowhere else to look them up. @param {WrongType[]} wrong @returns {{ text: string, more?: string }} */
 export function saidOfWrong(wrong) {
-  const each = wrong.slice(0, NAMED).map(({ at, called = at.length ? at.join(' with ') : 'it', value, wanted }) => `${called} is ${kindOf(value)}, not ${wanted}`).join('; ');
-  return `${each}${wrong.length > NAMED ? `; and ${wrong.length - NAMED} more` : ''}`;
+  const each = wrong.map(({ at, called = at.length ? at.join(' with ') : 'it', value, wanted }) => `${called} is ${value instanceof UnreadNumber ? value : kindOf(value)}, not ${wanted}`);
+  return wrong.length > NAMED ? { text: `${each.slice(0, NAMED).join('; ')}; and ${wrong.length - NAMED} more`, more: each.slice(NAMED).join('; ') } : { text: each.join('; ') };
 }
+
+/** Where a value of the wrong type is, for the record of an open. @param {string} file @param {WrongType} wrong @param {string[]} [under] the way to what at starts from @returns {import('../core/problemIds.js').ProblemPlace} */
+export const placeOfWrong = (file, { at, value }, under = []) => ({ kind: 'unread', file, at: [...under, ...at], ...(at.length && hasOwnText(value) ? { was: textOfValue(value) } : {}) });
 
 /**
  * The opening report's line for one plist: all of it, or its entries, of the wrong type.
@@ -97,13 +100,13 @@ export function saidOfWrong(wrong) {
  * @returns {import('./openingReport.js').OpeningProblem}
  */
 export function wrongTypeProblem(file, wrong, master) {
-  const whole = wrong.find((w) => !w.at.length), one = wrong.length === 1;
+  const whole = wrong.find((w) => !w.at.length), one = wrong.length === 1, { text, more } = saidOfWrong(wrong);
   return {
     file,
     problem: whole
       ? `holds ${kindOf(whole.value)}, not ${whole.wanted}, so it was taken as empty. Mend the file and open the font again`
-      : `has ${one ? 'an entry' : `${wrong.length} entries`} that cannot be read, so ${one ? 'it was' : 'they were'} left out: ${saidOfWrong(wrong)}. Mend the file and open the font again`,
+      : `has ${one ? 'an entry' : `${wrong.length} entries`} that cannot be read, so ${one ? 'it was' : 'they were'} left out: ${text}. Mend the file and open the font again`, ...(more && !whole ? { more } : {}),
     fix: `The next save writes the file without ${whole ? 'what is in it' : one ? 'that value' : 'those values'}.`, altered: true,
-    places: wrong.map(({ at, value }) => ({ kind: /** @type {const} */ ('unread'), file, at, ...(at.length && hasOwnText(value) ? { was: textOfValue(value) } : {}), master })),
+    places: wrong.map((w) => ({ ...placeOfWrong(file, w), master })),
   };
 }

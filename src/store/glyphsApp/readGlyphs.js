@@ -38,7 +38,7 @@ import { designspaceAxes, designspaceInstances, variableFontSettings } from './a
 import { preflightBrackets, bracketGlyphs, expandKerning, BRACKET_LAYER_KEY } from './brackets.js';
 import { withAxisNumbers, finiteDesignspace, badDesign } from './axisNumbers.js';
 import { isGlyphs2, upgradeGlyphs2, numberOr, numberOrText } from './glyphs2.js';
-import { infoFromParams, GLYPHS_DEFAULT_INFO } from './customParams.js';
+import { infoFromParams, paramOfInfo, GLYPHS_DEFAULT_INFO } from './customParams.js';
 import { convertVariableFeatures } from './variableFeatures.js';
 import glyphData from '../../vendor/glyphdata/nonspacing-marks.json' with { type: 'json' };
 import { fitsAxis } from '../../formats/designspace.js';
@@ -47,6 +47,8 @@ import { escapeAttr, escapeText, formatNumber } from '../../formats/xml.js';
 import { LABEL_COLORS, labelOfGlyphsColor, markColorOfRgba } from '../../core/glyphProperties.js';
 import { glyphFileName } from '../glif.js';
 import { soundEntries, textOfNumber } from '../unreadable.js';
+import { INFO_TYPES } from '../fontInfoTypes.js';
+import { placeOfWrong, rightTypes, saidOfWrong } from '../plistTypes.js';
 import { inGlyph } from '../fileFaults.js';
 import { safeName } from '../../formats/filePaths.js';
 import { MASTER_ID_KEY } from '../ufo.js';
@@ -110,6 +112,15 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
   for (const k of Object.keys(src)) if (!KNOWN_FONT_KEYS.has(k)) skip(`font ${k}`);
   const fontInfo = {};
   const fontMapped = infoFromParams(src.customParameters, fontInfo);
+  /** Font info without the values of another type than UFO has, such as fsType = 3 for a list, said by the parameter's name. @param {Record<string, any>} info @param {string} whose @param {string[]} at @param {string} [master] */
+  const typed = (info, whose, at, master) => {
+    /** @type {import('../plistTypes.js').WrongType[]} */
+    const wrong = [];
+    const right = rightTypes(info, (key) => INFO_TYPES.get(key), wrong);
+    for (const w of wrong) unreadable.push({ file: fileName, problem: `${whose}: the custom parameter ${saidOfWrong([{ ...w, called: paramOfInfo(w.at[0]) }]).text}, so it was left out. Mend it in Glyphs and open the file again`, fix: 'Mend it in Glyphs and open the file again.', altered: true, places: [{ ...placeOfWrong(fileName, w, at), ...(master ? { master } : {}) }] });
+    return right;
+  };
+  const familyInfo = typed(fontInfo, 'the font', ['font']);
   for (const p of src.customParameters ?? []) if (!fontMapped.has(p.name) && !['Variable Font Origin', 'Axis Mappings', 'Feature for Feature Variations'].includes(p.name)) skip(`font custom parameter ${p.name}`);
   if (src.kerningRTL) skip('right-to-left kerning');
   if (src.kerningVertical) skip('vertical kerning');
@@ -138,10 +149,10 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
     (m.metricValues ?? []).forEach((v, k) => { if (metricTypes[k]) metrics[metricTypes[k]] = numberOrText(v.pos); });
     const location = Object.fromEntries(axes.map((a, k) => [a.name, numberOr(m.axesValues?.[k])]));
     for (const k of Object.keys(m)) if (!['id', 'name', 'axesValues', 'metricValues', 'iconName', 'visible', 'customParameters'].includes(k)) skip(`master ${k}`);
-    const masterInfo = { ...GLYPHS_DEFAULT_INFO, ...fontInfo };
+    const masterInfo = { ...GLYPHS_DEFAULT_INFO, ...familyInfo };
     const mapped = infoFromParams(m.customParameters, masterInfo);
     for (const p of m.customParameters ?? []) if (!mapped.has(p.name) && p.name !== 'Axis Location') skip(`master custom parameter ${p.name}`);
-    return { id: String(m.id), name: m.name ?? `Master ${i + 1}`, metrics, location, info: masterInfo, dir: `${base}-${safeName(m.name, `Master${i + 1}`)}.ufo` };
+    return { id: String(m.id), name: m.name ?? `Master ${i + 1}`, metrics, location, info: { ...GLYPHS_DEFAULT_INFO, ...familyInfo, ...typed(masterInfo, m.name ?? `Master ${i + 1}`, ['master', String(m.id)], String(m.id)) }, dir: `${base}-${safeName(m.name, `Master${i + 1}`)}.ufo` };
   });
   const taken = new Set();
   for (const m of masters) { while (taken.has(m.dir.toLowerCase())) m.dir = m.dir.replace(/\.ufo$/, '-2.ufo'); taken.add(m.dir.toLowerCase()); }
@@ -154,7 +165,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs', asUser = new Set
   if (tooFar.length) return readGlyphsData(doc, { fileName, asUser: new Set([...asUser, ...tooFar.map((a) => a.tag)]) });
   const dsInstances = designspaceInstances(src, axes, dsAxes, unmapped, family);
   // Variable font settings (Glyphs 3 instances with type = variable) -> <variable-fonts> (#252).
-  const varFonts = variableFontSettings(src, dsAxes, family).map((vf) => ({ ...vf, info: soundEntries(vf.info, (key, v, was) => unread(`the variable font setting ${vf.name}: the font info ${key}`, [{ at: ['instance', String(vf.number), key], was, said: v }])) }));
+  const varFonts = variableFontSettings(src, dsAxes, family).map((vf) => ({ ...vf, info: soundEntries(typed(vf.info, `the variable font setting ${vf.name}`, ['instance', String(vf.number)]), (key, v, was) => unread(`the variable font setting ${vf.name}: the font info ${key}`, [{ at: ['instance', String(vf.number), key], was, said: v }])) }));
   for (const inst of src.instances ?? []) {
     const vf = inst.type === 'variable' ? varFonts.find((v) => v.name === String(inst.name ?? 'Regular')) : null;
     for (const p of inst.customParameters ?? []) {

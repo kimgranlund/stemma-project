@@ -32,6 +32,7 @@ import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, ma
 import { variableMarkAttachment } from './marks.js';
 import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore } from './vartables.js';
 import { optimizeTuple } from './iup.js';
+import { checkInfoNumbers, checkInfoValues } from './infoLimits.js';
 import { writeSfnt } from './sfnt.js';
 import { defaultMasterOf, unitsPerEmOf } from '../core/model.js';
 import { validate } from '../core/schema.js';
@@ -561,9 +562,12 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const pad = (row) => [...row, ...new Array(width - row.length).fill(0)];
 
   // Font info: the default master's, as fontmake takes it; MVAR for the values that differ between masters.
+  checkInfoValues(resolved[defIdx].info, { before: 'export variable: ', of: () => `the font info of ${def.name}` });
   const infos = masterTargets.map((t, i) => (slant
     ? resolveInfo(font, derivedTarget(t, slant.recipe, { styleName: t.id === def.id ? slant.recipe.styleName : italicName(t.styleName) }), { ...resolved[i], info: { ...resolved[i].info, italicAngle: italicAngleOf(slant.recipe) } })
     : resolveInfo(font, t, resolved[i])));
+  // MVAR holds what the other masters' numbers add to the default's, so every master's have to fit.
+  infos.forEach((x, i) => checkInfoNumbers(x, resolved[i].info, { before: 'export variable: ', of: () => `the font info of ${masterTargets[i].styleName}`, only: Object.values(MVAR_TAGS) }));
   let info = infos[defIdx];
   const before = info;
   const mvarRecords = [];
@@ -577,12 +581,15 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   /** @type {Record<string, any>} what of it applies here */
   let ownInfo = {};
   const own = fontInfo === undefined ? variableFontInfo(font).info : fontInfo;
+  const OWN = 'the variable font\'s own font info (public.fontInfo)', DEFAULT = `the font info of ${def.name}`;
+  const words = { before: 'export variable: ', of: (/** @type {string} */ key) => (ownInfo[key] != null ? OWN : DEFAULT) };
   if (own && Object.keys(own).length) {
     const { openTypeOS2WeightClass, openTypeOS2WidthClass, ...all } = own;
     // The derived italic is Stemma's own, not the font the info was written for: it keeps the family-wide
     // values and takes its style names from its recipe, so the upright's style names stay the upright's.
     const rest = slant ? Object.fromEntries(Object.entries(all).filter(([k]) => !STYLE_INFO.includes(k))) : all;
     ownInfo = rest;
+    checkInfoValues(rest, words);
     const pick = (keys) => Object.fromEntries(keys.filter((k) => rest[k] != null).map((k) => [k, rest[k]]));
     const named = pick(TARGET_INFO);
     const metrics = Object.fromEntries(Object.entries(pick(METRIC_INFO)).map(([k, v]) => [k, num(v)]));
@@ -596,7 +603,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     if (openTypeOS2WeightClass != null || openTypeOS2WidthClass != null) notes.add('Its weight and width class stay the default master\'s, as fontmake 3.12.2 keeps them (ufo2ft 3.11.0 postProcessor apply_fontinfo restores both unless the key is openTypeOSWeightClass, a spelling no UFO uses).');
   }
 
-  const OWN = 'the variable font\'s own font info (public.fontInfo)', DEFAULT = `the font info of ${def.name}`;
+  checkInfoNumbers(info, { ...resolved[defIdx].info, ...ownInfo }, words);
   checkFixedInfo(info, { before: 'export variable: ', version: (ownInfo.versionMajor ?? ownInfo.versionMinor) != null ? OWN : DEFAULT, angle: ownInfo.italicAngle != null ? OWN : DEFAULT }).forEach((n) => notes.add(n));
 
   // Names: the default master's, then axis names and instance names from 256, each string once.

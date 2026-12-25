@@ -224,6 +224,12 @@ export function makeCmap(glyphs) {
 
 // ---------------------------------------------------------------- name
 
+/** The names a UFO's font info gives as they are, by their ID. @type {Record<number, string>} */
+const NAME_KEYS = {
+  0: 'copyright', 3: 'openTypeNameUniqueID', 5: 'openTypeNameVersion', 7: 'trademark', 8: 'openTypeNameManufacturer', 9: 'openTypeNameDesigner', 10: 'openTypeNameDescription',
+  11: 'openTypeNameManufacturerURL', 12: 'openTypeNameDesignerURL', 13: 'openTypeNameLicense', 14: 'openTypeNameLicenseURL',
+};
+
 /**
  * names: { [nameID]: string }, written for Windows, Unicode BMP, English (US); extra: more records
  * (from features.fea), which replace a name of the same IDs. Macintosh records (platform 1) are
@@ -247,6 +253,12 @@ export function makeName(names, extra = []) {
   const w = new BinWriter();
   w.u16(0).u16(list.length).u16(6 + list.length * 12);
   let off = 0;
+  const ends = strings.map((s) => (off += s.length));
+  if (strings.some((s, i) => s.length > 0xffff || ends[i] - s.length > 0xffff)) {
+    const i = strings.reduce((most, s, k) => (s.length > strings[most].length ? k : most), 0), { nameID, string } = list[i];
+    throw new Error(`the names of the font are too long for its name table, where each begins within 65535 bytes and is no longer than that: they take ${off}. The longest is ${extra.some((r) => r === list[i]) ? `name ${nameID} of features.fea` : NAME_KEYS[nameID] ?? `name ${nameID}`}, of ${string.length} letters. Shorten it in the file it comes from and open the font again`);
+  }
+  off = 0;
   list.forEach((r, i) => { w.u16(r.platformID).u16(r.encodingID).u16(r.languageID).u16(r.nameID).u16(strings[i].length).u16(off); off += strings[i].length; });
   for (const s of strings) w.bytes(s);
   return w.toBytes();

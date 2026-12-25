@@ -1,7 +1,8 @@
 // The type of each key of a UFO's fontinfo.plist, from the UFO 3 specification
 // (https://unifiedfontobject.org/versions/ufo3/fontinfo.plist/, read 25 December 2026). A value of another type is left
 // out by the open, which says so (#966, #1006): kept, it stopped an export or went into it as NaN. Lists of records and
-// dictionaries are held to being that. Lengths, ranges and what records hold are not checked.
+// dictionaries are held to being that. What records hold is not checked, and lengths and
+// ranges are by the export (src/export/infoLimits.js).
 //
 // Exports: INFO_TYPES, and the types TEXT, NUMBER, LIST and DICT.
 

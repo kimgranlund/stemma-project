@@ -22,6 +22,7 @@ Font binaries from a Stemma font: static OTF and TTF per master and instance, an
 | `featureVars.js` | Designspace rules -> GSUB FeatureVariations, as fontTools varLib builds them (varLib/__init__.py _add_GSUB_feature_variations and varLib/featureVars.py, fontTools 4.69.1, read 12 … |
 | `features.js` | One font's OpenType layout: the default master's features.fea compiled (feaBuild.js) and merged with the features Stemma generates from the font's data: kern from kerning.plist … |
 | `formats.js` | The formats a project exports to, with the label and summary the menu, the CLI and the model's project tool show. |
+| `infoLimits.js` | What a font's tables hold of a UFO's font info, and the refusal that names a value they cannot hold (#966). |
 | `iup.js` | IUP (interpolation of untouched points) for gvar deltas: the deltas a renderer infers from the points around them, and the optimiser that leaves out every delta it can infer … |
 | `layout.js` | OpenType layout tables (GSUB, GPOS, GDEF) from lookups: the binary side of the feature compiler, shared by features.fea's lookups (feaBuild.js) and the ones Stemma generates … |
 | `marks.js` | Mark attachment for the static writer (issue #82): GPOS mark-to-base and mark-to-mark lookups and GDEF glyph classes, built from the anchors of the layers being exported, the same … |
