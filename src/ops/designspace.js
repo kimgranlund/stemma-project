@@ -39,7 +39,7 @@ function mustInstance(font, ref, ctx) {
   const list = font.designspace?.instances ?? [];
   const inst = list.find((i) => i.id === ref) ?? list.find((i) => i.styleName === ref);
   if (!inst) return ctx.fail(`no instance ${ref}. Instances: ${list.map((i) => `${i.styleName} (${i.id})`).join(', ') || 'none'}`);
-  if (inst.unsupported) return ctx.fail(`instance ${inst.styleName} uses ${inst.unsupported}, which Stemma keeps as written and does not edit`);
+  if (inst.unsupported) return ctx.fail(`instance ${inst.styleName} ${inst.unsupported}, which Stemma keeps as written and does not edit`);
   return inst;
 }
 

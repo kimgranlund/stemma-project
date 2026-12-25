@@ -74,6 +74,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `folderWrites.test.js` | A save to a .stemma folder on disk that stops part way (#900, docs/design/stemma-project-folder.md, decision of 22 December 2026): every file is the old one or the new one, the … |
 | `fontDigit.test.js` | Offline font capture (#792). |
 | `fontImport.test.js` | Opening a compiled font without the glif round trip (docs/design/opening-compiled-fonts.md, decision of 16 December 2026): the import builds the model straight from the reader, … |
+| `fontInfoTypes.test.js` | Every key of UFO 3's font info is kept with a value of its type and left out, by name, with one of another (#966). |
 | `fsDirectory.test.js` | createDirectoryFS over a stand-in for a FileSystemDirectoryHandle (OPFS). |
 | `gateway.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |
 | `geometry-parity.test.js` | Parity with the prototype's reference geometry (tools/svg/geom.py in kimgranlund/stemma-prototype), through the JSON snapshot in test/fixtures/prototype/geom-reference.json. |

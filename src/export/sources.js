@@ -36,7 +36,7 @@ export function exportTargets(font) {
   const read = readInstances(font, axes);
   let { problems } = read;
   // An instance whose place is no number is nowhere to draw. One of Infinity was also said to be drawn at the axis's end, which it is not.
-  const leftOut = read.instances.filter((t) => t.noPlace).map((t) => ({ ...t, problem: `Instance ${t.styleName} has a place on ${t.noPlace.on} that is not a number, so it is not exported.` }));
+  const leftOut = read.instances.filter((t) => t.noPlace).map((t) => ({ ...t, problem: t.noPlace.problem }));
   if (leftOut.length) problems = [...problems.filter((p) => !leftOut.some((t) => t.noPlace.said === p)), ...leftOut.map((t) => t.problem)];
   return { axes, targets: [...masters, ...read.instances.filter((t) => !t.noPlace)], problems, leftOut, unread: read.unread };
 }

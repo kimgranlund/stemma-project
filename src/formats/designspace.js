@@ -67,7 +67,7 @@ export function readInstances(font, axes = designAxes(font)) {
   for (const inst of instancesOf(font, axes)) {
     const styleName = inst.styleName ?? inst.name ?? 'Instance';
     if (inst.unsupported) {
-      const problem = `Instance ${styleName} uses ${inst.unsupported}, which Stemma does not read yet, so it is not exported.`;
+      const problem = `Instance ${styleName} ${inst.unsupported}, which Stemma does not read yet, so it is not exported.`;
       problems.push(problem);
       unread.push({ styleName, problem });
       continue;
@@ -107,7 +107,7 @@ export function readInstances(font, axes = designAxes(font)) {
       postscriptFontName: attrs.postscriptfontname,
       ...(attrs.filename != null ? { fileName: attrs.filename } : {}),
       location: loc, userLocation: Object.fromEntries(axes.map((a) => [a.tag, mapToUser(a, loc[a.tag])])),
-      ...(lost ? { noPlace: { on: `${lost.name} (${lost.tag})`, said } } : {}),
+      ...(lost ? { noPlace: { problem: `Instance ${styleName} has a place on ${lost.name} (${lost.tag}) that is not a number, so it is not exported.`, said } } : {}),
       ...(outside.length ? { outside: `${outside.join('; ')}; drawn at the axis end` } : {}),
     });
   }
@@ -181,12 +181,12 @@ export function readInstance(text, el, axes, id, links) {
   const base = { id, ...(name != null ? { name } : {}), ...(familyname != null ? { familyName: familyname } : {}), styleName: stylename ?? name ?? 'Instance', attrs, src };
   const locEl = firstElement(el, 'location');
   const dims = locEl ? elements(locEl, 'dimension') : [];
-  if (!locEl && el.attrs.location) return { ...base, unsupported: `placed by the location label ${el.attrs.location}` };
-  if (dims.some((d) => d.attrs.yvalue != null)) return { ...base, unsupported: 'a yvalue (anisotropic location)' };
+  if (!locEl && el.attrs.location) return { ...base, unsupported: `is placed by the location label ${el.attrs.location}` };
+  if (dims.some((d) => d.attrs.yvalue != null)) return { ...base, unsupported: 'uses a yvalue (anisotropic location)' };
   const location = /** @type {Record<string, any>} */ ({});
   for (const d of dims) {
     const axis = axes.find((a) => a.name === d.attrs.name || a.tag === d.attrs.name);
-    if (!axis) return { ...base, unsupported: `a dimension ${d.attrs.name} that names no axis` };
+    if (!axis) return { ...base, unsupported: `uses a dimension ${d.attrs.name} that names no axis` };
     const key = d.attrs.xvalue != null ? 'xvalue' : 'uservalue', text = d.attrs[key];
     if (text == null) continue;
     const v = writableNumber(text);

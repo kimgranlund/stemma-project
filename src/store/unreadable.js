@@ -1,8 +1,8 @@
-// Numbers a file holds that a font cannot: 1e999 (JavaScript reads it as Infinity), "nan" or any text that is no number.
+// What of a font's files cannot be read, in words, and what a CI run refuses to export. Mostly numbers that a font cannot hold: 1e999 (JavaScript reads it as Infinity), "nan" or any text that is no number.
 // The readers put the value a missing one has in its place, or leave the entry out, and say so with these words, so
 // none gets into the font and one bad number does not keep the rest of the font shut (docs/design/stemma-project-folder.md).
 //
-// Exports: soundEntries, textOfNumber, hexCodePoint, unreadableText, unreadableProblem, refuseBadNumbers.
+// Exports: soundEntries, textOfNumber, hexCodePoint, unreadableText, unreadableProblem, refuseDamage.
 
 import { UnreadNumber } from '../formats/plist.js';
 import { DESIGNSPACE_LIB_KEY } from '../core/designspace.js';
@@ -81,17 +81,20 @@ export function unreadableProblem(glyph, where, list, file, master) {
 /** How many lines a refusal gives before it only counts the rest. */
 const NAMED = 5;
 
-/** Whether a problem of an open is about a number that is none. One about the default master a save named is about a name, whatever it did to the axes. @param {OpeningProblem} p */
-const isBadNumber = ({ places = [] }) => places.some((x) => x.kind === 'unread') && !places.some(({ at }) => at[0] === 'lib' && at[1] === DESIGNSPACE_LIB_KEY && at[2] === 'defaultMaster');
+/** Problems of an open that make an export of the font another one than its files describe. @type {import('../core/problemIds.js').ProblemKind[]} */
+const DAMAGE = ['unread', 'missing', 'units-differ'];
+
+/** Whether a problem of an open is damage to the font's files. One about the default master a save named is about a name, whatever it did to the axes. @param {OpeningProblem} p */
+const isDamage = ({ places = [] }) => places.some((x) => DAMAGE.includes(x.kind)) && !places.some(({ at }) => at[0] === 'lib' && at[1] === DESIGNSPACE_LIB_KEY && at[2] === 'defaultMaster');
 
 /**
- * Refuse a CI run's export of a font whose files hold a number that is none or a plist of the wrong type, whatever became of it (docs/design/cli-ideas.md,
- * 23 December 2026, #937). some: the export was asked for some fonts by name, so an instance whose place is kept as written is none of them.
+ * Refuse a CI run's export of a font whose files are damaged: a number that is none, a value or a plist of the wrong type, a listed glyph file that is missing, masters
+ * of different units per em. Whatever became of it (docs/design/cli-ideas.md, 23 and 25 December 2026, #937, #1006). some: the export was asked for some fonts by name, so an instance whose place is kept as written is none of them.
  * @param {string} format @param {OpeningProblem[]} problems what the open of the files it is built from says @param {{ some?: boolean }} [opts]
  */
-export function refuseBadNumbers(format, problems, { some = false } = {}) {
-  const lines = problems.filter((p) => isBadNumber(p) && !(some && !p.altered && p.places?.[0].at[0] === 'instances')).map(problemLine);
+export function refuseDamage(format, problems, { some = false } = {}) {
+  const lines = problems.filter((p) => isDamage(p) && !(some && !p.altered && p.places?.[0].at[0] === 'instances')).map(problemLine);
   if (!lines.length) return;
   const rest = lines.length - NAMED;
-  throw new Error(`export ${format}: something in the font's files cannot be read, and CI fails an export of such a font, so nothing was written. ${lines.slice(0, NAMED).join('. ')}.${rest > 0 ? ` And ${rest} more, which opening the font lists.` : ''} Mend ${lines.length === 1 ? 'it' : 'them'} in the file, in Stemma, or with the stemma binary without --ci, and commit the result.`);
+  throw new Error(`export ${format}: the font's files are damaged, and CI fails an export of such a font, so nothing was written. ${lines.slice(0, NAMED).join('. ')}.${rest > 0 ? ` And ${rest} more, which opening the font lists.` : ''} Mend ${lines.length === 1 ? 'it' : 'them'} in the file, in Stemma, or with the stemma binary without --ci, and commit the result.`);
 }

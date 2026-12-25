@@ -993,7 +993,7 @@ test('#930: what the designspace keeps as text names an axis by its name, and fo
       '<variable-fonts><variable-font name="Width"><axis-subsets><axis-subset name="Wt &amp; &quot;x&quot;"/><axis-subset name="Width"/></axis-subsets></variable-font></variable-fonts>',
     ];
     font.designspace.extraSources = ['<source filename="Other.ufo" layer="z"><location><dimension name="Width" xvalue="100"/></location></source>'];
-    font.designspace.instances.push({ id: 'inst2', styleName: 'Odd', attrs: {}, unsupported: 'a yvalue (anisotropic location)', src: '<instance stylename="Width"><location><dimension name="Width" xvalue="60" yvalue="70"/></location></instance>' });
+    font.designspace.instances.push({ id: 'inst2', styleName: 'Odd', attrs: {}, unsupported: 'uses a yvalue (anisotropic location)', src: '<instance stylename="Width"><location><dimension name="Width" xvalue="60" yvalue="70"/></location></instance>' });
     return font;
   };
   const conditions = (s) => { const r = readRules(s.font); assert.deepEqual(r.problems, []); return r.rules[0].conditionSets.map((set) => set.map((c) => c.tag)); };

@@ -912,17 +912,18 @@ const intoDesignspace = (xml) => (/** @type {string} */ t) => t.replace('</desig
 /** Mid at 500 and Wide as given. @param {string} attrs @param {string} location */
 const midAndWide = (attrs, location) => intoDesignspace(`<instances><instance name="Mid" stylename="Mid"><location><dimension name="Weight" uservalue="500"/></location></instance><instance name="Wide" stylename="Wide"${attrs}>${location}</instance></instances>`);
 const minimumOf = (/** @type {string} */ v) => (/** @type {string} */ t) => t.replace(/ minimum="[^"]*"/, v === '-' ? '' : ` minimum="${v}"`);
-const NOT_READ = 'something in the font\'s files cannot be read, and CI fails an export of such a font, so nothing was written.';
+const NOT_READ = 'the font\'s files are damaged, and CI fails an export of such a font, so nothing was written.';
 
 test('an instance Stemma keeps only as written fails a CI export that would have it, and is named (#937)', async () => {
   for (const [i, [attrs, location, why]] of [
-    [' location="Text"', '', 'placed by the location label Text'],
-    ['', '<location><dimension name="Weight" xvalue="500" yvalue="400"/></location>', 'a yvalue (anisotropic location)'],
-    ['', '<location><dimension name="Gone" xvalue="500"/></location>', 'a dimension Gone that names no axis'],
+    [' location="Text"', '', 'is placed by the location label Text'],
+    ['', '<location><dimension name="Weight" xvalue="500" yvalue="400"/></location>', 'uses a yvalue (anisotropic location)'],
+    ['', '<location><dimension name="Gone" xvalue="500"/></location>', 'uses a dimension Gone that names no axis'],
   ].entries()) {
     const { run, fails, passes } = await handChanged(midAndWide(attrs, location));
-    const line = `Instance Wide uses ${why}, which Stemma does not read yet, so it is not exported.`;
+    const line = `Instance Wide ${why}, which Stemma does not read yet, so it is not exported.`;
     for (const format of i ? ['otf'] : ['otf', 'variable', 'glyphs']) fails(`export ${format}`, `export ${format}: CI fails an export that is not whole, so nothing was written. ${line} Give it a place`);
+    assert.match(run('shell', '-e', 'edit setInstance instance=Wide styleName=Wider').said.error, new RegExp(`instance Wide ${why.replace(/[()]/g, '\\$&')}, which Stemma keeps as written`));
     if (i) continue;
     // The fonts it is not among are whole, and the copies of the files have it.
     for (const asked of ['export otf --only Mid', 'export otf --masters', 'export ufo', 'export zip']) await passes(asked);
@@ -970,6 +971,44 @@ test('a UFO export that draws smart components out writes from the font, so a nu
   assert.equal(bad.status, 1, bad.stdout);
   assert.ok(JSON.parse(bad.stdout).error.includes(NOT_READ), bad.stdout);
   assert.ok(!existsSync(join(repo, 'dist')));
+});
+
+test('a glyph file that is missing, masters of different units and a value of the wrong type fail a CI export too (#1006, #966)', async () => {
+  const bold = (/** @type {string} */ folder, /** @type {string} */ file) => join(folder, 'sources', 'StemmaTest-Bold.ufo', file);
+  const gone = await handChanged((t) => t);
+  await rm(bold(gone.folder, 'glyphs/n.glif'));
+  for (const line of ['export otf', 'export variable', 'export glyphs']) gone.fails(line, NOT_READ, 'glyph n is listed in contents.plist but the file is missing');
+  await gone.passes('export zip');
+  const set = async (/** @type {string} */ file, /** @type {(text: string) => string} */ edit) => {
+    const made = await handChanged((t) => t), path = bold(made.folder, file);
+    await writeFile(path, edit(await readFile(path, 'utf8')));
+    return made;
+  };
+  const units = await set('fontinfo.plist', (t) => t.replace(/(<key>unitsPerEm<\/key>\s*<integer>)\d+/, '$12000'));
+  units.fails('export otf', NOT_READ, 'The masters differ in units per em');
+  for (const { run } of [gone, units]) assert.equal(run('shell', '-e', 'export otf').status, 0);
+  for (const [key, value, why] of [
+    ['openTypeOS2WeightClass', '<string>750</string>', 'is a text, not a number'], ['openTypeOS2Panose', '<string>2</string>', 'is a text, not a list of numbers'],
+    ['italicAngle', '<dict/>', 'is a dictionary, not a number'], ['postscriptIsFixedPitch', '<integer>1</integer>', 'is a number, not true or false'],
+  ]) {
+    const typed = await set('fontinfo.plist', (t) => t.replace('<dict>', `<dict><key>${key}</key>${value}`));
+    typed.fails('export otf --masters', NOT_READ, `${key} ${why}`);
+    // Anyone else gets the font without it.
+    assert.equal(typed.run('shell', '-e', 'export otf --masters').status, 0, key);
+  }
+  const skip = await set('lib.plist', (t) => t.replace('<dict>', '<dict><key>public.skipExportGlyphs</key><integer>5</integer>'));
+  skip.fails('export otf', NOT_READ, 'public.skipExportGlyphs is a number, not a list');
+  assert.equal(skip.run('shell', '-e', 'export otf').status, 0);
+});
+
+test('a Glyphs export leaves out an instance with no readable place and names it, as the other exports do (#1006)', async () => {
+  // Said once, also where its place on another axis is past the end.
+  const width = (/** @type {string} */ x) => x.replace('</axes>', '<axis name="Width" tag="wdth" minimum="75" default="100" maximum="100"/></axes>');
+  const { run } = await handChanged((x) => width(midAndWide('', '<location><dimension name="Weight" xvalue="5OO"/><dimension name="Width" xvalue="500"/></location>')(x)));
+  const r = run('shell', '-e', 'export glyphs');
+  assert.equal(r.status, 0, JSON.stringify(r.said));
+  assert.equal(r.status, 0, JSON.stringify(r.said));
+  assert.deepEqual([...r.said.result.notes, ...r.said.result.written].filter((n) => n.includes('Wide')), ['Instance Wide has a place on Weight (wght) that is not a number, so it is not exported.']);
 });
 
 test('an instance with no readable place is judged as an instance; one that follows a master, as a number (#937)', async () => {

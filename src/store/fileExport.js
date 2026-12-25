@@ -153,8 +153,8 @@ export function exportTools({ store, session, download, now, saved, proof, proje
    * after, so no build receipt goes into proof/, and the result carries each font's digest straight
    * from the build. For that caller an export that built only some of its fonts is a failure, and
    * nothing is handed over: a CI run has nobody to read "Not built" in a result, and half the fonts in
-   * its artifact would pass for all of them. So is one that leaves out an instance, or is built from a file
-   * with a number that is none (refuseBadNumbers in unreadable.js). Any other caller gets the fonts that were built, with the
+   * its artifact would pass for all of them. So is one that leaves out an instance, or is built from
+   * damaged files (refuseDamage in unreadable.js). Any other caller gets the fonts that were built, with the
    * ones that were not in `failed`, as before.
    * @param {string} format @param {Record<string, any>} [options]
    * @param {{ keep?: boolean, onSave?: (r: any, before: boolean) => void }} [opts]
