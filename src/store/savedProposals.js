@@ -2,7 +2,7 @@
 // on open (an edit from its steps, on the font it was made on, an export by asking for it again), so a proposal survives a reload. Split from files.js, whose save and
 // open hooks it extends.
 
-import { asOpened, proposalRecord, proposalText, proposalPath, snapshotGlyph, sameHash } from './checkpoints.js';
+import { asOpened, proposalRecord, proposalText, proposalPath, snapshotGlyph, sameHash, subLayerHashes } from './checkpoints.js';
 import { checkProposedOn, fontProposedOn } from '../core/proposedOn.js';
 import { glyphNamed } from '../core/model.js';
 import { restoreOverChanged } from '../core/intermediateList.js';
@@ -104,7 +104,12 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
       if (glyphId && !g) changedSince.push(name); // deleted
       if (!g || !rec.base?.[glyphId]) continue;
       const snap = await snapshotGlyph(session.font, g);
-      if (Object.entries(rec.base[glyphId]).some(([m, h]) => snap[m] && !sameHash(snap[m], h))) changedSince.push(name);
+      if (Object.entries(rec.base[glyphId]).some(([m, h]) => snap[m] && !sameHash(snap[m], h))) { changedSince.push(name); continue; }
+      // Its other layers are in the font it was made on, which one that an earlier Stemma saved does not hold.
+      const was = font && Object.values(p.before).find((/** @type {any} */ b) => b?.id === glyphId);
+      // As above, in the masters there were then and still are.
+      const inBoth = (/** @type {string} */ m) => !!was.layers[m] && !!g.layers[m];
+      if (was && was !== g && fieldHash(await subLayerHashes(was, inBoth)) !== fieldHash(await subLayerHashes(g, inBoth))) changedSince.push(name);
     }
     for (const f of session.staleReads(p)) changedSince.push(`(${f.key})`);
     return { proposal: r.proposal, why: rec.why, glyphs: r.glyphs, ...(changedSince.length ? { changedSince } : {}), ...(rec.on ? {} : { note: 'saved by an earlier Stemma: what changed between the proposal and this open cannot be told, so look at it before you accept it' }) };

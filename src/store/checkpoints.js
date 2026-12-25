@@ -166,6 +166,16 @@ const subLayerRecord = ({ intermediates, smartLayers }) => ({
   ...(Object.keys(smartLayers).length ? { smartLayers: Object.fromEntries(Object.entries(smartLayers).map(([mid, ls]) => [mid, ls.map((l) => l.hash)])) } : {}),
 });
 
+/**
+ * A glyph's intermediate and smart layers by their hashes, to tell whether they changed (#1038): all it has in these masters, whatever the font lists now.
+ * @param {any} glyph @param {(master: string) => boolean} inMaster
+ */
+export async function subLayerHashes(glyph, inMaster) {
+  const intermediates = Object.entries(glyph.intermediates ?? {}).filter(([, l]) => inMaster(l.masterId)).map(([id, l]) => ({ id, master: l.masterId }));
+  const smartLayers = Object.fromEntries(Object.entries(glyph.smartLayers ?? {}).filter(([mid]) => inMaster(mid)));
+  return subLayerRecord(await snapshotSubLayers({ designspace: { intermediates } }, { ...glyph, smartLayers }));
+}
+
 const isObject = (/** @type {any} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isHash = (/** @type {any} */ v) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
 /** Whether a record's intermediate and smart layers can be read. @param {any} rec */

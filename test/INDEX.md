@@ -22,6 +22,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `canvas.test.js` | Tests `src/canvas/hittest.js`, `src/canvas/view.js`, `src/core/svgpath.js`. |
 | `canvasNote.test.js` | The message over the canvas (src/ui/canvasNote.js) and what Copy and Paste say there when no scene in view has the status line (src/canvas/selectTool.js; … |
 | `cffWrite.test.js` | The CFF writer of the .otf export (src/export/cffWrite.js, issue #487). |
+| `changedLayers.test.js` | An open says that a glyph's intermediate or smart layers changed since a saved proposal was made (#1038), as it does of its masters' layers. |
 | `characterSets.test.js` | Full character inventory (#834). |
 | `chat.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |
 | `chatSettings.test.js` | Tests `src/agent/chatSettings.js`, `src/agent/chat.js`. |
