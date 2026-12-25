@@ -123,6 +123,13 @@ test('a saved project that does not open can be downloaded as it is, and one tha
   assert.equal(said.at(-1), 'Downloaded StemmaTest.stemma.zip');
   const tree = await unzipTree(new Uint8Array(await blobs[0].arrayBuffer()));
   assert.equal(new TextDecoder().decode([...tree].find(([p]) => p.endsWith('/glyphs/n.glif') && glif.endsWith(p))?.[1]), damaged, 'the file as it was');
+  // A download that fails goes to Problems with its reason (#1090).
+  const request = store.request;
+  store.request = async (/** @type {string} */ method, /** @type {any} */ args) => { if (method === 'exportZip') throw new Error('The files are too large for one zip'); return request(method, args); };
+  await made[1].onclick(); await settled();
+  store.request = request;
+  assert.equal(failed.length, 2);
+  assert.deepEqual([failed[1].action, failed[1].file, failed[1].error.message], ['export', 'Stemma Test (.stemma.zip)', 'The files are too large for one zip']);
   await fs.write(glif, damaged.slice(0, damaged.length / 2));
   await made[0].onclick(); await settled();
   assert.deepEqual(made.map((b) => b.textContent), ['Stemma Test (open)'], 'it opens again, and the row goes');
