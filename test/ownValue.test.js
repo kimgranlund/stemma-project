@@ -115,6 +115,9 @@ test('a derived style is known by the id its step set, not by a name', async () 
     // An instance's own style, and a name an earlier step of the proposal gives.
     const own = await waits([added, style(instance, { angle: 9 })], [style(instance, { angle: 9 })], [style(instance, { angle: 12 })], opens);
     assert.deepEqual([own.r.code, own.get(`derivedStyles/${instance}`).angle], ['stale-metadata', 12], `${opens}`);
+    // Cleared where there was none, over one made since.
+    const cleared = await waits([], [{ op: 'setDerivedStyle', args: { target: 'm-light', recipe: null } }], [style('Light', { angle: 12 })], opens);
+    assert.deepEqual([cleared.r.code, cleared.get('derivedStyles/m-light')?.angle], ['stale-metadata', 12], `${opens}`);
     const named = await waits([style('Light', { angle: 9 })], [{ op: 'setMaster', args: { master: 'Light', name: 'Thin' } }, style('Thin', { angle: 9 })], [style('Light', { angle: 12 })], opens);
     assert.deepEqual([named.r.code, named.get('derivedStyles/m-light').angle], ['stale-metadata', 12], `${opens}`);
   }
