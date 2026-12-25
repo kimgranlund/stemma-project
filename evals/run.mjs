@@ -690,6 +690,11 @@ export function assertOne(a, ctx) {
 export async function runCase(c, { beforeCall, afterCall, afterCase } = {}) {
   const font = createSampleFont();
   if (c.settings) font.settings = { ...font.settings, ...c.settings };
+  // together puts every master at the default master's location, as a file can open; no operation can.
+  if (c.together) {
+    const { location } = font.masters.find((m) => m.id === font.defaultMaster) ?? font.masters[0];
+    for (const m of font.masters) m.location = { ...location };
+  }
   // offGrid: { glyph, by } moves every point of a glyph off the grid in every
   // master, as an imported outline can be, before the calls run.
   if (c.offGrid) {

@@ -32,6 +32,9 @@ test('eval assertions fail when the calls do the wrong thing', async () => {
     { ...byId['shape-rectangle-per-master'], calls: [byId['shape-rectangle-per-master'].calls[0].replace('{"Light":40,"Bold":110}', '40')] },
     { ...byId['component-follows-base'], calls: [byId['component-follows-base'].calls[0], 'edit decomposeComponents --glyph o.copy -- Decompose', byId['component-follows-base'].calls[1]] },
     { ...byId['component-build-accented'], calls: [byId['component-build-accented'].calls[0], byId['component-build-accented'].calls[1].replace(',"useWidth":true', '')] },
+    // Without the fixture the masters were never at one place, so nothing was moved apart (#931).
+    ...['masters-apart-one', 'masters-apart-all'].map((id) => ({ ...byId[id], together: false })),
+    ...['masters-apart-one', 'masters-apart-all'].map((id) => ({ ...byId[id], calls: ['edit setMaster master=Bold location.wght=600 -- Bold at 600'] })),
     { ...byId['draw-letter-K'], calls: ['draw H'] },
     { ...byId['draw-round-O'], calls: ['draw O --skeleton \'{"case":"upper","width":0.9,"sides":["round","round"],"strokes":[{"points":[["stem/2",0],["stem/2","H"]],"width":"stem","cap":"butt"}]}\''] },
     { ...byId['draw-H-crossbar'], calls: ['draw H --skeleton \'{"case":"upper","width":0.8,"sides":["straight","straight"],"strokes":[{"points":[["stem/2",0],["stem/2","H"]],"width":"stem","cap":"horizontal"},{"points":[["W-stem/2",0],["W-stem/2","H"]],"width":"stem","cap":"horizontal"}]}\''] },

@@ -1,5 +1,5 @@
 {
- "description": "Geometric eval set for the Stemma prototype. Each case is a request, the reference calls (CLI lines, or model tool calls { tool, input } as the chat agent makes them) that carry it out, and assertions on the result and the font afterwards. Run with: node evals/run.mjs A case may set `settings` (merged into the font's settings) and `offGrid: { glyph, by }` (every point of that glyph moved off the grid by `by` units, as an imported outline can be).",
+ "description": "Geometric eval set for the Stemma prototype. Each case is a request, the reference calls (CLI lines, or model tool calls { tool, input } as the chat agent makes them) that carry it out, and assertions on the result and the font afterwards. Run with: node evals/run.mjs A case may set `settings` (merged into the font's settings) and `offGrid: { glyph, by }` (every point of that glyph moved off the grid by `by` units, as an imported outline can be), and `together: true` (every master at the default master's location, as a file can open).",
  "font": "createSampleFont() from src/data/sampleFont.js (n, o, v in Light and Bold)",
  "defaults": {
   "glyph": "n",
@@ -8508,6 +8508,84 @@
     },
     {
      "onlyChanged": []
+    }
+   ]
+  },
+  {
+   "id": "masters-apart-one",
+   "category": "masters",
+   "request": "Light and Bold sit at the same weight in this file. Put Bold at 700.",
+   "together": true,
+   "calls": [
+    {
+     "line": "edit setMaster master=Bold location.wght=700 -- Bold at 700",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "undoDepth": 1
+    },
+    {
+     "master": "Light",
+     "location": {
+      "wght": 300
+     }
+    },
+    {
+     "master": "Bold",
+     "location": {
+      "wght": 700
+     }
+    },
+    {
+     "warning": "Light and Bold sat at the same location before this edit"
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "masters-apart-all",
+   "category": "masters",
+   "request": "The masters all came in at one place. Light is 300 and Bold is 700.",
+   "together": true,
+   "calls": [
+    {
+     "line": "edit [{\"op\":\"setLocations\",\"args\":{\"masters\":{\"Light\":{\"wght\":300},\"Bold\":{\"wght\":700}}}}] -- Each master at its weight",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "undoDepth": 1
+    },
+    {
+     "master": "Light",
+     "location": {
+      "wght": 300
+     }
+    },
+    {
+     "master": "Bold",
+     "location": {
+      "wght": 700
+     }
+    },
+    {
+     "warning": "Light and Bold sat at the same location before this edit"
+    },
+    {
+     "compatible": true
     }
    ]
   },
