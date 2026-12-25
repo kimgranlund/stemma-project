@@ -1711,21 +1711,46 @@ test('a channel turns smoothly where a serif leaves its arm, sharp outside and r
   }
 });
 
-test('a sample goes only where the line darts aside and is narrower than on both sides, round a ring too (#683)', () => {
-  // A line along y = 0 whose fourth sample lies `off` to the side.
+test('strays go only from a stroke that has a dart, round a ring too (#683)', () => {
+  // A line along y = 0, sampled every 5, whose fourth sample lies `off` to the side.
   const read = (/** @type {number[]} */ widths, off = 20, closed = false) => ({ points: widths.map((_, i) => ({ x: i * 5, y: i === 3 ? off : 0 })), widths, branches: [0], closed });
-  const kept = (/** @type {any} */ r) => withoutStrays(r).points.map((/** @type {any} */ p) => p.x / 5);
-  const stray = withoutStrays(read([80, 80, 80, 50, 80, 80]));
-  assert.deepEqual(stray.points.map((p) => p.x), [0, 5, 10, 20, 25]);
-  assert.deepEqual(stray.widths, [80, 80, 80, 80, 80], 'its width goes with it');
+  const gone = withoutStrays(read([80, 80, 80, 50, 80, 80]), 8);
+  assert.deepEqual(gone.points.map((p) => p.x), [0, 5, 10, 20, 25]);
+  assert.deepEqual(gone.widths, [80, 80, 80, 80, 80], 'its width goes with it');
   for (const [what, r] of /** @type {[string, any][]} */ ([
     ['a corner, wider than both sides', read([80, 80, 80, 120, 80, 80])], ['narrower than one side alone', read([80, 80, 80, 50, 40, 40])],
     ['narrower than the other side alone', read([40, 40, 40, 50, 80, 80])], ['a gentle turn', read([80, 80, 80, 50, 80, 80], 1)],
-  ])) assert.equal(withoutStrays(r), r, what);
+    ['a wobble of less than half a step', read([80, 80, 80, 50, 80, 80], 3.9)],
+  ])) assert.equal(withoutStrays(r, 8), r, what);
+  // Beside a dart a wobble goes too.
+  const both = read([80, 80, 80, 50, 80, 80, 50, 80, 80]);
+  both.points[6].y = 3.9;
+  assert.deepEqual(withoutStrays(both, 8).points.map((p) => p.x), [0, 5, 10, 20, 25, 35, 40]);
   // A square ring read from the sample that darts aside: its neighbours are the ring's second sample and its last.
   const ring = { points: [[50, 30], [60, 0], [100, 0], [100, 100], [0, 100], [0, 0], [40, 0]].map(([x, y]) => ({ x, y })), widths: [50, 80, 90, 90, 90, 90, 80], branches: [0], closed: true };
-  assert.deepEqual(kept(ring), [12, 20, 20, 0, 0, 8]);
-  assert.equal(withoutStrays({ ...ring, closed: false }).points.length, 7, 'an open line keeps its ends');
+  assert.deepEqual(withoutStrays(ring, 8).points.map((p) => p.x), [60, 100, 100, 0, 0, 40]);
+  assert.equal(withoutStrays({ ...ring, closed: false }, 8).points.length, 7, 'an open line keeps its ends');
+});
+
+test('a hook with a round end keeps its channel even at a join, and in two masters (#683)', () => {
+  const { read, zigzag } = channels();
+  // A stem `s` wide that turns over to a round end, as an f does, with or without a bar.
+  const hook = (/** @type {number} */ s, /** @type {number} */ x1, /** @type {number} */ ty, /** @type {number} */ tx, /** @type {number} */ r, bar = false) => [
+    [s, 0], [s, bar ? 440 : 500], ...(bar ? [[s + 110, 440], [s + 110, 500], [s, 500]] : []), [s, 540], [s, 610, 1], [s + r, 640, 1], [tx, ty], [x1, ty], [x1, 660, 1], [x1 - 60, 700, 1],
+    [s + 60, 700], [s - 60, 700, 1], [0, 610, 1], [0, 530], ...(bar ? [[0, 500], [-90, 500], [-90, 440], [0, 440]] : []), [0, 0]];
+  // One turn too sharp for a mitre once gave the whole stroke no width where it is crossed, so the channel shrank to a point there.
+  // The second was refused, since a corner was put past the run after it.
+  for (const [what, outline] of /** @type {[string, number[][]][]} */ ([['pinched', hook(125, 285, 600, 155, 25, true)], ['folding', hook(75, 285, 585, 165, 55, true)], ['a turn back', hook(110, 260, 615, 140, 40, true)]])) {
+    const r = read(outline);
+    assert.equal(r.reason, undefined, what);
+    assert.ok(zigzag(r) < 25, `${what}: turns by ${zigzag(r).toFixed(0)}° and back`);
+  }
+  // Its samples only wobble in the round end; taken out of one master alone, they moved a weak corner past the limit there.
+  const one = hook(90, 265, 575, 135, 60), layerOf = (/** @type {string} */ id, wide = 1, tall = 1) => ({ ...makeLayer('g', id, 500, []), paths: [{ id: 'p1', closed: true, points: one.map(([x, y, handle], i) => ({ id: `n${i}`, x: x * wide, y: y * tall, kind: handle ? 'handle' : 'node', ...(handle ? {} : { nodeType: 'corner' }) })) }] });
+  const layers = { Light: layerOf('Light'), Bold: layerOf('Bold', 1.3, 1.05) };
+  const [light, bold] = ['Light', 'Bold'].map((m) => /** @type {any} */ (inline.plan(/** @type {any} */ (layers)[m], 'shape:*', { width: 12 }, { unitsPerEm: 1000, glyphs: { g: { name: 'f', layers } }, master: { id: m, name: m } })));
+  assert.equal(bold.reason, undefined);
+  assert.deepEqual(bold.loops.map((/** @type {any[]} */ l) => l.length), light.loops.map((/** @type {any[]} */ l) => l.length));
 });
 
 /** Reads one outline's channel, and says how far it turns one way and at once back, in degrees: a jag. */
