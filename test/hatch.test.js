@@ -318,6 +318,27 @@ test('a bake that is run again at its accept does not show the signal between to
   assert.doesNotMatch(JSON.stringify(r), /hatchBaked/);
 });
 
+test('a hatch that waited while a master was added says at its accept that it does not blend, once (#1040)', async () => {
+  const hatch = { op: 'attachTreatment', glyph: 'T', args: { type: 'fillLines', target: { shape: '*' }, params: { pattern: 'hatch', step: 14, weight: 5 } } };
+  const said = (/** @type {any} */ r) => (r.warnings ?? []).filter((/** @type {string} */ w) => w.startsWith('hatchDoesNotBlend: T carries a hatch')).length;
+  for (const font of [false, true]) {
+    const s = await hatchedTee();
+    s.tools.edit([{ op: 'detachTreatment', glyph: 'T', args: { ids: [s.font.glyphs.T.layers['m-light'].treatments[0].id] } }, { op: 'deleteMaster', args: { master: 'm-bold' } }]);
+    const steps = [...(font ? [{ op: 'createGlyph', args: { glyph: 'q' } }] : []), hatch];
+    const p = /** @type {any} */ (s.tools.edit(steps, { propose: true }));
+    assert.equal(said(p), 0);
+    s.tools.edit([{ op: 'addMaster', args: { name: 'Bold', location: { wght: 700 }, copy: 'outlines' } }]);
+    const r = s.tools.commit(p.proposal, { byPerson: true });
+    assert.equal(said(r), 1, `${font}`);
+    assert.doesNotMatch(r.warnings.join(), / \(T\)/, 'its text begins with its name');
+    // Shown by the proposal, it is not said again.
+    const again = /** @type {any} */ (s.tools.edit([{ ...hatch, args: { ...hatch.args, params: { ...hatch.args.params, step: 20 } } }], { propose: true }));
+    assert.equal(said(again), 1);
+    s.tools.edit([{ op: 'setWidth', args: { width: 701 } }], { glyph: 'T' });
+    assert.equal(said(s.tools.commit(again.proposal, { byPerson: true })), 0);
+  }
+});
+
 test('a baked hatch does not blend until its mark is cleared: the page, the pool and every export (#540)', async () => {
   const s = await hatchedTee();
   const t = s.font.glyphs.T.layers['m-light'].treatments[0].id;

@@ -3,7 +3,6 @@
 
 import { registry } from '../kernel/index.js';
 import { runStepsOnGlyph, runStepsOnFont } from '../core/compose.js';
-import { checkGlyph } from '../core/checks.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
 import { readField, fieldChanges, fieldLabel, labelledFields } from '../core/projectFields.js';
 import { designspacePreview, designspaceLines } from './designspacePreview.js';
@@ -15,23 +14,9 @@ import { newDesignspaceFaults } from '../core/designspace.js';
 import { caltRule } from '../core/alternates.js';
 import { keepLater, nameLeft, setsKerning } from './commitLater.js';
 import { takenBack, takenBackText } from './takenBack.js';
+import { acceptWarnings } from './acceptWarnings.js';
+import { hatchWarnings } from './hatchWarnings.js';
 
-
-/**
- * What an accept that ran its steps again warns of and the proposal did not show, as edit gives its warnings: of the glyphs that
- * landed and the font. As in edit, masters that do not match are looked for in the result, not between the steps.
- * @param {(warnings: any[]) => any[]} summarize @param {any} p @param {any[] | null} said the steps' warnings; null when what the proposal showed is what landed @param {Record<string, any>} changes the glyphs that landed
- * @returns {string[]}
- */
-function newWarnings(summarize, p, said, changes) {
-  if (!said) return [];
-  const all = [
-    ...said.filter((w) => w.code !== 'incompatible' && (!w.glyph || Object.hasOwn(changes, w.glyph))),
-    ...Object.values(changes).flatMap((g) => (g ? checkGlyph(g).filter((w) => w.code === 'incompatible') : [])),
-  ];
-  const text = (/** @type {any} */ w) => `${w.code}: ${w.message}`, shown = new Set(p.warnings.map(text));
-  return summarize(all).map(text).filter((w) => !shown.has(w));
-}
 
 /**
  * True when any master's kerning or groups differ: a commit that changed only master font info is not a kerning change.
@@ -677,7 +662,7 @@ export function commitTools(shared) {
         try {
           const { steps, relied, left } = followSteps(p, s.font, renamedSince, gone, wanted);
           const r = runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, viewDefault: p.viewDefault });
-          said = r.warnings;
+          said = [...r.warnings, ...hatchWarnings(r, steps, r.font.glyphs, p.defaultGlyph)];
           // A pair takes the names the edit gives its glyphs, stays under a name drawn over, and goes with either of its glyphs.
           const moves = namingOf(r.results), whole = steps.some((st) => st.op === 'restoreProject');
           const landsAs = (/** @type {string} */ n) => { const to = moves.reduce((k, { renamed }) => renamed[k] ?? k, n); return glyphNamed(s.font, n) && !glyphNamed(r.font, to) ? undefined : to; };
@@ -790,7 +775,8 @@ export function commitTools(shared) {
           try {
             const r = runStepsOnGlyph(registry, g, m, steps, { allMasters: p.allMasters, env: { font: s.font } });
             after[name] = r.glyph;
-            said = [...(said ?? []), ...r.warnings];
+            const warned = r.warnings.map((w) => ({ ...w, glyph: name }));
+            said = [...(said ?? []), ...warned, ...hatchWarnings({ font: s.font, results: [], warnings: warned }, steps, { [name]: r.glyph }, name)];
           } catch { stale.push(name); }
         }
         names = names.filter((n) => !stale.includes(n));
@@ -810,7 +796,7 @@ export function commitTools(shared) {
       }
       // Masters copied with nothing in them changed are no change, and leave no empty undo step (#731).
       if (mastersAfter && JSON.stringify(mastersAfter) === JSON.stringify(s.font.masters)) mastersAfter = null;
-      const viewId = glyphIdOf(s.font, s.glyph);
+      const fontWas = s.font, viewId = glyphIdOf(fontWas, s.glyph);
       const viewEpoch = viewIdEpoch();
       // A proposal that waited has its maker in by (author, once reopened from a file); a direct edit is its caller's.
       const entry = { label: p.why, ...(p.by ? shared.stepAuthor(p.author ?? p.by, { acceptedBy: who, turn }) : shared.stepAuthor(who, { turn })), ...(p.proposedIn != null ? { proposedIn: p.proposedIn } : {}), glyphs: {} };
@@ -896,7 +882,7 @@ export function commitTools(shared) {
       emit('commit');
       if (viewChanged || entry.order || entry.meta || entry.masters) emit('glyph');
       // No step landed, no label: an undo would take back the step before it.
-      const warnings = newWarnings(summarizeWarnings, p, said, changes);
+      const warnings = said && lands ? acceptWarnings(summarizeWarnings, p, fontWas, said, changes, (n) => names.includes(n)) : [];
       return { accepted, stale, ...(warnings.length ? { warnings } : {}), undoLabel: lands ? p.why : null, kerningChanged: !!entry.masters && kerningDiffers(entry.masters.before, entry.masters.after), changed: [...(entry.order && !accepted.length ? ['glyph order'] : []), ...(entry.masters && entry.meta ? ['masters'] : []), ...(entry.meta?.keys ?? [])], ...(entry.fields ? { fields: labelledFields(s.font, entry.fields) } : {}) };
     },
     /**

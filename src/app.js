@@ -466,7 +466,9 @@ function acceptDecision(id) {
   // A click here is the person's own accept, which anatomy tags (tagEndings) need.
   try {
     const r = session.recorded(`accept ${id}`, () => session.tools.commit(id, { byPerson: true }));
-    if (r.warnings) { statusMsg = r.warnings.join(' · '); updateStatus(); }
+    // As a gesture's: the messages without their codes. An accept with none takes the last one's away.
+    statusMsg = (r.warnings ?? []).map((/** @type {string} */ w) => w.replace(/^\w+: /, '')).join(' · ');
+    updateStatus();
     tellAgent(asked, 'accept', r);
   }
   catch (err) { statusMsg = err.message; updateStatus(); tellAgent(asked, 'accept', null, err.message); }

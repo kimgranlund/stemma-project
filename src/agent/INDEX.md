@@ -6,6 +6,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 
 | File | What it is |
 |---|---|
+| `acceptWarnings.js` | What an accept that ran its steps again warns of (#1040): what the proposal did not show, glyph by glyph. |
 | `canvasSide.js` | The canvas side of the session: what the canvas calls while the person edits (preview, commitSteps, selection, scenes, glyph and master in view). |
 | `changes.js` | What an edit changes, for the session: steps normalized to full addresses, the glyph and kerning diffs a proposal shows, the changes applied as one undo entry, components an edit … |
 | `chat.js` | The chat agent's loop, in the page. |
@@ -24,6 +25,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `evidenceProjection.js` | Snapshot-local addresses for the immutable collection. |
 | `explain.js` | explain: an op, a treatment or a selector shown on a copy of a glyph, before and after, with the diff --plan prints (docs/design/cli-ideas.md, section 7). |
 | `glyphThumbs.js` | Glyphs drawn small in the chat: the agent trace's before and after for each step that changed a glyph, and a proposal card's glyphs (docs/design/screen-layout.md, Decisions of 18 … |
+| `hatchWarnings.js` | What an edit says of a hatch in a font with more than one master: it is drawn per master and does not blend. |
 | `history.js` | Keeping the chat's history valid for the thinking blocks in it. |
 | `images.js` | Images in the chat: a picture pasted, dropped or picked in the composer goes with the next message as a Messages API image block (docs/design/chat-images.md). |
 | `interpretLookup.js` | Read-only English lookup (#824). |

@@ -3,6 +3,7 @@
 
 import { parseAddress, masterById, findPoint, resolveTarget, layerInView, glyphNamed } from '../core/model.js';
 import { landsChanges, refuseDesignersStep } from './commitTools.js';
+import { warnedText } from './acceptWarnings.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function questionTools(shared) {
@@ -100,7 +101,7 @@ export function questionTools(shared) {
       const changed = Object.entries(vals).filter(([k, v]) => v !== q.fields[k]);
       const text = `Answer to ${q.id} (${q.question}): ${own ? `none of the choices${q.variants.length ? ' (the variants are still open)' : ''}; in my own words: ${comment.trim()}` : `${i + 1}. ${q.choices[i]}`}` +
         (Object.keys(vals).length ? `; ${Object.entries(vals).map(([k, v]) => `${k} ${v}`).join(', ')}${changed.length ? ' (changed by me)' : ''}` : '') +
-        (applied ? `; I accepted ${q.variants[i]}` : '') + (comment && !own ? `. ${comment}` : '');
+        (applied ? `; I accepted ${q.variants[i]}` : '') + (comment && !own ? `. ${comment}` : '') + (applied?.warnings ? `.${warnedText(applied)}` : '');
       q.status = 'answered';
       const picked = own ? null : i + 1;
       q.answer = { choice: picked, fields: vals, comment: comment ?? null, text };
