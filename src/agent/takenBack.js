@@ -60,22 +60,40 @@ function most(values) {
   return [...count].reduce((a, b) => (b[1] > a[1] ? b : a), [0, 0])[0];
 }
 
+/** The nodes beside each handle of a layer, by id as in placesOf. @param {any} layer @returns {Map<string, string[]>} */
+const nodesOf = (layer) => new Map((layer?.paths ?? []).flatMap((/** @type {any} */ p) => (p.points ?? []).flatMap((/** @type {any} */ q, /** @type {number} */ i, /** @type {any[]} */ all) => (q.kind === 'handle'
+  ? [[`${p.id} ${q.id}`, [all.at(i - 1), all[(i + 1) % all.length]].filter((o) => o.kind === 'node').map((o) => `${p.id} ${o.id}`)]] : []))));
+
 /**
  * The layer an accept leaves, without a shift of the whole drawing that keeps what the designer moved within it. A sidebearing
  * set after they moved a stem puts the stem where the proposal showed it, and the rest as far from it as they left it.
- * It is no such shift where the designer moved most of the drawing: that move is what the accept takes back. Nor is a point
- * the edit put somewhere itself part of it. Sideways only, as no edit gives a whole drawing a height.
+ * It is no such shift where the designer moved most of the drawing, which half of it is not: that move is what the accept takes back.
+ * Nor is a point the edit put somewhere itself part of it. Where that is a handle that only went with its node since, nothing of theirs is lost. Sideways only, as no edit gives a whole drawing a height.
  * @param {any} was @param {any} edit @param {any} now @param {any} next
+ * @returns {{ half: boolean, its: Set<string>, without: (carried: Set<string>) => any } | null} half: they moved half of it; its: the points the shift carries; without: the layer with these put back; null where there is no such shift
  */
 function unshifted(was, edit, now, next) {
   const [w, e, n, x] = [was, edit, now, next].map(placesOf), ids = [...w.keys()].filter((id) => e.has(id) && n.has(id) && x.has(id));
   const from = (/** @type {Map<string, any>} */ a, /** @type {Map<string, any>} */ b) => ids.map((id) => b.get(id).x - a.get(id).x);
   const moved = from(w, n), edited = from(w, e), off = from(e, x).map((d, i) => d - moved[i]), dx = off[0];
-  if (!dx || most(moved) !== 0 || off.some((d) => Math.abs(d - dx) > 1e-6)) return next;
+  const half = most(moved) !== 0;
+  if (!dx || (half && moved.filter((d) => !d).length < ids.length / 2) || off.some((d) => Math.abs(d - dx) > 1e-6)) return null;
   const whole = most(edited), its = new Set(ids.filter((_, i) => Math.abs(edited[i] - whole) < 1e-6));
-  const back = (/** @type {any} */ q, /** @type {string} */ id) => (its.has(id) ? { ...q, x: q.x - dx } : q);
-  return { ...next, ...(next.paths ? { paths: next.paths.map((/** @type {any} */ p) => ({ ...p, points: p.points?.map((/** @type {any} */ q) => back(q, `${p.id} ${q.id}`)) })) } : {}), ...(next.anchors ? { anchors: next.anchors.map((/** @type {any} */ a) => back(a, a.id)) } : {}) };
+  const by = new Map(ids.map((id, i) => [id, moved[i]])), nodes = nodesOf(was), went = (/** @type {string} */ id) => by.has(id) && !!nodes.get(id)?.some((node) => by.get(node) === by.get(id));
+  // Such a handle is given as the designer has it, which nothing counts as lost; one that they have where the edit put it is as it was.
+  const back = (/** @type {Set<string>} */ carried, /** @type {any} */ q, /** @type {string} */ id) => (carried.has(id) ? { ...q, x: q.x - dx } : went(id) && n.get(id)?.x !== e.get(id)?.x ? { ...q, x: n.get(id)?.x } : q);
+  return { half, its, without: (carried) => ({ ...next, ...(next.paths ? { paths: next.paths.map((/** @type {any} */ p) => ({ ...p, points: p.points?.map((/** @type {any} */ q) => back(carried, q, `${p.id} ${q.id}`)) })) } : {}), ...(next.anchors ? { anchors: next.anchors.map((/** @type {any} */ a) => back(carried, a, a.id)) } : {}) }) };
 }
+/**
+ * What an accept makes of a layer and how that lands, each without such a shift. Rounding can make points that moved unlike each other seem to move as one, so where both have a shift it carries the same points in both, those it carries as it lands; and where they moved half of the drawing it is one only if both have it.
+ * @param {any} was @param {any} edit @param {any} now @param {any} next @param {any} editLands @param {any} nextLands
+ */
+function bothUnshifted(was, edit, now, next, editLands, nextLands) {
+  const a = unshifted(was, edit, now, next), b = unshifted(was, editLands, now, nextLands);
+  if (a && b) return [a.without(b.its), b.without(b.its)];
+  return a?.half || b?.half ? [next, nextLands] : [a?.without(a.its) ?? next, b?.without(b.its) ?? nextLands];
+}
+
 /** Part layers without whose they are. @param {any} v */
 const parts = (v) => (Array.isArray(v) ? v.map(({ glyph: _g, masterId: _m, ...l }) => l) : v);
 
@@ -84,7 +102,7 @@ function lostWords(was, edit, now, next, editLands, nextLands) {
   /** @type {Set<string>} */
   const out = new Set();
   const fields = (/** @type {any[]} */ six, /** @type {boolean} */ layer) => {
-    const [w, e, n, left, el, leftLands] = six.map((v) => v ?? {}), [x, xl] = layer ? [unshifted(w, e, n, left), unshifted(w, el, n, leftLands)] : [left, leftLands];
+    const [w, e, n, left, el, leftLands] = six.map((v) => v ?? {}), [x, xl] = layer ? bothUnshifted(w, e, n, left, el, leftLands) : [left, leftLands];
     for (const k of new Set([w, n].flatMap(Object.keys))) {
       if (LAYER_OWN.has(k)) continue;
       if (!layer && LAYERS.has(k)) {
