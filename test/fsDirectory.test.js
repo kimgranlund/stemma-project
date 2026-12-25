@@ -41,6 +41,14 @@ test('remove and rename reach a file under a folder another tab made again', asy
   assert.deepEqual(await b.list('projects/p1'), []);
 });
 
+test('a view on a shared block writes its own bytes alone, where the browser would write the block', async () => {
+  const fs = createDirectoryFS(dirHandle()), block = new TextEncoder().encode('<glyph name="n"/><glyph name="o"/>');
+  await fs.write('n.glif', block.subarray(0, 17));
+  await fs.write('o.glif', block.subarray(17));
+  const read = async (/** @type {string} */ p) => new TextDecoder().decode(await fs.read(p));
+  assert.deepEqual([await read('n.glif'), await read('o.glif')], ['<glyph name="n"/>', '<glyph name="o"/>']);
+});
+
 test('eachFile starts nothing after an error, ends what is under way, then throws the first error (#886)', async () => {
   const turn = () => new Promise((done) => setImmediate(done));
   const unhandled = [];
