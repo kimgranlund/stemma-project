@@ -27,7 +27,7 @@ export function noGlyph(font, names) {
 
 export function fmtLength(v) {
   if (typeof v === 'number') return `${v} units`;
-  if (typeof v === 'string') return v.replace(/^(\d*\.?\d+)\s*stems?$/, '$1 stem').replace(/^(\d*\.?\d+)\s*%\s*em$/, '$1% of the em');
+  if (typeof v === 'string') return v.replace(/^(\d*\.?\d+)\s*stems?$/, '$1 stem').replace(/^(\d*\.?\d+)\s*thinstems?$/, '$1 of the thinnest stem').replace(/^(\d*\.?\d+)\s*%\s*em$/, '$1% of the em');
   if (v && typeof v === 'object') return Object.entries(v).map(([k, x]) => `${fmtLength(x)} in ${k}`).join(', ');
   return String(v);
 }

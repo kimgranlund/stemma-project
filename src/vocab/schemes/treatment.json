@@ -35,11 +35,11 @@
       "params": {
         "depth": {
           "unit": "fontUnit",
-          "default": "0.6stem"
+          "default": "0.6thinstem"
         },
         "aperture": {
           "unit": "fontUnit",
-          "default": "0.35stem"
+          "default": "0.35thinstem"
         },
         "shape": {
           "enum": [
