@@ -65,5 +65,6 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `turnSteps.js` | The undo steps of one answer (docs/design/undo-authors.md, "Undo a turn"): which ones undo or redo takes together, and what the chat's line under an answer says. |
 | `unseen.js` | What the chat's agent has not been told: the changes others made since it was last told, and its own from an answer the chat dropped (docs/design/undo-authors.md, "Edits the agent … |
 | `viewTools.js` | The session's view tool: what the canvas and the page show, set by the agent, the CLI or a script (docs/design/agent-tool-api.md, "The agent changes the view"). |
+| `workingRow.js` | The row at the foot of the chat's feed while a turn runs (docs/design/screen-layout.md, issue #1092): it says at once that the message was sent, then that the agent is at work, … |
 
 <!-- end of generated part -->

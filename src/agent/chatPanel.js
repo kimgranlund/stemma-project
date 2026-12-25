@@ -14,6 +14,7 @@ import { escapeHtml } from '../core/html.js';
 import { changedView, beforeAfterHtml } from './glyphThumbs.js';
 import { masterOfTarget } from '../core/model.js';
 import { turnLine, turnState } from './turnSteps.js';
+import { createWorkingRow } from './workingRow.js';
 
 // Tool lines longer than this show their start only, until clicked.
 const TOOL_LINE_CHARS = 140;
@@ -156,10 +157,12 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   /** Ends the trace being written: the reply goes on, and the next tool call starts a new one. */
   function endTrace() { if (traceNow) turnFont = traceNow.font; traceNow = null; }
 
+  const working = createWorkingRow({ row: root.querySelector('[data-chat-working]'), log, signal });
   const chat = createChat({
     session,
     transport: transport ?? httpTransport(undefined, undefined, () => turnPick),
     onEvent(ev) {
+      working.event(ev);
       if (ev.type === 'delta') {
         // Keep the raw text and render it again on each piece, so ** that
         // arrives split across pieces still becomes bold.
@@ -512,6 +515,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   const busyStatus = /** @type {HTMLElement | null} */ (root.querySelector('[data-chat-busy-status]'));
   function showBusy(on) {
     root.classList.toggle('busy', on);
+    if (on) working.start(); else working.stop();
     if (on) sendBtn.setAttribute('aria-label', 'Stop the agent');
     else { sendBtn.removeAttribute('aria-label'); idleSince = performance.now(); }
     sendBtn.title = on ? 'Stop the agent' : 'Send (Enter)';

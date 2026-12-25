@@ -245,6 +245,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `vocab.test.js` | Tests `src/vocab/index.js`, `src/agent/session.js`. |
 | `words.test.js` | One way to quote a word on the command line (#705): what a writer prints, every reader reads back. |
 | `workers.test.js` | Tests `src/workers/snapshot.js`, `src/workers/tasks.js`, `src/workers/pool.js`. |
+| `workingRow.test.js` | The chat's working row: it shows at once, says what is known, counts the time and goes with the turn (#1092). |
 | `writeSkill.test.js` | The chat agent writes project skills (writeSkill): drafts, checks, and create, update and delete as proposals that only the person accepts. |
 
 ### `support/`

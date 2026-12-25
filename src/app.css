@@ -503,6 +503,16 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
   }
 }
 .chat-log { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--text-edge); font-size: var(--text-read); line-height: var(--line-body); }
+/* While a turn runs (workingRow.js): three dots that light in turn, what the agent is doing, and for how long. The dots are borders, which forced colours keep (seen in Chromium's emulation, 25 December 2026). */
+.chat-working { display: flex; align-items: center; gap: var(--gap-grouped); padding: var(--inset) var(--text-edge); color: var(--muted); font-size: var(--text-ui); line-height: var(--line-ui); }
+.chat-working[hidden] { display: none; }
+.working-dots { display: inline-flex; gap: calc(var(--inset) / 2); }
+.working-dots i { border: calc(var(--inset) / 2) solid currentColor; border-radius: 50%; animation: working-dot 1.2s ease-in-out infinite; }
+.working-dots i:nth-child(2) { animation-delay: 0.2s; }
+.working-dots i:nth-child(3) { animation-delay: 0.4s; }
+.working-time { font-variant-numeric: tabular-nums lining-nums; }
+@keyframes working-dot { 0%, 60%, 100% { opacity: 0.3; } 30% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .working-dots i { animation: none; } }
 .msg { white-space: pre-wrap; word-break: break-word; border-radius: var(--radius); padding: var(--inset) var(--text-edge); }
 .msg code { font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
 /* The person's own lines: a rule and a "You" label, no bubble, so the chat reads as one column. */
