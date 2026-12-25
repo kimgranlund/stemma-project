@@ -42,6 +42,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `export-prototype-fixtures.py` | Regenerates test/fixtures/prototype: JSON snapshots of the knowledge in kimgranlund/stemma-prototype that this repo tests against. |
 | `export-smoke.cjs` | Browser check of OTF and TTF export. |
 | `glyph-cells-smoke.cjs` | Glyph cells in the browser (src/ui/glyphCells.js; docs/design/ui-components.md, "Glyph cells"): the Glyphs pane and the Grid scene draw only the cells in view. |
+| `glyph-names-check.mjs` | Compares the table of glyph names (src/core/glyphNames.js) with the two lists it was read from. |
 | `glyphs-find-smoke.cjs` | Glyphs and Find panes smoke test (docs/design/screen-layout.md, the rail panes). |
 | `ingest-specimen.mjs` | Ingest a specimen page and write its record, specimen-record/1 (docs/design/specimen-ingestion.md): node scripts/ingest-specimen.mjs page.png record.json [--source source.json] … |
 | `inspector-smoke.cjs` | Masters scene inspector smoke test (GitHub issue #65, docs/design/masters-and-axes.md). |
