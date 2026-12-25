@@ -12,6 +12,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `chat.js` | The chat agent's loop, in the page. |
 | `chatPanel.js` | The chat card: a message log and an input wired to createChat. |
 | `chatSettings.js` | The chat's model and effort pickers. |
+| `clearGlyph.js` | The steps that empty a glyph before it is drawn again: draw, a recipe and a trace with replace, and system redraw. |
 | `cli.js` | The CLI: the chat box with a prefix, parsed by the same registry the agent uses. |
 | `collectionApprovals.js` | Independent operator decisions for an exact collection release (#830). |
 | `commandSpecs.js` | The command table's declarations: for each CLI command, what kind of act it is, the flags it takes, whether a replay runs it again, and whether it returns a result set. |

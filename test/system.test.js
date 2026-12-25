@@ -127,6 +127,14 @@ test('system redraw skips a glyph with live treatments, and refuses one named', 
   assert.deepEqual(r.skipped.map((/** @type {any} */ x) => [x.glyph, x.reason]), [['H', 'live treatments']]);
   await assert.rejects(runCommand(s, 'system redraw H'), /live treatments .*bake or detach/);
   await assert.rejects(runCommand(s, 'system redraw --propose'), /no --propose/);
+  // One that a smart or intermediate layer alone has counts as well.
+  for (const [layer, ...steps] of [['Light~i1', { op: 'addIntermediate', args: { glyph: 'H', master: 'Light', location: { wght: 500 }, copy: 'master' } }],
+    ['Light~s1', { op: 'addGlyphAxis', args: { glyph: 'H', name: 'Height', min: 0, max: 100 } }, { op: 'addSmartLayer', args: { glyph: 'H', location: { Height: 0 } } }]]) {
+    const own = fresh();
+    await runCommand(own, 'draw H');
+    own.tools.edit([...steps, { op: 'attachTreatment', glyph: 'H', args: { type: 'roundCorner', target: { node: own.font.glyphs.H.layers['m-light'].paths[0].points[0].id }, params: { radius: 2 } }, master: layer, allMasters: false }], { why: 'x' });
+    assert.deepEqual((await runCommand(own, 'system redraw')).skipped.map((/** @type {any} */ x) => [x.glyph, x.masters]), [['H', [layer]]]);
+  }
 });
 
 test('system redraw skips a glyph edited by hand and names it, unless the command names it', async () => {

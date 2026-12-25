@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { evaluate } from '../src/core/expr.js';
 import { measureFont } from '../src/draw/measure.js';
 import { inkRuns, runWidths } from '../src/measure/ink.js';
-import { pathDirection, pathRoles, masterById } from '../src/core/model.js';
+import { pathDirection, pathRoles, masterById, everyLayer } from '../src/core/model.js';
 import { checkGlyph } from '../src/core/checks.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
@@ -263,4 +263,62 @@ test('setSkeleton: a given skeleton is kept as given, null forgets it, and a mal
   assert.equal(session.font.glyphs.I.skeleton, undefined);
   assert.ok(session.font.glyphs.I.layers['m-light'].paths.length, 'forgetting the skeleton leaves the outline');
   await assert.rejects(runCommand(session, 'edit [{"op":"setSkeleton","args":{"glyph":"I","skeleton":{"case":"upper"}}}]'), /strokes/);
+});
+
+test('a letter drawn over loses the live treatments of the outline that went, in every layer, says which, and undo brings them back', async () => {
+  const trap = (/** @type {string} */ node, /** @type {any} */ at = {}) => ({ op: 'attachTreatment', glyph: 'v', args: { type: 'inkTrap', target: { node } }, ...at });
+  const held = (/** @type {any} */ s) => everyLayer(s.font.glyphs.v).map((/** @type {any} */ [, l]) => (l.treatments ?? []).map((/** @type {any} */ t) => t.id).join());
+  const smart = [{ op: 'addGlyphAxis', args: { glyph: 'v', name: 'Height', min: 0, max: 100 } }, { op: 'addSmartLayer', args: { glyph: 'v', location: { Height: 0 } } }];
+  for (const [steps, before, ids] of /** @type {[any[], string[], string[]][]} */ ([
+    [[trap('n6')], ['t1', 't1'], ['t1']],
+    [[trap('n6', { master: 'Bold', allMasters: false }), trap('n3', { master: 'Bold', allMasters: false })], ['', 't1,t2'], ['t1', 't2']],
+    [[trap('n6'), { op: 'addIntermediate', args: { glyph: 'v', master: 'Light', location: { wght: 500 }, copy: 'master' } }], ['t1', 't1', 't1'], ['t1']],
+    [[{ op: 'addIntermediate', args: { glyph: 'v', master: 'Light', location: { wght: 500 }, copy: 'master' } }, trap('n6', { master: 'Light~i1', allMasters: false })], ['', '', 't1'], ['t1']],
+    // A step for every master does not detach in a smart layer.
+    [[...smart, trap('n6', { master: 'Light~s1', allMasters: false })], ['', '', 't1', ''], ['t1']],
+    [[...smart, trap('n6'), ...['Light~s1', 'Bold~s1'].map((master) => trap('n6', { master, allMasters: false }))], ['t1', 't1', 't1', 't1'], ['t1']],
+  ])) {
+    const s = createSession({ font: createSampleFont(), glyph: 'v' });
+    s.tools.edit(steps, { why: 'Traps' });
+    assert.deepEqual(held(s), before, 'attached');
+    assert.deepEqual((await runCommand(s, 'draw v --replace --propose')).detaches, ids);
+    await runCommand(s, 'reject');
+    const r = await runCommand(s, 'draw v --replace');
+    assert.deepEqual(r.detached, ids);
+    assert.deepEqual(r.warnings, []);
+    assert.deepEqual(held(s), before.map(() => ''));
+    assert.deepEqual((await runCommand(s, 'check v')).warnings.filter((/** @type {any} */ w) => w.code === 'treatmentSkipped'), []);
+    await runCommand(s, 'undo');
+    assert.deepEqual(held(s), before, 'undo');
+  }
+  const s = createSession({ font: createSampleFont(), glyph: 'v' });
+  s.tools.edit([trap('n6')], { why: 'Trap' });
+  const open = await runCommand(s, 'draw v --replace --propose');
+  assert.deepEqual([open.detached, open.detaches], [undefined, ['t1']], 'a proposal has detached nothing yet');
+  await runCommand(s, 'reject');
+  await runCommand(s, 'undo');
+  assert.equal('detached' in await runCommand(s, 'draw v --replace'), false, 'nothing to say');
+});
+
+test('a drawing on an intermediate layer alone is drawn over only with replace', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'v' });
+  s.tools.edit([{ op: 'addIntermediate', args: { glyph: 'v', master: 'Light', location: { wght: 500 }, copy: 'master' } }, ...['Light', 'Bold'].map((master) => ({ op: 'deletePath', glyph: 'v', args: { path: 'p1' }, master, allMasters: false }))], { why: 'Only the intermediate' });
+  const before = s.font;
+  assert.deepEqual(everyLayer(before.glyphs.v).map(([, l]) => l.paths.length), [0, 0, 1]);
+  await assert.rejects(runCommand(s, 'draw v'), /already has an outline/);
+  assert.equal(s.font, before);
+  await runCommand(s, 'draw v --replace');
+  assert.deepEqual(everyLayer(s.font.glyphs.v).map(([, l]) => l.paths.length), [2, 2, 2]);
+});
+
+test('a letter whose masters hold different paths and components is drawn over in all of them', async () => {
+  const font = createSampleFont();
+  /** @type {any} */ (font.glyphs.v.layers['m-bold']).components = [{ id: 'c30', base: 'n', transform: [1, 0, 0, 1, 0, 0] }];
+  const s = createSession({ font, glyph: 'v', master: 'm-light' });
+  s.tools.edit([{ op: 'addRectangle', glyph: 'v', args: { x: 0, y: 0, width: 50, height: 50 }, master: 'Bold', allMasters: false }], { why: 'Bold only' });
+  const [, extra] = s.font.glyphs.v.layers['m-bold'].paths;
+  assert.ok(extra, 'Bold has one more');
+  assert.deepEqual((await runCommand(s, 'draw v --replace')).warnings, []);
+  assert.deepEqual(everyLayer(s.font.glyphs.v).map(([, l]) => [l.paths.length, l.components?.length ?? 0]), [[2, 0], [2, 0]]);
+  assert.ok(!s.font.glyphs.v.layers['m-bold'].paths.some((p) => p.id === extra.id));
 });

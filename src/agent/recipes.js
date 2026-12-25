@@ -8,9 +8,10 @@
 // recipe before anything is built; only a ready recipe gets steps, so an
 // incomplete one never counts as drawn.
 
-import { componentClosure, masterById, glyphNamed } from '../core/model.js';
+import { componentClosure, masterById, glyphNamed, everyLayer } from '../core/model.js';
 import { anchorMap } from '../core/bindings.js';
 import { codePointForName } from '../core/unicode.js';
+import { clearGlyph, treatmentsOf } from './clearGlyph.js';
 
 /** The statuses, in the order a recipe is judged; the first that applies is its status. */
 const RECIPE_STATUS = ['invalid', 'cycle', 'missing', 'empty', 'dotless', 'missingAnchor', 'ambiguous', 'custom', 'duplicate', 'ready'];
@@ -77,8 +78,9 @@ function planRecipe(font, line, { replace = false } = {}) {
   }
   const existing = glyphNamed(font, r.target);
   if (existing && !replace && !problems.length) {
-    const same = Object.values(existing.layers).every((l) => !l.paths.length && JSON.stringify((l.components ?? []).map((c) => c.base)) === JSON.stringify(names));
-    const empty = Object.values(existing.layers).every((l) => !hasInk(l));
+    const layers = everyLayer(existing).map(([, l]) => l);
+    const same = layers.every((l) => !l.paths.length && JSON.stringify((l.components ?? []).map((c) => c.base)) === JSON.stringify(names));
+    const empty = layers.every((l) => !hasInk(l));
     if (!same && !empty) add('custom', r.target, null, `${r.target} has its own drawing; pass replace to rebuild it from the recipe`);
   }
   const rank = (s) => RECIPE_STATUS.indexOf(s);
@@ -90,10 +92,9 @@ function planRecipe(font, line, { replace = false } = {}) {
       const cp = codePointForName(r.target);
       steps.push({ op: 'createGlyph', args: { glyph: r.target, ...(cp != null ? { unicodes: [cp] } : {}) } });
     } else {
-      // Paths and components run in every master, so one master's ids name them all.
-      const first = Object.values(existing.layers)[0];
-      for (const p of first.paths) steps.push({ op: 'deletePath', glyph: r.target, args: { id: p.id } });
-      for (const c of first.components ?? []) steps.push({ op: 'deleteComponent', glyph: r.target, args: { id: c.id } });
+      steps.push(...clearGlyph(existing));
+      const detaches = treatmentsOf(existing);
+      if (detaches.length) out.detaches = detaches;
     }
     steps.push({ op: 'addComponent', glyph: r.target, args: { base, useWidth: true, live: true } });
     for (let i = 1; i < r.ingredients.length; i++) steps.push({ op: 'addComponent', glyph: r.target, args: { base: names[i], anchor: anchors[i] } });
@@ -111,7 +112,7 @@ export function planRecipes(font, lines, opts) {
     if (p.status !== 'ready' || count.get(p.target) < 2) continue;
     p.status = 'duplicate';
     p.problems = [{ status: 'duplicate', detail: `${p.target} is built by more than one line; keep one` }];
-    delete p.steps;
+    delete p.steps; delete p.detaches;
   }
   return plans;
 }

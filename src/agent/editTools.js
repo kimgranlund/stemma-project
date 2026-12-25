@@ -5,7 +5,7 @@
 
 import { registry } from '../kernel/index.js';
 import { runStepsOnFont, checkStep } from '../core/compose.js';
-import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerInView, masterOfTarget, glyphNamed } from '../core/model.js';
+import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerInView, glyphNamed, everyLayer } from '../core/model.js';
 import { inkTargetsInPool, dryRunInPool } from '../workers/jobs.js';
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync, scopeGlyphs, refuseComponents } from '../select/selector.js';
@@ -16,6 +16,7 @@ import { compileSkeleton, SKELETONS } from '../draw/index.js';
 import { withoutNulls } from '../core/skeleton.js';
 import { compileRecipe, recipesOf } from '../core/letterRecipes.js';
 import { glyphNameFor, codePointForName } from '../core/unicode.js';
+import { clearGlyph, treatmentsOf } from './clearGlyph.js';
 import { labelledFields } from '../core/projectFields.js';
 import { EXAMPLES, fmtLength, kerningSummary, describeSteps, noGlyph } from './toolOutput.js';
 import { pathOps } from '../pathops/index.js';
@@ -29,28 +30,24 @@ import { editDiff, diffText } from './diffFormat.js';
 
 /**
  * The steps that draw a glyph from a skeleton in every master, as draw and system redraw make them:
- * createGlyph when it is missing, else deletePath and deleteComponent for what it has, then the
+ * createGlyph when it is missing, else clearGlyph's steps, then the
  * compiled strokes and sidebearings, then setSkeleton, which keeps the skeleton with the glyph in the
  * same edit, so undo takes both back and a change to the system spec can draw it again.
  * The font is measured without the glyph, so a redrawn H does not measure its old self.
  * @param {any} font
  * @param {string} name
  * @param {any} sk
- * @param {{ master?: string, codePoint?: number | null, held?: Record<string, Record<string, number>> }} [options]
- *   master: the master in view, whose layer lists the paths to delete; codePoint: the new glyph's, if
+ * @param {{ codePoint?: number | null, held?: Record<string, Record<string, number>> }} [options]
+ *   codePoint: the new glyph's, if
  *   any; held: by master id, the values the glyph was drawn with, which a redraw keeps unless the spec sets them
  * @returns {{ steps: any[], compiled: ReturnType<typeof compileSkeleton> }}
  */
-export function drawSteps(font, name, sk, { master, codePoint = null, held } = {}) {
+export function drawSteps(font, name, sk, { codePoint = null, held } = {}) {
   const steps = [];
   const g = glyphNamed(font, name);
   if (!g) {
     steps.push({ op: 'createGlyph', args: { glyph: name, ...(codePoint != null ? { unicodes: [codePoint] } : {}) } });
-  } else {
-    const first = (master && g.layers[masterOfTarget(master)]) || Object.values(g.layers)[0];
-    for (const p of first.paths) steps.push({ op: 'deletePath', glyph: name, args: { path: p.id }, allMasters: true });
-    for (const c of first.components ?? []) steps.push({ op: 'deleteComponent', glyph: name, args: { id: c.id } });
-  }
+  } else steps.push(...clearGlyph(g));
   const { [name]: _self, ...others } = font.glyphs;
   const compiled = compileSkeleton({ ...font, glyphs: others }, sk, { glyph: name, held });
   steps.push(...compiled.steps, { op: 'setSkeleton', args: { glyph: name, skeleton: withoutNulls(sk), values: compiled.used, drawn: true } });
@@ -594,14 +591,15 @@ export function editTools(shared) {
       sk ??= Object.hasOwn(SKELETONS, name) ? SKELETONS[name] : undefined;
       if (!sk) throw new Error(`draw: there is no built-in skeleton for ${name}. Built in: ${Object.keys(SKELETONS).join(' ')}. Pass one as skeleton: { case: "upper", width: 0.7, sides: ["straight", "round"], strokes: [{ points: [["stem/2", 0], ["stem/2", "H"]], width: "stem", cap: "horizontal" }] } (expressions use W, H, stem, roundStem, thin, diag, os, xh, cap, asc).`);
       const g = glyphNamed(s.font, name);
-      if (g && !replace && Object.values(g.layers).some((l) => l.paths.length || l.components?.length)) throw new Error(`draw: ${name} already has an outline. Draw over it with replace: true (CLI: draw ${target} --replace), or edit it instead.`);
+      if (g && !replace && everyLayer(g).some(([, l]) => l.paths.length || l.components?.length)) throw new Error(`draw: ${name} already has an outline. Draw over it with replace: true (CLI: draw ${target} --replace), or edit it instead.`);
       const cp = chars.length === 1 ? chars[0].codePointAt(0) : codePointForName(name);
-      const { steps, compiled } = drawSteps(s.font, name, sk, { master: s.master, codePoint: cp });
+      const { steps, compiled } = drawSteps(s.font, name, sk, { codePoint: cp });
       const list = (k) => s.font.masters.map((m) => compiled.report[m.name][k]).join('/');
       const label = why ?? `Draw ${name} from ${skeleton ? 'a given skeleton' : source === 'recipe' ? 'its recipe' : 'its skeleton'}: stem ${list('stem')}, diagonal ${list('diagonal')}, thin ${list('thin')}`;
       const r = shared.tools.edit(steps, { toolSteps: true, why: label, glyph: name, propose, plan });
       if (!plan) s.log.push({ tool: 'draw', glyph: name, skeleton: source });
-      return { ...r, glyph: name, skeleton: source, ...(compiled.parts.length ? { parts: compiled.parts } : {}), measurements: compiled.report, measuredOn: compiled.from, assumed: compiled.assumed };
+      const taken = treatmentsOf(g);
+      return { ...r, glyph: name, skeleton: source, ...(taken.length ? { [r.applied ? 'detached' : 'detaches']: taken } : {}), ...(compiled.parts.length ? { parts: compiled.parts } : {}), measurements: compiled.report, measuredOn: compiled.from, assumed: compiled.assumed };
     },
   };
 }

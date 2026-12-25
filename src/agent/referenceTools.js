@@ -18,6 +18,7 @@ import { imageHash } from '../core/backgroundImage.js';
 import { toBase64 } from './images.js';
 import { measureFont } from '../draw/measure.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
+import { detachAll } from './clearGlyph.js';
 import { flattenPath } from '../core/model.js';
 
 /** @import { SpecimenRecord } from '../reference/record.js' */
@@ -221,11 +222,8 @@ export function referenceTools(shared) {
     if (!input.replace) throw new Error(`reference ${action}: ${glyph} already has paths (in ${drawn.map((x) => x.name).join(', ')}); pass replace: true to ${over} (undo brings them back), or apply: false to read ${what} only.`);
     const ids = (/** @type {any} */ l) => (l.paths ?? []).map((/** @type {any} */ p) => p.id).sort().join(' ');
     if (new Set(layers.map((x) => ids(x.l))).size > 1) throw new Error(`reference ${action}: ${glyph}'s masters hold different paths (${layers.map((x) => `${x.name}: ${ids(x.l) || 'none'}`).join('; ')}), so replace cannot clear them in one step; delete them in each master first, or make the masters compatible.`);
-    // Every path goes, so every treatment has lost what it sits on: left, one on the whole glyph or a junction would cut
-    // into the new drawing, and one on a node or an ending would stay as a cut check reports as skipped (#537).
-    const live = [...new Set(layers.flatMap((x) => (x.l.treatments ?? []).map((/** @type {any} */ t) => t.id)))];
     return [
-      ...(live.length ? [{ op: 'detachTreatment', glyph, args: { ids: live } }] : []),
+      ...detachAll(g),
       ...drawn[0].l.paths.map((/** @type {any} */ p) => ({ op: 'deletePath', glyph, args: { path: p.id } })),
     ];
   }
