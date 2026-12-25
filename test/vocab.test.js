@@ -242,3 +242,14 @@ test('a style asked about by its plain name is found, and a word with several me
   assert.equal(vocab.resolve('display', { log: false }), null);
   assert.deepEqual(vocab.scan('display the script').terms, []);
 });
+
+test('oldstyle is a kind of figure and a class of typeface, and the figures have names of their own', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  for (const word of ['oldstyle', 'old-style', 'Old Style']) {
+    const page = /** @type {any} */ (await s.tools.describe(word));
+    assert.deepEqual(page.senses.map((/** @type {any} */ x) => x.id).sort(), ['historicalHumanist', 'oldstyleFigures'], word);
+  }
+  for (const word of ['oldstyle figures', 'old-style figures', 'text figure', 'oldstyle numerals', 'old-style numerals', 'oldstyle numbers']) assert.equal(vocab.resolve(word), 'oldstyleFigures', word);
+  assert.equal(vocab.resolve('oldstyle', { expect: 'classification' }), 'historicalHumanist', 'judging a typeface reads it as before');
+  assert.deepEqual(s.words.toJSON().words, []);
+});
