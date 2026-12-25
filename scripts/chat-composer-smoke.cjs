@@ -14,6 +14,8 @@
 // gateway: an answer that made two edits ends with "2 edits" and Undo all; from the keyboard that
 // undoes both, and Redo all keeps the focus and brings them back; with a later edit of the
 // designer's, it changes nothing and names the edit; an answer without edits has no such line.
+// A rejected export starts no answer: a line says so, a message whose turn fails keeps it, the next one that is
+// answered takes it to the agent, once. A rejected edit still starts an answer.
 
 const { chromium } = require('playwright');
 
@@ -196,10 +198,63 @@ async function reconnect(browser) {
   await page.close();
 }
 
+/** A rejected export waits for the person's next message; a rejected edit does not. */
+async function rejected(browser) {
+  const { turnEvents, toSSE } = await import('../test/support/sse.js');
+  const page = await browser.newPage();
+  /** @type {string[]} */
+  const sent = [];
+  let fails = false, wait = Promise.resolve();
+  await page.route('**/api/messages', async (r) => {
+    sent.push(JSON.stringify(r.request().postDataJSON().messages.at(-1)));
+    await wait;
+    return fails ? r.fulfill({ status: 400, json: { error: { type: 'invalid_request_error', message: 'No' } } }) : r.fulfill({ contentType: 'text/event-stream', body: toSSE(turnEvents([{ type: 'text', text: `Answer ${sent.length}.` }])) });
+  });
+  await page.goto(url);
+  await page.waitForFunction(() => window.stemma?.chat);
+  await page.evaluate(() => document.querySelector('#tab-chat')?.click());
+  const idle = () => page.waitForFunction(() => !document.getElementById('chat').classList.contains('busy'), null, { timeout: 5000 });
+  const say = async (/** @type {string} */ text) => { const n = sent.length; await page.fill('#chat textarea', text); await page.press('#chat textarea', 'Enter'); while (sent.length === n) await page.waitForTimeout(20); await idle(); };
+  const reject = async () => { await page.locator('#chat').getByRole('button', { name: /^Reject/ }).last().click(); await page.waitForTimeout(400); };
+  const propose = () => page.evaluate(async () => { const s = window.stemma.session; await s.asAgent(() => s.tools.project({ action: 'export', format: 'ufo' }, { by: 'agent' })); });
+  await propose();
+  await reject();
+  const line = page.locator('#chat .msg.attached', { hasText: 'The agent hears this with your next message to it.' });
+  check(sent.length === 0 && await line.count() === 1 && /^I rejected /.test(await line.innerText()), `a rejected export starts no answer, and a line says so (${sent.length} sent)`);
+  fails = true;
+  await say('try');
+  fails = false;
+  await page.fill('#chat textarea', '');
+  await say('hello');
+  check(/I rejected /.test(sent.at(-1) ?? '') && /hello/.test(sent.at(-1) ?? ''), 'the next message that is answered carries it, after one that failed');
+  await say('again');
+  check(!/I rejected /.test(sent.at(-1) ?? ''), 'and it is said once');
+  // Rejected while the agent answers: that message cannot carry it, the next one does.
+  let go = () => {};
+  wait = new Promise((r) => { go = () => r(undefined); });
+  await page.fill('#chat textarea', 'slow');
+  await page.press('#chat textarea', 'Enter');
+  await page.waitForFunction(() => document.getElementById('chat').classList.contains('busy'));
+  await propose(); // now, as sending a message folds the open cards
+  await reject();
+  go();
+  await idle();
+  const slow = sent.at(-1) ?? '';
+  await say('after');
+  check(!/I rejected /.test(slow) && /I rejected /.test(sent.at(-1) ?? ''), 'one rejected while the agent answers goes with the message after');
+  const n = sent.length;
+  await page.evaluate(() => { const s = window.stemma.session; s.asAgent(() => s.tools.edit([{ op: 'setWidth', args: { width: 640 } }], { why: 'Wider', propose: true })); });
+  await reject();
+  await idle();
+  check(sent.length === n + 1 && /I rejected .*Wider/.test(sent.at(-1) ?? ''), 'a rejected edit starts an answer at once');
+  await page.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   try {
     await reconnect(browser);
+    await rejected(browser);
     for (const scheme of ['light', 'dark']) await run(browser, scheme, 'no-preference');
     await run(browser, 'dark', 'reduce');
     await Promise.all(['light', 'dark'].map((scheme) => turnLine(browser, scheme)));

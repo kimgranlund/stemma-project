@@ -8,6 +8,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 |---|---|
 | `acceptWarnings.js` | What an accept that ran its steps again warns of (#1040): what the proposal did not show, glyph by glyph. |
 | `canvasSide.js` | The canvas side of the session: what the canvas calls while the person edits (preview, commitSteps, selection, scenes, glyph and master in view). |
+| `carried.js` | What the agent hears with the next message to it, and not before (docs/design/screen-layout.md, "A rejected export starts no answer"). |
 | `changes.js` | What an edit changes, for the session: steps normalized to full addresses, the glyph and kerning diffs a proposal shows, the changes applied as one undo entry, components an edit … |
 | `chat.js` | The chat agent's loop, in the page. |
 | `chatPanel.js` | The chat card: a message log and an input wired to createChat. |

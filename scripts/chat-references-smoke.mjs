@@ -19,8 +19,8 @@ try {
       const font = ()=>page.evaluate(()=>JSON.stringify(stemma.session.font));
       const before = await font();
       const input = page.locator('#chat textarea');
-      const board = page.locator('.study-board');
-      const latest = page.locator('.study-chat').last();
+      const board = page.locator('.ref-compare-board');
+      const latest = page.locator('.ref-compare-chat').last();
       async function chat() {
         if (!(await input.isVisible())) await page.click('#agent-toggle');
       }
@@ -39,8 +39,8 @@ try {
       assert.equal(new Set(full).size,3);
       assert.deepEqual(await latest.locator('path').evaluateAll(rows=>rows.map(r=>r.getAttribute('d'))),full);
       await page.click('[data-mode="detail"]');
-      assert.equal(await page.locator('.study-mark:visible').count(),3);
-      await page.click('.study-column[data-pick="0"]');
+      assert.equal(await page.locator('.ref-compare-mark:visible').count(),3);
+      await page.click('.ref-compare-column[data-pick="0"]');
       await page.keyboard.press('ArrowRight');
       await page.click('[data-mode="solo"]');
       assert.deepEqual(await paths(),[full[1]]);

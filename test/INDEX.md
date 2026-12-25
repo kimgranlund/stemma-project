@@ -23,6 +23,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `caller.test.js` | The caller kind goes with each call (issue #300): the agent's call holds its caller only while it starts, so a line the person types while an agent's tool waits is the person's, … |
 | `canvas.test.js` | Tests `src/canvas/hittest.js`, `src/canvas/view.js`, `src/core/svgpath.js`. |
 | `canvasNote.test.js` | The message over the canvas (src/ui/canvasNote.js) and what Copy and Paste say there when no scene in view has the status line (src/canvas/selectTool.js; … |
+| `carried.test.js` | What waits for the next message to the agent, such as a rejected export (docs/design/screen-layout.md). |
 | `cffWrite.test.js` | The CFF writer of the .otf export (src/export/cffWrite.js, issue #487). |
 | `changedLayers.test.js` | An open says that a glyph's intermediate or smart layers changed since a saved proposal was made (#1038), as it does of its masters' layers. |
 | `characterSets.test.js` | Full character inventory (#834). |

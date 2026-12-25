@@ -58,7 +58,7 @@ function specimen(item, detail = false) {
     ring.setAttribute('cy', String(-t + h * join[1]));
     ring.setAttribute('r', String(h * .059));
     ring.setAttribute('vector-effect','non-scaling-stroke');
-    ring.classList.add('study-mark');
+    ring.classList.add('ref-compare-mark');
     svg.append(ring);
   }
   return svg;
@@ -71,15 +71,15 @@ export function mountReferenceComparison({ session, layout, wrap, root }) {
   const input = root.querySelector('textarea');
   const log = /** @type {HTMLElement} */ (root.querySelector('[data-chat-log]'));
   const board = document.createElement('section');
-  board.className = 'study-board';
+  board.className = 'ref-compare-board';
   board.hidden = true;
   board.setAttribute('aria-label','Read-only numeral comparison');
-  board.innerHTML = `<header><span class="study-kicker"></span><button data-return>Back to editor</button></header>
-    <div class="study-tools"><div role="group" aria-label="Comparison view"><button data-mode="all">Compare</button><button data-mode="detail">Detail</button><button data-mode="solo">Isolate</button></div></div>
-    <div class="study-sheet"></div>
-    <div class="study-foot"><span data-caption></span><label class="study-joins"><input type="checkbox" checked> Show joins</label><button data-chat>View in Chat</button></div>`;
+  board.innerHTML = `<header><span class="ref-compare-kicker"></span><button data-return>Back to editor</button></header>
+    <div class="ref-compare-tools"><div role="group" aria-label="Comparison view"><button data-mode="all">Compare</button><button data-mode="detail">Detail</button><button data-mode="solo">Isolate</button></div></div>
+    <div class="ref-compare-sheet"></div>
+    <div class="ref-compare-foot"><span data-caption></span><label class="ref-compare-joins"><input type="checkbox" checked> Show joins</label><button data-chat>View in Chat</button></div>`;
   wrap.append(board);
-  const sheet = board.querySelector('.study-sheet');
+  const sheet = board.querySelector('.ref-compare-sheet');
   const cards = new WeakMap();
   let active = null, mode = 'all', generation = 0;
   let scope = session.numerals.cursorScope, font = session.font, rev = font.rev;
@@ -94,7 +94,7 @@ export function mountReferenceComparison({ session, layout, wrap, root }) {
   }
   function invalidate() {
     close();
-    for (const card of log.querySelectorAll('.study-chat')) {
+    for (const card of log.querySelectorAll('.ref-compare-chat')) {
       cards.delete(card);
       card.className = 'msg muted';
       card.textContent = 'References changed. Repeat the search to compare again.';
@@ -132,14 +132,14 @@ export function mountReferenceComparison({ session, layout, wrap, root }) {
     board.hidden = false;
     wrap.classList.add('studying');
     board.dataset.mode = mode;
-    board.querySelector('.study-kicker').textContent = 'References / ' + row.items[row.index].digit;
+    board.querySelector('.ref-compare-kicker').textContent = 'References / ' + row.items[row.index].digit;
     const detail = row.items.every((/** @type {any} */ i) => i.path && i.part && i.part.id !== 'body');
     for (const b of board.querySelectorAll('button[data-mode]')) {
       const key = b.getAttribute('data-mode');
       b.toggleAttribute('hidden', key === 'detail' && !detail);
       b.setAttribute('aria-pressed', String(key === mode));
     }
-    board.querySelector('.study-joins').toggleAttribute('hidden', mode !== 'detail' || !row.items.some((/** @type {any} */ i) => describe(i).join));
+    board.querySelector('.ref-compare-joins').toggleAttribute('hidden', mode !== 'detail' || !row.items.some((/** @type {any} */ i) => describe(i).join));
     board.querySelector('[data-caption]').textContent = mode === 'solo' ? describe(row.items[row.index]).note :
       mode === 'detail' ? 'Reviewed areas · enlarged' : row.local ? 'Equal ink height · reference only' : 'Project references';
     sheet.replaceChildren();
@@ -147,14 +147,14 @@ export function mountReferenceComparison({ session, layout, wrap, root }) {
       if (mode === 'solo' && i !== row.index) return;
       const { title, label } = describe(item);
       const b = document.createElement('button');
-      b.className = 'study-column';
+      b.className = 'ref-compare-column';
       b.dataset.pick = String(i);
       b.setAttribute('aria-pressed', String(i === row.index));
-      b.innerHTML = '<span class="study-label"><b></b></span><span class="study-ink"></span><span class="study-legend"></span>';
+      b.innerHTML = '<span class="ref-compare-label"><b></b></span><span class="ref-compare-ink"></span><span class="ref-compare-legend"></span>';
       b.querySelector('b').textContent = letters[i];
-      b.querySelector('.study-label').append(title);
-      b.querySelector('.study-ink').append(specimen(item, mode === 'detail'));
-      b.querySelector('.study-legend').textContent = label;
+      b.querySelector('.ref-compare-label').append(title);
+      b.querySelector('.ref-compare-ink').append(specimen(item, mode === 'detail'));
+      b.querySelector('.ref-compare-legend').textContent = label;
       sheet.append(b);
     });
   }
@@ -164,14 +164,14 @@ export function mountReferenceComparison({ session, layout, wrap, root }) {
     close();
     const ticket = generation;
     const card = document.createElement('section');
-    card.className = 'study-chat';
+    card.className = 'ref-compare-chat';
     card.textContent = 'Finding references…';
     log.append(card);
     log.scrollTop = log.scrollHeight;
     try {
       if (phrase === 'help') { card.textContent = example; return; }
       const answer = await read(phrase, cursor);
-      if (!current() || !card.isConnected || !card.classList.contains('study-chat')) return;
+      if (!current() || !card.isConnected || !card.classList.contains('ref-compare-chat')) return;
       const { items } = answer;
       if (!items.length) {
         card.textContent = answer.question || answer.definition?.definition ||
@@ -180,10 +180,10 @@ export function mountReferenceComparison({ session, layout, wrap, root }) {
       }
       const row = { card, items, index: 0, local: answer.local, cursor: answer.cursor, phrase };
       cards.set(card, row);
-      card.innerHTML = `<div class="study-kicker"></div><div class="study-strip"></div><div class="study-list"></div>
-        <p data-note></p><div class="study-actions"><button data-compare>Compare</button><button data-draft>Draft variation</button><button data-more>More</button></div>
+      card.innerHTML = `<div class="ref-compare-kicker"></div><div class="ref-compare-strip"></div><div class="ref-compare-list"></div>
+        <p data-note></p><div class="ref-compare-actions"><button data-compare>Compare</button><button data-draft>Draft variation</button><button data-more>More</button></div>
         <details><summary>Sources</summary></details>`;
-      card.querySelector('.study-kicker').textContent = answer.local ? 'Built-in references' : 'Project references';
+      card.querySelector('.ref-compare-kicker').textContent = answer.local ? 'Built-in references' : 'Project references';
       if (!answer.cursor && answer.omitted) {
         const limited = document.createElement('p');
         limited.textContent = 'More examples exist. Specify a detail to narrow the search.';
@@ -206,8 +206,8 @@ export function mountReferenceComparison({ session, layout, wrap, root }) {
         entry.querySelector('b').textContent = letters[i];
         entry.querySelector('span').textContent = title;
         entry.querySelector('small').textContent = label;
-        card.querySelector('.study-strip').append(thumb);
-        card.querySelector('.study-list').append(entry);
+        card.querySelector('.ref-compare-strip').append(thumb);
+        card.querySelector('.ref-compare-list').append(entry);
         const source = document.createElement('p');
         source.textContent = [title, item.id, item.release, item.occurrence].join(' · ');
         card.querySelector('details').append(source);
@@ -215,7 +215,7 @@ export function mountReferenceComparison({ session, layout, wrap, root }) {
       highlight(row);
       if (ticket === generation && visual) { mode = 'all'; open(row); }
     } catch (error) {
-      if (current() && card.classList.contains('study-chat')) card.textContent = 'Could not read the approved references. Check the collection and try again.';
+      if (current() && card.classList.contains('ref-compare-chat')) card.textContent = 'Could not read the approved references. Check the collection and try again.';
     } finally {
       if (!signal.aborted) log.scrollTop = log.scrollHeight;
     }
@@ -225,7 +225,7 @@ export function mountReferenceComparison({ session, layout, wrap, root }) {
   function handle(e) {
     const b = e.target instanceof Element && e.target.closest('button');
     if (!b || !current()) return;
-    const row = board.contains(b) ? active : cards.get(b.closest('.study-chat'));
+    const row = board.contains(b) ? active : cards.get(b.closest('.ref-compare-chat'));
     if (!row) return;
     const d = b.dataset;
     if ('return' in d) close();
