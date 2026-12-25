@@ -29,7 +29,7 @@ const mark = (/** @type {string} */ s) => s.replace(/\\+"?|"/g, (q) => {
 });
 const unmark = (/** @type {string} */ s) => s.replace(/[\uFDD0-\uFDD5]/g, (m) => `${'\\'.repeat(escapes(MARKS.indexOf(m)))}"`);
 const QUOTE = `[${MARKS.join('')}]`;
-/** A string at any level, whatever it holds; `end` is what closes it. */
+/** A string at any level: `own` is the mark that opens and closes it, `not` the marks it cannot hold. */
 const string = (/** @type {(own: string, not: string) => string} */ of) => `(?:${MARKS.map((m, i) => of(m, MARKS.slice(0, i + 1).join(''))).join('|')})`;
 const TEXT = string((own, not) => `${own}[^${not}]*${own}`);
 const OPEN = string((own, not) => `${own}[^${not}…]*`);
