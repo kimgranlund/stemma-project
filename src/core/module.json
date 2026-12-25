@@ -17,6 +17,7 @@
     "correspondence.js",
     "designspace.js",
     "digest.js",
+    "editPlace.js",
     "expr.js",
     "geometry.js",
     "glyphProperties.js",

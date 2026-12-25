@@ -8,7 +8,8 @@
 import { runStepsOnGlyph } from '../core/compose.js';
 import { findPoint, segmentsOf, segmentById, segmentCubic, segIdFor, layerInView, targetSpelling, sourceTargets, targetLabel } from '../core/model.js';
 import { handleOwner } from '../ops/util.js';
-import { editPlace, samePlace, commitAt, onStepBack } from './editPlace.js';
+import { editPlace, samePlace } from '../core/editPlace.js';
+import { commitAt, onStepBack } from './editPlace.js';
 import { hitTest, pointsInRect, pointsInPolygon, hitTreatment, hitAnchor, hitComponent } from './hittest.js';
 import { runsAsSteps, stepsInto } from '../core/runs.js';
 import { editingInView } from '../core/scenes.js';

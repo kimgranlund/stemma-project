@@ -7,7 +7,7 @@ The SVG editing surface: viewport, rendering, hit testing, the Select tool and t
 | File | What it is |
 |---|---|
 | `boundsControl.js` | The selection's two boxes and a resize. |
-| `editPlace.js` | Where an edit belongs: the glyph and master in view when a press began, and the font they are of. |
+| `editPlace.js` | A drag's edit at the place it began (src/core/editPlace.js). |
 | `hittest.js` | Hit testing in model space. |
 | `inspectGuides.js` | The Masters scene's inspector on the stage (GitHub issue #65): what to draw over the masters already laid out side by side, as plain data the renderer turns into SVG. |
 | `keyed.js` | A keyed element pool for one SVG group. |

@@ -8,7 +8,7 @@
 import { selectionBounds, resizeSteps, PIVOT_NAMES } from './selectionActions.js';
 import { editingInView } from '../core/scenes.js';
 import { findPoint, layerInView, sourceTargets } from '../core/model.js';
-import { glyphIdOf, glyphNameOf } from '../core/ids.js';
+import { editPlace, nameAt } from '../core/editPlace.js';
 
 const fmt = (n) => String(Math.round(n * 10) / 10);
 const LABELS = { center: 'Center', bottomLeft: 'Bottom left', bottom: 'Bottom', bottomRight: 'Bottom right', left: 'Left', right: 'Right', topLeft: 'Top left', top: 'Top', topRight: 'Top right' };
@@ -29,20 +29,19 @@ export function mountBoundsControl({ session, root, onStatus, signal }) {
   let cancelled = false;
   // What was in view when each field was last filled or typed in: its value is for those points, in that glyph, master and
   // font, though others are selected by the time the field is left (#951).
-  /** @type {Record<string, { text: string, history: any[], glyphId: string | null, master: string, ids: string[] }>} */
+  /** @type {Record<string, import('../core/editPlace.js').EditPlace & { text: string, ids: string[] }>} */
   const from = {};
   const spanOf = (/** @type {any} */ b, /** @type {string} */ axis) => fmt(axis === 'width' ? b.points.xMax - b.points.xMin : b.points.yMax - b.points.yMin);
   /** @param {string} axis @param {any} b the selection's boxes */
   const keep = (axis, b) => {
-    const s = session.state;
-    from[axis] = { text: spanOf(b, axis), history: s.undoStack, glyphId: glyphIdOf(session.font, s.glyph), master: s.master, ids: [...s.selection].filter((id) => findPoint(session.layer, id)) };
+    from[axis] = { ...editPlace(session), text: spanOf(b, axis), ids: [...session.state.selection].filter((id) => findPoint(session.layer, id)) };
   };
   function resize(axis) {
     const el = axis === 'width' ? w : h;
     const v = Number(el.value), at = from[axis], s = session.state;
     // Escape or a blank: nothing to do.
     if (cancelled || !at || el.value.trim() === '') { cancelled = false; update(); return; }
-    const name = at.history === s.undoStack ? glyphNameOf(session.font, at.glyphId) : null;
+    const name = nameAt(session, at);
     const glyph = name ? session.font.glyphs[name] : null, layer = layerInView(glyph, at.master);
     if (!name || !layer || !at.ids.every((id) => findPoint(layer, id))) { update(); return; } // gone: written nowhere
     const b = selectionBounds(layer, new Set(at.ids));

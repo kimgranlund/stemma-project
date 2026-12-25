@@ -9,7 +9,8 @@ import { render } from '../vendor/solid/web/web.js';
 import { Switch, Match, createMemo, untrack } from '../vendor/solid/solid-js/solid.js';
 import { tpl } from './panels/solid.js';
 import { infoModel, glyphInfo } from './infoModel.js';
-import { coordinateInput, sectionKey, typedHere } from './inspector.js';
+import { coordinateInput, sectionKey } from './inspector.js';
+import { editPlace, samePlace } from '../core/editPlace.js';
 
 
 /**
@@ -18,8 +19,6 @@ import { coordinateInput, sectionKey, typedHere } from './inspector.js';
  */
 export function mountInfo({ ui, session, root, measure }) {
   const commit = (steps, label) => session.canvas.commitSteps(steps, label);
-  /** @param {ReturnType<typeof typedHere>} at */
-  const isHere = (at) => { const now = typedHere(session); return now.history === at.history && now.glyphId === at.glyphId && now.master === at.master; };
   function Panel() {
     const model = createMemo(() => {
       // The preview matters only with one point selected: its coordinates follow a drag.
@@ -68,7 +67,7 @@ export function mountInfo({ ui, session, root, measure }) {
   }
 
   function SmartRow(c) {
-    const at = typedHere(session);
+    const at = editPlace(session);
     return tpl`<h3 class="smart-head"><code>${c.id}</code>${` ${c.base}`}</h3>
       <div class="info-grid smart-grid">${c.axes.map((a) => {
         const id = `smart-${c.id}-${a.name}`;
@@ -78,7 +77,7 @@ export function mountInfo({ ui, session, root, measure }) {
           tpl`<label class="muted" for=${id}>${a.name}</label>`,
           tpl`<span class="smart-slider"><input id=${id} type="range" data-comp=${c.id} data-smart-axis=${a.name} min=${a.min} max=${a.max} step="1" value=${a.value}
             onInput=${(e) => { out.value = e.currentTarget.value; }}
-            onChange=${(e) => { if (isHere(at) && session.layer.components?.some((k) => k.id === c.id)) commit([{ op: 'setComponentValues', args: { id: c.id, values: { [a.name]: Number(e.currentTarget.value) } } }], `Set ${a.name}`); }} /><output ref=${(el) => { out = el; }}>${a.shown}</output></span>`,
+            onChange=${(e) => { if (samePlace(at, editPlace(session)) && session.layer.components?.some((k) => k.id === c.id)) commit([{ op: 'setComponentValues', args: { id: c.id, values: { [a.name]: Number(e.currentTarget.value) } } }], `Set ${a.name}`); }} /><output ref=${(el) => { out = el; }}>${a.shown}</output></span>`,
         ];
       })}</div>`;
   }

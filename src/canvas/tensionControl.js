@@ -8,7 +8,8 @@
 import { runOnGlyph } from '../core/compose.js';
 import { tensionTarget } from './selectionActions.js';
 import { editingInView } from '../core/scenes.js';
-import { editPlace, samePlace, commitAt } from './editPlace.js';
+import { editPlace, samePlace } from '../core/editPlace.js';
+import { commitAt } from './editPlace.js';
 
 const fmt = (n) => (Math.round(n * 100) / 100).toFixed(2);
 
@@ -27,7 +28,7 @@ export function mountTensionControl({ session, root, onStatus, signal }) {
    * value then, and the last value it gave with the glyph that showed. Once left, a press has ended for good, as a drag on the
    * canvas does (issues #958, #963, #968): it keeps that value, and letting go writes it where it began. pointer: none without
    * a press; away: another glyph or master is in view.
-   * @type {{ at: import('./editPlace.js').EditPlace, segment: string, pointer: number | undefined, right: number, start: number, value: number, shown: any, left: boolean, away: boolean } | null}
+   * @type {{ at: import('../core/editPlace.js').EditPlace, segment: string, pointer: number | undefined, right: number, start: number, value: number, shown: any, left: boolean, away: boolean } | null}
    */
   let drag = null;
   /** The value the slider was last filled with. */
