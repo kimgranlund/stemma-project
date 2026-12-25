@@ -64,10 +64,10 @@ export function buildReport({ entries = [], turns = [], script = '', log = [], e
   const cmd = outlines ? redactText : redactOutline;
   const picked = only ? entries.filter((e) => only.includes(e.id)) : entries;
   /** @type {Record<string, any>} */
-  const r = { schema: SCHEMA_ID, kind, createdAt: iso(now), title: redactText(title || defaultTitle(picked)) };
+  const r = { schema: SCHEMA_ID, kind, createdAt: iso(now), title: cmd(title || defaultTitle(picked)) };
   if (kind === 'report' && type !== 'bug' && ticketKind(type)) r.type = type; // a problem report keeps its shape: no type means bug
   if (labels.length) r.labels = labels.map((l) => redactText(String(l)));
-  if (expected) r.expected = redactText(expected);
+  if (expected) r.expected = cmd(expected);
   if (details) r.details = cmd(details); // a bug's steps are edit inputs: their points go as the script's do
   if (inc.env) {
     if (app) r.app = redactValue(app);
@@ -76,9 +76,9 @@ export function buildReport({ entries = [], turns = [], script = '', log = [], e
   }
   if (inc.chat) {
     r.chat = { turns: turns.map((t) => ({
-      at: iso(t.at), user: redactText(t.user ?? ''), ...(t.images?.length ? { images: t.images.map(({ ref, type, width, height, bytes }) => ({ ref, type, width, height, bytes })) } : {}),
+      at: iso(t.at), user: cmd(t.user ?? ''), ...(t.images?.length ? { images: t.images.map(({ ref, type, width, height, bytes }) => ({ ref, type, width, height, bytes })) } : {}),
       calls: (t.calls ?? []).map((c) => (c.ok ? { cli: cmd(c.cli), ok: true } : { cli: cmd(c.cli), ok: false, error: redactResult(c.error ?? '') })),
-      ...(t.reply ? { reply: redactText(t.reply) } : {}), ...(t.error ? { error: redactText(t.error) } : {}),
+      ...(t.reply ? { reply: cmd(t.reply) } : {}), ...(t.error ? { error: cmd(t.error) } : {}),
     })) };
     r.script = cmd(script);
   }

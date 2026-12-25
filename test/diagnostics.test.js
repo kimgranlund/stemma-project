@@ -107,6 +107,34 @@ test('redaction removes the key, disk paths and outline coordinates, and leaves 
   assert.ok(!/"x":1/.test(r) && !/\[5,6\]/.test(r), r);
 });
 
+test('every form of point the agent writes is counted out of the report and the issue text (#1089)', () => {
+  const forms = {
+    'per master': '[[{"Light":7120,"Bold":7155},0],[{"Light":7160,"Bold":"stem*7.95"},7700]]',
+    'with a kind': '[[0,7168,"o"],[7110,7180,"smooth"],[7120,0]]',
+    'a skeleton': '[["stem/72","H"],["W - stem*0.72","-os","o"]]',
+    'x and y per master': '[{"x":{"Light":7111,"Bold":7122},"y":7133,"kind":"node"},{"id":"n2","x":7144,"y":"H*0.72"}]',
+  };
+  for (const [name, points] of Object.entries(forms)) {
+    const call = `{"points":${points}}`, now = clock();
+    const texts = { result: call, 'cut after a run': `${call.slice(0, -1)},"next":[`, 'cut in a point': `${call.slice(0, -2)},${points.slice(1, 9)}`, 'in a string': JSON.stringify({ cli: `draw ${call}` }) };
+    for (const [how, text] of Object.entries(texts)) {
+      const d = createDiagnostics({ now });
+      d.record({ source: 'tool', message: `refused ${text}`, detail: text });
+      d.chat.user('draw it');
+      d.chat.tool({ cli: `draw ${text}`, isError: true, result: text });
+      const turns = [...d.chat.turns, { at: now(), user: text, reply: text, error: text, calls: [] }];
+      const report = buildReport({ entries: d.all(), turns, script: `draw ${text} -- why`, log: [{ tool: 'draw', args: text }], title: text, details: text, expected: text, now: now() });
+      for (const [where, said] of [['report', JSON.stringify(report)], ['issue', issueText(report)]]) {
+        assert.doesNotMatch(said, /7\d\d\d|\.72|\/72|\.95/, `${name}, ${how}, ${where}`);
+        assert.match(said, /\[[23] points\]/, `${name}, ${how}, ${where}: a count in its place`);
+      }
+      assert.match(JSON.stringify(buildReport({ turns, outlines: true, now: now() }).chat.turns.at(-1).user), /7\d\d\d|\/72/, 'kept when outlines are asked for');
+    }
+  }
+  // Pairs that are no points stay, and so does one that shares its names with a skeleton's measures.
+  for (const kept of ['{"pairs":[["T","o"],["A","V"]]}', '{"pairs":[["H","W"],["W","H"]]}', '{"at":[[{},1],[{},2]]}', '{"point":[1,2]}']) for (const text of [kept, `kern ${kept}`]) assert.equal(redactResult(text), text);
+});
+
 test('case 5: no report holds the key, a coordinate from a tool result, or a disk path, whichever group it came in', () => {
   const now = clock();
   const d = createDiagnostics({ now });
