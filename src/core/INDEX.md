@@ -21,6 +21,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `glyphProperties.js` | A glyph's organising properties, as Glyphs has them: a colour label, tags and a note. |
 | `html.js` | Text placed into HTML or SVG markup. |
 | `ids.js` | Stable ids for glyphs, and the lookups between a glyph's id and its name. |
+| `inStep.js` | Whether two paths of a glyph are in step between two of its layers where their boxes cannot tell: two wedges either side of a diagonal cover much the same ground, and a few units … |
 | `inspection.js` | What the Masters scene's inspector shows for one glyph (GitHub issue #65): two sources side by side as interpolation pairs them, read-only. |
 | `intermediateList.js` | Which glyphs draw at which intermediate layers, and what a restore was planned over (#1032, docs/design/stemma-project-folder.md). |
 | `interpolate.js` | A glyph blended at any designspace location from its masters, and read-only reports of it for scrubbing and comparing instances. |

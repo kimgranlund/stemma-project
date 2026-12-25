@@ -1185,6 +1185,8 @@ test('fill lines: two parts whose boxes nearly coincide are not refused for a fe
   for (const [name, [light, bold]] of Object.entries(cases)) {
     const b = flowSession([light, bold], ['*'], undefined, 'concentric');
     assert.deepEqual([b.why('Light'), b.why('Bold')], [null, null], name);
+    // Nor does landmarks offer to swap them.
+    assert.deepEqual(correspondence(b.s.font, 'b').masters[0].findings, [], name);
     // Half way too each ring, drawn as two edges, stays inside its own part.
     const half = /** @type {any} */ (glyphAt(b.s.font, 'b', { wght: 500 }, { axes: designAxes(b.s.font), draw: (l, m) => b.s.live(l, m).layer })).layer;
     assert.equal(half.paths.length, 4, name);
@@ -1195,7 +1197,14 @@ test('fill lines: two parts whose boxes nearly coincide are not refused for a fe
   }
   // A true swap of two such wedges is refused.
   const wedges = (/** @type {number} */ w, /** @type {number} */ g) => [[[0, 0], [w - g, 0], [0, 400 - g]], [[w, 400], [g, 400], [w, g]]];
-  assert.match(flowSession([wedges(300, 40), wedges(320, 40).reverse()], ['*'], undefined, 'concentric').why('Bold'), /in another order in Bold/);
+  const swap = flowSession([wedges(300, 40), wedges(320, 40).reverse()], ['*'], undefined, 'concentric');
+  assert.match(swap.why('Bold'), /in another order in Bold/);
+  const [found] = correspondence(swap.s.font, 'b').masters[0].findings;
+  assert.deepEqual([found.kind, found.repair?.map((r) => r.op).includes('setPathOrder')], ['order', true], 'landmarks mends it');
+  // Where each wedge has the other's number of points, the numbers are what is said, not an order that would send each across.
+  const [near, far] = wedges(300, 40), more = (/** @type {number[][]} */ [a, b, c]) => [a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], b, c];
+  const uneven = flowSession([[more(near), far], [near, more(far)]], ['*'], undefined, 'concentric');
+  assert.deepEqual(correspondence(uneven.s.font, 'b').masters[0].findings.map((f) => [f.kind, f.repair]), [['points', null], ['points', null]]);
   // Nor do nodes crowded at one end of a long side in one layer, and at the other end in the next, hide it: those move the
   // middle of the nodes, and not that of the area. Both drew, the ring and the strand of each part crossing to the other's.
   const crowded = {
