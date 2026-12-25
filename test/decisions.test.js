@@ -143,7 +143,7 @@ test('pane widths are clamped and the saved layout is checked field by field', (
 });
 
 test('settling the agent\'s own proposal tells the agent what happened; the person\'s own proposals tell it nothing', async () => {
-  const { agentProposal, decisionReply } = await import('../src/ui/decisions.js');
+  const { agentProposal, decisionReply, hearsLater } = await import('../src/ui/decisions.js');
   const { session } = fresh();
   const mine = session.tools.edit(nudge(), { why: 'Mine', propose: true });
   assert.equal(agentProposal(session, mine.proposal), null);
@@ -156,4 +156,7 @@ test('settling the agent\'s own proposal tells the agent what happened; the pers
   assert.equal(decisionReply(asked, 'accept', null, 'it is stale'), `I tried to accept ${p.proposal} (Widen the stem), but it failed: it is stale`);
   assert.equal(decisionReply({ ...asked, kind: 'export' }, 'accept', { exported: 'Sample-Light.otf' }), `I accepted ${p.proposal} (Widen the stem): exported Sample-Light.otf.`);
   assert.equal(decisionReply({ ...asked, confirm: true }, 'accept', { accepted: ['n'], stale: ['o'] }), `I confirmed ${p.proposal} (Widen the stem): applied to n; left out o: changed or deleted since the proposal.`);
+  // Only a rejected export waits for the person's next message.
+  const waits = ['edit', 'skill', 'export'].flatMap((kind) => [['accept'], ['reject'], ['reject', 'gone']].filter(([action, error]) => hearsLater({ kind }, /** @type {any} */ (action), error)).map((a) => [kind, ...a]));
+  assert.deepEqual(waits, [['export', 'reject']]);
 });

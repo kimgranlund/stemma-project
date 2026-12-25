@@ -34,7 +34,7 @@ import { mountLayout } from './ui/layout.js';
 import { PANELS } from './ui/panels/index.js';
 import { TOOLS, toolKey, uiManifest } from './ui/uiManifest.js';
 import { mountDecisionCards } from './ui/decisionCards.js';
-import { acceptStatus, agentProposal, decisionReply } from './ui/decisionCards.js';
+import { acceptStatus, agentProposal, decisionReply, hearsLater } from './ui/decisionCards.js';
 import { mountQuestionCards } from './ui/questionCards.js';
 import { createDiagnostics, fileFailureEntry } from './diag/capture.js';
 import { EXPORT_FORMATS } from './export/formats.js';
@@ -457,9 +457,10 @@ function drawCategories() {
 
 // Accepting and rejecting, shared by the Decisions tab and the chat's cards.
 // A decision taken on the agent's own proposal, from a card or the Decisions tab, goes to the
-// agent as the person's next message, so it carries on at once (decisionReply in src/ui/decisions.js).
+// agent as the person's next message, so it carries on at once (decisionReply in src/ui/decisions.js);
+// a rejected export goes with the next message the person sends.
 function tellAgent(asked, action, result, error) {
-  if (asked) chat.deliver(decisionReply(asked, action, result, error));
+  if (asked) chat.deliver(decisionReply(asked, action, result, error), { later: hearsLater(asked, action, error) });
 }
 let acceptSaid = ''; // what the last accept left on the status line
 function acceptDecision(id) {
