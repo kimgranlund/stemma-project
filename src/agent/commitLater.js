@@ -25,8 +25,8 @@ export function nameLeft(steps, results, name, id) {
   return at;
 }
 
-/** @param {any} a @param {any} b */
-const same = (a, b) => a === b || fieldHash(a ?? undefined) === fieldHash(b ?? undefined);
+/** Whether two values are alike; none and null are. @param {any} a @param {any} b */
+export const sameField = (a, b) => a === b || fieldHash(a ?? undefined) === fieldHash(b ?? undefined);
 const plain = (/** @type {any} */ v) => v == null || (typeof v === 'object' && !Array.isArray(v));
 /** @param {any[]} list */
 const keysOf = (...list) => [...new Set(list.flatMap((v) => Object.keys(v ?? {})))];
@@ -36,8 +36,8 @@ const keysOf = (...list) => [...new Set(list.flatMap((v) => Object.keys(v ?? {})
  * @param {string[]} at @param {any} was when it was proposed @param {any} edit after the edit @param {any} now @param {(at: string[]) => void} clash @returns {any}
  */
 function merge(at, was, edit, now, clash) {
-  if (same(edit, was)) return now;
-  if (same(now, was) || same(now, edit)) return edit;
+  if (sameField(edit, was)) return now;
+  if (sameField(now, was) || sameField(now, edit)) return edit;
   // The system spec and one derived style's recipe are each one value.
   if (![was, edit, now].every(plain) || at[0] === 'system' || (at[0] === 'derivedStyles' && at.length > 1)) { clash(at); return now; }
   const out = keysOf(now, edit).map((k) => [k, merge([...at, k], was?.[k], edit?.[k], now?.[k], clash)]).filter(([, v]) => v !== undefined);
@@ -68,7 +68,7 @@ export function keepLater(p, now, ran, named) {
   // A record gives a glyph its old name back and leaves the kerning, which had none on it when it was proposed: what it has now goes with it.
   if (!whole && p.steps.some((st) => st.op === 'restoreGlyphs') && !p.steps.some((st) => registry.get(st.op).namespace === 'kerning')) {
     const moved = named('moved', { masters: now.masters }).masters.map((/** @type {any} */ { id, kerning, groups }) => ({ id, ...(kerning ? { kerning } : {}), ...(groups ? { groups } : {}) }));
-    if (same(moved, now.masters.map((/** @type {any} */ { id, kerning, groups }) => ({ id, kerning, groups })))) return { font: ran, clashes: [] };
+    if (sameField(moved, now.masters.map((/** @type {any} */ { id, kerning, groups }) => ({ id, kerning, groups })))) return { font: ran, clashes: [] };
     return { font: { ...ran, masters: ran.masters.map((/** @type {any} */ m) => ({ ...m, ...moved.find((/** @type {any} */ o) => o.id === m.id) })) }, clashes: [] };
   }
   if (!p.masters || !p.steps.some(setsKerning)) return { font: ran, clashes: [] };
@@ -102,7 +102,7 @@ export function keepLater(p, now, ran, named) {
   for (const [k, { get }] of Object.entries(PROJECT_FIELDS)) {
     const [w, at] = k === 'derivedStyles' ? [was.derivedStyles, is.derivedStyles] : [had[k], get(now)];
     const value = k in had ? merge([k], w, get(ran), at, clash) : at;
-    fields[k] = same(value, get(now)) ? get(now) : value;
+    fields[k] = sameField(value, get(now)) ? get(now) : value;
   }
   return { font: clashes.size ? ran : applyFields({ ...ran, masters }, fields), clashes: [...clashes] };
 }
