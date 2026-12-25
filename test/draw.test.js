@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { evaluate } from '../src/core/expr.js';
 import { measureFont } from '../src/draw/measure.js';
 import { inkRuns, runWidths } from '../src/measure/ink.js';
-import { pathDirection, pathRoles, masterById } from '../src/core/model.js';
+import { pathDirection, pathRoles, masterById, everyLayer } from '../src/core/model.js';
 import { checkGlyph } from '../src/core/checks.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
@@ -263,4 +263,27 @@ test('setSkeleton: a given skeleton is kept as given, null forgets it, and a mal
   assert.equal(session.font.glyphs.I.skeleton, undefined);
   assert.ok(session.font.glyphs.I.layers['m-light'].paths.length, 'forgetting the skeleton leaves the outline');
   await assert.rejects(runCommand(session, 'edit [{"op":"setSkeleton","args":{"glyph":"I","skeleton":{"case":"upper"}}}]'), /strokes/);
+});
+
+test('a letter drawn over loses the live treatments of the outline that went, in every layer, says which, and undo brings them back', async () => {
+  const trap = (/** @type {string} */ node, /** @type {any} */ at = {}) => ({ op: 'attachTreatment', glyph: 'v', args: { type: 'inkTrap', target: { node } }, ...at });
+  const held = (/** @type {any} */ s) => everyLayer(s.font.glyphs.v).map((/** @type {any} */ [, l]) => (l.treatments ?? []).map((/** @type {any} */ t) => t.id).join());
+  for (const [steps, before, ids] of /** @type {[any[], string[], string[]][]} */ ([
+    [[trap('n6')], ['t1', 't1'], ['t1']],
+    [[trap('n6', { master: 'Bold', allMasters: false }), trap('n3', { master: 'Bold', allMasters: false })], ['', 't1,t2'], ['t1', 't2']],
+    [[trap('n6'), { op: 'addIntermediate', args: { glyph: 'v', master: 'Light', location: { wght: 500 }, copy: 'master' } }], ['t1', 't1', 't1'], ['t1']],
+    [[{ op: 'addIntermediate', args: { glyph: 'v', master: 'Light', location: { wght: 500 }, copy: 'master' } }, trap('n6', { master: 'Light~i1', allMasters: false })], ['', '', 't1'], ['t1']],
+  ])) {
+    const s = createSession({ font: createSampleFont(), glyph: 'v' });
+    s.tools.edit(steps, { why: 'Traps' });
+    assert.deepEqual(held(s), before, 'attached');
+    const r = await runCommand(s, 'draw v --replace');
+    assert.deepEqual(r.detached, ids);
+    assert.deepEqual(held(s), before.map(() => ''));
+    assert.deepEqual((await runCommand(s, 'check v')).warnings.filter((/** @type {any} */ w) => w.code === 'treatmentSkipped'), []);
+    await runCommand(s, 'undo');
+    assert.deepEqual(held(s), before, 'undo');
+  }
+  const s = createSession({ font: createSampleFont(), glyph: 'v' });
+  assert.equal('detached' in await runCommand(s, 'draw v --replace'), false, 'nothing to say');
 });

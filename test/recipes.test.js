@@ -49,6 +49,10 @@ test('the plan classifies ready, empty, missing, cycle, custom and dotless recip
   s.tools.edit([{ op: 'createGlyph', args: { glyph: 'Udieresis' } }, { op: 'addRectangle', args: { x: 0, y: 0, width: 10, height: 10 } }], { why: 'Own drawing' });
   assert.equal(s.tools.recipes(['U+dieresiscomb=Udieresis']).recipes[0].status, 'custom');
   assert.equal(s.tools.recipes(['U+dieresiscomb=Udieresis'], { replace: true }).recipes[0].status, 'ready');
+  // What was attached to that artwork goes with it.
+  s.tools.edit([{ op: 'attachTreatment', glyph: 'Udieresis', args: { type: 'roundCorner', target: { node: s.font.glyphs.Udieresis.layers['m-light'].paths[0].points[0].id }, params: { radius: 2 } } }], { why: 'Round' });
+  s.tools.recipes(['U+dieresiscomb=Udieresis'], { replace: true, build: true });
+  for (const l of Object.values(s.font.glyphs.Udieresis.layers)) assert.deepEqual([l.components?.length, l.paths.length, l.treatments], [2, 0, undefined]);
 });
 
 test('a dotless base is required under a top mark', () => {

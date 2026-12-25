@@ -11,7 +11,7 @@ import { checkGlyph } from '../core/checks.js';
 import { find as findSync, scopeGlyphs, refuseComponents } from '../select/selector.js';
 import { vocab } from '../vocab/index.js';
 import { validate } from '../core/schema.js';
-import { treatments, treatmentDefaults, targetId, SOURCED, relevantParams } from '../treatments/index.js';
+import { treatments, treatmentDefaults, targetId, SOURCED, relevantParams, detachAll } from '../treatments/index.js';
 import { compileSkeleton, SKELETONS } from '../draw/index.js';
 import { withoutNulls } from '../core/skeleton.js';
 import { compileRecipe, recipesOf } from '../core/letterRecipes.js';
@@ -29,7 +29,7 @@ import { editDiff, diffText } from './diffFormat.js';
 
 /**
  * The steps that draw a glyph from a skeleton in every master, as draw and system redraw make them:
- * createGlyph when it is missing, else deletePath and deleteComponent for what it has, then the
+ * createGlyph when it is missing, else detachTreatment, deletePath and deleteComponent for what it has, then the
  * compiled strokes and sidebearings, then setSkeleton, which keeps the skeleton with the glyph in the
  * same edit, so undo takes both back and a change to the system spec can draw it again.
  * The font is measured without the glyph, so a redrawn H does not measure its old self.
@@ -48,6 +48,7 @@ export function drawSteps(font, name, sk, { master, codePoint = null, held } = {
     steps.push({ op: 'createGlyph', args: { glyph: name, ...(codePoint != null ? { unicodes: [codePoint] } : {}) } });
   } else {
     const first = (master && g.layers[masterOfTarget(master)]) || Object.values(g.layers)[0];
+    steps.push(...detachAll(g));
     for (const p of first.paths) steps.push({ op: 'deletePath', glyph: name, args: { path: p.id }, allMasters: true });
     for (const c of first.components ?? []) steps.push({ op: 'deleteComponent', glyph: name, args: { id: c.id } });
   }
@@ -601,7 +602,8 @@ export function editTools(shared) {
       const label = why ?? `Draw ${name} from ${skeleton ? 'a given skeleton' : source === 'recipe' ? 'its recipe' : 'its skeleton'}: stem ${list('stem')}, diagonal ${list('diagonal')}, thin ${list('thin')}`;
       const r = shared.tools.edit(steps, { toolSteps: true, why: label, glyph: name, propose, plan });
       if (!plan) s.log.push({ tool: 'draw', glyph: name, skeleton: source });
-      return { ...r, glyph: name, skeleton: source, ...(compiled.parts.length ? { parts: compiled.parts } : {}), measurements: compiled.report, measuredOn: compiled.from, assumed: compiled.assumed };
+      const detached = detachAll(g).flatMap((st) => st.args.ids);
+      return { ...r, glyph: name, skeleton: source, ...(detached.length ? { detached } : {}), ...(compiled.parts.length ? { parts: compiled.parts } : {}), measurements: compiled.report, measuredOn: compiled.from, assumed: compiled.assumed };
     },
   };
 }

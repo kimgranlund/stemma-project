@@ -23,7 +23,7 @@
 //   treatmentEnv(font, target) the env for a font and a layer: a master ('m1'), or one of its sub-layers ('m1~i1')
 
 import { inkOutline } from '../pathops/index.js';
-import { clone, settingsOf, masterById, unitsPerEmOf, splitTarget } from '../core/model.js';
+import { clone, settingsOf, masterById, unitsPerEmOf, splitTarget, everyLayer } from '../core/model.js';
 import { designAxesOf } from '../core/designspace.js';
 import { vocab } from '../vocab/index.js';
 import { treatments } from './registry.generated.js';
@@ -50,6 +50,17 @@ export function treatmentDefaults(font, type) {
   const fromVocab = Object.fromEntries(Object.entries(vocab.get(type)?.params ?? {}).map(([k, v]) => [k, v.default]).filter(([, v]) => v !== undefined));
   const fromFont = settingsOf(font).font.treatments?.[type] ?? {};
   return { ...fromVocab, ...fromFont };
+}
+
+/**
+ * The step that takes every live treatment off a glyph whose outline is drawn again; none when it has none. Every path
+ * goes, so every treatment has lost what it sits on: left, one on the whole glyph or a junction would cut into the new
+ * drawing, and one on a node or an ending would stay as a cut check reports as skipped (#537).
+ * @param {any} g @returns {{ op: string, glyph: string, args: { ids: string[] } }[]}
+ */
+export function detachAll(g) {
+  const ids = new Set((g ? everyLayer(g) : []).flatMap(([, l]) => (l.treatments ?? []).map((/** @type {any} */ t) => t.id)));
+  return ids.size ? [{ op: 'detachTreatment', glyph: g.name, args: { ids: [...ids] } }] : [];
 }
 
 const envCache = new WeakMap();

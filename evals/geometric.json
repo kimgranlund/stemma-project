@@ -4535,6 +4535,26 @@
    ]
   },
   {
+   "id": "draw-replace-trapped",
+   "category": "draw",
+   "request": "Redraw the v, which has ink traps, from the font's measurements.",
+   "glyph": "v",
+   "calls": [
+    "apply inkTrap 'v / all >> corner[concave]'",
+    "draw v --replace",
+    "check v"
+   ],
+   "expect": [
+    {
+     "result": "warnings",
+     "equals": []
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "draw-replace-existing",
    "category": "draw",
    "request": "Redraw the o from the font's measurements.",
