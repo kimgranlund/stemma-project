@@ -15,6 +15,7 @@ import { skipExportGlyphs } from '../src/export/sources.js';
 import { compileFonts } from '../src/export/compile.js';
 import * as opentype from '../src/vendor/opentype/opentype.min.mjs';
 import { fieldLines } from '../src/core/projectFields.js';
+import { CODE_POINTS } from '../src/core/glyphNames.js';
 import { readRules } from '../src/formats/designspace.js';
 
 test('unicode: names follow AGLFN for ASCII and Latin-1, uniXXXX otherwise', () => {
@@ -26,6 +27,17 @@ test('unicode: names follow AGLFN for ASCII and Latin-1, uniXXXX otherwise', () 
   assert.equal(codePointForName('zero'), 0x30);
   assert.equal(codePointForName('uni0416'), 0x416);
   assert.equal(codePointForName('K.alt'), null);
+  // Names past Latin-1 say their code point too, and still are not given: the character ’ makes uni2019.
+  const said = { quoteright: 0x2019, quotedblleft: 0x201c, idotless: 0x131, dotlessi: 0x131, Euro: 0x20ac, endash: 0x2013, Lslash: 0x141, acutecomb: 0x301, hungarumlautcomb: 0x30b };
+  for (const [name, cp] of Object.entries(said)) assert.equal(codePointForName(name), cp, name);
+  assert.equal(glyphNameFor(0x2019), 'uni2019');
+  // Each is used for two characters, so neither is guessed; and an alternate has none.
+  for (const name of ['Delta', 'Omega', 'Tcommaaccent', 'quoteright.alt', 'constructor']) assert.equal(codePointForName(name), null, name);
+  for (const [name, cp] of CODE_POINTS) {
+    assert.match(name, /^[A-Za-z]+$/);
+    assert.ok(cp > 0xff && cp <= 0xffff && !(cp >= 0xd800 && cp <= 0xf8ff), `${name} is ${cp}`);
+    assert.ok(codePointForName(glyphNameFor(cp)) === cp, name);
+  }
   assert.equal(parseCodePoint('U+004B'), 75);
   assert.equal(parseCodePoint(75), 75);
   assert.equal(parseCodePoint('zz'), null);
