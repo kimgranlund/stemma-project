@@ -151,6 +151,19 @@ test('every form of point the agent writes is counted out of the report and the 
   assert.equal(redactOutline('at [[{"The \\"new\\" {1}":20,"Bold":7155},0],[3,4]]'), 'at [[2 points]]');
   const quoted = { points: [[{ 'The "new" [2]': 7120, Bold: 7155 }, 0], [3, 4]] };
   assert.doesNotMatch(redactOutline(JSON.stringify({ cli: JSON.stringify(quoted) })), /7\d\d\d/, 'a quoted name, in JSON kept inside a string');
+  // A string ends in one place only, so many masters, escaped, cost no more than their length. This took seconds.
+  const wide = [0, 1, 2].map((i) => Object.fromEntries(Array.from({ length: 24 }, (_, k) => [`Master ${k}`, 20 + i + k])));
+  for (const tail of ['', '!']) {
+    let line = JSON.stringify({ points: [[80, 0], [80, 350]], widths: wide, at: wide.map((x) => [x, 0]) }).replace(/\]\]\}$/, `]${tail}]}`);
+    for (let level = 0; level < 3; level++, line = JSON.stringify({ steps: line })) {
+      const from = performance.now();
+      redactOutline(line);
+      assert.ok(performance.now() - from < 500, `escaped ${level} times`);
+    }
+  }
+  assert.equal(redactOutline('at [1,2],["st…[cut] and then'), 'at [1 points]…[cut] and then', 'what follows a cut stays');
+  const kept = 'say \\"a\\" and \\\\"b\\\\\\" [1,2] \\\\\\\\" \\\\';
+  assert.equal(redactOutline(kept), kept, 'every backslash and quote that is not in a run stays');
   assert.equal(redactResult('refused {"x":1,"y":2},{"x":3,"y":4}, {"glyph":"n"} is off the grid'), 'refused [2 points], {"glyph":"n"} is off the grid', 'the words after a run stay');
   // Pairs that are no points stay, and so does one that shares its names with a skeleton's measures.
   for (const kept of ['{"pairs":[["T","o"],["A","V"]]}', '{"pairs":[["H","W"],["W","H"]]}', '{"pairs":[["one.ss01","n1"],["alef-ar","a-cy"]]}', '{"pairs":[["1","H"],["-","7"]]}', '{"sides":[["n/Light/p1/n3","n/Light/p1/n4"],["n/Light/n8","n/Light/p2/n9"]]}', '{"at":[[{},1],[{},2]]}', '{"point":[1,2]}']) for (const text of [kept, `kern ${kept}`]) assert.equal(redactResult(text), text);

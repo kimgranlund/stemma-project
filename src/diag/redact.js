@@ -14,21 +14,36 @@ const KEY = [
 // Absolute paths on a disk: macOS and Linux home and system folders, Windows drives, file: URLs.
 const PATH = /(?:file:\/\/\/?[^\s"'`)\]]+)|(?:\/(?:Users|home|root|private|var|tmp|Volumes|mnt)\/[^\s"'`)\]]+)|(?:\b[A-Za-z]:\\[^\s"'`)\]]+)/g;
 const NUM = String.raw`-?\d+(?:\.\d+)?(?:e[-+]?\d+)?`;
+// JSON kept inside a string has its quotes escaped, once more for each level. Before the patterns run, each quote becomes one
+// mark that says its level, so a string ends at the next mark of its own level and in one place only. A pattern that reads the
+// backslashes itself can end a name at many, and its time then doubles with every key.
+const MARKS = ['\uFDD0', '\uFDD1', '\uFDD2', '\uFDD3', '\uFDD4', '\uFDD5'];
+/** The backslashes a quote at a level has before it: 0, 1, 3, 7. A name's own, at its end, come in pairs before those. */
+const escapes = (/** @type {number} */ level) => 2 ** level - 1;
+const mark = (/** @type {string} */ s) => s.replace(/\\+"?|"/g, (q) => {
+  if (!q.endsWith('"')) return q;
+  const n = q.length - 1;
+  let level = 0;
+  while (level < MARKS.length - 1 && (n + 1) % 2 ** (level + 1) === 0) level++;
+  return '\\'.repeat(n - escapes(level)) + MARKS[level];
+});
+const unmark = (/** @type {string} */ s) => s.replace(/[\uFDD0-\uFDD5]/g, (m) => `${'\\'.repeat(escapes(MARKS.indexOf(m)))}"`);
+const QUOTE = `[${MARKS.join('')}]`;
+/** A string at any level, whatever it holds; `end` is what closes it. */
+const string = (/** @type {(own: string, not: string) => string} */ of) => `(?:${MARKS.map((m, i) => of(m, MARKS.slice(0, i + 1).join(''))).join('|')})`;
+const TEXT = string((own, not) => `${own}[^${not}]*${own}`);
+const OPEN = string((own, not) => `${own}[^${not}…]*`);
 // A coordinate as the agent writes one: a number, an expression ("W - max(stem, 40)", with any name, since a font and a
-// part name their own values), or one of either per master ({ "Light": 20, "Bold": 55 }). A quote may be escaped, in JSON kept inside a string.
+// part name their own values), or one of either per master ({ "Light": 20, "Bold": 55 }), a master's name being any text.
 const EXPR = String.raw`[\w\s.+\-*/(),]+`;
-const QUOTE = String.raw`\\{0,31}"`;
-const TEXT = String.raw`${QUOTE}[^"\\{}\[\]]*${QUOTE}`;
-// A master's name as a key: a designer may type brackets, braces and quotes in it.
-const NAME = String.raw`(?:"(?:[^"\\]|\\.)*"|\\{1,31}"[^…]{0,200}?\\{1,31}"(?=\s*:))`;
 const VALUE = String.raw`(?:${NUM}|${QUOTE}${EXPR}${QUOTE})`;
-const COORD = String.raw`(?:${VALUE}|\{\s*${NAME}\s*:\s*${VALUE}(?:\s*,\s*${NAME}\s*:\s*${VALUE})*\s*\})`;
+const COORD = String.raw`(?:${VALUE}|\{\s*${TEXT}\s*:\s*${VALUE}(?:\s*,\s*${TEXT}\s*:\s*${VALUE})*\s*\})`;
 // [x, y], and [x, y, "o"] for a handle or a smooth node; { "x": …, "y": … } with whatever else it holds.
 const PAIR = String.raw`\[\s*${COORD}\s*,\s*${COORD}\s*(?:,\s*${TEXT}\s*)?\]`;
 const POINT = String.raw`\{[^{}]*${QUOTE}x${QUOTE}\s*:\s*${COORD}\s*,\s*${QUOTE}y${QUOTE}\s*:\s*${COORD}[^{}]*\}`;
 // What a cut leaves of a point: it opens as one, and is not closed before the text ends or its cut is marked ("…[cut]").
-const IN = (/** @type {string} */ not) => String.raw`(?:"[^"…]*"|[^"…${not}])*`;
-const CUT = [String.raw`\[\s*(?:(?=[-\d"\\{])${IN(String.raw`\[\]`)}(?:"[^"…]*)?)?(?=…|$)`, String.raw`\{\s*(?:(?=["\\])${IN('{}')}(?:\{${IN('{}')}\}${IN('{}')})*(?:\{${IN('{}')})?(?:"[^"…]*)?)?(?=…|$)`];
+const IN = (/** @type {string} */ not) => `(?:${TEXT}|[^${MARKS.join('')}…${not}])*`;
+const CUT = [String.raw`\[\s*(?:(?=[-\d\\{]|${QUOTE})${IN(String.raw`\[\]`)}${OPEN}?)?(?=…|$)`, String.raw`\{\s*(?:(?=\\|${QUOTE})${IN('{}')}(?:\{${IN('{}')}\}${IN('{}')})*(?:\{${IN('{}')})?${OPEN}?)?(?=…|$)`];
 // Points in a row in text that is not whole JSON: two or more, or one and what a cut left of the next.
 const RUNS = [PAIR, POINT].map((point, i) => ({ runs: new RegExp(String.raw`${point}(?:(?:\s*,\s*${point})+(?:\s*,\s*${CUT[i]})?|\s*,\s*${CUT[i]})`, 'g'), point: new RegExp(point, 'g') }));
 const EXPRESSION = new RegExp(`^${EXPR}$`);
@@ -43,9 +58,9 @@ const isPlace = (s) => (NUMBER.test(s) ? s.trim().length > 1 : COMPUTES.test(s) 
 /**
  * Whether a run of pairs places anything: it holds a number, a value per master or a string that does. A run of
  * names alone is a list of glyph pairs, and stays.
- * @param {string} text the run, as JSON
+ * @param {string} text the run, as JSON with its quotes marked
  */
-const placed = (text) => /[{\d]/.test(text.replace(STRINGS, '')) || (text.match(STRINGS) ?? []).some((t) => isPlace(t.replace(/\\*"/g, '')));
+const placed = (text) => /[{\d]/.test(text.replace(STRINGS, '')) || (text.match(STRINGS) ?? []).some((t) => isPlace(t.slice(1, -1)));
 
 /** The key and disk paths out of a string. Outline data stays (see redactResult). */
 export function redactText(s) {
@@ -58,7 +73,7 @@ export function redactText(s) {
 }
 
 /** Every run of points in a text reduced to its count. @param {string} s */
-const countPoints = (s) => RUNS.reduce((out, { runs, point }) => out.replace(runs, (m) => (placed(m) ? `[${(m.match(point) ?? []).length} points]` : m)), s);
+const countPoints = (s) => unmark(RUNS.reduce((out, { runs, point }) => out.replace(runs, (m) => (placed(m) ? `[${(m.match(point) ?? []).length} points]` : m)), mark(s)));
 
 const isValue = (v) => typeof v === 'number' || (typeof v === 'string' && EXPRESSION.test(v));
 const isRecord = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -70,7 +85,7 @@ const isXY = (v) => isRecord(v) && isCoord(v.x) && isCoord(v.y);
 export function redactValue(v) {
   if (typeof v === 'string') return redactOutline(v);
   if (Array.isArray(v)) {
-    if (v.length >= 2 && (v.every(isPair) || v.every(isXY)) && placed(JSON.stringify(v))) return `[${v.length} points]`;
+    if (v.length >= 2 && (v.every(isPair) || v.every(isXY)) && placed(mark(JSON.stringify(v)))) return `[${v.length} points]`;
     return v.map(redactValue);
   }
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, redactValue(x)]));
