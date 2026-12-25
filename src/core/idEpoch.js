@@ -19,10 +19,10 @@ function fnv1a(text) {
 export const EPOCH_KEY = 'com.stemma.idEpoch';
 
 /** Whether a value read from a file or a record is a mark one of the two operations set. @param {unknown} v @returns {v is string} */
-export const isSavedEpoch = (v) => typeof v === 'string' && /^[rt][0-9a-z]+$/.test(v);
+export const isSavedEpoch = (v) => typeof v === 'string' && /^[rt][0-9a-z]{1,7}$/.test(v);
 
-/** The part of a layer's mark that is saved, if any. @param {string | undefined} mark */
-export const savedEpoch = (mark) => { const v = mark?.startsWith('s') ? mark.slice(mark.indexOf('~') + 1) : mark; return isSavedEpoch(v) ? v : undefined; };
+/** The part of a layer's mark that is saved, if any. A damaged record can bring one that is not text. @param {unknown} mark */
+export const savedEpoch = (mark) => { const v = typeof mark === 'string' && mark.startsWith('s') ? mark.slice(mark.indexOf('~') + 1) : mark; return isSavedEpoch(v) ? v : undefined; };
 
 /** The mark after a rename. @param {string | undefined} mark the one before @param {string} map the ids renamed */
 export const epochOfRename = (mark, map) => `r${fnv1a(`${mark ?? ''}|${map}`)}`;

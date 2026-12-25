@@ -64,7 +64,8 @@ export function checkProposedOn(on) {
     if (names.has(g.name)) bad(`two glyphs are called ${g.name}`);
     names.add(g.name);
     if (!isObject(g.layers) || !Object.keys(g.layers).length) bad(`the glyph ${g.name} has no layers`);
-    for (const l of [...Object.values(g.layers), ...Object.values(g.intermediates ?? {})]) {
+    if (g.smartLayers !== undefined && (!isObject(g.smartLayers) || !Object.values(g.smartLayers).every(Array.isArray))) bad(`the smart layers of ${g.name} cannot be read`);
+    for (const l of [...Object.values(g.layers), ...Object.values(g.intermediates ?? {}), ...Object.values(g.smartLayers ?? {}).flat()]) {
       if (!isObject(l) || !Array.isArray(l.paths) || l.paths.some((/** @type {any} */ q) => !isObject(q) || !Object.values(q).some(Array.isArray))) bad(`a layer of ${g.name} has no paths that can be read`);
     }
   }

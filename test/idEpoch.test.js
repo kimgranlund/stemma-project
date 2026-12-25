@@ -73,7 +73,10 @@ test('a proposal lands after a reopen where its ids name what they did', async (
   const after = start();
   rename(after); propose(after);
   const elsewhere = start();
-  propose(elsewhere); elsewhere.t.session.tools.edit([{ op: 'renamePoints', glyph: 'o', args: { path: 'p1', map: Object.fromEntries((([a, b]) => [[a, b], [b, a]])(elsewhere.t.session.font.glyphs.o.layers[BOLD].paths[0].points.filter((q) => q.kind === 'node').map((q) => q.id))) }, ...only('Bold') }], { why: 'x' });
+  propose(elsewhere);
+  const [a, b] = elsewhere.t.session.font.glyphs.o.layers[BOLD].paths[0].points.filter((q) => q.kind === 'node').map((q) => q.id);
+  edit(elsewhere, 'renamePoints', { path: 'p1', map: { [a]: b, [b]: a } }, { glyph: 'o', ...only('Bold') });
+  assert.ok(elsewhere.t.session.font.glyphs.o.layers[BOLD].idEpoch, 'o was renamed');
   for (const at of [undone, after, elsewhere]) assert.deepEqual(accept(await reopen(at)), [`${BOLD} n2`]);
 });
 
@@ -156,21 +159,40 @@ test('a transfer that brings other ids is saved as a rename is', async () => {
   assert.equal(accept(at), 'stale-ids');
 });
 
-test('the record keeps the mark where the file does, so an earlier Stemma and this one read each other', async () => {
+test('a transfer into a layer with no drawing is marked too, since what was there may be what a proposal names', async () => {
+  let at = start(true);
+  propose(at); edit(at, 'deletePath', { path: 'p1' }, only('Bold')); transfer(at);
+  at = await reopen(at);
+  assert.match(mark(at) ?? '', /^t/);
+  assert.equal(accept(at), 'stale-ids');
+});
+
+test('the same rename made again is another mark', () => {
+  const at = start();
+  rename(at); const first = mark(at);
+  propose(at); rename(at); rename(at);
+  assert.notEqual(mark(at), first);
+  assert.equal(accept(at), 'stale-ids');
+  assert.notEqual(epochOfTransfer('r1', false, 'x'), epochOfTransfer('r2', false, 'x'));
+});
+
+test('the record keeps the mark under lib, as the file does, and nothing of it where there is none', async () => {
   const at = start();
   rename(at); propose(at);
   await at.t.run('save');
-  const [path, bytes] = [...at.t.rootFS.files].find(([p]) => p.includes('/proposals/')) ?? [];
+  const [, bytes] = [...at.t.rootFS.files].find(([p]) => p.includes('/proposals/')) ?? [];
   const rec = JSON.parse(new TextDecoder().decode(/** @type {any} */ (bytes)));
   const [glyph] = Object.values(rec.on.glyphs);
   assert.equal(glyph.layers[BOLD].lib[EPOCH_KEY], mark(at));
   assert.ok(!JSON.stringify(rec).includes('"idEpoch"'));
+  // Nothing changed since, so it is made on the font's own glyph and the accept sees no change.
+  const again = await reopen(at), s = again.t.session;
+  assert.equal(s.state.proposals.get(again.id).before.v, s.font.glyphs.v);
   // One with no mark at all, as an earlier Stemma saved it on a font that had none.
   const old = start();
   propose(old);
   await old.t.run('save');
   assert.ok(!new TextDecoder().decode([...old.t.rootFS.files].find(([p]) => p.includes('/proposals/'))?.[1]).includes('poch'));
-  assert.ok(path);
 });
 
 test('a glyph that is gone since comes back from the record with its mark', () => {
@@ -193,6 +215,18 @@ test('the .glif: a key for a mark to save and nothing else, a value of another f
     const read = readGlif(text({ ...l, lib: { [EPOCH_KEY]: bad } })).layer;
     assert.deepEqual([read.idEpoch, read.lib?.[EPOCH_KEY]], [undefined, bad]);
     assert.equal(readGlif(text({ ...read, idEpoch: 'r9' })).layer.idEpoch, 'r9', 'a rename writes over it');
+  }
+});
+
+test('a mark that is not text, as a damaged record can bring, does not stop a save', async () => {
+  for (const idEpoch of [0, 7, true, {}, ['r1'], 'not a mark', `r${'1'.repeat(200)}`]) {
+    const at = start(), s = at.t.session, v = structuredClone(s.font.glyphs.v);
+    /** @type {any} */ (v.layers[BOLD]).idEpoch = idEpoch;
+    s.tools.edit([{ op: 'restoreGlyphs', args: { glyphs: { v } } }], { why: 'x', byPerson: true });
+    for (const p of [...s.state.proposals.values()]) s.tools.commit(p.id, { byPerson: true });
+    assert.deepEqual(mark(at), idEpoch);
+    await at.t.run('save');
+    assert.deepEqual(keys(at), [false, false]);
   }
 });
 
