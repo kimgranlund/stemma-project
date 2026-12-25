@@ -26,9 +26,11 @@ export function defaultTitle(entries) {
 /**
  * One session log entry (session.state.log) as a command line. Gestures and
  * edits replay through "edit [steps] -- why"; the others keep what the log has.
+ * clean runs before a long line is cut, so that no half of what it takes out is left.
+ * @param {any} e @param {(s: string) => string} [clean]
  */
-export function logLine(e) {
-  const cut = (s) => (s.length > 2000 ? `${s.slice(0, 2000)}…[cut]` : s);
+export function logLine(e, clean = (s) => s) {
+  const cut = (/** @type {string} */ line) => { const s = clean(line); return s.length > 2000 ? `${s.slice(0, 2000)}…[cut]` : s; };
   switch (e.tool) {
     case 'gesture': return cut(`edit ${JSON.stringify(e.steps)} -- ${e.label ?? 'gesture'}`);
     case 'edit': return cut(`${e.direct ? 'edit' : 'propose'} ${JSON.stringify(e.steps)}${e.why ? ` -- ${e.why}` : ''}`);
@@ -82,12 +84,12 @@ export function buildReport({ entries = [], turns = [], script = '', log = [], e
     })) };
     r.script = cmd(script);
   }
-  if (inc.ops) r.ops = log.slice(-MAX_OPS).map((e) => cmd(logLine(e)));
+  if (inc.ops) r.ops = log.slice(-MAX_OPS).map((e) => cmd(logLine(e, cmd)));
   if (inc.errors) r.errors = picked.map((e) => ({
     id: e.id, at: iso(e.first), ...(e.count > 1 ? { last: iso(e.last), repeats: e.count } : {}),
     source: e.source, level: e.level, message: redactResult(e.message),
     ...(e.cli ? { cli: cmd(e.cli) } : {}), ...(e.turn != null ? { turn: e.turn, call: e.call } : {}),
-    ...(e.stack ? { stack: e.stack.map(redactText) } : {}), ...(e.detail ? { detail: redactResult(e.detail) } : {}),
+    ...(e.stack ? { stack: e.stack.map(redactOutline) } : {}), ...(e.detail ? { detail: redactResult(e.detail) } : {}),
   }));
   if (images.length) r.images = images.map(({ ref, type, width, height, data, source }) => ({ ref, type, width, height, ...(source ? { source } : {}), data }));
   r.redacted = ['API key', 'outline coordinates in tool results and errors', 'file paths on disk'];

@@ -8,7 +8,7 @@
 // time (its key decides the merge) and on stacks only when a new entry starts.
 // Pure: no DOM, an injectable clock, so it runs in Node tests.
 
-import { redactResult, redactText } from './redact.js';
+import { redactOutline, redactResult, redactText } from './redact.js';
 
 export const DEFAULTS = { max: 200, mergeMs: 60_000, turns: 20 };
 export const SOURCES = ['page', 'worker', 'tool', 'gateway', 'render'];
@@ -45,7 +45,7 @@ export function createDiagnostics({ max = DEFAULTS.max, mergeMs = DEFAULTS.merge
     const entry = {
       id: `d${nextId++}`, source: SOURCES.includes(source) ? source : 'page', level: level === 'warn' ? 'warn' : 'error',
       message: msg, first: t, last: t, count: 1,
-      ...(stack ? { stack: redactText(String(stack)).split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 12) } : {}),
+      ...(stack ? { stack: redactOutline(String(stack)).split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 12) } : {}),
       ...(detail ? { detail: redactResult(String(detail)).slice(0, 2000) } : {}),
       ...(turn != null ? { turn } : {}), ...(call != null ? { call } : {}), ...(cli ? { cli: redactText(cli) } : {}),
     };

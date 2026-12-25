@@ -4,6 +4,7 @@
 // error is recorded, and buildReport strips them again from every group it
 // includes, so no path into a report skips this file.
 
+import { FUNCTIONS } from '../core/expr.js';
 import { SKELETON_NAMES } from '../core/parts.js';
 
 const KEY = [
@@ -13,21 +14,32 @@ const KEY = [
 // Absolute paths on a disk: macOS and Linux home and system folders, Windows drives, file: URLs.
 const PATH = /(?:file:\/\/\/?[^\s"'`)\]]+)|(?:\/(?:Users|home|root|private|var|tmp|Volumes|mnt)\/[^\s"'`)\]]+)|(?:\b[A-Za-z]:\\[^\s"'`)\]]+)/g;
 const NUM = String.raw`-?\d+(?:\.\d+)?(?:e[-+]?\d+)?`;
-// A coordinate as the agent writes one: a number, a skeleton's expression ("W - stem/2"), or one of either per master
-// ({ "Light": 20, "Bold": 55 }). A quote may be escaped, in JSON kept inside a string.
-const EXPR = String.raw`(?:[\s\d.+\-*/()]|\b(?:${SKELETON_NAMES.join('|')})\b)+`;
-const QUOTE = String.raw`\\*"`;
+// A coordinate as the agent writes one: a number, an expression ("W - max(stem, 40)", with any name, since a font and a
+// part name their own values), or one of either per master ({ "Light": 20, "Bold": 55 }). A quote may be escaped, in JSON kept inside a string.
+const EXPR = String.raw`[\w\s.+\-*/(),]+`;
+const QUOTE = String.raw`\\{0,31}"`;
+const TEXT = String.raw`${QUOTE}[^"\\{}\[\]]*${QUOTE}`;
 const VALUE = String.raw`(?:${NUM}|${QUOTE}${EXPR}${QUOTE})`;
-const COORD = String.raw`(?:${VALUE}|\{\s*${QUOTE}[^"\\{}]*${QUOTE}\s*:\s*${VALUE}(?:\s*,\s*${QUOTE}[^"\\{}]*${QUOTE}\s*:\s*${VALUE})*\s*\})`;
+const COORD = String.raw`(?:${VALUE}|\{\s*${TEXT}\s*:\s*${VALUE}(?:\s*,\s*${TEXT}\s*:\s*${VALUE})*\s*\})`;
 // [x, y], and [x, y, "o"] for a handle or a smooth node; { "x": …, "y": … } with whatever else it holds.
-const PAIR = String.raw`\[\s*${COORD}\s*,\s*${COORD}\s*(?:,\s*${QUOTE}[^"\\\[\]]*${QUOTE}\s*)?\]`;
+const PAIR = String.raw`\[\s*${COORD}\s*,\s*${COORD}\s*(?:,\s*${TEXT}\s*)?\]`;
 const POINT = String.raw`\{[^{}]*${QUOTE}x${QUOTE}\s*:\s*${COORD}\s*,\s*${QUOTE}y${QUOTE}\s*:\s*${COORD}[^{}]*\}`;
-// Two or more points in a row in text that is not whole JSON, with one that the end of the text cuts.
-const run = (/** @type {string} */ point, /** @type {string} */ open) => new RegExp(String.raw`${point}(?:\s*,\s*${point})+(?:\s*,\s*${open}[^\[\]]*$)?`, 'g');
-const RUNS = [[run(PAIR, String.raw`\[`), new RegExp(PAIR, 'g')], [run(POINT, String.raw`\{`), new RegExp(POINT, 'g')]];
+// What a cut leaves of a point: it opens as one, and is not closed before the text ends or its cut is marked ("…[cut]").
+const CUT = [String.raw`\[\s*(?:[-\d"\\{][^\[\]…]*)?(?=…|$)`, String.raw`\{\s*(?:["\\](?:[^{}…]|\{[^{}…]*\})*(?:\{[^{}…]*)?)?(?=…|$)`];
+// Points in a row in text that is not whole JSON: two or more, or one and what a cut left of the next.
+const RUNS = [PAIR, POINT].map((point, i) => ({ runs: new RegExp(String.raw`${point}(?:(?:\s*,\s*${point})+(?:\s*,\s*${CUT[i]})?|\s*,\s*${CUT[i]})`, 'g'), point: new RegExp(point, 'g') }));
 const EXPRESSION = new RegExp(`^${EXPR}$`);
-/** Two glyphs can be named as a skeleton's measures are (H and W), so a run of bare names is a list of pairs, and stays. */
-const placed = (/** @type {string} */ text) => /\d|[-+*/]/.test(text);
+
+const STRINGS = new RegExp(TEXT, 'g');
+const MEASURE = String.raw`(?:\d+|(?:${SKELETON_NAMES.join('|')})\b)`;
+/** A string that computes: a function, an operator between two values or before one, or a number of its own. A glyph's name has none of them ("one.ss01", "alef-ar", "1"). */
+const COMPUTES = new RegExp(String.raw`\b(?:${FUNCTIONS.join('|')})\s*\(|[\w.)]\s*[+*/]\s*[\w.(]|[\w.)]\s+-\s*[\w.(]|\b${MEASURE}-|-${MEASURE}|"\s*(?:-\s*[\w.(]|-?\d*\.?\d\d+\s*\\*")`);
+/**
+ * Whether a run of pairs places anything: it holds a number, a value per master or a string that computes. A run of
+ * names alone is a list of glyph pairs, and stays.
+ * @param {string} text the run, as JSON
+ */
+const placed = (text) => /[{\d]/.test(text.replace(STRINGS, '')) || (text.match(STRINGS) ?? []).some((t) => COMPUTES.test(t));
 
 /** The key and disk paths out of a string. Outline data stays (see redactResult). */
 export function redactText(s) {
@@ -40,7 +52,7 @@ export function redactText(s) {
 }
 
 /** Every run of points in a text reduced to its count. @param {string} s */
-const countPoints = (s) => RUNS.reduce((out, [runs, point]) => out.replace(runs, (m) => (placed(m) ? `[${(m.match(point) ?? []).length} points]` : m)), s);
+const countPoints = (s) => RUNS.reduce((out, { runs, point }) => out.replace(runs, (m) => (placed(m) ? `[${(m.match(point) ?? []).length} points]` : m)), s);
 
 const isValue = (v) => typeof v === 'number' || (typeof v === 'string' && EXPRESSION.test(v));
 const isRecord = (v) => v && typeof v === 'object' && !Array.isArray(v);
