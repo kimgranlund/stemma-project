@@ -1370,6 +1370,14 @@ test('an accept never takes back what the designer did to a glyph since: it says
     [link({ glyph: 'o' }), [link({ glyph: 'v' })], 'the spacing links of n changed'],
     [link({ value: 30 }), [link({ glyph: 'v' })], 'the spacing links of n changed'],
     [rule('o'), [rule('v')], 'the alternates of n changed'],
+    // One the proposal does not show (#1014): the rule the designer gave o goes with the one there was.
+    [rule('o'), [{ op: 'setAlternates', args: { defaults: ['o'], alternates: ['v'] } }], 'the alternates of o changed'],
+    [(/** @type {any} */ g) => steps({ n: copy(g.n, (l) => { l.width = 640; }), o: g.o }), [width('o', 700)], 'the width of o changed'],
+    [rule('o'), [width('o', 700), node(5)], null],
+    [rule('o'), [rename('o', 'zero')], null],
+    [width('n', 640), [{ op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght: 400 }, copy: 'master' } }], null],
+    // A layer they added is said as one.
+    [(/** @type {any} */ g) => steps({ n: copy(g.n, (l) => { l.width = 640; }) }), [{ op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght: 400 }, copy: 'master' } }], 'the intermediate layers of n changed'],
     // A shift of the whole drawing keeps what they moved within it; one they made themselves is undone.
     [bearing({ left: 100 }), [{ op: 'moveNodes', glyph: 'n', args: { ids: ['n2', 'n3', 'n4'], dx: -30, dy: 0 } }], null],
     [bearing({ left: 100 }), [bearing({ left: 50 })], 'the width and drawing of n changed'],
@@ -1400,6 +1408,71 @@ test('an accept never takes back what the designer did to a glyph since: it says
   assert.throws(() => s.tools.commit(p, { glyphs: ['n'] }), /would undo that\. Undo the later change first/);
   assert.deepEqual(s.tools.commit(p, { exceptGlyphs: ['n'] }).accepted, ['o']);
   assert.deepEqual(['n', 'o'].map((n) => s.font.glyphs[n].layers['m-light'].width), [700, 650]);
+  // A glyph the proposal does not show is named as the one to leave out, and one that was not there then is asked too (#1014).
+  const alternate = (/** @type {string} */ from, /** @type {string} */ to) => ({ op: 'setAlternates', args: { defaults: [from], alternates: [to] } });
+  const made = [{ op: 'createGlyph', args: { glyph: 'q' } }], dropQ = { op: 'deleteGlyph', args: { glyph: 'q' } };
+  for (const [first, later] of [[made, []], [[], made], [made, [dropQ, made[0]]], [[...made, dropQ], [null]]]) {
+    const q = fresh();
+    for (const step of first) q.tools.edit([step], { why: 'Mine' });
+    const waits = /** @type {string} */ (q.tools.edit([alternate('n', 'o')], { propose: true }).proposal);
+    for (const step of later) if (step) q.tools.edit([step], { why: 'Mine' }); else q.tools.history('undo');
+    q.tools.commit(/** @type {string} */ (q.tools.edit([alternate('q', 'v')], { propose: true }).proposal));
+    const rule = q.font.glyphs.q.alternates;
+    assert.ok(rule);
+    assert.throws(() => q.tools.commit(waits), /the alternates of q changed since it was proposed, and accepting it would undo that\. Accept it without q, undo the later change first/);
+    assert.deepEqual(q.tools.commit(waits, { exceptGlyphs: ['q'] }).accepted, ['n']);
+    assert.deepEqual(q.font.glyphs.q.alternates, rule);
+  }
+  // One that the edit puts back, and that they have brought back since, is compared with what the edit puts back.
+  for (const own of [false, true]) for (const more of [[], [width('q', 700)]]) for (const [since, said] of /** @type {[any, string | null][]} */ ([[null, null], [alternate('q', 'v'), 'alternates'], [width('q', 333), 'width']])) {
+    const q = fresh();
+    q.tools.edit(made, { why: 'Mine' });
+    const back = { op: 'restoreGlyphs', args: { glyphs: { q: q.font.glyphs.q } } };
+    q.tools.edit([dropQ], { why: 'Mine' });
+    const waits = /** @type {string} */ (q.tools.edit([back, ...more], { propose: true }).proposal);
+    if (own) q.tools.edit([back], { why: 'Mine' }); else q.tools.history('undo');
+    if (since) { const { proposal } = q.tools.edit([since], { why: 'Mine' }); if (proposal) q.tools.commit(proposal); }
+    const mine = q.font.glyphs.q, at = JSON.stringify([own, more.length, since]);
+    if (!said) { assert.deepEqual(q.tools.commit(waits).stale, [], at); assert.equal(q.font.glyphs.q.layers['m-light'].width, more.length ? 700 : mine.layers['m-light'].width, at); continue; }
+    assert.throws(() => q.tools.commit(waits), (/** @type {any} */ e) => e.message.includes(`the ${said} of q changed`), at);
+    assert.equal(q.font.glyphs.q, mine, at);
+  }
+  // Also where it has the name of one the proposal shows, which has another name now.
+  const z = fresh();
+  z.tools.edit(made, { why: 'Mine' });
+  const both = /** @type {string} */ (z.tools.edit([width('q', 700), alternate('n', 'o')], { propose: true }).proposal);
+  for (const step of [rename('q', 'z'), ...made, alternate('q', 'v')]) z.tools.commit(/** @type {string} */ (z.tools.edit([step], { propose: true }).proposal));
+  assert.throws(() => z.tools.commit(both), /the alternates of q changed since it was proposed, and accepting it would undo that\. Undo the later change first/);
+  // A new one that loses nothing of its designer's is no reason to refuse.
+  const w = fresh(), renames = /** @type {string} */ (w.tools.edit([rename('o', 'zero')], { propose: true }).proposal);
+  for (const step of [...made, alternate('q', 'v')]) w.tools.commit(/** @type {string} */ (w.tools.edit([step], { propose: true }).proposal));
+  assert.deepEqual(w.tools.commit(renames).stale, []);
+  assert.ok(w.font.glyphs.q.alternates);
+  // The delete of an intermediate layer in every glyph takes one they have drawn there since, in a glyph there was and in a new one.
+  const between = (/** @type {string} */ glyph) => ({ op: 'addIntermediate', args: { glyph, master: 'Light', location: { wght: 400 }, copy: 'master' } });
+  for (const [name, first] of /** @type {[string, any[]][]} */ ([['o', []], ['q', made], ['zero', [rename('o', 'zero')]]])) {
+    const m = fresh();
+    m.tools.edit([between('n')], { why: 'Mine' });
+    const every = /** @type {string} */ (m.tools.edit([{ op: 'deleteIntermediate', args: { id: Object.keys(m.font.glyphs.n.intermediates)[0] } }], { propose: true }).proposal);
+    for (const step of [...first, between(name)]) m.tools.commit(/** @type {string} */ (m.tools.edit([step], { propose: true }).proposal));
+    assert.throws(() => m.tools.commit(every), new RegExp(`the intermediate layers of ${name} changed since it was proposed`));
+    m.tools.history('undo');
+    assert.deepEqual(m.tools.commit(every).accepted, ['n']);
+  }
+  // An intermediate layer the edit deletes was there when it was proposed: it is no change of the designer's.
+  const l = fresh();
+  l.tools.edit([{ op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght: 400 }, copy: 'master' } }], { why: 'Mine' });
+  const less = /** @type {string} */ (l.tools.edit([{ op: 'deleteIntermediate', args: { glyph: 'n', id: Object.keys(l.font.glyphs.n.intermediates)[0] } }], { propose: true }).proposal);
+  l.tools.edit([width('n', 700)], { why: 'Mine' });
+  assert.deepEqual(l.tools.commit(less).stale, []);
+  // Where the later change was an undo, redoing it is what brings the proposal back.
+  const u = fresh();
+  u.tools.edit([width('n', 600)], { why: 'Mine' });
+  const held = /** @type {string} */ (u.tools.edit([width('n', 640)], { propose: true }).proposal);
+  u.tools.history('undo');
+  assert.throws(() => u.tools.commit(held), /Undo the later change first \(redo it, where it was an undo itself\), or reject/);
+  u.tools.history('redo');
+  assert.deepEqual(u.tools.commit(held).stale, []);
   // A checkpoint's restore too, with the kerning it would undo beside the glyphs.
   const kern = (/** @type {number} */ value) => ({ op: 'setKerningPair', args: { first: 'n', second: 'o', value } });
   const back = await heldRestore([kern(-10)], [kern(-20), width('n', 640)], [kern(-30), width('n', 700)]);

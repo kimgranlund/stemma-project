@@ -15,7 +15,7 @@ import { newDesignspaceFaults } from '../core/designspace.js';
 import { caltRule } from '../core/alternates.js';
 import { keepLater, nameLeft, setsKerning } from './commitLater.js';
 import { fieldsBack } from './fieldsBack.js';
-import { takenBack, takenBackText } from './takenBack.js';
+import { takenBack, takenBackText, withUnshown } from './takenBack.js';
 import { acceptWarnings } from './acceptWarnings.js';
 import { hatchWarnings } from './hatchWarnings.js';
 
@@ -135,11 +135,12 @@ const nameNow = (font, id, name) => (glyphIdOf(font, name) === id ? name : glyph
 
 /**
  * What each font step of an edit made of the glyph names, in order: a proposal keeps it, so commit knows which step
- * gives which name, whatever the operation. @param {readonly Record<string, any>[]} results as runStepsOnFont returns them
- * @returns {{ created: string[], renamed: Record<string, string> }[]}
+ * gives which name, whatever the operation, and ids: which glyph each name meant as the step left it (none for a new one).
+ * @param {{ results: readonly Record<string, any>[], gave: Record<string, string | undefined>[] }} run as runStepsOnFont returns it
+ * @returns {{ created: string[], renamed: Record<string, string>, ids: Record<string, string | undefined> }[]}
  */
-export function namingOf(results) {
-  return results.map(({ created = [], renamed = {} }) => ({ created, renamed }));
+export function namingOf({ results, gave }) {
+  return results.map(({ created = [], renamed = {} }, i) => ({ created, renamed, ids: gave[i] }));
 }
 
 /**
@@ -660,8 +661,11 @@ export function commitTools(shared) {
         const theirs = new Set(back.flatMap((b) => b.shown)), rest = trial || more.length || !triesFor(shown.length) ? [] : shown.filter((n) => wanted(n) && !theirs.has(n));
         let lands = false;
         try { lands = rest.length > 0 && !!shared.tools.commit(p.id, { byPerson, caller: who, glyphs: rest, trial: true }).undoLabel; } catch { /* the rest cannot land by itself, so it is not offered */ }
-        const without = someNames(shown.filter((n) => !rest.includes(n) && wanted(n)).map((n) => both(n, follow(n))));
-        return refuse(`is stale: ${takenBackText(back, more, someNames)} since it was proposed, and accepting it would undo that. ${lands ? `Accept it without ${without}, undo` : 'Undo'} the later change first, or reject the proposal and make the edit again on the font as it is now.`, { code: 'stale-glyphs', glyphs: [...new Set(back.map((b) => b.name))] });
+        // One it does not show is left out by the name it has now.
+        const unshown = back.filter((b) => !b.shown.some((n) => shown.includes(n))).map((b) => b.name);
+        if (unshown.some((n) => shown.includes(n))) lands = false; // that name picks the one it shows
+        const without = someNames([...shown.filter((n) => !rest.includes(n) && wanted(n)).map((n) => both(n, follow(n))), ...unshown]);
+        return refuse(`is stale: ${takenBackText(back, more, someNames)} since it was proposed, and accepting it would undo that. ${lands ? `Accept it without ${without}, undo` : 'Undo'} the later change first${s.redoStack.length ? ' (redo it, where it was an undo itself)' : ''}, or reject the proposal and make the edit again on the font as it is now.`, { code: 'stale-glyphs', glyphs: [...new Set(back.map((b) => b.name))] });
       };
       const asLands = (/** @type {any} */ was, /** @type {any} */ next) => (p.exact ? next : finish(was, next));
       const stale = [];
@@ -716,7 +720,7 @@ export function commitTools(shared) {
           const r = ran?.r ?? runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, viewDefault: p.viewDefault });
           said = [...r.warnings, ...hatchWarnings(r, steps, r.font.glyphs, p.defaultGlyph)];
           // A pair takes the names the edit gives its glyphs, stays under a name drawn over, and goes with either of its glyphs.
-          const moves = namingOf(r.results), whole = steps.some((st) => st.op === 'restoreProject');
+          const moves = namingOf(r), whole = steps.some((st) => st.op === 'restoreProject');
           const landsAs = (/** @type {string} */ n) => { const to = moves.reduce((k, { renamed }) => renamed[k] ?? k, n); return glyphNamed(s.font, n) && !glyphNamed(r.font, to) ? undefined : to; };
           // The kerning and project fields as they were and as they are, under the names the edit leaves: a restore names each glyph itself.
           /** @type {Map<string, string>} */
@@ -875,7 +879,7 @@ export function commitTools(shared) {
         entry.glyphs[name] = { before: now, after: next };
         changes[name] = next;
       }
-      const back = takenBack(p, s.font, unrounded, asLands);
+      const back = takenBack(withUnshown(p, s.font, unrounded), s.font, unrounded, asLands);
       if (back.length) throw refuseBack(back);
       // Accepting part of a proposal must not leave a component pointing at a glyph
       // the person left out: refuse before anything changes, and keep the proposal open.

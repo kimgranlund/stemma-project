@@ -329,8 +329,10 @@ export function editTools(shared) {
         meta: metaDiff(font, r.font),
         // The exact project leaves the edit writes, and a hash of each as it was (issue #60).
         ...fieldRecord(font, r.font), masterIds: font.masters.map((/** @type {any} */ m) => m.id), styleResults: r.results.filter((/** @type {any} */ x) => x.op === 'setDerivedStyle'),
-        before, after, order: Object.keys(r.font.glyphs), created: r.created, renamed: r.renamed, naming: namingOf(r.results),
+        before, after, order: Object.keys(r.font.glyphs), created: r.created, renamed: r.renamed, naming: namingOf(r),
         warnings: summarizeWarnings(warnings), warned: warningKeys(font, after, warnings), fontRev: font.rev,
+        // Every glyph as it was, for one the edit does not show (takenBack.js). In memory alone, and shared with the font.
+        glyphsThen: font.glyphs,
         // Which renaming of point ids each glyph's layers were at (#65): ids the steps name mean other points after one.
         idEpochs: idEpochsOf(font, Object.keys(after)),
         // The glyphs its arguments name, by id, so commit follows a rename made meanwhile (I2).
