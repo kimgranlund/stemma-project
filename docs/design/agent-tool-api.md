@@ -186,8 +186,8 @@ A treatment's signature, as `describe inkTrap` returns it:
 
 ```ts
 inkTrap(target: Handle | Selector, params: {
-  depth: Length;            // 40 | '0.6stem' | '4%em'; per master if an object
-  aperture?: Length;        // opening width at the corner, default '0.35stem'
+  depth: Length;            // 40 | '0.6stem' | '0.6thinstem' | '4%em'; per master if an object; default '0.6thinstem'
+  aperture?: Length;        // opening width at the corner, default '0.35thinstem'
   shape?: 'notch' | 'round' | 'slot';   // default 'notch'
   bias?: number;            // -1..1, leans the trap toward the thinner stroke
   minCornerAngle?: number;  // skip corners more open than this
@@ -354,7 +354,8 @@ Each source was opened again on 11 December 2026. "Checked" means the page loade
 
 ## Decisions
 
-- **2026-12-25. The review threshold counts what a chat request changed, not one edit (Kim).** Forty-six small edits in one answer never reached the limit of 20 glyphs, so nothing was reviewed. This amends the threshold of 11 December below, and SD3 in `docs/INDEX.md`.
+- **2026-12-25. An ink trap with no size of its own is the same size in every weight (Kim).** The default was 0.6 of the stem deep and 0.35 wide, of each master's own stem, so a trap 36 units deep in a Light stem of 60 was 66 deep in a Bold stem of 110, and took most of the strength out of the join. A trap is there for ink that spreads, which does so by the same amount in every weight. The defaults are now `0.6thinstem` and `0.35thinstem`: a share of the thinnest stem that same corner has in any master. The thinnest master's traps stay exactly as they were, and no trap is larger than its old default made it, so none that was drawn stops drawing when a font is opened. A later edit can: when the thinnest master loses the corner, the others go by the next thinnest and grow. An older Stemma draws no trap that names the new length, says why, and saves it unchanged. It is read as the font is drawn and not written into the treatment, so a trap placed before today with no size of its own changes too, and an edit of Light's stem redraws Bold's trap. `0.6stem` still means each master's own stem, and a default set in the font still wins. Only an ink trap takes the new length. An intermediate layer reads the masters and itself. A master where the corner is not on the outline, or points outwards, has no say.
+- **2026-12-25. The review threshold counts what a chat request changed, not one edit (Kim).** Dozens of small edits in one answer never reached the limit of 20 glyphs, so nothing was reviewed. This amends the threshold of 11 December below, and SD3 in `docs/INDEX.md`.
   - *What counts:* every applied step that carries the request's number, those the agent accepts itself among them. The designer's edits and accepts do not count, nor does an undone step, nor one the agent accepts from a proposal made before the request ("accept it, and widen the x"). Glyphs count by id, so a renamed one counts once. Kerning pairs count the same way.
   - *What is held:* an act that adds a glyph or a pair not counted yet and takes the sum past the limit. One on glyphs the request changed already lands, and so does one that changes no glyph. An act over the limit alone is held as before. `edit` and `apply` then ask for the rest in one edit, so the designer reviews it once.
   - *A request* runs from a message the designer types to the next one. A message a card sends (an answer, a decision) goes on with it, so a "yes" given through a card counts on, and the same words typed in the composer start again. A project opened starts the count again.

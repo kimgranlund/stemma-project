@@ -8,8 +8,10 @@
 //                    │ outgoing               ●  T    (T keeps C's id)
 //
 // The tip goes straight into the ink along the corner's bisector. Depth and
-// aperture are lengths: font units, a share of the local stem ('0.6stem') or
-// of the em ('4%em'), or an object keyed by master name or id.
+// aperture are lengths: font units, a share of the local stem ('0.6stem'), of
+// the thinnest stem this corner has in any master ('0.6thinstem', the default, so
+// a trap is the same size in every weight) or of the em ('4%em'), or an object
+// keyed by master name or id.
 //
 // plan() measures and checks one corner without changing anything; apply()
 // edits a draft layer in place. Both are pure geometry, so the live outline,
@@ -21,6 +23,7 @@ import {
 } from '../core/geometry.js';
 import { splitSegmentAt } from '../core/pathEdit.js';
 import { measureLayer } from '../measure/index.js';
+import { inkOutline } from '../pathops/index.js';
 
 /** @import { Vec, Point } from '../core/types.js' */
 
@@ -35,8 +38,8 @@ export const inkTrap = {
   params: {
     type: 'object',
     properties: {
-      depth: { description: "How far the notch goes into the ink: 40, '0.6stem', '4%em', or { Light: 20, Bold: 50 }" },
-      aperture: { description: "Width of the opening along the outline: 30, '0.35stem', '3%em', or per master" },
+      depth: { description: "How far the notch goes into the ink: 40, '0.6stem' (of each master's own stem), '0.6thinstem' (of the thinnest master's, so every master gets the same), '4%em', or { Light: 20, Bold: 50 }" },
+      aperture: { description: "Width of the opening along the outline: 30, '0.35stem', '0.35thinstem', '3%em', or per master" },
       shape: { type: 'string', enum: SHAPES, description: 'notch (V), round (U) or slot (flat bottom)' },
       bias: { type: 'number', minimum: -1, maximum: 1, description: 'Leans the opening toward the outgoing (+) or incoming (-) side' },
       minTurn: { type: 'number', minimum: 0, maximum: 180, description: 'Skip corners that turn less than this many degrees' },
@@ -45,27 +48,35 @@ export const inkTrap = {
   },
   plan,
   apply,
+  deps,
 };
 
 // ------------------------------------------------------------ lengths
 
+/** A share of the thinnest stem: '0.6thinstem'. */
+const THIN = /^(-?\d*\.?\d+)\s*thinstems?$/;
+
 /**
  * Resolve a Length to font units.
  * @param {any} value
- * @param {{ stem?: any, unitsPerEm?: number, master?: any }} [options]
+ * @param {{ stem?: any, thinStem?: () => number, unitsPerEm?: number, master?: any }} [options] thinStem only where a treatment measures it
  */
-export function resolveLength(value, { stem, unitsPerEm = 1000, master } = {}) {
+export function resolveLength(value, { stem, thinStem, unitsPerEm = 1000, master } = {}) {
   if (value == null) return null;
   if (typeof value === 'number') return value;
   if (typeof value === 'object') {
     const v = value[master?.name] ?? value[master?.id];
     if (v == null) throw new Error(`no value for master ${master?.name ?? master?.id} in ${JSON.stringify(value)}`);
-    return resolveLength(v, { stem, unitsPerEm, master });
+    return resolveLength(v, { stem, thinStem, unitsPerEm, master });
   }
   const s = String(value).trim();
   let m;
   if ((m = s.match(/^(-?\d*\.?\d+)\s*(u|units)?$/))) return Number(m[1]);
   if ((m = s.match(/^(-?\d*\.?\d+)\s*stems?$/))) return Number(m[1]) * stem;
+  if ((m = s.match(THIN))) {
+    if (!thinStem) throw new Error(`"${value}" is a length only an ink trap takes; use a share of the stem ('0.6stem')`);
+    return Number(m[1]) * thinStem();
+  }
   if ((m = s.match(/^(-?\d*\.?\d+)\s*%\s*em$/))) return (Number(m[1]) / 100) * unitsPerEm;
   throw new Error(`"${value}" is not a length. Use font units (40), a share of the stem ('0.6stem') or of the em ('4%em')`);
 }
@@ -132,11 +143,48 @@ function strokeAcross(layer, g, side) {
 }
 
 /**
- * Check one corner and resolve its numbers. Changes nothing.
- * env: { unitsPerEm, master: { id, name } }
- * Returns { ok: true, depth, aperture, shape, bias, stem, crotch, turn } or { ok: false, reason }.
+ * How thick the stroke is at a corner: the thinner of its two sides, or the ink behind it.
+ * @param {any} layer @param {any} g cornerGeometry's answer @param {number} crotch the ink behind the corner
  */
-function plan(layer, nodeId, params = {}, env = {}) {
+function stemAt(layer, g, crotch) {
+  const sides = [strokeAcross(layer, g, 'in'), strokeAcross(layer, g, 'out')].filter(Number.isFinite);
+  return sides.length ? Math.min(...sides) : crotch;
+}
+
+/** The stem at each corner of an outline, worked out once: a drag moves one master and reads the others again each frame. @type {WeakMap<object, Map<string, number>>} */
+const stems = new WeakMap();
+
+/** The stem at a corner of another master's outline (stemAt); Infinity where it has no such inside corner. @param {any} outline @param {string} nodeId @returns {number} */
+function stemThere(outline, nodeId) {
+  let known = stems.get(outline);
+  if (!known) stems.set(outline, known = new Map());
+  let stem = known.get(nodeId);
+  if (stem === undefined) {
+    // An outside corner has no stem behind it: the rays would read the gap to the nearest other ink.
+    const g = measureLayer(outline).nodes.get(nodeId)?.side === 'concave' ? cornerGeometry(outline, nodeId) : null;
+    known.set(nodeId, stem = !g || g.reason ? Infinity : stemAt(outline, g, rayCast(outline, g.C, g.u, 0.25)));
+  }
+  return stem;
+}
+
+/** The glyph's layers in the other masters. The layer drawn is the env's. @param {any} env @param {any} stored @returns {any[]} */
+const otherMasters = (env, stored) => Object.entries(env?.glyphs?.[stored.glyph]?.layers ?? {}).filter(([id]) => id !== (env.layer ?? stored.masterId)).map(([, l]) => l);
+
+/** Whether a length, or one of its masters' values, is a share of the thinnest stem. @param {any} v @returns {boolean} */
+const isThin = (v) => (v && typeof v === 'object' ? Object.values(v).some(isThin) : THIN.test(String(v).trim()));
+
+/** The other masters' layers, where a length is read from the thinnest: an edit there redraws this trap (layers are immutable). @param {any} params @param {any} env @param {any} layer */
+function deps(params, env, layer) {
+  return isThin(params.depth) || isThin(params.aperture) ? otherMasters(env, layer) : [];
+}
+
+/**
+ * Check one corner and resolve its numbers. Changes nothing.
+ * env: { unitsPerEm, master: { id, name }, layer, glyphs }; stored is the layer as it is stored, where layer is its ink outline.
+ * Returns { ok: true, depth, aperture, shape, bias, stem, crotch, turn } or { ok: false, reason }.
+ * @param {any} layer @param {string} nodeId @param {any} [params] @param {any} [env] @param {any} [stored]
+ */
+function plan(layer, nodeId, params = {}, env = {}, stored = layer) {
   const rec = measureLayer(layer).nodes.get(nodeId);
   if (!rec) return { ok: false, reason: `${nodeId} is not a node on this outline` };
   if (!rec.isCorner) return { ok: false, reason: `${nodeId} is a smooth point, not a corner` };
@@ -146,10 +194,11 @@ function plan(layer, nodeId, params = {}, env = {}) {
   const g = cornerGeometry(layer, nodeId);
   if (g.reason) return { ok: false, reason: g.reason };
   const crotch = rayCast(layer, g.C, g.u, 0.25);
-  const sides = [strokeAcross(layer, g, 'in'), strokeAcross(layer, g, 'out')].filter(Number.isFinite);
-  const stem = sides.length ? Math.min(...sides) : crotch;
+  const stem = stemAt(layer, g, crotch);
   if (!Number.isFinite(stem)) return { ok: false, reason: `no ink found behind ${nodeId}; is the path direction right?` };
-  const ctx = { stem, unitsPerEm: unitsPerEmOf(env), master: env.master };
+  // Read on the outline this corner was read on. A master whose outline has no such corner says so itself, and has no say here.
+  const thinStem = () => Math.min(stem, ...otherMasters(env, stored).map((l) => stemThere(layer === stored ? l : inkOutline(l).layer, nodeId)));
+  const ctx = { stem, thinStem, unitsPerEm: unitsPerEmOf(env), master: env.master };
   let depth, aperture;
   try {
     depth = resolveLength(params.depth, ctx);

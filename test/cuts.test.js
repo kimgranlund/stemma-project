@@ -71,7 +71,7 @@ test('a depth-only patch deepens one trap, keeps both round and every other over
   const c = s.tools.tune(['t1'], { clear: ['aperture'] });
   assert.equal(c.applied, true);
   assert.deepEqual(c.placements[0].explicit, { shape: 'round', depth: 30 });
-  assert.deepEqual(c.placements[0].inherited, { aperture: '0.35stem' });
+  assert.deepEqual(c.placements[0].inherited, { aperture: '0.35thinstem' });
 });
 
 test('several placements: the values they disagree on show as mixed', async () => {

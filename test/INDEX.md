@@ -230,6 +230,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `theme.test.js` | The theme chosen in the File menu (src/ui/theme.js; docs/design/ui-colors.md, decision of 21 December 2026). |
 | `tickets.test.js` | Tickets the agent drafts (tools.ticket) and the ticket kinds they follow (src/diag/ticketKinds.json): a draft is checked against its kind, kept in the session, offered to the page … |
 | `toolFamilies.test.js` | The session's tools come from one file per family (src/agent/*Tools.js), and every tool has a CLI spelling, so a chat transcript replays as a script. |
+| `trapSize.test.js` | An ink trap with no size of its own is the same size in every weight: a share of the thinnest stem its corner has in any master (src/treatments/inkTrap.js; … |
 | `treatments.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/core/checks.js`. |
 | `triage.test.js` | stemma triage FONT (bin/triage.mjs, docs/design/triage.md step 4): every file that keeps a font from opening is named in one run, putting exactly those back opens the font, what … |
 | `trimHolds.test.js` | The tests a trimmed stroke plan must pass (src/core/trimHolds.js). |

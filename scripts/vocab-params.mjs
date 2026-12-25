@@ -11,7 +11,7 @@
 export function defaultProblem(param) {
   const { unit, default: d } = param, given = 'default' in param;
   if (param.enum) return param.enum.includes(d) ? null : `.default ${d} is not one of ${param.enum.join(', ')}`;
-  if (unit === 'fontUnit') return !given || typeof d === 'number' || /^\d*\.?\d+(stem|%em)$/.test(String(d)) ? null : `.default ${d} is neither a number nor a stem- or em-relative length`;
+  if (unit === 'fontUnit') return !given || typeof d === 'number' || /^\d*\.?\d+(stem|thinstem|%em)$/.test(String(d)) ? null : `.default ${d} is neither a number nor a stem- or em-relative length`;
   if (!given) return ` needs a default; only a length (unit fontUnit) may leave it out`;
   if (unit === 'boolean') return typeof d === 'boolean' ? null : `.default ${d} is neither true nor false`;
   return typeof d === 'number' ? null : `.default ${d} is not a number`;
