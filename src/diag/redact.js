@@ -19,27 +19,33 @@ const NUM = String.raw`-?\d+(?:\.\d+)?(?:e[-+]?\d+)?`;
 const EXPR = String.raw`[\w\s.+\-*/(),]+`;
 const QUOTE = String.raw`\\{0,31}"`;
 const TEXT = String.raw`${QUOTE}[^"\\{}\[\]]*${QUOTE}`;
+// A master's name as a key: a designer may type brackets, braces and quotes in it.
+const NAME = String.raw`(?:"(?:[^"\\]|\\.)*"|\\{1,31}"[^…]{0,200}?\\{1,31}"(?=\s*:))`;
 const VALUE = String.raw`(?:${NUM}|${QUOTE}${EXPR}${QUOTE})`;
-const COORD = String.raw`(?:${VALUE}|\{\s*${TEXT}\s*:\s*${VALUE}(?:\s*,\s*${TEXT}\s*:\s*${VALUE})*\s*\})`;
+const COORD = String.raw`(?:${VALUE}|\{\s*${NAME}\s*:\s*${VALUE}(?:\s*,\s*${NAME}\s*:\s*${VALUE})*\s*\})`;
 // [x, y], and [x, y, "o"] for a handle or a smooth node; { "x": …, "y": … } with whatever else it holds.
 const PAIR = String.raw`\[\s*${COORD}\s*,\s*${COORD}\s*(?:,\s*${TEXT}\s*)?\]`;
 const POINT = String.raw`\{[^{}]*${QUOTE}x${QUOTE}\s*:\s*${COORD}\s*,\s*${QUOTE}y${QUOTE}\s*:\s*${COORD}[^{}]*\}`;
 // What a cut leaves of a point: it opens as one, and is not closed before the text ends or its cut is marked ("…[cut]").
-const CUT = [String.raw`\[\s*(?:[-\d"\\{][^\[\]…]*)?(?=…|$)`, String.raw`\{\s*(?:["\\](?:[^{}…]|\{[^{}…]*\})*(?:\{[^{}…]*)?)?(?=…|$)`];
+const IN = (/** @type {string} */ not) => String.raw`(?:"[^"…]*"|[^"…${not}])*`;
+const CUT = [String.raw`\[\s*(?:(?=[-\d"\\{])${IN(String.raw`\[\]`)}(?:"[^"…]*)?)?(?=…|$)`, String.raw`\{\s*(?:(?=["\\])${IN('{}')}(?:\{${IN('{}')}\}${IN('{}')})*(?:\{${IN('{}')})?(?:"[^"…]*)?)?(?=…|$)`];
 // Points in a row in text that is not whole JSON: two or more, or one and what a cut left of the next.
 const RUNS = [PAIR, POINT].map((point, i) => ({ runs: new RegExp(String.raw`${point}(?:(?:\s*,\s*${point})+(?:\s*,\s*${CUT[i]})?|\s*,\s*${CUT[i]})`, 'g'), point: new RegExp(point, 'g') }));
 const EXPRESSION = new RegExp(`^${EXPR}$`);
 
 const STRINGS = new RegExp(TEXT, 'g');
 const MEASURE = String.raw`(?:\d+|(?:${SKELETON_NAMES.join('|')})\b)`;
-/** A string that computes: a function, an operator between two values or before one, or a number of its own. A glyph's name has none of them ("one.ss01", "alef-ar", "1"). */
-const COMPUTES = new RegExp(String.raw`\b(?:${FUNCTIONS.join('|')})\s*\(|[\w.)]\s*[+*/]\s*[\w.(]|[\w.)]\s+-\s*[\w.(]|\b${MEASURE}-|-${MEASURE}|"\s*(?:-\s*[\w.(]|-?\d*\.?\d\d+\s*\\*")`);
+/** What computes in a string: a function, or an operator between two values or before one. */
+const COMPUTES = new RegExp(String.raw`\b(?:${FUNCTIONS.join('|')})\s*\(|[\w.)]\s*[+*/]\s*[\w.(]|[\w.)]\s+-\s*[\w.(]|\b${MEASURE}-|-${MEASURE}|^\s*-\s*[\w.(]`);
+const NUMBER = /^\s*-?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?\s*$/i;
+/** Whether a string is a place and not a glyph's name ("one.ss01", "alef-ar", "1") or an address ("n/Light/p1/n3"). @param {string} s */
+const isPlace = (s) => (NUMBER.test(s) ? s.trim().length > 1 : COMPUTES.test(s) && !/^[^/\s]+\/[^/]*[a-z][^/]*(?:\/p\d+)?\/[a-z]+\d+$/i.test(s));
 /**
- * Whether a run of pairs places anything: it holds a number, a value per master or a string that computes. A run of
+ * Whether a run of pairs places anything: it holds a number, a value per master or a string that does. A run of
  * names alone is a list of glyph pairs, and stays.
  * @param {string} text the run, as JSON
  */
-const placed = (text) => /[{\d]/.test(text.replace(STRINGS, '')) || (text.match(STRINGS) ?? []).some((t) => COMPUTES.test(t));
+const placed = (text) => /[{\d]/.test(text.replace(STRINGS, '')) || (text.match(STRINGS) ?? []).some((t) => isPlace(t.replace(/\\*"/g, '')));
 
 /** The key and disk paths out of a string. Outline data stays (see redactResult). */
 export function redactText(s) {

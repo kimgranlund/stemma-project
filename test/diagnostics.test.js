@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDiagnostics, fileFailureEntry } from '../src/diag/capture.js';
-import { redactText, redactResult, redactValue } from '../src/diag/redact.js';
+import { redactOutline, redactText, redactResult, redactValue } from '../src/diag/redact.js';
 import { buildReport, issueText, issueUrl, exportFileName, noticeText, logLine, defaultTitle, MAX_URL } from '../src/diag/report.js';
 import { reportSchema } from '../src/diag/reportSchema.js';
 import { installGlobalCapture } from '../src/diag/hooks.js';
@@ -113,6 +113,8 @@ test('every form of point the agent writes is counted out of the report and the 
     'with a kind': '[[0,7168,"o"],[7110,7180,"smooth"],[7120,0]]',
     'a skeleton': '[["stem/72","H"],["W - stem*0.72","-os","o"]]',
     'names and functions of its own': '[["max(stem, W - 7123)",0],["inset + 7117","H"],["s2",7155]]',
+    'numbers in quotes': '[["7162.5","0"],["0","7100.5"],["71e2","0"]]',
+    'a name with brackets': '[[{"Light [v2]":7120,"Bold":7155},0],[{"Light [v2]":7160,"Bold":7195},7700]]',
     'x and y per master': '[{"x":{"Light":7111,"Bold":7122},"y":7133,"kind":"node"},{"id":"n2","x":7144,"y":"H*0.72"}]',
   };
   for (const [name, points] of Object.entries(forms)) {
@@ -121,6 +123,7 @@ test('every form of point the agent writes is counted out of the report and the 
     for (const [how, text] of Object.entries(texts)) {
       const d = createDiagnostics({ now });
       d.record({ source: 'tool', message: `refused ${text}`, detail: text, stack: `Error: refused ${text}\n    at x.js:1:2` });
+      assert.doesNotMatch(d.all()[0].stack[0], /7\d\d\d/, 'gone from the stack as it is recorded');
       d.chat.user('draw it');
       d.chat.tool({ cli: `draw ${text}`, isError: true, result: text });
       const turns = [...d.chat.turns, { at: now(), user: text, reply: text, error: text, calls: [] }];
@@ -144,9 +147,13 @@ test('every form of point the agent writes is counted out of the report and the 
     assert.match(op, new RegExp(`\\[${n} points\\].*…\\[cut\\]$`));
     assert.doesNotMatch(op, /7\d\d\d/);
   }
+  for (const x of ['62.5', '8e1', '.5', '-3', '40']) assert.equal(redactResult(JSON.stringify({ p: [[x, '0'], [x, 'H']] })), '{"p":"[2 points]"}', x);
+  assert.equal(redactOutline('at [[{"The \\"new\\" {1}":20,"Bold":7155},0],[3,4]]'), 'at [[2 points]]');
+  const quoted = { points: [[{ 'The "new" [2]': 7120, Bold: 7155 }, 0], [3, 4]] };
+  assert.doesNotMatch(redactOutline(JSON.stringify({ cli: JSON.stringify(quoted) })), /7\d\d\d/, 'a quoted name, in JSON kept inside a string');
   assert.equal(redactResult('refused {"x":1,"y":2},{"x":3,"y":4}, {"glyph":"n"} is off the grid'), 'refused [2 points], {"glyph":"n"} is off the grid', 'the words after a run stay');
   // Pairs that are no points stay, and so does one that shares its names with a skeleton's measures.
-  for (const kept of ['{"pairs":[["T","o"],["A","V"]]}', '{"pairs":[["H","W"],["W","H"]]}', '{"pairs":[["one.ss01","n1"],["alef-ar","a-cy"]]}', '{"pairs":[["1","H"],["-","7"]]}', '{"at":[[{},1],[{},2]]}', '{"point":[1,2]}']) for (const text of [kept, `kern ${kept}`]) assert.equal(redactResult(text), text);
+  for (const kept of ['{"pairs":[["T","o"],["A","V"]]}', '{"pairs":[["H","W"],["W","H"]]}', '{"pairs":[["one.ss01","n1"],["alef-ar","a-cy"]]}', '{"pairs":[["1","H"],["-","7"]]}', '{"sides":[["n/Light/p1/n3","n/Light/p1/n4"],["n/Light/n8","n/Light/p2/n9"]]}', '{"at":[[{},1],[{},2]]}', '{"point":[1,2]}']) for (const text of [kept, `kern ${kept}`]) assert.equal(redactResult(text), text);
 });
 
 test('case 5: no report holds the key, a coordinate from a tool result, or a disk path, whichever group it came in', () => {
