@@ -6,7 +6,8 @@
 // In the light and the dark theme it checks: Image is an icon-only button named "Add an image"
 // with a tooltip; Send is named Send while the agent is idle; while a turn runs (the gateway's
 // answer is held) the same button, in the same place and size, is named "Stop the agent" and
-// shows the stop mark with a turning ring; Enter does not send a second message then; a
+// shows the stop mark with a turning ring; a row between the feed and the composer says that the message was sent,
+// and goes with the turn; Enter does not send a second message then; a
 // double-click stops the turn without sending the draft, and the button is Send again; a click
 // sends when idle and Enter on the button stops; a double-click on Send sends once and keeps
 // the turn; with reduced motion the ring does not turn. Then, with a scripted model in place of the
@@ -47,6 +48,13 @@ async function run(browser, scheme, reducedMotion) {
   await page.fill('#chat textarea', 'hello');
   await page.press('#chat textarea', 'Enter');
   await page.waitForFunction(() => document.getElementById('chat').classList.contains('busy'), null, { timeout: 5000 });
+  const row = page.locator('#chat [data-chat-working]');
+  check(await row.isVisible() && (await row.innerText()).startsWith('Sent, waiting for the agent'), `${tag}: busy, the row under the feed says the message was sent`);
+  const rowBox = await row.boundingBox(), logBox = await page.locator('#chat [data-chat-log]').boundingBox(), formBox = await form.boundingBox();
+  check(rowBox.y >= logBox.y + logBox.height - 0.5 && rowBox.y + rowBox.height <= formBox.y + 0.5, `${tag}: the row stands between the feed and the composer`);
+  const dots = await row.locator('.working-dots i').first().evaluate((el) => getComputedStyle(el).animationName);
+  check(reducedMotion === 'reduce' ? dots === 'none' : dots === 'working-dot', `${tag}: its dots ${reducedMotion === 'reduce' ? 'stand still' : 'move'}`);
+  if (shots) await page.locator('#chat').screenshot({ path: `${shots}/${scheme}-working.png` });
   const users = await page.locator('#chat .msg.user').count();
   check(await send.getAttribute('aria-label') === 'Stop the agent', `${tag}: busy, the button is named Stop the agent`);
   check(await page.locator('#chat .send-stop .stop-mark').isVisible() && !(await page.locator('#chat .send-stop .send-label').isVisible()), `${tag}: busy, the stop mark shows in place of Send`);
@@ -66,6 +74,7 @@ async function run(browser, scheme, reducedMotion) {
   await page.waitForFunction(() => !document.getElementById('chat').classList.contains('busy'), null, { timeout: 5000 }).catch(() => {}); // the check below says what is wrong
   await page.waitForTimeout(200);
   check(!(await page.evaluate(() => document.getElementById('chat').classList.contains('busy'))) && !(await send.getAttribute('aria-label')), `${tag}: a click stops the turn and the button is Send again`);
+  check(!(await row.isVisible()), `${tag}: the row goes with the turn`);
   check(await page.locator('#chat .msg.user').count() === users && await page.inputValue('#chat textarea') === 'again', `${tag}: the double-click's second click does not send the draft`);
   // From the keyboard: Enter on the focused button stops a turn too.
   await page.waitForTimeout(400); // past the button's settle window after a turn ends (SETTLE_MS in chatPanel.js)
