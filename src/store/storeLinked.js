@@ -67,10 +67,12 @@ export async function syncToLinked(fs, linkedFS) {
   const isThere = (/** @type {string} */ p, /** @type {Uint8Array} */ bytes) => !!same && !replacing.has(p) && takesName(p.replace(/-\d+$/, '')) && hashBytes(same) === hashBytes(bytes);
   // Each file that is there now, with the stamp its bytes were found whole under, or none.
   for (const p of new Set([...[...folder.names].map((name) => `${ORIGINALS}/${name}`), ...written])) next[p] = folder.notes.get(p.slice(ORIGINALS.length + 1)) ?? '';
-  // A file that is new in the folder goes before what names it: a glyph file before its contents.plist, a new contents.plist
-  // before the layercontents.plist that is there. Else a sync that stops between them leaves a list that names a file that is
-  // not there, and the glyph is lost when the folder is read again (#994).
-  const turn = (/** @type {string} */ p) => (/(^|\/)history\/checkpoints\//.test(p) ? 3 : replacing.has(p) ? 2 : /\.(plist|designspace)$/.test(p) ? 1 : 0);
+  // A file that is new in the folder goes before what names it: glyph files, each layer's contents.plist, a UFO's other lists, the
+  // designspace, stemma.json, and then what was there already. Else a sync that stops between two of them leaves a list that
+  // names a file that is not there, and the glyph is lost when the folder is read again, or the project does not open. And where a
+  // glyph takes the file name of another, that one's drawing is in its new file before the old one is written over (#994).
+  const LISTS = [/(^|\/)contents\.plist$/, /\.plist$/, /\.designspace$/, /^stemma\.json$/];
+  const turn = (/** @type {string} */ p) => (/(^|\/)history\/checkpoints\//.test(p) ? 6 : replacing.has(p) ? 5 : LISTS.findIndex((list) => list.test(p)) + 1);
   // Looked at once more just before it goes: comparing the whole folder first takes a while, and somebody may have saved meanwhile.
   const changedSince = async (/** @type {string} */ p) => {
     const was = replacing.get(p), now = await linkedFS.read(p);

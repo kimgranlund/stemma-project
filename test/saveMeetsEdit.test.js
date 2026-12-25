@@ -191,7 +191,7 @@ test('what somebody saved over a file the save had written stays, when the rest 
   assert.deepEqual([widthIn(after.get(`${UFO}/a.glif`)), widthIn(after.get(`${UFO}/b.glif`))], ['555', '777']);
 });
 
-test('a save that the disk stops at any write leaves no glyph list naming a file that is not there, and the next one finishes it (#994)', async (t) => {
+test('a save that the disk stops at any write to the font leaves no glyph list naming a file that is not there, and the next one finishes it (#994)', async (t) => {
   for (const to of ['b.alt', 'zz']) {
     let stopped = 0;
     for (let at = 0, done = false; !done; at++) {
@@ -219,17 +219,46 @@ test('a save that the disk stops at any write leaves no glyph list naming a file
 });
 
 test('a sync writes a new file before the list that names it, one there after those, and a checkpoint last (#994)', async () => {
-  const fs = createMemoryFS(), disk = createMemoryFS(), U = 'P.stemma/sources/Zed.ufo';
-  const put = async (/** @type {Record<string, string>} */ files) => { for (const [p, text] of Object.entries(files)) await fs.write(p, text); };
-  await put({ 'P.stemma/stemma.json': '{}', 'P.stemma/sources/P.designspace': '1', 'P.stemma/history/index.jsonl': '1', [`${U}/layercontents.plist`]: '1', [`${U}/glyphs/contents.plist`]: '1', [`${U}/glyphs/a.glif`]: '1' });
-  await syncToLinked(fs, disk);
-  // A new layer, a new master and a checkpoint, with names that sort the wrong way round.
-  await put({ 'P.stemma/sources/P.designspace': '2', 'P.stemma/history/checkpoints/1.json': '1', 'P.stemma/history/objects/2': '1', [`${U}/glyphs/contents.plist`]: '2', [`${U}/glyphs/z.glif`]: '1',
-    [`${U}/zz/contents.plist`]: '1', [`${U}/zz/z.glif`]: '1', [`${U}/layercontents.plist`]: '2' });
-  const { written } = await syncToLinked(fs, disk), at = (/** @type {string} */ p) => { const i = written.indexOf(p); assert.notEqual(i, -1, p); return i; };
-  const Z = 'sources/Zed.ufo';
-  for (const [first, then] of [[`${Z}/glyphs/z.glif`, `${Z}/glyphs/contents.plist`], [`${Z}/zz/z.glif`, `${Z}/zz/contents.plist`], [`${Z}/zz/contents.plist`, `${Z}/layercontents.plist`], [`${Z}/zz/contents.plist`, 'sources/P.designspace']]) assert.ok(at(first) < at(then), `${first} before ${then}`);
-  assert.equal(at('history/checkpoints/1.json'), written.length - 1);
+  const P = 'sources/P.designspace', Z = 'sources/Zed.ufo', N = 'sources/New.ufo';
+  const master = (/** @type {string} */ ufo) => ({ [`${ufo}/layercontents.plist`]: '1', [`${ufo}/glyphs/contents.plist`]: '1', [`${ufo}/glyphs/z.glif`]: '1', [`${ufo}/zz/contents.plist`]: '1', [`${ufo}/zz/z.glif`]: '1' });
+  /** What a list goes after. @param {string} ufo @returns {[string, string][]} */
+  const orderIn = (ufo) => [...['glyphs', 'zz'].flatMap((layer) => /** @type {[string, string][]} */ ([[`${ufo}/${layer}/z.glif`, `${ufo}/${layer}/contents.plist`], [`${ufo}/${layer}/contents.plist`, `${ufo}/layercontents.plist`]])), [`${ufo}/layercontents.plist`, P]];
+  const fs = createMemoryFS(), disk = createMemoryFS();
+  const synced = async (/** @type {Record<string, string>} */ files, /** @type {[string, string][]} */ order) => {
+    for (const [p, text] of Object.entries(files)) await fs.write(`P.stemma/${p}`, text);
+    const { written } = await syncToLinked(fs, disk);
+    assert.deepEqual([...written].sort(), Object.keys(files).sort());
+    for (const [first, then] of order) assert.ok(written.indexOf(first) < written.indexOf(then), `${first} before ${then}`);
+    assert.equal(written.at(-1), Object.keys(files).at(-1), 'the checkpoint is last');
+  };
+  // To an empty folder, with names that sort the wrong way round.
+  await synced({ 'stemma.json': '1', [P]: '1', ...master(Z), 'history/objects/1': '1', 'history/checkpoints/1.json': '1' }, [...orderIn(Z), [P, 'stemma.json']]);
+  // A new layer in the master that is there, a new master, and a glyph that takes the file of one that gets a new file.
+  await synced({ 'stemma.json': '2', [P]: '2', [`${Z}/layercontents.plist`]: '2', [`${Z}/more/contents.plist`]: '1', [`${Z}/more/z.glif`]: '1', [`${Z}/glyphs/z.glif`]: '2', [`${Z}/glyphs/zz.glif`]: '1', [`${Z}/glyphs/contents.plist`]: '2', ...master(N), 'history/objects/2': '1', 'history/checkpoints/2.json': '1' },
+    [...orderIn(N), [`${Z}/glyphs/zz.glif`, `${Z}/glyphs/z.glif`], [`${Z}/more/z.glif`, `${Z}/more/contents.plist`], [`${Z}/more/contents.plist`, `${Z}/layercontents.plist`]]);
+});
+
+test('a first save that the disk stops at any write leaves no project, or one that opens whole (#994)', async (t) => {
+  const { writeFile: write } = fsp;
+  let stopped = 0, opened = 0;
+  for (let at = 0, done = false; !done; at++) {
+    const dir = await mkdtemp(join(tmpdir(), 'stemma-first-')), folder = join(dir, 'First.stemma');
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    let n = 0;
+    /** @type {any} */ (fsp).writeFile = async (/** @type {any} */ p, /** @type {any} */ ...rest) => {
+      if (String(p).includes('First.stemma') && n++ >= at) throw Object.assign(new Error('no room'), { code: 'ENOSPC' });
+      return write(p, .../** @type {[any]} */ (rest));
+    };
+    syncBuiltinESMExports();
+    done = await openHost({ folder, family: 'First', onStopped: () => {} }).then(() => true, () => false).finally(() => { Object.assign(fsp, { writeFile: write }); syncBuiltinESMExports(); });
+    if (!done) stopped++;
+    const there = await readFile(join(folder, 'stemma.json')).then(() => true, () => false);
+    if (!there) { await assert.rejects(openHost({ folder, onStopped: () => {} }), `stopped at write ${at}`); continue; }
+    opened++;
+    const { session } = await openHost({ folder, onStopped: () => {} });
+    assert.ok(Object.keys(session.font.glyphs).length > 20, `stopped at write ${at}`);
+  }
+  assert.ok(stopped > 20 && opened >= 1, `${stopped} stops, ${opened} opened`);
 });
 
 test('where a file cannot be put back, no glyph list names a file that is gone, and the error counts what stayed', async (t) => {
