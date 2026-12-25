@@ -667,12 +667,22 @@ export function commitTools(shared) {
       // A font op reads the whole font (a code point another glyph took meanwhile), so any change since counts.
       const fontMoved = p.hasFontOps && s.font.rev !== p.fontRev;
       const rerun = (moved.length && (p.hasFontOps || renamed)) || fontMoved || mastersMoved || metaStale(p.meta);
+      // Without a step on the font each glyph has steps of its own, so one that is gone, or whose steps no longer run, is left out and the rest lands (#1045).
+      const stepsOn = (/** @type {string} */ name) => p.steps.filter((/** @type {any} */ st) => (st.glyph ?? p.defaultGlyph) === name);
+      const runAgain = (/** @type {any} */ of) => runStepsOnFont(registry, s.font, p.master, of.steps, { allMasters: p.allMasters, viewDefault: p.viewDefault });
+      const cannot = new Set(rerun && !p.hasFontOps ? Object.keys(p.after).filter(wanted).filter((name) => {
+        try { runAgain(followSteps({ ...p, steps: stepsOn(name) }, s.font, renamedSince, gone, wanted)); return false; } catch { return true; }
+      }) : []);
+      if (cannot.size) {
+        stale.push(...[...cannot].flatMap(landsOn));
+        names = names.filter((n) => !stale.includes(n));
+      }
       if (rerun) {
         // The font changed while the proposal was open: run the whole edit again on it,
         // with the glyphs it names followed to their current names.
         try {
-          const { steps, relied, left } = followSteps(p, s.font, renamedSince, gone, wanted);
-          const r = runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, viewDefault: p.viewDefault });
+          const { steps, relied, left } = followSteps(cannot.size ? { ...p, steps: p.steps.filter((/** @type {any} */ st) => !cannot.has(st.glyph ?? p.defaultGlyph)) } : p, s.font, renamedSince, gone, wanted);
+          const r = runAgain({ steps });
           said = [...r.warnings, ...hatchWarnings(r, steps, r.font.glyphs, p.defaultGlyph)];
           // A pair takes the names the edit gives its glyphs, stays under a name drawn over, and goes with either of its glyphs.
           const moves = namingOf(r.results), whole = steps.some((st) => st.op === 'restoreProject');
@@ -777,7 +787,6 @@ export function commitTools(shared) {
         const why = staleDesignspace?.held.length ? ` It would now need review: ${staleDesignspace.held[0]}.` : '';
         throw Object.assign(new Error(`${p.id} is stale: the masters, instances or axes changed since its designspace preview was shown, so it would land differently.${why} Reject it and make the edit again. ${p.id} is still open.`), { code: 'stale-designspace', proposal: p.id });
       }
-      const stepsOn = (name) => p.steps.filter((st) => (st.glyph ?? p.defaultGlyph) === name);
       if (!rerun && gone.size) {
         // The glyph is gone, or one its steps name, and another has the name now.
         stale.push(...names.filter((name) => [name, ...stepsOn(name).flatMap((st) => glyphArgs(st).flatMap(([, list]) => list))].some((n) => gone.has(n) && glyphNamed(s.font, n))));

@@ -169,6 +169,15 @@ export function agentProposal(session, id) {
   return x ? { id, why: x.why, kind: x.kind === 'skill' ? 'skill' : 'export', confirm: false } : null;
 }
 
+/** What an accept left out, or ''. @param {any} result the commit's @returns {string} */
+const leftOutText = (result) => (result?.stale?.length ? `left out ${result.stale.join(', ')}: changed or deleted since the proposal` : '');
+
+/** What the status line says after the person's click on Accept, or '': what was left out, and the new warnings without their codes. @param {any} result the commit's @returns {string} */
+export function acceptStatus(result) {
+  const left = leftOutText(result), first = left && (result.undoLabel == null ? `Nothing applied; ${left}` : `L${left.slice(1)}`);
+  return [first, ...(result.warnings ?? []).map((/** @type {string} */ w) => w.replace(/^\w+: /, ''))].filter(Boolean).join(' · ');
+}
+
 /**
  * What the agent is told when the person settles its proposal, as the person's next message:
  * the click starts its next turn, so it carries on without anything typed (Kim, 14 December 2026).
@@ -185,6 +194,6 @@ export function decisionReply(p, action, result = null, error = null) {
   if (p.kind === 'export') return `I accepted ${what}: exported ${result?.exported ?? 'the file'}.`;
   const verb = p.confirm ? 'confirmed' : 'accepted';
   const done = result?.accepted?.length ? `: applied to ${result.accepted.join(', ')}` : (result?.fields?.length || result?.kerningChanged || result?.changed?.length) ? ': applied' : ': nothing applied';
-  const stale = result?.stale?.length ? `; left out ${result.stale.join(', ')}: changed or deleted since the proposal` : '';
+  const left = leftOutText(result), stale = left && `; ${left}`;
   return `I ${verb} ${what}${done}${stale}.${warnedText(result)}`;
 }

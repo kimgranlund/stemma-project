@@ -34,7 +34,7 @@ import { mountLayout } from './ui/layout.js';
 import { PANELS } from './ui/panels/index.js';
 import { TOOLS, toolKey, uiManifest } from './ui/uiManifest.js';
 import { mountDecisionCards } from './ui/decisionCards.js';
-import { agentProposal, decisionReply } from './ui/decisionCards.js';
+import { acceptStatus, agentProposal, decisionReply } from './ui/decisionCards.js';
 import { mountQuestionCards } from './ui/questionCards.js';
 import { createDiagnostics, fileFailureEntry } from './diag/capture.js';
 import { installGlobalCapture } from './diag/hooks.js';
@@ -460,15 +460,15 @@ function drawCategories() {
 function tellAgent(asked, action, result, error) {
   if (asked) chat.deliver(decisionReply(asked, action, result, error));
 }
-let acceptSaid = ''; // the warnings the last accept left on the status line
+let acceptSaid = ''; // what the last accept left on the status line
 function acceptDecision(id) {
   if (session.state.exports.has(id)) return acceptExport(id);
   const asked = agentProposal(session, id);
   // A click here is the person's own accept, which anatomy tags (tagEndings) need.
   try {
     const r = session.recorded(`accept ${id}`, () => session.tools.commit(id, { byPerson: true }));
-    // As a gesture's: the messages without their codes. An accept with none takes away the last one's, and no other message.
-    const said = (r.warnings ?? []).map((/** @type {string} */ w) => w.replace(/^\w+: /, '')).join(' · ');
+    // An accept with nothing to say takes away the last one's message, and no other.
+    const said = acceptStatus(r);
     if (said || statusMsg === acceptSaid) statusMsg = said;
     acceptSaid = said;
     updateStatus();
