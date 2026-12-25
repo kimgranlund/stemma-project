@@ -181,6 +181,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `renderStudy.test.js` | Paired sketch experiment on public character specimens. |
 | `reopenCache.test.js` | The reopen cache (src/store/reopenCache.js): a cache opens only as exactly the files its token stands for, whatever stopped part way, and an edit rewrites few parts. |
 | `replayAll.test.js` | Every model tool replays from its CLI line (docs/design/agent-tool-api.md, "Every tool has a CLI spelling"). |
+| `requestLimit.test.js` | The review threshold counts what a chat request changed, not one edit (docs/design/agent-tool-api.md, 25 December 2026): what counts, what is held, and that a saved script holds … |
 | `restoreAfterSave.test.js` | A restore after a save and an open: what those write of themselves is no difference to it (#1037). |
 | `roundEnding.test.js` | Tests `src/core/model.js`, `src/treatments/index.js`, `src/treatments/roundEnding.js`. |
 | `roundTrip.test.js` | S3: every file format has a reader and a writer with mirror names, and survives a round trip. |

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRegistry } from '../src/core/registry.js';
 import { registry } from '../src/kernel/index.js';
-import { scriptHeader, readScriptHeader, opsDrift, replayScript, SCRIPT_FORMAT } from '../src/agent/scriptFile.js';
+import { scriptHeader, readScriptHeader, opsDrift, replayScript, SCRIPT_FORMAT, NEWEST_FORMAT } from '../src/agent/scriptFile.js';
 import { canonicalJSON, modelDigest } from '../src/core/digest.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
@@ -73,7 +73,7 @@ test('a header reads back as written, and a script with one still replays', asyn
   assert.ok(s.font.glyphs.K);
   // No header: null. A newer format: refused, saying what to do.
   assert.equal(readScriptHeader('glyph n\nedit createGlyph glyph=K'), null);
-  assert.throws(() => readScriptHeader(`# stemma-script ${SCRIPT_FORMAT + 1}`), /Update Stemma/);
+  assert.throws(() => readScriptHeader(`# stemma-script ${NEWEST_FORMAT + 1}`), /Update Stemma/);
   assert.throws(() => readScriptHeader('# stemma-script 1.0'), /the first line of a saved script is "# stemma-script 3"/);
 });
 

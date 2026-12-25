@@ -7,6 +7,8 @@
 //     -> { verdict: 'propose', column: 'large', reason: 'touches 42 glyphs, more than 20' }
 //   decide('ci', { glyphs: 1, ops: ['setWidth'] }, settingsOf(font).agent)
 //     -> { verdict: 'refuse', column: 'edit', reason: 'CI may not edit the font; ...' }
+//   decide('agent', { glyphs: 3, ops: ['moveNodes'], request: { changed: { glyphs: 18 }, adds: { glyphs: 3 } } }, settingsOf(font).agent)
+//     -> { verdict: 'propose', column: 'large', reason: 'adds 3 glyphs to the 18 this request changed, more than 20', forRequest: true }
 //   callerLabel('mcp') -> 'an MCP client'
 //   stricter('direct', 'propose') -> 'propose'
 //   noLooser('agent', 'person') -> true; noLooser('shell', 'ci') -> false
@@ -24,18 +26,21 @@
  * file. glyphs: how many glyphs an edit changes, created and deleted ones included (required unless
  * the act is a read or an export). pairs: how many kerning pairs it changes. ops: the ops it runs, by
  * their current names (an old name could dodge alwaysPropose). unseen: it writes a value another caller
- * changed and this one has not been told of (docs/design/undo-authors.md, "Stop once").
- * @typedef {{ read?: boolean, export?: boolean, glyphs?: number, pairs?: number, ops?: string[], unseen?: boolean }} PolicyAct
+ * changed and this one has not been told of (docs/design/undo-authors.md, "Stop once"). request: for an act that
+ * answers a chat request, what the request changed already and what this act adds to that (requestShare in
+ * src/agent/turnSteps.js); an act that adds nothing is judged on its own size alone.
+ * @typedef {{ read?: boolean, export?: boolean, glyphs?: number, pairs?: number, ops?: string[], unseen?: boolean, request?: { changed: PolicyCount, adds: PolicyCount } | null }} PolicyAct
  */
+/** Glyphs and kerning pairs counted. @typedef {{ glyphs?: number, pairs?: number }} PolicyCount */
 /** The settings that split the columns: the font's settings.agent. @typedef {{ reviewThreshold: { glyphs: number }, alwaysPropose: readonly string[] }} PolicySettings */
-/** What decide returns: the verdict, the column that set it, and why when it is not direct. @typedef {{ verdict: Verdict, column: PolicyColumn, reason: string | null }} PolicyDecision */
+/** What decide returns: the verdict, the column that set it, why when it is not direct, and forRequest when only what the request changed before made it too large. @typedef {{ verdict: Verdict, column: PolicyColumn, reason: string | null, forRequest?: true }} PolicyDecision */
 
 /** Every caller kind, in the table's order. @type {readonly CallerKind[]} */
 export const CALLER_KINDS = Object.freeze(['person', 'agent', 'shell', 'mcp', 'web', 'ci']);
 
 /**
  * The table, approved by Kim on 14 December 2026. Columns: read; an edit of up to reviewThreshold
- * glyphs (edit); an edit of more (large); an edit that runs an op in alwaysPropose (listed); an export.
+ * glyphs (edit); an edit of more, or one that takes its chat request past that (large, Kim, 25 December 2026); an edit that runs an op in alwaysPropose (listed); an export.
  * The ci row (a font repo's CI run, stemma FOLDER --ci) is Kim's decision of the same day
  * (docs/design/cli-ideas.md, section 5): it reads, and it exports into a folder as a build artifact,
  * without a proposal; whatever would write the font is refused, never held, since nobody is there to accept.
@@ -122,7 +127,7 @@ export function decide(caller, act, settings) {
   const who = WHO[caller];
   const there = /** @type {Record<string, string>} */ (ELSEWHERE)[caller] ?? 'in the app';
 
-  /** @type {{ column: PolicyColumn, held: string, refused: string }[]} */
+  /** @type {{ column: PolicyColumn, held: string, refused: string, forRequest?: true }[]} */
   const falls = [];
   if (act.unseen) falls.push({ column: 'unseen', held: 'it writes a value that changed since', refused: `${who} has not been told of a change to what this edit writes` });
   // An export is a column of its own while alwaysPropose lists it; without it, an export is judged as
@@ -141,6 +146,15 @@ export function decide(caller, act, settings) {
     // The held wording is the one the edit tool gave before the table, which the agent and the evals read.
     const what = glyphs > limit ? `${glyphs} ${glyphs === 1 ? 'glyph' : 'glyphs'}` : `${pairs} kerning ${pairs === 1 ? 'pair' : 'pairs'}`;
     falls.push({ column: 'large', held: `${glyphs > limit ? 'touches' : 'changes'} ${what}, more than ${limit}`, refused: `${who} may not change ${what} at once; make the change ${there}` });
+  } else if (act.request) {
+    const { changed, adds } = act.request;
+    for (const [kind, one, many] of /** @type {const} */ ([['glyphs', 'glyph', 'glyphs'], ['pairs', 'kerning pair', 'kerning pairs']])) {
+      const more = count(`request.adds.${kind}`, adds[kind] ?? 0, '3'), before = count(`request.changed.${kind}`, changed[kind] ?? 0, '18');
+      if (!more || before + more <= limit) continue;
+      const what = `${more} ${more === 1 ? one : many}`;
+      falls.push({ column: 'large', held: `adds ${what} to the ${before} this request changed, more than ${limit}`, refused: `${who} may not change ${before + more} ${many} in one request; make the change ${there}`, forRequest: true });
+      break;
+    }
   }
   // An export that changes no glyph, pair or op of its own is not an edit: the export column alone judges
   // it. In every row but ci's the export column is at least as strict as the edit column, so this changes
@@ -151,5 +165,5 @@ export function decide(caller, act, settings) {
   let worst = falls[0];
   for (const f of falls) if (RANK[row[f.column]] > RANK[row[worst.column]]) worst = f;
   const verdict = row[worst.column];
-  return { verdict, column: worst.column, reason: verdict === 'direct' ? null : verdict === 'refuse' ? worst.refused : worst.held };
+  return { verdict, column: worst.column, reason: verdict === 'direct' ? null : verdict === 'refuse' ? worst.refused : worst.held, ...(verdict !== 'direct' && worst.forRequest ? { forRequest: true } : {}) };
 }

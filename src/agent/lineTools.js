@@ -12,8 +12,8 @@ export function lineTools(shared) {
      * @param {string} line @param {{ record?: boolean }} [opts]
      */
     command(line, { record = true } = {}) {
-      const { caller, turn } = shared.whoNow();
-      return runToolLine(shared.api, line, { record, by: caller, turn });
+      const { caller, turn, hold } = shared.whoNow();
+      return runToolLine(shared.api, line, { record, by: caller, turn, hold });
     },
   };
 }

@@ -11,7 +11,7 @@ Asked for by Kim on 22 December 2026 (#872, #875): "in-app chat should on-parity
 - **Before that, a recorded line is one command, and a line runs as whoever sent it.** Before step 2 some words, such as `accept` and `delete`, carried the designer's authority whoever typed them.
 - **Parity by construction.** The model finds commands with `describe("commands")`, built from the command table. A new command reaches the chat with no new tool, and the tool list does not change.
 - **One recorded paid run,** about $12 before repeats and at most $30, before the tool merges, against numbers written down before it.
-- **Not the same as the shell in one way.** A line in Claude Code runs as the shell, all of it directly. The chat stays the agent: an edit of more than 20 glyphs, overlap removal and an export still wait for the designer.
+- **Not the same as the shell in one way.** A line in Claude Code runs as the shell, all of it directly. The chat stays the agent: an edit that takes a request past 20 glyphs, overlap removal and an export still wait for the designer.
 
 ## The gap
 
@@ -83,7 +83,7 @@ Some tools also lack options their command has:
 | Line | Judged by the policy table as |
 |---|---|
 | `system set`, `system name` | An edit of no glyph, since no outline moves: it lands, as one undo step. With `--propose`, or when the font lists `setSystem` under `alwaysPropose`, it waits as a proposal |
-| `system redraw` within the font's review threshold, 20 glyphs unless it is changed | An edit: it lands |
+| `system redraw` that keeps its request within the font's review threshold, 20 glyphs unless it is changed | An edit: it lands |
 | `system redraw` of more | Refused, with "Name fewer glyphs". It cannot wait as a proposal, which accepted later would draw over a hand edit made meanwhile |
 | `edit setSystem …`, such as a part or a letter recipe | As `system set` |
 | `edit setSkeleton …` | An edit of the glyph it names |

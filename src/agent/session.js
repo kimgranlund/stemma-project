@@ -181,9 +181,10 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     // The caller whose call is running now (sessionApi asCaller), else the person. A value that is no
     // caller kind is read as the agent, the stricter row, so a mistake fails closed.
     callerNow: () => (s.actor == null ? 'person' : CALLER_KINDS.includes(s.actor) ? s.actor : 'agent'),
-    // Who the running call is: its caller, and the chat request it answers when the chat makes it. A tool that
-    // waits takes both before it waits and hands them to edit, so neither is another call's.
-    whoNow: () => ({ caller: shared.callerNow(), turn: /** @type {number | null} */ (s.actorTurn) }),
+    // Who the running call is: its caller, the chat request it answers when the chat makes it, and whether it is a
+    // replayed act to hold for its request's total. A tool that waits takes them before it waits and hands them to
+    // edit, so none is another call's.
+    whoNow: () => ({ caller: shared.callerNow(), turn: /** @type {number | null} */ (s.actorTurn), hold: /** @type {boolean} */ (s.actorHold) }),
     // What an undo step says of its author: by, the caller that made the edit; acceptedBy, the one that accepted it,
     // for a proposal that waited; turn, the chat request whose call landed it.
     stepAuthor: (by, { acceptedBy = null, turn = null } = {}) => ({ by, ...(acceptedBy ? { acceptedBy } : {}), ...(turn != null ? { turn } : {}) }),
