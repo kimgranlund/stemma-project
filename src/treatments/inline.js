@@ -48,6 +48,8 @@ const DEEP = 0.35; // deep ink lies at least this many stems from the outline
 const ARM = { corner: 40, wide: 0.5, deep: 0.2, bare: 0.55, own: 0.6, both: 0.7 };
 const CORNER = 30; // degrees: a centre line that turns more within CORNER_SPAN samples has a corner
 const CORNER_SPAN = 3;
+/** A dart: the centre line turns by more than this many degrees at one sample, narrower than both beside it; and one such sample in the stroke lies more than this many of the skeleton's steps off the line between those two. */
+const DART = { turn: 60, off: 0.5 };
 /** A jog: two corners within this many stems, that together turn under this many degrees, so one way and back; the stems either side it is straightened over; the part of its least width the straight piece keeps; and how many stems away the next corner, or the stroke's end, is at least. */
 const JOG = { apart: 0.2, turn: 30, over: 0.5, keeps: 0.45, alone: 0.35 };
 /** How a master is read again when its corners do not match the first master's: with every jog kept, then with jogs past the limits straightened too. The checks of what is drawn still apply. */
@@ -662,8 +664,8 @@ function readPart(paths, upm, where, jog = JOG, sks = new Map()) {
   // reading for the first master's jogs starts from them (#737). No reading writes into them; each takes its own copy.
   kept.strokes ??= j.strokes.map((read, k) => {
     const twice = read.closed ? j.joins.filter((J, ji) => passesTwice(sk.junctions[ji], J) && J.through[0] === k) : [];
-    const ring = twice.length ? upward(read, twice) : read;
-    const cum = cumulative(ring.points, ring.closed), sorted = [...ring.widths].sort((a, b) => a - b), median = sorted[sorted.length >> 1];
+    const even = withoutStrays(read, upm / SKELETON_SPACING), ring = twice.length ? upward(even, twice) : even;
+    const cum = cumulative(ring.points, ring.closed), sorted = [...read.widths].sort((a, b) => a - b), median = sorted[sorted.length >> 1];
     /** @type {Stroke} */
     const st = { ...ring, cum, length: cum[cum.length - 1], median, usable: ring.widths.map((w) => Math.min(w, CAP * median)), events: [], origin: 0, meets: [] };
     const sharp = { ...st, events: [] }, events = cornersOf(sharp);
@@ -794,6 +796,29 @@ function upward(ring, joins) {
   const h = hits.reduce((a, b) => (b.p.y < a.p.y ? b : a)), t = h.turn > 0 ? h.ta : h.tb;
   if (t.y > 0 || (t.y === 0 && t.x > 0)) return { ...ring, eight: true };
   return { ...ring, eight: true, points: [...ring.points].reverse(), widths: [...ring.widths].reverse(), branches: [...ring.branches].reverse() };
+}
+
+/**
+ * A joined stroke without its stray samples. Where a stroke turns a corner that is sharp outside and round inside, as
+ * where a serif leaves an arm, the skeleton takes samples from both walls, and now and then one lies off the line of the
+ * rest: the line darts to it and back. It is narrower than the samples either side; a true corner is wider (#683). A
+ * stroke whose strays all lie near its line, as in a ball terminal, only wobbles and is left as it is: taking them out
+ * could move a weak corner past CORNER in one master and not in another.
+ * @template {{ points: P[], widths: number[], branches: any[], closed: boolean }} T @param {T} read @param {number} step how far apart the skeleton's samples are @returns {T}
+ */
+export function withoutStrays(read, step) {
+  const { points: P, widths: w, closed } = read, n = P.length;
+  let darts = false;
+  const stray = P.map((p, i) => {
+    if (!closed && (i === 0 || i === n - 1)) return false;
+    const j = (i - 1 + n) % n, k = (i + 1) % n, a = P[j], b = P[k];
+    if (w[i] >= w[j] || w[i] >= w[k] || Math.abs(turnAt(a, p, b)) <= DART.turn) return false;
+    const off = Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / norm(b.x - a.x, b.y - a.y);
+    if (off > DART.off * step) darts = true;
+    return true;
+  });
+  if (!darts) return read;
+  return { ...read, points: P.filter((_, i) => !stray[i]), widths: w.filter((_, i) => !stray[i]) };
 }
 
 /**
@@ -1695,18 +1720,18 @@ function acrossNear(sk, ks, p) {
 
 /**
  * Mitred left normals at each point: the vertex of two offset segments sits where they meet, so
- * a corner keeps its shape. Null when a turn is too sharp for a mitre.
- * @param {P[]} C @param {boolean} closed
+ * a corner keeps its shape. Null when a turn is too sharp for a mitre, or, if blunt, the normal of the segment before there.
+ * @param {P[]} C @param {boolean} closed @param {boolean} [blunt]
  * @returns {Vec[] | null}
  */
-function mitres(C, closed) {
+function mitres(C, closed, blunt = false) {
   const n = C.length;
   const segN = (/** @type {number} */ i) => { const a = C[i], b = C[(i + 1) % n], l = norm(b.x - a.x, b.y - a.y) || 1; return { x: -(b.y - a.y) / l, y: (b.x - a.x) / l }; };
   const out = [];
   for (let i = 0; i < n; i++) {
     if (!closed && (i === 0 || i === n - 1)) { out.push(segN(i === 0 ? 0 : n - 2)); continue; }
     const n1 = segN((i - 1 + n) % n), n2 = segN(i), k = 1 + n1.x * n2.x + n1.y * n2.y;
-    if (k < 0.1) return null;
+    if (k < 0.1) { if (!blunt) return null; out.push(n1); continue; }
     out.push({ x: (n1.x + n2.x) / k, y: (n1.y + n2.y) / k });
   }
   return out;
@@ -1721,7 +1746,7 @@ function offsetLine(st, d) {
   if (!byD) { byD = new Map(); offsets.set(st, byD); }
   let line = byD.get(d);
   if (!line) {
-    const nrm = mitres(st.points, st.closed) ?? st.points.map(() => ({ x: 0, y: 0 }));
+    const nrm = /** @type {Vec[]} */ (mitres(st.points, st.closed, true));
     line = st.points.map((p, i) => ({ x: p.x + nrm[i].x * d, y: p.y + nrm[i].y * d }));
     byD.set(d, line);
   }

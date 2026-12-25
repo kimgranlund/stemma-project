@@ -8117,6 +8117,42 @@
    ]
   },
   {
+   "id": "treatment-inline-serif-corner",
+   "category": "treatment",
+   "request": "Inline a Gamma whose arm ends in a bracketed serif, sharp outside and round inside.",
+   "glyph": "Gamma",
+   "calls": [
+    "edit createGlyph glyph=Gamma width=480 -- New Gamma",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"Gamma\",\"args\":{\"points\":[[0,0],[90,0],[90,660],[310,660],[343,644],[373,607],[396,561],[410,520],[440,520],[440,700],[0,700]],\"closed\":true},\"allMasters\":true}] -- A stem and an arm with a serif",
+    "apply inline Gamma"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "treatment": "Gamma/Light",
+     "type": "inline",
+     "count": 1
+    },
+    {
+     "ink": "Gamma/Light",
+     "live": true,
+     "x": 250,
+     "runs": 2,
+     "tolerance": 4
+    },
+    {
+     "ink": "Gamma/Light",
+     "live": true,
+     "y": 580,
+     "runs": 4,
+     "tolerance": 4
+    }
+   ]
+  },
+  {
    "id": "treatment-concentric-size-order",
    "category": "treatment",
    "request": "Fill with concentric lines an i whose stem is drawn first in Bold, where its dot also moves far to the right and down.",
