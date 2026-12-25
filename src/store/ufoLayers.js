@@ -4,7 +4,7 @@
 // (https://unifiedfontobject.org/versions/ufo3/layercontents.plist/, read 23 December 2026). So the folder tells, and
 // neither the name nor the place does. Rows are [name, folder], as layersListed (plistTypes.js) gives them.
 //
-// Exports: DEFAULT_NAME, DEFAULT_FOLDER, SMART_LAYER, isSmartLayer, settleLayers, unreadSource, inListOrder.
+// Exports: DEFAULT_NAME, DEFAULT_FOLDER, SMART_LAYER, isSmartLayer, looksSmart, settleLayers, unreadSource, unreadBackground, inListOrder.
 
 import { textOfValue } from './plistTypes.js';
 
@@ -25,18 +25,24 @@ const isDefault = ([, folder]) => folder === DEFAULT_FOLDER;
  * The drawing's layer and the others. fontTools' ufoLib finds it by its folder too (UFOReader.getDefaultLayerName, 4.69.1,
  * read 23 December 2026), and refuses each list that is mended here. Of two rows for glyphs it takes the first when it
  * does not validate, as here. With no row for glyphs it always stops; here the folder is read when it is there.
- * @param {string[][]} rows @param {{ file: string, hasDrawing: boolean, placeOf?: (row: string[]) => number, isIntermediate?: (row: string[]) => boolean }} at file: the list;
- *   hasDrawing: whether glyphs/ has a contents.plist; placeOf: a row's place in the file, from 1; isIntermediate: whether a row with
+ * @param {string[][]} rows @param {{ file: string, hasDrawing: boolean, hasFolder?: (folder: string) => boolean, count?: number, placeOf?: (row: string[]) => number, isIntermediate?: (row: string[]) => boolean }} at file: the list;
+ *   hasDrawing: whether glyphs/ has a contents.plist; hasFolder: whether a folder is there; count: how many rows the file has, with those that cannot be read; placeOf: a row's place in the file, from 1; isIntermediate: whether a row with
  *   no name, or with a smart layer's name or folder, holds an intermediate layer (#988)
  * @returns {{ names: string[], drawing: string[], others: string[][], misnamed: string[][], problems: import('./openingReport.js').OpeningProblem[] }}
  *   names: every name the list gives the drawing's layer; misnamed: [name in the list, name now] of the layers beside it that may not have their name, in the list's order.
  *   Every drawing is read, so each mend is a 'changed' place, which does not fail an export with --ci
  */
-export function settleLayers(rows, { file, hasDrawing, placeOf = () => 0, isIntermediate = () => false }) {
+export function settleLayers(rows, { file, hasDrawing, hasFolder = () => false, count = rows.length, placeOf = () => 0, isIntermediate = () => false }) {
   /** @type {import('./openingReport.js').OpeningProblem[]} */
   const problems = [];
   const [first, ...more] = rows.filter(isDefault);
-  if (!first && !hasDrawing) throw new Error(`${file} lists no layer in the folder ${DEFAULT_FOLDER}, where a UFO has its drawing, and that folder has no contents.plist. Rename the folder of the layer that is the drawing to ${DEFAULT_FOLDER}, on disk and in the list, and open the font again`);
+  if (!first && !hasDrawing) {
+    // The list tells the drawing where it has one layer, or one called public.default.
+    const known = (count === 1 ? rows : rows.filter(([name]) => name === DEFAULT_NAME)).find(([, folder]) => hasFolder(folder));
+    throw new Error(`${file} lists no layer in the folder ${DEFAULT_FOLDER}, where a UFO has its drawing, and ${hasFolder(DEFAULT_FOLDER)
+      ? 'that folder has no contents.plist. Put its contents.plist back'
+      : `there is no such folder. Rename ${known ? `the folder ${known[1]}` : 'the folder of the layer that is the drawing'} to ${DEFAULT_FOLDER}, on disk and in the list,`} and open the font again`);
+  }
   if (!first) problems.push({
     file, problem: `lists no layer in the folder ${DEFAULT_FOLDER}, where a UFO has its drawing. That folder is there, so the drawing was read from there, and the layers listed are kept beside it`,
     fix: `The next save lists it as ${DEFAULT_NAME}.`, places: [{ kind: 'changed', file, at: [] }],
@@ -91,6 +97,16 @@ export function unreadSource(file, { name, layer, filename }, at, why, { now, sp
     places: [{ kind: 'left-out', file, at, was: layer, ...(now === undefined ? {} : { used: now }) }],
   };
 }
+
+/**
+ * The line about a background layer whose contents.plist cannot be read (#1020). Its drawings were never read, and its files stay as they are.
+ * @param {string} file the contents.plist @param {string} name the layer's @param {string} why @param {boolean} [inPart] whether the rest of it can be read
+ * @returns {import('./openingReport.js').OpeningProblem}
+ */
+export const unreadBackground = (file, name, why, inPart = false) => ({
+  file, problem: `of the background layer ${name} ${inPart ? 'cannot be read in part' : 'cannot be read'}: ${why}. The font is whole without it, but other programs can miss ${inPart ? 'drawings of that layer' : 'that layer\'s drawings'}. Mend the file`,
+  fix: 'A save keeps the layer\'s files as they are.', places: [{ kind: 'left-out', file, at: [] }],
+});
 
 /**
  * Rows in the order their UFO listed them. One it did not list follows the row before it here, and of two with one name

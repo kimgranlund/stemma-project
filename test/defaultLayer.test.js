@@ -147,7 +147,7 @@ test('a list with no row for glyphs: the drawing is read from that folder and sa
     assert.deepEqual([dropped(s.originals()), said((await s.again()).report)], [[], []]);
 
     const files = await projectWith({ ...listing(rows), 'glyphs/': null });
-    await assert.rejects(inStore(files), /StemmaTest-Light\.ufo\/layercontents\.plist lists no layer in the folder glyphs, .*Rename the folder of the layer that is the drawing to glyphs/);
+    await assert.rejects(inStore(files), /StemmaTest-Light\.ufo\/layercontents\.plist lists no layer in the folder glyphs, .*there is no such folder\. Rename the folder glyphs\.back to glyphs, on disk and in the list, and open/);
   }
 });
 
@@ -515,4 +515,117 @@ test('a source whose layer is not read is said on opening, with why, and a save 
   assert.deepEqual(said(await smart.again()), [[line(`the layer ${SMART} of ${L}`, 'smart'), undefined]]);
   const s = await inStore(await projectWith(listing(FORE), undefined, (t) => t.replace('</sources>', `${source('back', 400)}</sources>`)));
   assert.deepEqual([s.report.problems, s.font.designspace.intermediates.length], [[], 1], 'nothing is said where each is read');
+});
+
+test('a list with no row for glyphs, and no drawing there either, says which folder to rename, or which file to put back (#1004)', async () => {
+  const two = [['fore', 'glyphs.fore'], ['public.default', 'glyphs.back']];
+  await assert.rejects(inStore(await projectWith({ ...listing(two), 'glyphs/': null })), /Rename the folder glyphs\.back to glyphs/);
+  await assert.rejects(inStore(await projectWith({ ...listing([two[0], ['back', 'glyphs.back']]), 'glyphs/': null })), /Rename the folder of the layer that is the drawing to glyphs/);
+  await assert.rejects(inStore(await projectWith({ ...listing(two), 'glyphs/contents.plist': null })), /that folder has no contents\.plist\. Put its contents\.plist back and open the font again/);
+  // It names no folder where the list has a row that cannot be read, or the folder is not there.
+  for (const rows of [[['fore', 5], ['back', 'glyphs.back']], [['gone', 'glyphs.gone']], [['public.default', 'glyphs.gone'], ['back', 'glyphs.back']]]) await assert.rejects(inStore(await projectWith({ ...listing(rows), 'glyphs/': null })), /Rename the folder of the layer that is the drawing to glyphs/);
+});
+
+test('the only source of a UFO that names its drawing by a name another layer has too is that master (#1004)', async () => {
+  for (const [name, rows] of /** @type {[string, string[][]][]} */ ([['public.default', [['public.default', 'glyphs'], ['public.default', 'glyphs.back']]], ['a', [['a', 'glyphs'], ['a', 'glyphs.back']]], ['a', [['a', 'glyphs.back'], ['a', 'glyphs']]]])) {
+    const s = await inStore(await projectWith(listing(rows), undefined, lightNames(name)));
+    let { font } = s;
+    for (const round of [1, 2]) {
+      assert.deepEqual([font.masters.map((/** @type {any} */ m) => m.name), widthOf(font), font.designspace.extraSources], [['Light', 'Bold'], round === 1 ? WAS : 777, []], `${name} ${round}`);
+      await s.store.save({ font: wider(font) });
+      assert.deepEqual([drawn(s.light().get('glyphs/n.glif')), only(s.light(), BACK)], [777, BACK]);
+      font = (await s.again()).font;
+    }
+  }
+  // Each UFO has a first source of its own.
+  const project = await projectWith(listing([['a', 'glyphs'], ['a', 'glyphs.back']]), undefined, (t) => lightNames('a')(t).replace('filename="StemmaTest-Bold.ufo"', '$& layer="a"'));
+  for (const [file, text] of Object.entries(listing([['a', 'glyphs'], ['a', 'glyphs.back']]))) project.set(`${ROOT}/sources/StemmaTest-Bold.ufo/${file}`, enc(text));
+  assert.deepEqual((await inStore(project)).font.masters.map((/** @type {any} */ m) => m.name), ['Light', 'Bold']);
+  // One that spells the UFO's file name another way is a source of the same UFO, and stays text as it was: as a master it would be written over the first (#1004).
+  const spelled = await inStore(await projectWith(listing([['a', 'glyphs'], ['a', 'glyphs.back']]), undefined, (t) => t.replace('</sources>', `${source('a', 500, './StemmaTest-Light.ufo')}</sources>`)));
+  assert.deepEqual([spelled.font.masters.length, spelled.font.designspace.extraSources.length], [2, 1]);
+  await spelled.store.save({ font: wider(spelled.font) });
+  assert.equal(widthOf((await spelled.again()).font), 777);
+  // Of two such sources the first is the master, and the second means the other layer.
+  const both = await inStore(await projectWith(listing([['a', 'glyphs'], ['a', 'glyphs.back']]), undefined, (t) => lightNames('a')(t).replace('</sources>', `${source('a', 500)}</sources>`)));
+  assert.deepEqual([both.font.masters.length, both.font.designspace.intermediates.map((/** @type {any} */ im) => im.layer)], [2, ['glyphs.back']]);
+});
+
+test('a master whose drawing is called what a smart layer is stays one when a glyph gets a smart layer (#1004)', async () => {
+  const name = 'com.stemma.smart.1', s = await inStore(await projectWith(listing([[name, 'glyphs'], ['back', 'glyphs.back']]), undefined, lightNames(name)));
+  const add = (/** @type {any} */ font, /** @type {string} */ op, /** @type {any} */ args) => registry.apply(font, { op, args }).font;
+  const font = add(add(s.font, 'addGlyphAxis', { glyph: 'n', name: 'Fat', min: 0, max: 200 }), 'addSmartLayer', { glyph: 'n', location: { Fat: 100 } });
+  await s.store.save({ font });
+  assert.doesNotMatch(dec([...s.root.files].find(([p]) => p.endsWith(DESIGNSPACE))?.[1]) ?? '', /layer=/, 'the name would mean two layers');
+  const again = (await s.again()).font;
+  assert.deepEqual([again.masters.map((/** @type {any} */ m) => m.name), again.glyphs.n.smartLayers['m-light'].length, widthOf(again)], [['Light', 'Bold'], 1, WAS]);
+});
+
+test('a drawing called what a second smart layer would be keeps its name in the source while there is one (#1004)', async () => {
+  const name = 'com.stemma.smart.2', s = await inStore(await projectWith(listing([[name, 'glyphs'], ['back', 'glyphs.back']]), undefined, lightNames(name)));
+  const add = (/** @type {any} */ font, /** @type {string} */ op, /** @type {any} */ args) => registry.apply(font, { op, args }).font;
+  await s.store.save({ font: add(add(s.font, 'addGlyphAxis', { glyph: 'n', name: 'Fat', min: 0, max: 200 }), 'addSmartLayer', { glyph: 'n', location: { Fat: 100 } }) });
+  assert.match(dec([...s.root.files].find(([p]) => p.endsWith(DESIGNSPACE))?.[1]) ?? '', /layer="com\.stemma\.smart\.2"/);
+  assert.equal((await s.again()).font.masters.length, 2);
+});
+
+test('a source whose layer got another name is no loss in the record of the first save (#1004)', async () => {
+  const s = await inStore(await projectWith(listing([['public.default', 'glyphs'], ['public.default', 'glyphs.back']]), undefined, (t) => t.replace('</sources>', `${source('public.default', 500)}</sources>`)));
+  await s.store.save({ font: s.font, places: placesOf(s.report) });
+  assert.deepEqual(dropped(s.originals()), []);
+  assert.match(dec([...s.root.files].find(([p]) => p.endsWith(DESIGNSPACE))?.[1]) ?? '', /layer="back"/);
+});
+
+test('a layer\'s name with characters XML keeps for itself is written as it is in a source that gets it (#1004)', async () => {
+  const both = source('public.default', 400) + source('public.default', 500);
+  const s = await inStore(await projectWith(listing([['public.default', 'glyphs.a &"<b'], ['fore', 'glyphs']], layer('glyphs.a &"<b')), undefined, (t) => t.replace('</sources>', `${both}</sources>`)));
+  await s.store.save({ font: s.font });
+  const { font } = await s.again();
+  assert.deepEqual([font.masters.length, font.designspace.intermediates.map((/** @type {any} */ im) => im.name), font.designspace.extraSources.length], [2, ['a &"<b'], 1]);
+  assert.match(font.designspace.extraSources[0], /layer="a &amp;&quot;&lt;b"/);
+});
+
+test('a second master from one UFO gets a UFO with the files that Stemma does not read, and lists no folder that is not there (#1004)', async () => {
+  const s = await inStore(await projectWith({ ...listing([['public.default', 'glyphs'], ['back', 'glyphs.back']]), 'features.fea': '# mine' }, undefined, (t) => t.replace('</sources>', `<source filename="StemmaTest-Light.ufo" name="Mid"><location><dimension name="Weight" xvalue="500"/></location></source></sources>`)));
+  await s.store.save({ font: s.font });
+  const second = new Map([...s.root.files].flatMap(([p, d]) => (p.includes('/StemmaTest-Light-2.ufo/') ? [[p.split('/StemmaTest-Light-2.ufo/')[1], dec(d)]] : [])));
+  assert.deepEqual([only(second, BACK), second.get('features.fea')], [BACK, '# mine']);
+  for (const [, folder] of rowsIn(second)) assert.ok(second.has(`${folder}/contents.plist`), folder);
+});
+
+test('a row for the drawing among a master\'s other layers, as an old checkpoint can hold, is not listed twice (#1004)', () => {
+  const font = createSampleFont();
+  font.masters[0].ufo = { ...font.masters[0].ufo, layers: [['old', 'glyphs'], ['back', 'glyphs.back']] };
+  const list = [...writeSources(font, 'sources').files].find(([p]) => p.endsWith('Light.ufo/layercontents.plist'))?.[1];
+  assert.deepEqual(parsePlist(list), [['public.default', 'glyphs'], ['back', 'glyphs.back']]);
+});
+
+test('a contents.plist of a background layer that cannot be read is said by the open and by triage, and fails no export (#1020)', async (t) => {
+  for (const [text, why] of [['<plist><dict><key>n', /XML: <key> is never closed/], [writePlist(['n.glif']), /it is a list, not a dictionary/], [writePlist({ n: 5 }), /n is a number, not a file name/]]) {
+    const files = await projectWith(listing([['public.default', 'glyphs'], ['back', 'glyphs.back']], { ...BACK, 'glyphs.back/contents.plist': String(text) }));
+    const s = await inStore(files), lines = s.report.problems.filter((/** @type {any} */ p) => p.file.endsWith('glyphs.back/contents.plist'));
+    assert.equal(lines.length, 1);
+    assert.match(lines[0].problem, text.includes('<integer>') ? /^of the background layer back cannot be read in part: / : /^of the background layer back cannot be read: /);
+    assert.match(lines[0].problem, /** @type {RegExp} */ (why));
+    assert.ok(await s.store.exportFile({ projectId: s.projectId, format: 'glyphs', strict: true }), 'the layer is in no export');
+    await s.store.save({ font: wider(s.font), places: placesOf(s.report) });
+    assert.equal(s.light().get('glyphs.back/contents.plist'), text);
+    assert.deepEqual(dropped(s.originals()), []);
+
+    const dir = await mkdtemp(join(tmpdir(), 'stemma-layers-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const disk = createNodeFS(dir);
+    for (const [p, data] of files) await disk.write(p, data);
+    const { stdout } = spawnSync(process.execPath, [BIN, 'triage', join(dir, ROOT)], { encoding: 'utf8' });
+    assert.match(stdout, /glyphs\.back\/contents\.plist of the background layer back cannot be read/);
+  }
+  // It is said once of a folder that two rows name, or a UFO that two masters share, and not of a layer that a source names, which has a line of its own.
+  const bad = { ...BACK, 'glyphs.back/contents.plist': writePlist({ n: 5 }) }, lineCount = async (/** @type {any} */ rows, /** @type {string} */ more) => (await inStore(await projectWith(listing(rows, bad), undefined, (t) => t.replace('</sources>', `${more}</sources>`)))).report.problems.filter((/** @type {any} */ p) => p.file?.endsWith('glyphs.back/contents.plist')).map((/** @type {any} */ p) => /background/.test(p.problem));
+  const two = [['public.default', 'glyphs'], ['back', 'glyphs.back']];
+  assert.deepEqual(await lineCount([...two, ['again', 'glyphs.back']], ''), [true]);
+  assert.deepEqual(await lineCount(two, '<source filename="StemmaTest-Light.ufo" name="Mid"><location><dimension name="Weight" xvalue="500"/></location></source>'), [true]);
+  assert.deepEqual(await lineCount(two, source('back', 500)), [false]);
+  // A list with nothing wrong, and a layer with no list of files, are said nothing of.
+  const sound = await inStore(await projectWith(listing([['public.default', 'glyphs'], ['back', 'glyphs.back'], ['none', 'glyphs.none']])));
+  assert.deepEqual(sound.report.problems, []);
 });

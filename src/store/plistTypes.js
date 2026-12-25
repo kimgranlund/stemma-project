@@ -3,7 +3,7 @@
 // out and the open says so with the words here (docs/design/stemma-project-folder.md, 23 December 2026).
 //
 // Exports: isDict, isList, isText, isNumber, isFileName (what a value is), kindOf (that in words), rightTypes,
-// dictAtTop, filesListed (contents.plist), layersListed (layercontents.plist), textOfValue, wrongTypeProblem.
+// dictAtTop, filesListed (contents.plist), layersListed (layercontents.plist), textOfValue, saidOfWrong, wrongTypeProblem.
 
 import { UnreadNumber, markOf, num, toPlistLines } from '../formats/plist.js';
 import { textOfNumber } from './unreadable.js';
@@ -85,6 +85,12 @@ const hasOwnText = (v) => (isList(v) || isDict(v) ? Object.keys(v).length > 0 : 
 /** How many entries a line names. */
 const NAMED = 5;
 
+/** What is of the wrong type, in words. @param {WrongType[]} wrong */
+export function saidOfWrong(wrong) {
+  const each = wrong.slice(0, NAMED).map(({ at, called = at.length ? at.join(' with ') : 'it', value, wanted }) => `${called} is ${kindOf(value)}, not ${wanted}`).join('; ');
+  return `${each}${wrong.length > NAMED ? `; and ${wrong.length - NAMED} more` : ''}`;
+}
+
 /**
  * The opening report's line for one plist: all of it, or its entries, of the wrong type.
  * @param {string} file @param {WrongType[]} wrong at least one @param {string} [master] its id
@@ -92,12 +98,11 @@ const NAMED = 5;
  */
 export function wrongTypeProblem(file, wrong, master) {
   const whole = wrong.find((w) => !w.at.length), one = wrong.length === 1;
-  const each = wrong.slice(0, NAMED).map(({ at, called = at.join(' with '), value, wanted }) => `${called} is ${kindOf(value)}, not ${wanted}`).join('; ');
   return {
     file,
     problem: whole
       ? `holds ${kindOf(whole.value)}, not ${whole.wanted}, so it was taken as empty. Mend the file and open the font again`
-      : `has ${one ? 'an entry' : `${wrong.length} entries`} that cannot be read, so ${one ? 'it was' : 'they were'} left out: ${each}${wrong.length > NAMED ? `; and ${wrong.length - NAMED} more` : ''}. Mend the file and open the font again`,
+      : `has ${one ? 'an entry' : `${wrong.length} entries`} that cannot be read, so ${one ? 'it was' : 'they were'} left out: ${saidOfWrong(wrong)}. Mend the file and open the font again`,
     fix: `The next save writes the file without ${whole ? 'what is in it' : one ? 'that value' : 'those values'}.`, altered: true,
     places: wrong.map(({ at, value }) => ({ kind: /** @type {const} */ ('unread'), file, at, ...(at.length && hasOwnText(value) ? { was: textOfValue(value) } : {}), master })),
   };
