@@ -67,7 +67,12 @@ export async function syncToLinked(fs, linkedFS) {
   const isThere = (/** @type {string} */ p, /** @type {Uint8Array} */ bytes) => !!same && !replacing.has(p) && takesName(p.replace(/-\d+$/, '')) && hashBytes(same) === hashBytes(bytes);
   // Each file that is there now, with the stamp its bytes were found whole under, or none.
   for (const p of new Set([...[...folder.names].map((name) => `${ORIGINALS}/${name}`), ...written])) next[p] = folder.notes.get(p.slice(ORIGINALS.length + 1)) ?? '';
-  const isCheckpoint = (/** @type {string} */ p) => Number(/(^|\/)history\/checkpoints\//.test(p));
+  // A file that is new in the folder goes before what names it: glyph files, each layer's contents.plist, a UFO's other lists, the
+  // designspace, stemma.json, and then what was there already. Else a sync that stops between two of them leaves a list that
+  // names a file that is not there, and the glyph is lost when the folder is read again, or the project does not open. And where a
+  // glyph takes the file name of another, that one's drawing is in its new file before the old one is written over (#994).
+  const LISTS = [/(^|\/)contents\.plist$/, /\.plist$/, /\.designspace$/, /^stemma\.json$/];
+  const turn = (/** @type {string} */ p) => (/(^|\/)history\/checkpoints\//.test(p) ? 6 : replacing.has(p) ? 5 : LISTS.findIndex((list) => list.test(p)) + 1);
   // Looked at once more just before it goes: comparing the whole folder first takes a while, and somebody may have saved meanwhile.
   const changedSince = async (/** @type {string} */ p) => {
     const was = replacing.get(p), now = await linkedFS.read(p);
@@ -76,7 +81,7 @@ export async function syncToLinked(fs, linkedFS) {
     if (last[p]) next[p] = last[p];
     return true;
   };
-  for (const [p, bytes, h] of toWrite.sort(([a], [b]) => isCheckpoint(a) - isCheckpoint(b))) if (isThere(p, bytes)) next[p] = ELSEWHERE + h; else if (!await changedSince(p)) { await linkedFS.write(p, bytes); next[p] = h; written.push(p); }
+  for (const [p, bytes, h] of toWrite.sort(([a], [b]) => turn(a) - turn(b))) if (isThere(p, bytes)) next[p] = ELSEWHERE + h; else if (!await changedSince(p)) { await linkedFS.write(p, bytes); next[p] = h; written.push(p); }
   const removed = [];
   for (const p of gone) if (!await changedSince(p)) { await linkedFS.remove(p); removed.push(p); }
   await fs.write(stateFile, JSON.stringify(next));
