@@ -3113,6 +3113,29 @@
    ]
   },
   {
+   "id": "glyph-create-named-past-latin1",
+   "category": "glyph",
+   "request": "Make empty glyphs for the closing quote and the dotless i, by their glyph names.",
+   "calls": [
+    "edit createGlyph glyph=quoteright -- Closing quote",
+    "edit createGlyph glyph=idotless -- Dotless i"
+   ],
+   "expect": [
+    {
+     "glyph": "quoteright",
+     "unicodes": [
+      8217
+     ]
+    },
+    {
+     "glyph": "idotless",
+     "unicodes": [
+      305
+     ]
+    }
+   ]
+  },
+  {
    "id": "glyph-create-letter",
    "category": "glyph",
    "request": "Create the letter K.",
