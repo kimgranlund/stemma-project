@@ -1385,7 +1385,40 @@ test('an accept never takes back what the designer did to a glyph since: it says
     [bearing({ left: 100 }), [shift(-30, ALL), shift(5, ['n7'])], 'the drawing of n changed'],
     [bearing({ left: 100 }), [{ op: 'addAnchor', glyph: 'n', args: { name: 'top', x: 280, y: 500 } }, shift(-30, ALL)], 'the drawing of n changed'],
     // A point or an anchor that the edit puts somewhere itself is no part of the shift.
-    [[bearing({ left: 100 }), handle(160)], [shift(-30), handle(120)], 'the drawing of n changed'],
+    [[bearing({ left: 100 }), handle(160)], [shift(-30), handle(130)], 'the drawing of n changed'],
+    [[bearing({ left: 100 }), shift(20, ['n7'])], [shift(-30, ['n2', 'n3', 'n4', 'n7'])], 'the drawing of n changed'],
+    // But a handle that only went with its node since was not theirs to lose (#1017).
+    [[bearing({ left: 100 }), handle(160)], [shift(-30)], null],
+    [[bearing({ left: 100 }), { op: 'moveHandle', glyph: 'n', args: { id: 'h6', x: 215, y: 465 } }], [shift(-30, ['n2', 'n3', 'n4', 'n7'])], null],
+    // Its node went another way than the rest, so there is no one shift.
+    [[bearing({ left: 100 }), { op: 'moveHandle', glyph: 'n', args: { id: 'h6', x: 215, y: 465 } }], [shift(-30), shift(15, ['n7'])], 'the drawing of n changed'],
+    [[{ op: 'moveHandle', glyph: 'n', args: { id: 'h18', x: 160, y: 475 } }, { op: 'transformPoints', glyph: 'n', args: { matrix: [1.1, 0, 0, 1, 0, 0] } }], [shift(-60, ['n3', 'n4', 'n19', 'n20'])], 'the drawing of n changed'],
+    // One node beside it that went another way is not its node's way.
+    [[bearing({ left: 100 }), handle(160)], [shift(-30, ['n2']), shift(-10, ['n3', 'n4']), handle(120)], 'the drawing of n changed'],
+    // A handle that the edit leaves where the designer has it is no loss, also where another lands on a fraction.
+    [[bearing({ left: 60 }), shift(20, ['n11', 'n12', 'n13', 'n16', 'n19', 'n20']), { op: 'moveHandle', glyph: 'n', args: { id: 'h9', x: 460, y: 430 } }], [shift(-20, ['n2', 'n3', 'n4', 'n21'])], null],
+    // Their half of it lands where they have it, also where a handle that lands on a fraction hides the shift from one of the two looks.
+    [[bearing({ left: 60 }), shift(20, ['n13', 'n16']), { op: 'moveHandle', glyph: 'n', args: { id: 'h14', x: 490, y: 467 } }], [shift(-20, ['n2', 'n3', 'n4', 'n7', 'n10', 'n11'])], null],
+    [[bearing({ left: 60 }), shift(0.3, ['n7'])], [shift(-20, ['n2', 'n3', 'n4', 'n7', 'n10', 'n11'])], null],
+    [[bearing({ left: 60 }), shift(0.3, ['n7']), shift(20, ['n16'])], [shift(-20, ['n2', 'n3', 'n4', 'n7', 'n10', 'n11'])], null],
+    [[{ op: 'setSidebearings', glyph: 'o', args: { left: 0 } }, { op: 'moveNodes', glyph: 'o', args: { ids: ['n5'], dx: 0.3, dy: 0 } }], [{ op: 'moveNodes', glyph: 'o', args: { ids: ['n2', 'n5', 'n8', 'n11'], dx: 10, dy: 0 } }], null],
+    [[bearing({ left: 60 }), shift(0.3, ['n4'])], [shift(-20, ['n2', 'n3', 'n4'])], null],
+    // Less than half needs only one of the two.
+    [[bearing({ left: 80 }), shift(0.3, ['n21', 'n2'])], [shift(-20, ['n2', 'n3', 'n4', 'n7', 'n10'])], null],
+    [[bearing({ left: 80 }), { op: 'moveHandle', glyph: 'n', args: { id: 'h9', x: 421, y: 429 } }], [shift(-30, ['n2', 'n3', 'n4', 'n7', 'n10'])], null],
+    // A placed handle that lands past where it was shown.
+    [[{ op: 'moveHandle', glyph: 'n', args: { id: 'h15', x: 430, y: 505 } }, bearing({ left: 60 })], [shift(-20, ['n12', 'n13', 'n16', 'n19', 'n20', 'n21'])], null],
+    // A record puts every point where it was, and is no shift, though most of them differ by amounts of their own.
+    [(/** @type {any} */ g) => steps({ n: copy(g.n, (l) => { l.width = 504; for (const q of l.paths) for (const o of q.points) o.x *= 0.9; }) }), [shift(10, ['n3', 'n4', 'n19', 'n20'])], 'the drawing of n changed'],
+    // One moved as far as the handle beside it, and not as its node, is theirs.
+    [[bearing({ left: 100 }), handle(160)], [shift(-30, ['n2']), handle(120), { op: 'moveHandle', glyph: 'n', args: { id: 'h6', x: 175, y: 465 } }], 'the drawing of n changed'],
+    [[bearing({ left: 100 }), shift(20, ['n3'])], [shift(-30)], 'the drawing of n changed'],
+    // Half of the drawing is not most of it, whichever half; a move of all of it is, also where they moved half of it again.
+    [bearing({ left: 100 }), [shift(-30, ALL.slice(0, 6))], null],
+    [bearing({ left: 100 }), [shift(-30, ALL.slice(6))], null],
+    [bearing({ left: 100 }), [shift(-30, ALL.slice(0, 4)), shift(-20, ALL.slice(4, 7))], null],
+    [bearing({ left: 100 }), [shift(-30, ALL.slice(1))], 'the drawing of n changed'],
+    [bearing({ left: 100 }), [shift(-30, ALL), shift(5, ALL.slice(0, 6))], 'the drawing of n changed'],
     [[bearing({ left: 100 }), handle(151)], [handle(160)], 'the drawing of n changed'],
     // Each point by itself, and the order of the paths.
     [handle(151), [handle(160), node(5)], 'the drawing of n changed'],
@@ -1547,6 +1580,15 @@ test('what is left of names in an accept: a swap rounds nothing, and a refusal n
   const z = fresh(), said = z.tools.edit([restore({ z: structuredClone(z.font.glyphs.o) })]).warnings;
   assert.deepEqual(said, ['newId: z is a new glyph with an id of its own: another glyph has the id in the record']);
   assert.deepEqual(z.tools.edit([restore({ z: structuredClone(z.font.glyphs.z) })]).warnings, []);
+});
+
+test('a restore lands as it was recorded, not rounded to the grid (#1017)', () => {
+  const s = fresh(), glyph = structuredClone(s.font.glyphs.n);
+  glyph.layers['m-light'].width = 640.4;
+  s.tools.commit(s.tools.edit([{ op: 'restoreGlyphs', args: { glyphs: { n: glyph } } }], { propose: true }).proposal);
+  assert.equal(s.font.glyphs.n.layers['m-light'].width, 640.4);
+  s.tools.commit(s.tools.edit([heldSteps.width('n', 650.4)], { propose: true }).proposal);
+  assert.equal(s.font.glyphs.n.layers['m-light'].width, 650);
 });
 
 test('a later change to a point off the grid, or to an anchor beside a moved stem, is judged as it lands (#987)', () => {
