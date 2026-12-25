@@ -19,11 +19,18 @@ function read(storage) {
   } catch { return {}; }
 }
 
-/** A saved pick that is still on the gateway's lists, else the gateway's default. */
+/** Which family a model id is of: opus, sonnet or haiku. @param {any} id */
+const familyOf = (id) => /^claude-([a-z]+)-\d/.exec(typeof id === 'string' ? id : '')?.[1];
+
+/**
+ * A saved pick that is still on the gateway's lists. A model that is gone gives way to the first one listed of its family, as
+ * Sonnet 5.5 to Sonnet 5.6, and with none to the gateway's default.
+ */
 export function reconcile(saved, status) {
   const models = status?.choices?.models ?? [];
   const efforts = status?.choices?.efforts ?? [];
-  const model = models.some((m) => m.id === saved?.model) ? saved.model : status?.model;
+  const family = familyOf(saved?.model);
+  const model = (models.find((m) => m.id === saved?.model) ?? models.find((m) => family && familyOf(m.id) === family))?.id ?? status?.model;
   const effort = efforts.includes(saved?.effort) ? saved.effort : status?.effort ?? undefined;
   return { model, effort };
 }

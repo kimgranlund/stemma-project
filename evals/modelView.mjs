@@ -1,4 +1,4 @@
-// What the model sees, as hashes: the system prompt (the file gateway/config.json names), the gateway config, the tool list (names,
+// What the model sees, as hashes: the system prompt (the file gateway/config.json names), the gateway config (without the other models the page may pick), the tool list (names,
 // descriptions and input schemas, as the chat sends them) and the built-in skills. A recorded run
 // stores these (evals/agent-run.mjs), and evals/grade-runs.mjs fails a change that alters any of
 // them without a clean run recorded with the new ones (rule X10, docs/design/agent-evals.md).
@@ -15,24 +15,34 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const hash = (/** @type {string | Buffer} */ text) => createHash('sha256').update(text).digest('hex').slice(0, 12);
 
+/**
+ * The gateway config as a run meets it: all of it but the models the page may pick that are neither the default nor the one the run picks. The runs that
+ * grade-runs.mjs reads (evals/agent-run.mjs) send no pick, so they are on the default model and say nothing of the others.
+ * @param {any} config @param {string} [picked] the model of a run that picks one, as the render study does
+ */
+export function configSeen(config, picked) {
+  const models = config.choices?.models;
+  return models ? { ...config, choices: { ...config.choices, models: models.filter((/** @type {any} */ m) => m?.id === config.model || (picked && m?.id === picked)) } } : config;
+}
+
 /** The keys a run must match to count as fresh. */
 export const VIEW_KEYS = ['system', 'config', 'tools', 'skills'];
 
 /**
  * The hashes of what the model sees in the tree at root.
- * @param {string} root
+ * @param {string} root @param {string} [picked] the model of a run that picks one
  * @returns {Promise<{ system: string, config: string, tools: string, skills: string }>}
  */
-export async function modelView(root) {
+export async function modelView(root, picked) {
   const read = (p) => readFileSync(join(root, p));
   const { registry } = await import(pathToFileURL(join(root, 'src/kernel/index.js')).href);
   const { createModelTools } = await import(pathToFileURL(join(root, 'src/tools/modelTools.js')).href);
   const dir = join(root, 'src/skills/builtin');
   const skills = existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.md')).sort().map((n) => `${n}\n${readFileSync(join(dir, n), 'utf8')}`).join('\n\0\n') : '';
-  const config = read('gateway/config.json');
+  const config = JSON.parse(read('gateway/config.json').toString('utf8'));
   return {
-    system: hash(read(join('gateway', JSON.parse(config.toString('utf8')).systemFile ?? 'system.md'))),
-    config: hash(config),
+    system: hash(read(join('gateway', config.systemFile ?? 'system.md'))),
+    config: hash(JSON.stringify(configSeen(config, picked))),
     tools: hash(JSON.stringify(createModelTools(registry).definitions())),
     skills: hash(skills),
   };
