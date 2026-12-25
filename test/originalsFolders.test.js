@@ -647,3 +647,16 @@ test('a file called originals in a zip: the project has it under a free name, sa
   const { bytes } = await s.store.exportZip({ projectId: opened.projectId }), tree = await unzipTree(bytes);
   assert.deepEqual([dec(tree.get(`${ROOT}/originals-2`)), dec(tree.get(`${ROOT}/Originals-1`)), tree.has(`${ROOT}/originals`)], ['my notes', 'x', false]);
 });
+
+test('two copies of a project that go to the trash in one millisecond have a folder each there (#1048)', async (t) => {
+  const at = Date.now();
+  t.mock.method(Date, 'now', () => at);
+  const s = setup(), files = await folder(['n']);
+  const open = () => s.files.openFiles({ files, name: 'Brisa.stemma', discard: true });
+  const { projectId } = await open(), size = (await s.rootFS.list(`projects/${projectId}`)).length;
+  await open();
+  await open();
+  const inTrash = (await s.rootFS.list('trash')).map((/** @type {string} */ p) => p.split('/')[1]);
+  assert.deepEqual([...new Set(inTrash)].sort(), [0, 1].map((n) => `${projectId}-${at + n}`));
+  for (const dir of new Set(inTrash)) assert.ok(inTrash.filter((/** @type {string} */ d) => d === dir).length >= size, 'whole');
+});

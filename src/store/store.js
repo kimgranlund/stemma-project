@@ -136,9 +136,15 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
   /** Move a project to trash/, its stemma.json last, so one that fails part way stays in the list to be deleted again. The trash is kept until freeStorage() empties it. then runs before another tab can. @param {string} id @param {() => Promise<void>} [then] */
   async function trash(id, then = async () => {}) {
     const files = await rootFS.list(`projects/${id}`);
-    const dest = `trash/${id}-${Date.now()}`;
-    const move = (/** @type {boolean} */ manifest) => eachFile(files.filter((p) => (basename(p) === 'stemma.json') === manifest), (p) => rootFS.rename(p, dest + p.slice(`projects/${id}`.length)));
-    await holding('trash', async () => { await move(false); await move(true); await then(); });
+    const move = (/** @type {string} */ dest, /** @type {boolean} */ manifest) => eachFile(files.filter((p) => (basename(p) === 'stemma.json') === manifest), (p) => rootFS.rename(p, dest + p.slice(`projects/${id}`.length)));
+    await holding('trash', async () => {
+      // Each copy has a folder of its own there, also where two go in one millisecond (#1048).
+      const there = new Set(await rootFS.children('trash'));
+      let at = Date.now();
+      while (there.has(`${id}-${at}/`)) at++;
+      const dest = `trash/${id}-${at}`;
+      await move(dest, false); await move(dest, true); await then();
+    });
     await rootFS.removeTree(`projects/${id}`);
   }
 
