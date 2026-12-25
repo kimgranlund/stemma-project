@@ -579,7 +579,8 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .menu-items button:hover, .menu-items button:focus-visible { background: var(--row-hover-face); box-shadow: inset 0 0 0 var(--border) var(--row-hover-edge); }
 .menu-items button:focus-visible { outline-offset: calc(-1 * var(--focus-w)); }
 /* A checkbox row in a menu (the View menu): the native box shows its state. */
-.menu-check { display: flex; align-items: center; gap: var(--gap-label); min-block-size: var(--control-h); padding: 0 calc(var(--text-edge) - var(--frame-pad)); border-radius: var(--radius-row); cursor: pointer; }
+.menu-check { display: flex; align-items: center; gap: var(--gap-label); min-block-size: var(--control-h); padding: 0 calc(var(--text-edge) - var(--frame-pad)); border-radius: var(--radius-row); color: var(--ink); cursor: pointer; }
+.menu-check > input { margin: 0; } /* the box starts where the text of the other rows does */
 .menu-check:hover, .menu-check:focus-within { background: var(--row-hover-face); box-shadow: inset 0 0 0 var(--border) var(--row-hover-edge); }
 /* The canvas bar sits at the foot of the canvas, so its menu opens upward. The canvas cuts what runs past its sides, so
    src/ui/controls.js says how far to move the menu to stay inside. */
@@ -601,7 +602,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .menu-items button[aria-current] { font-weight: 600; }
 .menu-items hr { border: 0; border-top: var(--border) solid var(--line); margin: var(--frame-pad) 0; width: 100%; }
 .menu-group { display: flex; flex-direction: column; gap: 0; }
-.menu-label, .menu-group > span { padding: 0 calc(var(--text-edge) - var(--frame-pad)); line-height: var(--segment-row); }
+.menu-label { padding: 0 calc(var(--text-edge) - var(--frame-pad)); line-height: var(--segment-row); font-weight: 600; }
 .app-menu > summary.brand { border-color: transparent; font-weight: 700; padding-left: var(--inset); }
 .menu-items kbd { float: right; color: var(--muted); font: inherit; font-size: var(--text-ui); }
 .save-state { min-width: 8ch; display: inline-flex; align-items: center; gap: var(--inset); }
