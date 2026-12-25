@@ -4,8 +4,8 @@
 // applyGlyphChanges replaces s.font.
 
 import { registry } from '../kernel/index.js';
-import { localizeArgs, checkStep } from '../core/compose.js';
-import { parseAddress, masterById, resolveTarget, brokenComponents, everyLayer, targetLabel, glyphNamed } from '../core/model.js';
+import { addressesOf, localizeArgs, localizeNested, checkStep } from '../core/compose.js';
+import { masterById, resolveTarget, splitTarget, brokenComponents, everyLayer, targetLabel, glyphNamed } from '../core/model.js';
 import { ensureGlyphIds, ulid } from '../core/ids.js';
 import { kerningChanges } from '../core/kerning.js';
 import { PROJECT_FIELDS, fieldsDiff, applyFields, fieldChanges, readField, fieldHash, isScalarLeaf, fieldLabel } from '../core/projectFields.js';
@@ -26,20 +26,23 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
    * Normalize edit steps: local ids in the arguments, and the glyph and master a
    * full address names (n/Bold/p1/n4). A step with no glyph keeps none: it runs
    * on the glyph the edit created last, else the edit's default glyph.
+   * @param {any[]} steps @param {boolean} [everyMaster] the edit's own allMasters, for the steps that say nothing
    */
-  function normalizeSteps(steps) {
+  function normalizeSteps(steps, everyMaster) {
     useOps(steps.map((step) => step?.op));
+    // The masters the edit names itself, which an address can name before the font has them.
+    const named = new Set(steps.filter((step) => step.op === 'addMaster' || step.op === 'setMaster').flatMap((step) => [step.args?.id, step.args?.name]));
     return steps.map((step) => {
       checkStep(step);
       const args = step.args ?? {};
-      const first = [args.ids?.[0], args.segments?.[0], args.id, args.segment, args.path]
-        .find((x) => typeof x === 'string' && x.includes('/'));
-      const addr = first ? parseAddress(first) : null;
+      const addrs = addressesOf(args), addr = addrs[0] ?? null, star = addrs.some((a) => a.master === '*');
       const glyph = step.glyph ?? addr?.glyph ?? undefined;
       let master = step.master ? resolveTarget(s.font, step.master) ?? step.master : undefined;
-      if (!master && addr?.master && addr.master !== '*') master = resolveTarget(s.font, addr.master) ?? undefined;
-      const allMasters = stepScope(step) ?? step.allMasters ?? (addr?.master === '*' ? true : undefined);
-      const out = { op: step.op, args: registry.has(step.op) && registry.get(step.op).scope === 'font' ? args : localizeArgs(args) };
+      if (!master && addr?.master && !star) master = resolveTarget(s.font, addr.master) ?? addr.master;
+      const allMasters = stepScope(step) ?? step.allMasters ?? (star ? true : undefined);
+      if (star && (allMasters === false || master)) throw new Error(`${step.op}: an address in it names every master (*), and the step is for ${master ? targetLabel(s.font, master) : 'one'}. Give one or the other`);
+      oneLayer(step, addrs, registry.get(step.op).scope === 'font' ? args.glyph ?? glyph : glyph, master, allMasters ?? everyMaster, named);
+      const out = { op: step.op, args: localizeNested(registry.has(step.op) && registry.get(step.op).scope === 'font' ? args : localizeArgs(args)) };
       if (glyph !== undefined) out.glyph = glyph;
       if (master !== undefined) out.master = master;
       if (step.scope !== undefined) out.scope = step.scope;
@@ -48,6 +51,21 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
       else if (step.op === 'addPath' && step.master) out.allMasters = false;
       return out;
     });
+  }
+
+  /**
+   * Refuse a step with an address it would not follow (#1057): a step runs on one glyph, in one layer or in every master.
+   * @param {any} step @param {{ glyph: string | null, master: string | null }[]} addrs @param {string | undefined} glyph @param {string | undefined} master
+   * @param {boolean | undefined} allMasters @param {ReadonlySet<string>} own the masters the edit adds or renames, by those names
+   */
+  function oneLayer(step, addrs, glyph, master, allMasters, own) {
+    const other = addrs.find((a) => a.glyph !== glyph);
+    if (other) throw new Error(`${step.op}: the step is on ${glyph}, and an address in it names ${other.glyph}. Give each glyph a step of its own`);
+    const named = addrs.map((a) => a.master).filter((m) => m && m !== '*'), unknown = named.find((m) => !resolveTarget(s.font, m) && !own.has(splitTarget(m)[0]));
+    if (unknown) throw new Error(`${step.op}: no master ${unknown}, which an address in it names. Masters: ${s.font.masters.map((/** @type {any} */ m) => m.name).join(', ')}; an intermediate layer is Master~id, such as Light~i1`);
+    if (allMasters ?? registry.get(step.op).masters === 'all') return;
+    const layer = named.find((m) => (resolveTarget(s.font, m) ?? m) !== master);
+    if (layer) throw new Error(`${step.op}: the step is on ${targetLabel(s.font, String(master))}, and an address in it names ${layer}. Give each layer a step of its own`);
   }
 
   /**

@@ -4,6 +4,7 @@
 
 import { asOpened, proposalRecord, proposalText, proposalPath, snapshotGlyph, sameHash, subLayerHashes } from './checkpoints.js';
 import { checkProposedOn, fontProposedOn } from '../core/proposedOn.js';
+import { localizeNested } from '../core/compose.js';
 import { glyphNamed } from '../core/model.js';
 import { restoreOverChanged } from '../core/intermediateList.js';
 import { ulid } from '../core/ids.js';
@@ -85,7 +86,9 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
     const font = rec.on && fontProposedOn(rec.on, session.font, asOpened, rec.fields);
     // The glyph that was in view may be gone; its steps then name their own.
     const glyph = font && !glyphNamed(font, rec.defaultGlyph) ? Object.keys(font.glyphs)[0] : rec.defaultGlyph;
-    const r = session.tools.edit(rec.steps, { toolSteps: true, why: rec.why, propose: true, proposeReason: 'saved proposal', caller: callerOf(rec), master: rec.master, allMasters: rec.allMasters, glyph, ...(font ? { on: { font, viewDefault: rec.on.viewDefault } } : {}) });
+    // One saved before #1057 can have an address in a step, with the name its master had then.
+    const steps = Array.isArray(rec.steps) ? rec.steps.map((/** @type {any} */ st) => (st?.args ? { ...st, args: localizeNested(st.args) } : st)) : rec.steps;
+    const r = session.tools.edit(steps, { toolSteps: true, why: rec.why, propose: true, proposeReason: 'saved proposal', caller: callerOf(rec), master: rec.master, allMasters: rec.allMasters, glyph, ...(font ? { on: { font, viewDefault: rec.on.viewDefault } } : {}) });
     const p = session.state.proposals.get(r.proposal);
     p.record = rec;
     p.fileId = id; p.createdAt = rec.created;
