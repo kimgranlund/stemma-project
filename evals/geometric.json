@@ -8153,6 +8153,78 @@
    ]
   },
   {
+   "id": "treatment-inline-heavy-bend",
+   "category": "treatment",
+   "request": "Inline a heavy U whose inner corners are tight and outer corners round.",
+   "glyph": "U",
+   "calls": [
+    "edit createGlyph glyph=U width=480 -- New U",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"U\",\"args\":{\"points\":[[0,700],[0,150],[0,68,\"o\"],[68,0,\"o\"],[150,0],[290,0],[372,0,\"o\"],[440,68,\"o\"],[440,150],[440,700],[280,700],[280,150],[280,134,\"o\"],[266,120,\"o\"],[250,120],[190,120],[174,120,\"o\"],[160,134,\"o\"],[160,150],[160,700]],\"closed\":true},\"allMasters\":true}] -- A heavy U, tight inside and round outside",
+    "apply inline U"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "treatment": "U/Light",
+     "type": "inline",
+     "count": 1
+    },
+    {
+     "ink": "U/Light",
+     "live": true,
+     "y": 300,
+     "runs": 4,
+     "tolerance": 4
+    },
+    {
+     "ink": "U/Light",
+     "live": true,
+     "y": 600,
+     "runs": 4,
+     "tolerance": 4
+    }
+   ]
+  },
+  {
+   "id": "treatment-flow-heavy-bend",
+   "category": "treatment",
+   "request": "Fill a heavy P, its bowl tight inside and round outside, with two lines along each stroke.",
+   "glyph": "P",
+   "calls": [
+    "edit createGlyph glyph=P width=420 -- New P",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"P\",\"args\":{\"points\":[[0,0],[120,0],[120,260],[230,260],[312,260,\"o\"],[380,328,\"o\"],[380,410],[380,550],[380,632,\"o\"],[312,700,\"o\"],[230,700],[0,700]],\"closed\":true},\"allMasters\":true},{\"op\":\"addPath\",\"glyph\":\"P\",\"args\":{\"points\":[[120,380],[120,580],[240,580],[251,580,\"o\"],[260,571,\"o\"],[260,560],[260,400],[260,389,\"o\"],[251,380,\"o\"],[240,380]],\"closed\":true},\"allMasters\":true}] -- A heavy P",
+    "apply fillLines P --pattern flow --count 2"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "treatment": "P/Light",
+     "type": "fillLines",
+     "count": 1
+    },
+    {
+     "ink": "P/Light",
+     "live": true,
+     "x": 220,
+     "runs": 4,
+     "tolerance": 4
+    },
+    {
+     "ink": "P/Light",
+     "live": true,
+     "y": 480,
+     "runs": 4,
+     "tolerance": 4
+    }
+   ]
+  },
+  {
    "id": "treatment-concentric-size-order",
    "category": "treatment",
    "request": "Fill with concentric lines an i whose stem is drawn first in Bold, where its dot also moves far to the right and down.",

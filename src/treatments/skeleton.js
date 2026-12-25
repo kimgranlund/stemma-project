@@ -108,18 +108,9 @@ export function skeletonOf(paths, { spacing, reach, blunt = false }) {
   if (S.n < 8) return { reason: 'the shape is too small to follow' };
   const B = balls(S);
   const local = localPairs(S, B);
-  const runs = runsOf(S, B, local);
+  const runs = joinSplit(S, B, runsOf(S, B, local));
   if (!runs.length) return { reason: 'the shape has no two walls to run strands between' };
-  const runOf = new Int32Array(S.n).fill(-1);
-  for (const [k, r] of runs.entries()) for (const i of r.all) runOf[i] = k;
-  // Each run's partner run is the one most of its samples' partners fall in.
-  const mate = runs.map((r) => {
-    const votes = new Map();
-    for (const i of r.core) { const m = runOf[B.partner[i]]; if (m >= 0) votes.set(m, (votes.get(m) ?? 0) + 1); }
-    let best = -1, most = 0;
-    for (const [m, v] of votes) if (v > most) { most = v; best = m; }
-    return best;
-  });
+  const { runOf, mate } = matesOf(S, B, runs);
   /** @type {[number, number][]} */
   const pairs = [];
   for (let k = 0; k < runs.length; k++) {
@@ -748,6 +739,63 @@ function runsOf(S, B, local) {
     }
   }
   return runs;
+}
+
+/**
+ * Which run each sample lies in, and each run's partner run: the one most of its samples' partners fall in.
+ * @param {Samples} S @param {Balls} B @param {Run[]} runs
+ */
+function matesOf(S, B, runs) {
+  const runOf = new Int32Array(S.n).fill(-1);
+  for (const [k, r] of runs.entries()) for (const i of r.all) runOf[i] = k;
+  const mate = runs.map((r) => {
+    const votes = new Map();
+    for (const i of r.core) { const m = runOf[B.partner[i]]; if (m >= 0) votes.set(m, (votes.get(m) ?? 0) + 1); }
+    let best = -1, most = 0;
+    for (const [m, v] of votes) if (v > most) { most = v; best = m; }
+    return best;
+  });
+  return { runOf, mate };
+}
+
+/**
+ * The runs with every wall that was split put together again. Round a bend the partners of an inner wall can move by
+ * more than JUMP from one sample to the next while the outer wall goes on: the outer wall then took the longest part alone,
+ * and the stroke along the others was left out (#683). Two runs that follow each other on a loop within JUMP samples are one
+ * wall when both face the same run. Where both facing walls are split, joining one lets the other join, so it goes on until none does.
+ * @param {Samples} S @param {Balls} B @param {Run[]} runs in the order of their loops
+ */
+function joinSplit(S, B, runs) {
+  for (;;) {
+    const out = joinOnce(S, B, runs);
+    if (out.length === runs.length) return out;
+    runs = out;
+  }
+}
+
+/** One pass of joinSplit, on the partners the runs have now. @param {Samples} S @param {Balls} B @param {Run[]} runs @returns {Run[]} */
+function joinOnce(S, B, runs) {
+  const { mate } = matesOf(S, B, runs);
+  /** @type {Run[]} */
+  const out = [];
+  for (let L = 0; L < S.first.length; L++) {
+    const f = S.first[L], c = S.count[L], ks = runs.flatMap((r, k) => (r.loop === L ? [k] : []));
+    /** Whether the nth run goes on where the one before it on the loop stops. */
+    const goesOn = (/** @type {number} */ n) => { const j = ks[(n - 1 + ks.length) % ks.length], k = ks[n % ks.length]; return (runs[k].start - runs[j].end + c) % c <= JUMP && mate[k] === mate[j]; };
+    // Begin where a wall begins, so one split where its path starts is joined too; where none does, the runs, or the one run, go all the way round.
+    const head = ks.findIndex((_, n) => !goesOn(n)), cyclic = ks.length > 0 && head < 0;
+    /** @type {number[][]} */
+    const walls = [];
+    for (let n = 0; n < ks.length; n++) { const at = Math.max(head, 0) + n, k = ks[at % ks.length]; if (n && goesOn(at)) walls[walls.length - 1].push(k); else walls.push([k]); }
+    for (const w of walls) {
+      const r = runs[w[0]], end = runs[w[w.length - 1]].end;
+      if (w.length === 1 && !cyclic) { out.push(r); continue; }
+      const core = w.flatMap((k) => runs[k].core), all = [];
+      for (let m = 0, len = cyclic ? c : ((end - r.start + c) % c) + 1; m < len; m++) all.push(f + ((r.start - f + m) % c));
+      out.push({ ...r, end, core, all, cyclic, key: L * 1e6 + S.u[core[core.length >> 1]] });
+    }
+  }
+  return out;
 }
 
 /** Whether run p comes before run q along the paths. @param {Run} p @param {Run} q */
