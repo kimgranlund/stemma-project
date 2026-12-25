@@ -15,6 +15,7 @@ import { pointInPolygon } from '../src/core/geometry.js';
 import { readSources, writeSources, designAxes } from '../src/store/ufo.js';
 import { resolveExportTarget } from '../src/export/sources.js';
 import { compileVariable } from '../src/export/variable.js';
+import { shaper } from './support/harfbuzz.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { forAllMasters } from '../src/core/compose.js';
@@ -1359,5 +1360,69 @@ test('the start of a path that pairs with the first master\'s is the one that tr
   for (const points of [oval(300), oval(900), oval(900).reverse(), oval(400, 1)]) for (const k of points.keys()) {
     const path = from(points, k), first = points.findIndex((_, i) => i > 0 && !pairedElsewhere(ref, from(path.points, i), false));
     if (pairedElsewhere(ref, path, false)) assert.deepEqual(pairedStart(ref, path), first < 0 ? null : from(path.points, first));
+  }
+});
+
+/**
+ * Light, Bold and an intermediate layer of n at 500 that lies off the line between them. In turn a composite nn places n: with a layer
+ * of its own there, whose second n sits elsewhere, or without, and o, which has no layer there; ring places nn; mix has a path of its own beside n.
+ * @param {{ own: boolean, angle?: number, swaps?: string[][] }} o
+ */
+function italicFont({ own, angle = 10, swaps }) {
+  const metrics = { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 };
+  const box = (/** @type {number} */ x, /** @type {number} */ w) => /** @type {any} */ ({ closed: true, points: [[x, 0], [x + w, 0], [x + w, 500], [x, 500]] });
+  const place = (/** @type {string} */ id, /** @type {string} */ base, /** @type {number} */ x) => ({ id, base, transform: [1, 0, 0, 1, x, 0] });
+  const layer = (/** @type {string} */ name, /** @type {string} */ m, /** @type {number} */ width, /** @type {any[]} */ paths, /** @type {any[]} */ components = []) => ({ ...makeLayer(name, m, width, paths), components });
+  /** @param {string} name @param {number} code @param {(m: string, i: number) => any} draw @param {any} [at] */
+  const glyph = (name, code, draw, at) => ({ name, unicodes: [code], layers: { Light: draw('Light', 0), Bold: draw('Bold', 1) }, ...(at ? { intermediates: { i1: at } } : {}) });
+  return /** @type {any} */ ({
+    familyName: 'Lean', unitsPerEm: 1000, rev: 0, defaultMaster: 'Light', settings: { font: { derivedStyles: { Light: { angle, ...(swaps ? { swaps } : {}) } } } },
+    masters: [{ id: 'Light', name: 'Light', location: { wght: 300 }, metrics }, { id: 'Bold', name: 'Bold', location: { wght: 700 }, metrics }],
+    designspace: { axes: [{ id: 'axis1', tag: 'wght', name: 'Weight', minimum: 300, default: 300, maximum: 700, inner: '' }], instances: [], extra: [], extraSources: [], intermediates: [{ id: 'i1', name: '{500}', master: 'Light', location: { wght: 500 } }] },
+    glyphs: {
+      n: glyph('n', 0x6e, (m, i) => layer('n', m, 400, [box(50, 60 + i * 100)]), layer('n', 'Light', 400, [box(80, 200)])),
+      o: glyph('o', 0x6f, (m, i) => layer('o', m, 400, [box(20, 30 + i * 50)])),
+      nn: glyph('nn', 0x6d, (m, i) => layer('nn', m, 800, [], [place('c1', 'n', 0), place('c2', 'n', 400 + i * 40), place('c3', 'o', 0)]), own ? layer('nn', 'Light', 800, [], [place('c1', 'n', 0), place('c2', 'n', 470), place('c3', 'o', 0)]) : undefined),
+      ring: glyph('ring', 0x72, (m) => layer('ring', m, 800, [], [place('c1', 'nn', 10)])),
+      mix: glyph('mix', 0x78, (m, i) => layer('mix', m, 800, [box(600, 20 + i * 20)], [place('c1', 'n', 0)])),
+    },
+  });
+}
+
+test('the variable italic is the upright slanted at every weight, also a composite with an intermediate layer and one whose base has one (#1063)', async () => {
+  const lean = Math.tan((10 * Math.PI) / 180);
+  for (const own of [true, false]) {
+    const font = italicFont({ own }), [upright, italic] = [await compileVariable(font), await compileVariable(font, { italic: true })].map((r) => /** @type {any} */ (r).font.bytes);
+    for (const wght of [300, 400, 500, 600, 700]) for (const name of ['n', 'o', 'mix', 'nn', 'ring']) {
+      const want = shaper(upright, { wght }).points(name), got = shaper(italic, { wght }).points(name);
+      assert.equal(got.length, want.length, `${name} ${wght}`);
+      want.forEach(([x, y], i) => assert.ok(Math.abs(got[i][0] - (x + y * lean)) <= 1.5 && Math.abs(got[i][1] - y) <= 1, `${name} at ${wght}${own ? '' : ', no layer of its own'}: point ${i} is at ${got[i]}, not ${[x + y * lean, y]}`));
+    }
+  }
+  // Bases with a layer at one place in different masters, and one there beside the composite's own.
+  for (const own of [true, false]) {
+    const font = italicFont({ own }), box = font.glyphs.o.layers.Bold.paths[0];
+    font.designspace.intermediates.push({ id: 'i2', name: '{500} Bold', master: 'Bold', location: { wght: 500 } });
+    font.glyphs.o.intermediates = { i2: { ...makeLayer('o', 'Bold', 400, [{ closed: true, points: box.points.map((/** @type {any} */ q) => [q.x + 90, q.y]) }]), components: [] } };
+    if (own) font.glyphs.nn.intermediates = { i2: { ...font.glyphs.nn.intermediates.i1, masterId: 'Bold' } };
+    const [upright, italic] = [await compileVariable(font), await compileVariable(font, { italic: true })].map((r) => /** @type {any} */ (r).font.bytes);
+    for (const wght of [300, 400, 500, 600, 700]) for (const name of ['n', 'o', 'mix', 'nn', 'ring']) {
+      const want = shaper(upright, { wght }).points(name), got = shaper(italic, { wght }).points(name);
+      want.forEach(([x, y], i) => assert.ok(Math.abs(got[i][0] - (x + y * lean)) <= 1.5 && Math.abs(got[i][1] - y) <= 1, `${name} at ${wght}, two layers at one place (${own}): point ${i} is at ${got[i]}, not ${[x + y * lean, y]}`));
+    }
+    // In the upright too, a composite with a path of its own is drawn out of its components.
+    font.glyphs.nn.layers.Light.paths = [box]; font.glyphs.nn.layers.Bold.paths = [box];
+    if (!own) assert.ok(await compileVariable(font));
+  }
+  // Glyphs that change places take the layers of their drawings along, and those of a glyph of the swap that is drawn in.
+  for (const swap of [['n', 'o'], ['nn', 'n'], ['mix', 'n'], ['mix', 'o']]) for (const own of [true, false]) {
+    const font = italicFont({ own, swaps: [swap] }), [upright, italic] = [await compileVariable(font), await compileVariable(font, { italic: true })].map((r) => /** @type {any} */ (r).font.bytes);
+    // The order of the paths can differ where one is drawn in.
+    const sorted = (/** @type {number[][]} */ ps) => ps.map(([x, y]) => [Math.round(x), Math.round(y)]).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+    for (const wght of [300, 400, 500, 600, 700]) for (const [name, was] of [swap, [swap[1], swap[0]]]) {
+      const got = sorted(shaper(italic, { wght }).points(name)), want = sorted(shaper(upright, { wght }).points(was).map(([x, y]) => [x + y * lean, y]));
+      assert.equal(got.length, want.length);
+      want.forEach(([x, y], k) => assert.ok(Math.abs(got[k][0] - x) <= 2 && Math.abs(got[k][1] - y) <= 1, `${name}, drawn as ${was}, at ${wght} (${own}): ${got[k]}, not ${[x, y]}`));
+    }
   }
 });

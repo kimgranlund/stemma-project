@@ -301,9 +301,11 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const suffix = slant ? italicSuffix(def.name, slant.recipe.styleName) : null;
   const italicName = (style) => italicStyleName(style, suffix);
   const skipped = skipExportGlyphs(font);
+  // The glyph whose drawing a name has after the italic's swaps, and the other way round: a glyph takes part in one swap.
+  const partner = new Map((slant?.recipe.swaps ?? []).flatMap(([a, b]) => [[a, b], [b, a]])), drawnAs = (/** @type {string} */ n) => partner.get(n) ?? n;
   const resolved = masterTargets.map((t) => {
     const r = resolveExportTarget(font, t, { tree, srcDir, axes });
-    return slant ? { ...r, layers: swapLayers(font, r.layers, slant.recipe.swaps, { skip: skipped, styleName: `${italicName(t.styleName)} (variable italic)` }) } : r;
+    return { ...r, unswapped: r.layers, ...(slant ? { layers: swapLayers(font, r.layers, slant.recipe.swaps, { skip: skipped, styleName: `${italicName(t.styleName)} (variable italic)` }) } : {}) };
   });
   skippedTreatments('export variable', resolved.flatMap((r) => r.skipped), { omitSkipped }).forEach((n) => notes.add(n));
   // Intermediate layers (Glyphs brace layers) are sparse sources: each holds only the glyphs drawn there, and
@@ -313,7 +315,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     const at = resolveExportTarget(font, { kind: 'instance', styleName: im.name, location: { ...Object.fromEntries(axes.map((a) => [a.tag, a.default])), ...im.location } }, { tree, srcDir, axes });
     const swap = (/** @type {Record<string, any>} */ ls) => (slant ? swapLayers(font, ls, slant.recipe.swaps, { skip: skipped, styleName: `${im.name} (variable italic)` }) : ls);
     const flat = swap(at.layers);
-    const own = Object.fromEntries(Object.entries(flat).filter(([n]) => font.glyphs[n]?.intermediates?.[im.id]));
+    const own = Object.fromEntries(Object.entries(flat).filter(([n]) => font.glyphs[drawnAs(n)]?.intermediates?.[im.id]));
     return { name: im.name, location: { ...Object.fromEntries(axes.map((a) => [a.tag, a.default])), ...im.location }, layers: own, flat };
   }).filter((b) => Object.keys(b.layers).length);
   if (braced.length) notes.add(`${braced.length} intermediate layer${braced.length === 1 ? '' : 's'} (${braced.map((b) => b.name).join(', ')}) vary ${new Set(braced.flatMap((b) => Object.keys(b.layers))).size} glyphs as sparse sources, as fontmake builds brace layers.`);
@@ -349,6 +351,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   model.supports.slice(1).forEach(regionIndex);
   const submodels = new Map();
   const allLocations = [...locations, ...braced.map((b) => b.location)];
+  const placeOf = allLocations.map((l) => axes.map((a) => normalizeValue(l[a.tag] ?? a.default, [a.min, a.default, a.max])).join(' '));
   const mastersOnly = allLocations.map((_, i) => (i < locations.length ? '1' : '0')).join('');
   const modelFor = (has) => {
     const key = has.map(Number).join('');
@@ -373,10 +376,16 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   }
   // Open paths are counted before a slant, which leaves them out.
   const openNames = new Set(Object.keys(inDefault).filter((n) => resolved.some((r) => r.layers[n]?.paths?.some((p) => !p.closed))));
+  // So is what each glyph places: a slant draws the components in, and a glyph still follows the layers of what it was made of.
+  // A swapped drawing has the glyphs of a swap that it places drawn in, as they were (swapLayers): those are under their partners' names now.
+  const placed = new Map(Object.keys(font.glyphs).map((n) => [n, new Set(resolved.flatMap((r) => (partner.has(n)
+    ? (r.unswapped[drawnAs(n)]?.components ?? []).map((c) => drawnAs(c.base))
+    : (r.layers[n]?.components ?? []).map((c) => c.base))))]));
   if (slant) {
     // Every master slanted by the same recipe, overlaps kept: merging them per master would break point compatibility.
     for (const r of resolved) r.layers = shearLayers(r.layers, { ...slant.recipe, overlap: 'keep' });
-    for (const b of braced) { b.layers = shearLayers(b.layers, { ...slant.recipe, overlap: 'keep' }); b.flat = shearLayers(b.flat, { ...slant.recipe, overlap: 'keep' }); }
+    // All of an intermediate source at once: a composite there needs its bases, which can have no layer of their own.
+    for (const b of braced) { b.flat = shearLayers(b.flat, { ...slant.recipe, overlap: 'keep' }); b.layers = Object.fromEntries(Object.keys(b.layers).map((n) => [n, b.flat[n]])); }
     if (slant.recipe.swaps?.length) notes.add(`${slant.recipe.swaps.map((p) => p.join(' and ')).join(', ')} swapped drawings, advances and anchors in every master; Unicode, export and kerning stay with the names.`);
     notes.add(`Every master is slanted by ${slant.recipe.angle}° with components decomposed and overlaps kept, as a variable font interpolates each master as drawn.`);
   }
@@ -396,8 +405,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     if (braceUse[k].has(name)) return braceUse[k].get(name);
     if (seen.has(name)) return false;
     seen.add(name);
-    const bases = new Set(resolved.flatMap((r) => (r.layers[name]?.components ?? []).map((c) => c.base)));
-    const out = [...bases].some((b) => Boolean(braced[k].layers[b]) || usesBraced(b, k, seen));
+    const out = [...placed.get(name) ?? []].some((b) => Boolean(braced[k].layers[b]) || usesBraced(b, k, seen));
     braceUse[k].set(name, out);
     return out;
   };
@@ -415,9 +423,15 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     let g = pick();
     // A glyph drawn out of its components is defined wherever one of them is (ufo2ft's
     // ensureCompositeDefinedAtComponentLocations, 3.11.0, read 13 December 2026): at an intermediate
-    // it lacks, it takes its own drawing blended there, with the components as drawn there.
-    if (!g.problem && g.kind === 'simple' && braced.length && layers.some((l) => l.components?.length)) {
-      const more = has.map((h, i) => h || (i >= resolved.length && Boolean(sources[i].flat[name]) && usesBraced(name, i - resolved.length)));
+    // it lacks, it takes its own drawing blended there, with the components as drawn there. An intermediate source
+    // draws every glyph at its place, so of the layers that several masters have at one place, one is enough.
+    if (!g.problem && g.kind === 'simple' && braced.length && placed.get(name)?.size) {
+      const taken = new Set(placeOf.filter((_, i) => has[i]));
+      const more = has.map((h, i) => {
+        if (h || i < resolved.length || taken.has(placeOf[i]) || !sources[i].flat[name] || !usesBraced(name, i - resolved.length)) return h;
+        taken.add(placeOf[i]);
+        return true;
+      });
       if (more.some((h, i) => h !== has[i])) { has = more; g = pick(); }
     }
     if (g.problem) { problems.push(`${name} (${g.problem})`); continue; }
