@@ -172,7 +172,7 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
 
   const tree = await readTree(fs, paths.filter((p) => (p === dsPath || p.startsWith(dirname(dsPath) ? dirname(dsPath) + '/' : '')) && !parsed?.has(p) && !isOriginals(p)));
   if (seen && root != null) for (const [p, d] of tree) seen.set(p, toBytes(d));
-  const { font, report: r } = await (drive ?? drain)(readSourcesSteps(tree, dsPath, { parsed, faults }));
+  const { font, report: r, idsIn } = await (drive ?? drain)(readSourcesSteps(tree, dsPath, { parsed, faults }));
   report.assignedIds = r.assignedIds;
   // Loops, not spreads: a font of 65,535 glyphs can name 131,070 problems, past what a call passes (issue #481).
   for (const list of [r.problems, smartProblems(font), exportNameProblems(font)]) for (const p of list) report.problems.push(p);
@@ -202,7 +202,7 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
   }
 
   const { missing, repeated: all } = await (drive ?? drain)(assignGlyphIds(font, mint ?? (() => ulid())));
-  const repeated = all.length ? firstOfEachFile(font, all) : []; // the line about the file they share says the rest
+  const repeated = all.length ? firstOfEachFile(font, all, idsIn) : []; // the line about the file they share says the rest
   if (missing.length) {
     report.problems.push({ problem: `${missing.length} glyph${missing.length === 1 ? '' : 's'} had no Stemma glyph id`, fix: 'Ids were assigned and are written on the next save.', places: missingIdPlaces(font, missing) });
   }
@@ -211,7 +211,7 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
     report.problems.push({
       problem: `${repeated.length} glyph${repeated.length === 1 ? '' : 's'} had the Stemma glyph id of another glyph: ${some}${repeated.length > 5 ? ` and ${repeated.length - 5} more` : ''}`,
       fix: 'Each got an id of its own, written on the next save. Spacing links, history and proposals saved with the shared id now mean the glyph that kept it, and a checkpoint made before this holds only one of the glyphs that shared it.', altered: true,
-      places: repeated.map(([name, first]) => ({ kind: 'repeated-glyph-id', ...idPlace(font, name), was: font.glyphs[first].id, used: font.glyphs[name].id })),
+      places: repeated.map(([name, first]) => ({ kind: 'repeated-glyph-id', ...idPlace(font, name, idsIn), was: font.glyphs[first].id, used: font.glyphs[name].id })),
     });
   }
   settlePlaces(report.problems, font, { designspace: dsPath, root });
@@ -220,13 +220,13 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
 
 /** Where a glyph's id is: the lib of the .glif its fields were read from (readSources). One list for all, since every glyph of a font from another app is one. */
 const GLYPH_ID_AT = ['lib', 'com.stemma.glyphId'];
-/** @param {any} font @param {string} name */
-const idPlace = (font, name) => ({ file: '', at: GLYPH_ID_AT, glyph: name, master: font.glyphs[name].layers[font.defaultMaster] ? font.defaultMaster : Object.keys(font.glyphs[name].layers)[0] });
+/** @param {any} font @param {string} name @param {Map<string, string>} [idsIn] the master of each id that was in another file than its source's */
+const idPlace = (font, name, idsIn) => ({ file: '', at: GLYPH_ID_AT, glyph: name, master: idsIn?.get(name) ?? (font.glyphs[name].layers[font.defaultMaster] ? font.defaultMaster : Object.keys(font.glyphs[name].layers)[0]) });
 
-/** The repeats whose id was in a file of their own: the first glyph of each file, since a later one has the id only as the file's. @param {any} font @param {[string, string][]} repeated */
-function firstOfEachFile(font, repeated) {
+/** The repeats whose id was in a file of their own: the first glyph of each file, since a later one has the id only as the file's. @param {any} font @param {[string, string][]} repeated @param {Map<string, string>} idsIn */
+function firstOfEachFile(font, repeated, idsIn) {
   const contents = new Map(font.masters.map((/** @type {any} */ m) => [m.id, m.ufo.contents])), first = new Map();
-  const fileOf = (/** @type {string} */ name) => { const { master } = idPlace(font, name); return `${master}/${contents.get(master)?.[name] ?? name}`; };
+  const fileOf = (/** @type {string} */ name) => { const { master } = idPlace(font, name, idsIn); return `${master}/${contents.get(master)?.[name] ?? name}`; };
   for (const name of Object.keys(font.glyphs)) { const file = fileOf(name); if (!first.has(file)) first.set(file, name); }
   return repeated.filter(([name]) => first.get(fileOf(name)) === name);
 }
