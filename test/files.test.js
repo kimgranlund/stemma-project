@@ -240,6 +240,20 @@ test('a linked folder that fails to sync marks the error as the sync stage, afte
   assert.equal(files.linked?.name, 'First folder');
 });
 
+test('an export whose file was handed over names it on the error of the save after it, and one that stops earlier names none (#1090)', async () => {
+  const { store, files, run, downloads } = setup();
+  store.syncLinked = async () => ({ written: [], conflicts: [] });
+  await files.link({ name: 'Disk copy' });
+  const p = await run('export ttf --only bold --propose');
+  store.syncLinked = async () => { throw new Error('The folder was moved'); };
+  const after = await run(`accept ${p.proposal}`).then(() => null, (e) => e);
+  assert.deepEqual([after?.message, after?.stage, after?.exported, downloads.length], ['The folder was moved', 'sync', 'StemmaTest-Bold.ttf', 1]);
+  store.exportFile = async () => { throw new Error('v places itself'); };
+  const before = await run(`accept ${p.proposal}`).then(() => null, (e) => e);
+  assert.ok(before);
+  assert.deepEqual([before.exported, downloads.length], [undefined, 1]);
+});
+
 // ---------------------------------------------------------------- checkpoints
 
 const fullGlyphs = (font) => JSON.stringify(Object.entries(font.glyphs).map(([n, g]) => [n, g.id, g.unicodes, Object.fromEntries(Object.entries(g.layers).map(([m, l]) => [m, { w: l.width, paths: l.paths, t: l.treatments ?? null }]))]));

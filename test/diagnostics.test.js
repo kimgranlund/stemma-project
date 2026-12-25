@@ -312,6 +312,8 @@ test('a failed open, save, Save as, link, sync and export each name what was not
   assert.match(fileFailureEntry({ action: 'link', file: 'Fonts', error: err('Permission denied', { name: 'NotAllowedError' }) }).detail, /; NotAllowedError$/);
   const out = fileFailureEntry({ action: 'export', file: 'Variable font (.ttf)', error: err('U places itself', { side: 'worker' }) });
   assert.deepEqual([out.message, out.source, out.detail], ['Variable font (.ttf) was not exported: U places itself', 'worker', 'export; refused by the store worker']);
+  const after = fileFailureEntry({ action: 'export', file: 'Variable font (.ttf)', error: err('The folder was moved', { stage: 'sync', exported: 'Eve-VF.ttf' }) });
+  assert.equal(after.message, 'Eve-VF.ttf was exported, but the save after it failed: The folder was moved');
   // Each lands in the buffer as an error the bell counts.
   const d = createDiagnostics();
   d.record(save);
