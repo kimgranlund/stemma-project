@@ -69,6 +69,18 @@ let glifsRead = 0;
 export const glifReadCount = () => glifsRead;
 
 /**
+ * A glif's one element. A file with more than one glyph is refused, as reading one of them would draw another glyph in
+ * this one's place, and a save would write that over the rest (#1093).
+ * @param {string} text
+ */
+function glyphElement(text) {
+  try { return parseXML(text, { only: true }); } catch (err) {
+    if (!(/** @type {any} */ (err).second)) throw err;
+    throw new Error('holds more than one glyph, where a glyph\'s file holds one. An older Stemma wrote such files when it saved in Safari. The drawings are still in them, so keep a copy of the project as it is', { cause: err });
+  }
+}
+
+/**
  * Parse a .glif. Returns { name, unicodes, glyphFields, layer } where glyphFields
  * holds the glyph-level values found in this glif's lib (id, anatomy, ...).
  * A number that cannot be read (1e999, or no number at all) is never in the result: unreadable, there only
@@ -76,7 +88,7 @@ export const glifReadCount = () => glifsRead;
  */
 export function readGlif(text, masterId) {
   glifsRead++;
-  const root = parseXML(text);
+  const root = glyphElement(text);
   if (root.name !== 'glyph') throw new Error(`glif: root is <${root.name}>, expected <glyph>`);
   const name = root.attrs.name;
   const advance = firstElement(root, 'advance');
