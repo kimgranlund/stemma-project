@@ -336,6 +336,18 @@ test('the diagonal is read where the strokes of v stand apart, so letters after 
     const after = (await runCommand(s, `draw ${next} --replace`)).measurements;
     for (const m of s.font.masters) assert.ok(Math.abs(after[m.name].diagonal - 1.1 * drawn[m.name].stem) < 1, `${next} ${m.name}`);
   }
+  // Strokes that part only above 0.6 are read too, closer together.
+  const late = createSession({ font: createSampleFont(), glyph: 'n' });
+  const deep = { case: 'lower', width: 0.7, sides: ['diagonal', 'diagonal'], strokes: [{ points: [['stem*0.7', 'H'], ['W/2', 'stem*1.1'], ['W - stem*0.7', 'H']], width: 'stem*1.2', cap: 'horizontal' }] };
+  await runCommand(late, `draw v --replace --skeleton '${JSON.stringify(deep)}'`);
+  const boldLate = masterById(late.font, 'Bold');
+  assert.equal(inkRuns(layerOf(late.font, 'v', 'Bold'), { y: boldLate.metrics.xHeight * 0.6 }, late.font).length, 1, 'one run at 0.6');
+  assert.ok(Math.abs(measureFont(late.font, boldLate.id).lower.diag - 132) < 1.5, String(measureFont(late.font, boldLate.id).lower.diag));
+  // One with nothing at the upper ray is not read, and stops nothing.
+  const low = createSession({ font: createSampleFont(), glyph: 'v' });
+  low.tools.edit([{ op: 'transformPoints', args: { matrix: [1, 0, 0, 0.5, 0, 0] } }], { why: 'Half as high' });
+  const half = measureFont(low.font, masterById(low.font, 'Light').id);
+  assert.equal(half.from['lower diagonal'], undefined);
   // A v that is one block at every height says nothing of its strokes: the stem does.
   const s = createSession({ font: createSampleFont(), glyph: 'v' });
   s.tools.edit([{ op: 'deletePath', args: { path: 'p1' } }, { op: 'addRectangle', args: { x: 0, y: 0, width: 300, height: 500 } }], { why: 'A block' });
