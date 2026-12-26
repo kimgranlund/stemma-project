@@ -159,7 +159,11 @@ session.canvas.setUi({ manifest: uiManifest(PANELS), tool: activeTool });
 $('tool-palette').innerHTML = TOOLS.map((t) => `<button type="button" data-tool="${t.id}" aria-pressed="${t.id === activeTool}" title="${t.label} (${toolKey(t)})">${t.label}</button>`).join('');
 for (const b of $('tool-palette').querySelectorAll('button')) b.onclick = () => setTool(b.dataset.tool);
 // Heard first, since a dialog may keep its keys to itself (src/ui/shortcuts.js, src/ui/fileMenu.js).
-window.addEventListener('keydown', (e) => { if (underModal(document) && harmsUnderModal(e)) e.preventDefault(); }, { capture: true });
+/** The fields typed in, until the dialog they are in closes; weak, so a field taken off the page is not kept. @type {WeakSet<EventTarget>} */
+const typedIn = new WeakSet();
+window.addEventListener('input', (e) => { if (e.target) typedIn.add(e.target); }, { capture: true });
+window.addEventListener('close', (e) => { for (const field of /** @type {Element} */ (e.target).querySelectorAll('input, textarea')) typedIn.delete(field); }, { capture: true });
+window.addEventListener('keydown', (e) => { if (underModal(document) && harmsUnderModal(e, (field) => typedIn.has(field))) e.preventDefault(); }, { capture: true });
 window.addEventListener('keydown', (e) => {
   const el = /** @type {HTMLElement | null} */ (e.target instanceof HTMLElement ? e.target : null);
   if (underModal(document) || e.metaKey || e.ctrlKey || e.altKey || (el && (/INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable))) return;

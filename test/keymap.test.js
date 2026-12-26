@@ -305,6 +305,13 @@ test('under a modal dialog, what would leave the page or undo behind it harms, b
   for (const e of [key('Tab', 'Tab'), key('Enter', 'Enter'), key('Escape', 'Escape'), key(' ', 'Space'), key('ArrowDown', 'ArrowDown'), key('ArrowDown', 'ArrowDown', cmd), key('ArrowLeft', 'ArrowLeft'), key('c', 'KeyC', cmd), key('a', 'KeyA', cmd)]) assert.equal(harms(e, 'BUTTON'), false, `${e.code} is the dialog's`);
 });
 
+test('in a dialog a field nobody typed in keeps undo and redo from the browser, and no other key (#1132)', () => {
+  const cmd = IS_MAC ? { metaKey: true } : { ctrlKey: true };
+  const [typed, untouched] = [{ tagName: 'INPUT', type: 'text' }, { tagName: 'TEXTAREA' }], typedIn = (/** @type {any} */ f) => f === typed;
+  for (const e of [key('z', 'KeyZ', cmd), key('z', 'KeyZ', { ...cmd, shiftKey: true })]) assert.deepEqual([typed, untouched].map((target) => harmsUnderModal({ ...e, target }, typedIn)), [false, true]);
+  for (const e of [key('Backspace', 'Backspace'), key('ArrowLeft', 'ArrowLeft', cmd), key('a', 'KeyA', cmd), key('z', 'KeyZ')]) assert.equal(harmsUnderModal({ ...e, target: untouched }, typedIn), false, e.code);
+});
+
 test('a control reached by the keyboard keeps Enter, Delete and the bare arrows; modified keys stay the canvas’s (issue #396)', () => {
   const k = (/** @type {any} */ e) => /** @type {Record<string, any>} */ (canvasKey(e, { mac: true }));
   for (const e of [{ key: 'Enter' }, { key: 'Backspace' }, { key: 'Delete' }, { key: 'Backspace', metaKey: true }, { key: 'ArrowUp' }, { key: 'ArrowLeft', shiftKey: true }]) {

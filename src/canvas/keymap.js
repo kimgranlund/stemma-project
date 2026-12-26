@@ -9,7 +9,7 @@
 //   yieldsToControl(k, e)  whether a command leaves the key to a control reached by the keyboard
 //   onKeyboardControl(t)   whether a key's target is a chrome control focused by the keyboard
 //   underModal(doc)        whether a modal dialog covers the canvas, so a key is not for it
-//   harmsUnderModal(e)     whether the browser's own answer to a key there would lose work
+//   harmsUnderModal(e, typedIn)  whether the browser's own answer to a key there would lose work
 //   inPageText(t)          whether a key is for the text of a pane, the chat or a scene view
 //
 // The letters follow Glyphs where its Handbook names them; the comparison,
@@ -133,13 +133,14 @@ const NO_TEXT = new Set(['button', 'checkbox', 'color', 'file', 'image', 'radio'
 
 /**
  * Whether the browser's own answer to a key under a modal dialog would lose work: leave or reload the page (Backspace and
- * Cmd-Left in WebKit, Alt-Left elsewhere, Cmd-Shift-R), or undo in a field behind the dialog. In a text field the key is the field's.
- * @param {any} e the key event
+ * Cmd-Left in WebKit, Alt-Left elsewhere, Cmd-Shift-R), or undo in a field behind the dialog. In a text field the key is the field's, but undo and redo only once
+ * something was typed there: with nothing of its own to undo, the browser goes on to the field that was typed in last (issue #1132).
+ * @param {any} e the key event @param {(field: any) => boolean} [typedIn] whether a field of the dialog was typed in since it opened
  */
-export function harmsUnderModal(e) {
+export function harmsUnderModal(e, typedIn = () => true) {
   const t = e.target ?? {};
-  if (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !NO_TEXT.has(t.type))) return false;
   const k = canvasKey(e);
+  if (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !NO_TEXT.has(t.type))) return ['undo', 'redo'].includes(k?.cmd) && !typedIn(t);
   if (k?.cmd === 'nudge') return k.dx !== 0 && Boolean(e.metaKey || e.ctrlKey || e.altKey);
   return e.key === 'Backspace' || ['undo', 'redo', 'correctDirection'].includes(k?.cmd);
 }

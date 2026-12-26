@@ -6,7 +6,8 @@
 // For each dialog, with the focus on a button in it, on its text (a real click) and on the page: every kind of canvas
 // key, with points selected and with a Pen path begun. The keys that would leave the page or undo behind the dialog must
 // be kept from the browser. The key that closes a dialog, held down, goes no
-// further. With no dialog the keys work.
+// further. With no dialog the keys work. Last, undo and redo in a field of a dialog nobody typed in leave the fields behind
+// it alone, and their own undo and redo work after it (issue #1132); a field typed in keeps its undo.
 
 const playwright = require('playwright');
 
@@ -106,6 +107,47 @@ const DIALOGS = { 'the shortcuts': ['dialog:has(dl)', 'h2, h3'], '⌘K': ['#cmdk
       await page.keyboard.press(`${cmd}+z`);
       check(await state() === before, 'and undo takes the nudge back');
     }
+  }
+  const chat = page.getByLabel('Message the agent'), filter = page.locator('#glyph-filter');
+  const [undo, redo] = [`${cmd}+z`, `${cmd}+Shift+z`];
+  const values = () => Promise.all([chat, filter].map((f) => f.inputValue()));
+  for (const [name, dialog, inside] of [['⌘K', '#cmdk', '#cmdk-input'], ['Report a problem', '#report-dialog', '[name="details"]']]) {
+    await page.reload(); // no history yet
+    await page.waitForFunction(() => window.stemma?.session);
+    for (const [f, text] of [[filter, 'n'], [chat, 'hello']]) { await f.click(); await page.keyboard.type(text); }
+    for (const time of ['first', 'second']) {
+      await show(dialog);
+      const field = page.locator(dialog).locator(inside), was = await field.inputValue(), wrong = [];
+      await field.click();
+      for (const key of [undo, undo, redo, undo]) {
+        await page.keyboard.press(key);
+        const now = await values(), on = await field.evaluate((el) => el === document.activeElement);
+        if (now.join() !== 'hello,n' || !on || await field.inputValue() !== was) wrong.push(`${key}: ${now.join()}${on ? '' : ', the focus gone'}`);
+      }
+      check(!wrong.length, `undo and redo in ${name}, open the ${time} time and not typed in, change no field${wrong.length ? `, but ${wrong.join('; ')}` : ''}`);
+      await close();
+    }
+    await chat.click();
+    await page.keyboard.press(redo);
+    check(await chat.inputValue() === 'hello', `then a redo in the chat box writes nothing twice (${name})`);
+    await page.keyboard.press(undo);
+    check((await chat.inputValue()).length < 5, `undo works there (${name})`);
+    for (let i = 0; i < 6; i++) await page.keyboard.press(redo);
+    check(await chat.inputValue() === 'hello', `and redo brings the message back (${name}): "${await chat.inputValue()}"`);
+    await show(dialog);
+    const field = page.locator(dialog).locator(inside);
+    await field.click();
+    await page.keyboard.type('ab');
+    await page.keyboard.press(undo);
+    check(!(await field.inputValue()).endsWith('ab'), `a field typed in keeps its undo (${name})`);
+    await close();
+    await chat.click();
+    await page.keyboard.type('!');
+    await show(dialog);
+    await field.click();
+    await page.keyboard.press(undo);
+    check(await chat.inputValue() === 'hello!', `opened again, it counts as not typed in (${name}): "${await chat.inputValue()}"`);
+    await close();
   }
   await browser.close();
   process.exit(failed ? 1 : 0);
