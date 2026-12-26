@@ -225,6 +225,8 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     },
     /** A replayed KEEP_MARK: the next act's redraw keeps the corrections of the letters it names (runCommand). */
     queueKeep: () => script.queueKeep(),
+    /** A replayed WHOLE_MARK: the next act's redraw reads all that is kept with a letter (runCommand). */
+    queueWhole: () => script.queueWhole(),
     dropMarks: () => script.dropMarks(),
     /** A replayed "# by <caller>" line: the next act runs under that caller's row (runCommand); hold: it was held for its request's total, and is again. @param {import('../core/policy.js').CallerKind} [caller] @param {boolean} [hold] */
     queueHeld: (caller, hold) => script.queueHeld(caller, hold),

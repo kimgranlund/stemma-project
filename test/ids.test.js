@@ -212,6 +212,7 @@ const NO_GLYPH = {
   ids: 'deleteNodes moveNodes nudgeNodes setNodeType alignPoints deleteHandles transformPoints joinCorner detachTreatment bakeTreatments decomposeComponents',
   id: 'moveHandle addHandle openPathAtNode setStartNode addPathPoints splitCorner attachTreatment setTreatmentParams moveComponent setComponentTransform setComponentBinding deleteComponent setSmartLayerLocation deleteSmartLayer setComponentValues moveAnchor setAnchor renameAnchor deleteAnchor addMaster setIntermediate deleteIntermediate',
   segments: 'balanceHandles setTension',
+  system: 'setSkeleton',
   path: 'closePath reversePath deletePath renamePoints',
   a: 'connectEnds',
   b: 'connectEnds',

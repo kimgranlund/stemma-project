@@ -78,7 +78,7 @@ export function drawSteps(font, name, sk, { codePoint = null, held } = {}) {
   const compiled = compileSkeleton({ ...font, glyphs: others }, sk, { glyph: name, held });
   steps.push(...compiled.steps);
   if (g) steps.push(...anchorsBack(font, g, steps));
-  steps.push({ op: 'setSkeleton', args: { glyph: name, skeleton: withoutNulls(sk), values: compiled.used, drawn: true } });
+  steps.push({ op: 'setSkeleton', args: { glyph: name, skeleton: withoutNulls(sk), values: compiled.used, system: compiled.system, drawn: true } });
   return { steps, compiled };
 }
 
@@ -326,7 +326,7 @@ export function editTools(shared) {
       const kept = !toolSteps && asksDesigner(caller) && !(line && landsChanges(caller)) ? steps.find((st) => registry.get(st.op).agent === 'line') : null;
       if (kept) throw new Error(`edit: ${callerLabel(caller)} may not run ${kept.op} as a step of its own. ${landsChanges(caller) ? `Give it to command as a line, such as edit ${kept.op} … -- why.` : kept.op === 'setSystem' ? "It is the designer's step: name the line, and ask the designer to run it." : 'draw keeps the skeleton of the letter it draws.'} describe() lists the operations edit takes.`);
       // Only draw knows that an outline came from a skeleton; a step that says so would let a redraw take a hand drawing away.
-      if (!toolSteps && steps.some((st) => st.op === 'setSkeleton' && st.args?.drawn)) throw new Error('setSkeleton: drawn is for draw and system redraw to say; leave it out, and name the glyph to draw it from the skeleton, as in system redraw H.');
+      if (!toolSteps && steps.some((st) => st.op === 'setSkeleton' && (st.args?.drawn || st.args?.system))) throw new Error('setSkeleton: drawn is for draw and system redraw to say, and so is system; leave them out, and name the glyph to draw it from the skeleton, as in system redraw H.');
       // An image is placed by its hash: one the chat was never sent, or the project does not hold, would draw nothing.
       for (const st of steps) {
         const ref = st.op === 'addImage' ? st.args?.image : null;
