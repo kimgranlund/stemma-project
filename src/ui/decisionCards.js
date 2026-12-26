@@ -55,6 +55,7 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
     const el = els.get(id);
     const v = tracker.view(id);
     const hadFocus = el.contains(document.activeElement);
+    const linkAt = [...el.querySelectorAll('.why a')].findIndex((a) => a === document.activeElement);
     el.className = `decision ${v.size} ${v.status}`;
     if (v.size === 'full' && v.kind === 'skill') {
       el.innerHTML = `
@@ -98,7 +99,7 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
     on('open', () => { tracker.expand(id); draw(id); drawChips(); el.querySelector('[data-act="accept"]')?.focus(); });
     on('undo', () => { try { tracker.undo(id); } catch (err) { console.warn(err.message); } });
     // A card that shrank or closed under the keyboard keeps focus on what replaced it.
-    if (hadFocus && !el.contains(document.activeElement)) (el.querySelector('button') ?? el).focus?.();
+    if (hadFocus && !el.contains(document.activeElement)) (el.querySelectorAll('.why a')[linkAt] ?? el.querySelector('button') ?? el).focus?.();
   }
 
   /**

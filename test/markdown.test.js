@@ -128,6 +128,7 @@ test('renderInto builds elements from a fixed list, with text as text nodes', ()
 test('bullets two spaces in are nested under a numbered step, and blank lines keep a list whole', () => {
   assert.equal(md('1. Draw\n  - at 90\n    - or 95\n  - on the line\n2. Check'), '<ol><li>Draw<ul><li>at 90<ul><li>or 95</li></ul></li><li>on the line</li></ul></li><li>Check</li></ol>');
   assert.equal(md('1. Draw\n\n  - at 90\n\n\n2. Check'), '<ol><li>Draw<ul><li>at 90</li></ul></li><li>Check</li></ol>');
+  assert.equal(md('- a\n\n\n\n  b'), '<ul><li>a<p>b</p></li></ul>');
   assert.equal(md('- a\n - b\n- c'), '<ul><li>a</li><li>b</li><li>c</li></ul>');
   assert.equal(md('It was\n1984. Then'), '<p>It was<br/>1984. Then</p>');
 });
@@ -158,6 +159,8 @@ test('line breaks, keys, small figures and character references; other HTML stay
 });
 
 test('stars in sums stay, an address keeps its own brackets, and an image is a link', () => {
+  assert.equal(il('n/*/p* and *this*'), 'n/*/p* and <em>this</em>');
+  assert.equal(il('![ and ![a [b](https://x.y)'), '![ and ![a <a href=https://x.y>b</a>');
   assert.equal(il('3*4*5 and n*0.5*m, but *this*'), '3*4*5 and n*0.5*m, but <em>this</em>');
   assert.equal(il('(https://x.y/A_(b)), https://x.y/c).'), '(<a href=https://x.y/A_(b)>https://x.y/A_(b)</a>), <a href=https://x.y/c>https://x.y/c</a>).');
   assert.equal(il('![The n](https://x.y/n.png) ![](https://x.y/o.png) ![x](data:image/png,A) wait!'), '<a href=https://x.y/n.png>The n</a> <a href=https://x.y/o.png>image</a> x wait!');
@@ -194,6 +197,15 @@ test('a line on a card: its marks are drawn, a link in a button is its words, an
   renderInline(el, 'see [the **docs**](https://x.y)', { links: false }, doc);
   assert.deepEqual(el.kids.map((k) => k.tag ?? k.text), ['see ', 'the ', 'strong']);
   assert.equal(plainText('**Wider** `n`<br>see [docs](https://x.y) &amp; n_alt'), 'Wider n see docs & n_alt');
+});
+
+test('text that never closes its marks parses quickly', () => {
+  const n = 16000;
+  for (const [name, text] of [['closing brackets', `https://x.y/${')'.repeat(n)}`], ['blank lines in an item', `- a${'\n'.repeat(n)}  b`]]) {
+    const t0 = performance.now();
+    parseMarkdown(text);
+    assert.ok(performance.now() - t0 < 50, `${n} ${name} should take under 50 ms`);
+  }
 });
 
 test('a long reply parses quickly enough to run again on every streamed piece', () => {

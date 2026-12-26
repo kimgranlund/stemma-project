@@ -130,7 +130,7 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
     return `<div class="variant-strip" role="radiogroup" aria-label="Variants">${q.variants.map((pid, i) => {
       const drawing = variantDrawing(session, q, pid), why = standIns(drawing?.problems);
       return `
-      <button type="button" class="variant" role="radio" aria-checked="${d.choice === i}" data-variant="${i}" title="${esc(why ? `${q.choices[i]} (${why})` : q.choices[i])}">
+      <button type="button" class="variant" role="radio" aria-checked="${d.choice === i}" data-variant="${i}" title="${esc(why ? `${plainText(q.choices[i])} (${why})` : plainText(q.choices[i]))}">
         ${thumb(q, drawing)}<span>${LETTERS[i]}</span>
       </button>`;
     }).join('')}</div>`;
@@ -155,6 +155,7 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
       el.innerHTML = `<span class="decision-line">${esc(q.id)} answered: ${esc(q.answer.choice ? plainText(said) : said)}</span>`;
       return;
     }
+    const linkAt = [...el.querySelectorAll('.why a')].findIndex((a) => a === document.activeElement);
     const hadFocus = el.contains(document.activeElement) ? document.activeElement.getAttribute('data-act') ?? document.activeElement.getAttribute('data-variant') ?? document.activeElement.getAttribute('data-choice') : null;
     el.className = 'decision question full open';
     const named = q.at.length === q.choices.length;
@@ -181,6 +182,7 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
       </div>`;
     wire(el, id);
     if (hadFocus) /** @type {HTMLElement | null} */ (el.querySelector(`[data-act="${hadFocus}"], [data-variant="${hadFocus}"], [data-choice="${hadFocus}"]`))?.focus();
+    /** @type {HTMLElement | undefined} */ (el.querySelectorAll('.why a')[linkAt])?.focus();
   }
 
   /** The thread pinned on the canvas: the newest open question with variants, for the shown glyph. */

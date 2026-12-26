@@ -156,11 +156,11 @@ The agent asks with its `ask` tool (CLI `ask {json}`): a question, 2 to 6 choice
 
 ## Decisions
 
-- **2026-12-26. Every kind of formatting in a reply, and headings of their own size (Kim).** Kim asked that the chat show the whole of a reply's formatting, with H1 to H6 marginally different from the reading size. Of 1,937 replies in the recorded runs none had a mark the reader missed, but it broke words and figures of a table over two lines ("Glyp/h", "1,12/0"), and a page with every kind of formatting showed gaps.
+- **2026-12-26. Every kind of formatting in a reply, and headings of their own size (Kim).** Kim asked that the chat show the whole of a reply's formatting, with H1 to H6 marginally different from the reading size. Of some 1,930 different replies in the recorded runs none had a mark the reader missed, but it broke words and figures of a table over two lines ("Glyp/h", "1,12/0"), and a page with every kind of formatting showed gaps.
   - *Headings* are 15, 14, 13, 12, 12 and 11 px in weight 600, and the last two in the muted colour. Kim took this scale over 14, 13, 12, 12, 12, 11 (the third and fourth alike) and 18, 16, 14, 13, 12, 11 (heavy in a narrow pane). It amends the entry of 18 December in [ui-geometry.md](ui-geometry.md), which kept headings at the reading size; the chrome keeps its one size.
   - *A table* keeps its words and figures whole and scrolls in a box of its own when it is wider than the pane.
   - *New in the reader:* task items, GitHub's alerts (a quote that opens with its word in bold), a title over a line of `=`, `<br>`, `<kbd>`, `<sub>` and `<sup>` without attributes, character references, addresses that end in a bracket, `|` escaped in a table's code. Blocks that did not change keep their nodes while a reply streams in, so a selection and a scrolled table stay.
-  - *Where the reader leaves the GFM spec* it goes by what a model means: bullets two spaces under "1." are nested in it, `3*4*5` keeps its stars, `---` under a line is a rule and not a heading, and a line that starts with a year is no list.
+  - *Where the reader leaves the GFM spec* it goes by what a model means: bullets two spaces under "1." are nested in it, `3*4*5` and the selector `n/*/p*` keep their stars, and `---` under a line is a rule and not a heading.
   - *An image is a link with its words.* Drawn, it would let a reply make the page ask any site for a file.
   - *Not read,* and shown as written: footnotes, reference links, math, code by indent, and any other HTML.
   - *Cards* show the bold, code and links of a reason or a question; a choice shows a link as its words, since it is a button itself. What the model is told is unchanged.

@@ -180,8 +180,8 @@ function list(lines, i, out) {
       const lead = s.length - s.trimStart().length;
       if (!s.trim()) {
         // A blank line ends the item unless the next line is indented into it.
-        const next = lines[filled(lines, i)] ?? '', to = next.length - next.trimStart().length;
-        if (next && (to >= cut || nests(next, to))) { body.push(''); i++; continue; }
+        const at = filled(lines, i), next = lines[at] ?? '', to = next.length - next.trimStart().length;
+        if (next && (to >= cut || nests(next, to))) { body.push(''); i = at; continue; }
         break;
       }
       if (lead < cut && nests(s, lead)) cut = lead;
@@ -224,11 +224,14 @@ function reference(body) {
 
 /** A bare address without the punctuation that ends its sentence; a closing bracket stays if it opens in the address. @param {string} url */
 function trimmedUrl(url) {
-  for (;;) {
-    const last = url.at(-1) ?? '';
-    if (/[.,:;"'!?\]*_~]/.test(last) || (last === ')' && url.split(')').length > url.split('(').length)) url = url.slice(0, -1);
-    else return url;
+  // Counted once: a reply is parsed again on every streamed piece.
+  let end = url.length, extra = url.split(')').length - url.split('(').length;
+  for (; end; end--) {
+    const last = url[end - 1];
+    if (last === ')' && extra > 0) extra--;
+    else if (!/[.,:;"'!?\]*_~]/.test(last)) break;
   }
+  return url.slice(0, end);
 }
 
 /** Parse inline text into nodes. */
@@ -261,7 +264,9 @@ export function parseInline(text) {
       }
       push(run); i += run.length; continue;
     }
-    if (c === '!' && text[i + 1] === '[' && (m = link(text.slice(i + 1)))) {
+    if (c === '!' && text[i + 1] === '[') {
+      m = link(text.slice(i + 1));
+      if (!m) { push('!['); i += 2; continue; }
       const words = m.label.trim() ? parseInline(m.label) : [{ text: 'image' }];
       if (m.href) out.push({ tag: 'a', href: m.href, children: words }); else out.push(...words);
       i += m.length + 1; continue;
@@ -285,9 +290,10 @@ export function parseInline(text) {
     if (!/\w/.test(text[i - 1] ?? '') && (m = /^__(?=\S)([\s\S]*?\S)__(?!\w)/.exec(rest))) { out.push({ tag: 'strong', children: parseInline(m[1]) }); i += m[0].length; continue; }
     if ((m = /^~~(?=\S)([\s\S]*?\S)~~/.exec(rest))) { out.push({ tag: 'del', children: parseInline(m[1]) }); i += m[0].length; continue; }
     // *italic* needs a non-space after the opening star and before the closing
-    // one, so "2 * 3 * 4" stays text, and no letter or digit before it, so 3*4*5 does;
+    // one, so "2 * 3 * 4" stays text, and no letter or digit before it, so 3*4*5 does,
+    // and no slash after it, so the selector n/*/p* does;
     // _italic_ also needs a word edge after it, so m_light and n_alt stay text.
-    if (!/\w/.test(text[i - 1] ?? '') && (m = /^\*(?=[^\s*])((?:\*\*[^*]+\*\*|[^*])*?[^\s*])\*(?!\*)/.exec(rest))) { out.push({ tag: 'em', children: parseInline(m[1]) }); i += m[0].length; continue; }
+    if (!/\w/.test(text[i - 1] ?? '') && (m = /^\*(?=[^\s*/])((?:\*\*[^*]+\*\*|[^*])*?[^\s*])\*(?!\*)/.exec(rest))) { out.push({ tag: 'em', children: parseInline(m[1]) }); i += m[0].length; continue; }
     if (!/\w/.test(text[i - 1] ?? '') && (m = /^_(?=[^\s_])([^_]*?[^\s_])_(?!\w)/.exec(rest))) { out.push({ tag: 'em', children: parseInline(m[1]) }); i += m[0].length; continue; }
     // Plain text up to the next character that could open a token.
     m = /^[\s\S][^\\\n`[<h*_~&!]*/.exec(rest);
