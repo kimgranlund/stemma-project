@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canvasKey, IS_MAC, yieldsToControl, onKeyboardControl, inPageText, underModal, harmsUnderModal, undoesElsewhere } from '../src/canvas/keymap.js';
+import { canvasKey, IS_MAC, yieldsToControl, onKeyboardControl, inPageText, underModal, harmsUnderModal } from '../src/canvas/keymap.js';
 import { nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from '../src/canvas/selectionActions.js';
 import { pointsInPolygon } from '../src/canvas/hittest.js';
 import { zoomBox } from '../src/canvas/navTool.js';
@@ -303,13 +303,6 @@ test('under a modal dialog, what would leave the page or undo behind it harms, b
     assert.deepEqual([harms(e, 'BODY'), harms(e, 'BUTTON'), harms(e, 'SELECT'), harms(e, 'INPUT', 'checkbox'), harms(e, 'INPUT'), harms(e, 'TEXTAREA')], [true, true, true, true, false, false], e.code);
   }
   for (const e of [key('Tab', 'Tab'), key('Enter', 'Enter'), key('Escape', 'Escape'), key(' ', 'Space'), key('ArrowDown', 'ArrowDown'), key('ArrowDown', 'ArrowDown', cmd), key('ArrowLeft', 'ArrowLeft'), key('c', 'KeyC', cmd), key('a', 'KeyA', cmd)]) assert.equal(harms(e, 'BUTTON'), false, `${e.code} is the dialog's`);
-});
-
-test('an undo or a redo changes the field with the focus and no other (#1132)', () => {
-  const doc = /** @type {any} */ ({}), [here, there] = [{ ownerDocument: doc }, { ownerDocument: doc }];
-  doc.activeElement = here;
-  for (const inputType of ['historyUndo', 'historyRedo']) assert.deepEqual([undoesElsewhere({ inputType, target: here }), undoesElsewhere({ inputType, target: there })], [false, true]);
-  assert.equal(undoesElsewhere({ inputType: 'insertText', target: there }), false);
 });
 
 test('a control reached by the keyboard keeps Enter, Delete and the bare arrows; modified keys stay the canvas’s (issue #396)', () => {

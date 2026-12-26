@@ -6,7 +6,8 @@
 // For each dialog, with the focus on a button in it, on its text (a real click) and on the page: every kind of canvas
 // key, with points selected and with a Pen path begun. The keys that would leave the page or undo behind the dialog must
 // be kept from the browser. The key that closes a dialog, held down, goes no
-// further. With no dialog the keys work.
+// further. With no dialog the keys work. Last, undo and redo in a field of a dialog leave the chat box behind it alone
+// (issue #1132), and the browser's history still fits the text after it.
 
 const playwright = require('playwright');
 
@@ -107,30 +108,46 @@ const DIALOGS = { 'the shortcuts': ['dialog:has(dl)', 'h2, h3'], '⌘K': ['#cmdk
       check(await state() === before, 'and undo takes the nudge back');
     }
   }
-  // Undo and redo in a field change that field alone: a message not sent yet stays in the chat box, behind a dialog and beside another field (issue #1132).
-  await page.reload(); // the keys above left text in the fields' histories
-  await page.waitForFunction(() => window.stemma?.session);
-  const text = 'not sent yet', chat = page.getByLabel('Message the agent'), inFocus = (q) => page.evaluate((s) => { const el = /** @type {any} */ (document.activeElement); return [el.matches(s), el.value]; }, q);
-  for (const [where, field, open] of [['⌘K', '#cmdk-input', () => show('#cmdk')], ['Report a problem', '#report-dialog [name="details"]', () => show('#report-dialog')], ['a field beside it', '#smoke-field', () => chat.evaluate((el) => el.before(Object.assign(document.createElement('input'), { id: 'smoke-field' })))]]) {
-    await chat.fill('');
+  const chat = page.getByLabel('Message the agent'), text = 'not sent yet';
+  /** Press a key and say what the chat box and the field hold, and whether the field has the focus. */
+  const press = async (key, field) => { await page.keyboard.press(key); return [await chat.inputValue(), await field.inputValue(), await field.evaluate((el) => el === document.activeElement)]; };
+  const [undo, redo] = [`${cmd}+z`, `${cmd}+Shift+z`];
+  for (const [name, dialog, inside] of [['⌘K', '#cmdk', '#cmdk-input'], ['Report a problem', '#report-dialog', '[name="details"]']]) for (const [typed, keys] of /** @type {[string, string[]][]} */ ([['', [undo]], ['', [undo, undo, undo, undo, redo, redo, redo]], ['ab', [undo, undo, undo, undo, redo, redo, redo]]])) {
+    const what = `${name}, ${typed ? 'with text typed' : 'empty'}, ${keys.length} pressed`, wrong = [];
+    await page.reload(); // each starts with no history
+    await page.waitForFunction(() => window.stemma?.session);
     await chat.click();
     await page.keyboard.type(text);
-    await open();
-    await page.locator(field).click();
-    const seen = [];
-    for (const key of ['z', 'z', 'Shift+z']) { await page.keyboard.press(`${cmd}+${key}`); seen.push([await chat.inputValue(), ...await inFocus(field)]); }
-    check(seen.every(([kept, at, own]) => kept === text && at && own === ''), `undo and redo in ${where} leave the chat box alone${seen.map((s) => `; ${s.join(' | ')}`).join('')}`);
-    await page.keyboard.type('ab');
-    await page.keyboard.press(`${cmd}+z`);
-    const [, own] = await inFocus(field);
-    check(own.length < 2 && await chat.inputValue() === text, `and undo works in ${where} itself`);
+    await show(dialog);
+    const field = page.locator(inside);
+    await field.click();
+    if (typed) await page.keyboard.type(typed);
+    for (const key of keys) {
+      const [kept, , on] = await press(key, field);
+      if (kept !== text || !on) wrong.push(`${key}: "${kept}"${on ? '' : ', the focus gone'}`);
+    }
+    check(!wrong.length, `undo and redo in ${what}, leave the chat box alone${wrong.length ? `, but ${wrong.join('; ')}` : ''}`);
     await close();
-    await page.evaluate(() => document.querySelector('#smoke-field')?.remove());
     await chat.click();
-    await page.keyboard.type('!');
-    await page.keyboard.press(`${cmd}+z`);
-    check((await chat.inputValue()).length < text.length + 1, `then undo works in the chat box (${where})`);
+    const [again] = await press(redo, chat);
+    check(again === text, `then a redo in the chat box writes nothing twice (${what}): "${again}"`);
+    let left = again;
+    for (let i = 0; i < 8 && left === text; i++) [left] = await press(undo, chat);
+    check(left.length < text.length, `and undo works there (${what})`);
   }
+  // Text typed in a dialog, then back to the chat box: undo gets there.
+  await page.reload();
+  await page.waitForFunction(() => window.stemma?.session);
+  await chat.click();
+  await page.keyboard.type(text);
+  await show('#cmdk');
+  await page.locator('#cmdk-input').click();
+  await page.keyboard.type('ab');
+  await close();
+  await chat.click();
+  let left = text;
+  for (let i = 0; i < 8 && left === text; i++) [left] = await press(undo, chat);
+  check(left.length < text.length, 'undo in the chat box gets past text typed in ⌘K later');
   await browser.close();
   process.exit(failed ? 1 : 0);
 })();

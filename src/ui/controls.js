@@ -313,6 +313,30 @@ export function pressedIn(target) {
   return words && target.closest('.left-pane, .right-pane') && !target.closest(`${CONTROLS}, label, input, select, textarea`) ? 'text' : 'chrome';
 }
 
+/**
+ * Keeps undo and redo in a field of an open dialog from changing a field behind it (issue #1132). A browser keeps one history for all
+ * the fields of a page, so with nothing left to undo in ⌘K it goes on to the chat box, and WebKit takes a message not sent yet away.
+ * The undo runs and is then taken back with the browser's own redo: refused beforehand, it stays next in line in Chromium, so
+ * undo stops working in every other field, and WebKit counts it as done, so a redo writes the text twice.
+ * @param {Document} doc @param {AbortSignal} signal
+ */
+function undoStaysInDialog(doc, signal) {
+  /** The field of the dialog that had the focus. @type {HTMLElement | null} */
+  let field = null, back = false;
+  doc.addEventListener('beforeinput', (e) => {
+    if (back || !e.inputType.startsWith('history')) return;
+    const el = /** @type {HTMLElement | null} */ (doc.activeElement);
+    if (el?.closest('dialog:modal')) field = el;
+  }, { capture: true, signal });
+  doc.addEventListener('input', (e) => {
+    const { inputType = '', target } = /** @type {InputEvent & { target: Element }} */ (e);
+    if (back || !inputType.startsWith('history') || !doc.querySelector('dialog:modal') || target.closest('dialog:modal')) return;
+    back = true;
+    try { doc.execCommand(inputType === 'historyUndo' ? 'redo' : 'undo'); } finally { back = false; }
+    if (field?.closest('dialog:modal')) field.focus();
+  }, { capture: true, signal });
+}
+
 // Defined once, in a page; Node imports this file for `nextIndex` only.
 if (globalThis.customElements && !customElements.get('ui-segmented')) {
   // These watch the whole page for as long as it lives; the controller is the page's, never aborted.
@@ -342,6 +366,7 @@ if (globalThis.customElements && !customElements.get('ui-segmented')) {
     el.dataset.focusBy = lastInput;
     if (lastInput === 'keyboard' && el !== returnTo) returnTo = null;
   }, { capture: true, signal });
+  undoStaysInDialog(document, signal);
   customElements.define('ui-segmented', UISegmented);
   customElements.define('ui-menu-button', UIMenuButton);
 }
