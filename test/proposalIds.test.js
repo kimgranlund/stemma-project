@@ -635,6 +635,34 @@ test('a restore writes no "# seq" line, so a script with one replays past it', a
   }
 });
 
+test('a restore that waits holds the numbers it would bring back, of a checkpoint from an earlier session too', async () => {
+  for (const other of [false, true]) {
+    let t = /** @type {Any} */ (setup({}));
+    await t.run('save');
+    edit(t.session, [ins(0.3)]);
+    await t.run('checkpoint c1');
+    await t.run('undo');
+    t = await reopened(t);
+    const s = t.session;
+    const first = other ? propose(s, [move('n3')]) : null, makes = propose(s, [ins(0.4, 's5'), move('n9')]);
+    s.state.keptNumbers.clear();
+    await t.files.restore({ checkpoint: 'c1', caller: 'mcp' });
+    const held = [...s.state.proposals.values()].at(-1).id;
+    s.state.keptNumbers.clear(); // the restore's own checkpoint holds what the font had, which is less
+    assert.throws(() => s.tools.commit(makes), new RegExp(`\\${held} holds the numbers it would give them`));
+    for (const p of [first, makes]) if (p) await runCommand(s, `reject ${p}`);
+    edit(s, [ins(0.7)]);
+    assert.deepEqual([has(s, 'n9'), has(s, 'n10')], [[false, false], [true, true]]);
+    const id = propose(s, [move('n10')]);
+    await t.run('undo');
+    s.tools.commit(held, { byPerson: true });
+    const was = points(s);
+    assert.ok('m-light/n9' in was, 'the restored point');
+    assert.notEqual(accept(s, id), 'landed');
+    assert.deepEqual(points(s), was);
+  }
+});
+
 test('the higher of what a proposal and a checkpoint hold counts, and a refusal names the checkpoint', async () => {
   const t = /** @type {Any} */ (setup({})), s = t.session;
   await t.run('save');

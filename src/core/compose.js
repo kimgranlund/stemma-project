@@ -422,7 +422,7 @@ export const RESTORES = ['restoreGlyphs', 'restoreProject'];
  *   onFail: hears each step that fails, and the rest still run; without it the first one throws
  */
 export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
-  // A restore gives out no number: it puts layers back with the counters they had, and the next act reads the floor again.
+  // A restore gives out no number: it puts layers back with the counters they had, and while it waits it holds those itself (seqFloor.js heldBy).
   if (!opts.floor || steps.every((st) => RESTORES.includes(st.op))) return runFontSteps(registry, font, masterId, steps, opts);
   /** The steps the last run could not do: only that run lands. @type {Step[]} */
   let failed = [];

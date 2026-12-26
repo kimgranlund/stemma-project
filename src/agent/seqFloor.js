@@ -30,6 +30,16 @@ function startsOf(p, glyph) {
   return Object.fromEntries(everyLayer(glyph).map(([t, l]) => [t, own[t] ?? l.seq ?? 0]));
 }
 
+/** The proposal only puts glyphs back, so it makes no id. @param {any} p */
+const onlyRestores = (p) => p.steps.every((/** @type {any} */ st) => RESTORES.includes(st.op));
+
+/** The numbers a proposal holds, by layer target: where it started, and for a restore the counters of the glyph it would bring back. @param {any} p @param {any} glyph the glyph of p.before @returns {Record<string, number>} */
+function heldBy(p, glyph) {
+  const starts = startsOf(p, glyph), back = onlyRestores(p) ? glyphIn(p.after, glyph.id) : null;
+  if (back) for (const [t, l] of everyLayer(back)) starts[t] = Math.max(starts[t] ?? 0, l.seq ?? 0);
+  return starts;
+}
+
 /**
  * The floor of each layer a glyph has. A layer a proposal did not have, because it was made since, may hold ids copied from one it had, so
  * its floor there is the highest of them.
@@ -39,7 +49,7 @@ function floorsOf(shown, glyph) {
   /** @type {Record<string, number>} */
   const out = {};
   for (const { p, g } of shown) {
-    const starts = startsOf(p, g), most = Math.max(0, ...Object.values(starts));
+    const starts = heldBy(p, g), most = Math.max(0, ...Object.values(starts));
     for (const [t] of everyLayer(glyph)) out[t] = Math.max(out[t] ?? 0, starts[t] ?? most);
   }
   return out;
@@ -105,7 +115,7 @@ export function seqFloorOf(s, script, replay, { own, into, quiet = false } = {})
  */
 export function belowFloor(p, name, fl) {
   const was = p.before[name], after = /** @type {any} */ (p.after[name]);
-  if (!was?.id || !after) return false;
+  if (!was?.id || !after || onlyRestores(p)) return false;
   const start = startsOf(p, was), made = new Map(everyLayer(after));
   if (!Object.keys(start).some((t) => (made.get(t)?.seq ?? 0) > start[t])) return false;
   const floor = fl.floor(was.id);
@@ -187,7 +197,7 @@ export function refusedForIds(p, name, now, fl, script, s, after) {
     if (off === undefined) return null;
     note(from);
     if ((here.get(off)?.seq ?? 0) > start[off]) return `${makes}, and points were made in ${now.name} since it was proposed, so its ids would name other points. Undo that, or reject it and make the edit again.`;
-    const holder = [...s.proposals.values()].find((/** @type {any} */ o) => o !== p && Object.values(o.before).some((/** @type {any} */ g) => g?.id === was.id && (startsOf(o, g)[off] ?? 0) > start[off]));
+    const holder = [...s.proposals.values()].find((/** @type {any} */ o) => o !== p && Object.values(o.before).some((/** @type {any} */ g) => g?.id === was.id && (heldBy(o, g)[off] ?? 0) > start[off]));
     if (holder) return `${makes}, and ${holder.id} holds the numbers it would give them. Accept or reject ${holder.id} first, or reject it and make the edit again.`;
     if ((s.keptNumbers.get(was.id)?.[off] ?? 0) > start[off]) return `${makes}, and a checkpoint holds the numbers it would give them. Reject it and make the edit again.`;
     return `${makes}, and it would not give them the numbers its preview did. Reject it and make the edit again.`;
