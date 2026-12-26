@@ -31,7 +31,7 @@ Contrast is the ratio between the thick (usually vertical) strokes and the thin 
      List them with how far each line moved (v).
    - with a horizontal offset h, each sidebearing shrinks by h: put them back with `setSidebearings {left: L, right:
      R}` from step 4.
-   More than 20 glyphs comes back as a proposal: say so.
+   A request that changes more than 20 glyphs in all comes back as a proposal: say so.
 6. Measure again with `anatomy`; `check` the glyphs for paths that turned inside out, and `interpolate` o to see that
    no counter collapsed. If a hairline is more than one unit off, say so rather than repeating the edit.
 7. Report the ratio before and after, per master, and the glyphs left with heights moved by v.

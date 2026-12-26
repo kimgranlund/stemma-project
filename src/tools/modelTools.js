@@ -158,7 +158,7 @@ function specs(registry) {
     {
       name: 'edit',
       effect: 'edits',
-      description: 'Run L0 operations as one undo step labelled with why. Edits apply directly unless they touch more than 20 glyphs, use an operation that always asks for review, or propose is true; then they return a proposal ($p1) for commit. Address points by stable id (n7, s3, p1, or a/Bold/p0/n7), never by index; a smart component part\'s smart layer is the master name, a tilde and its id (_part.stem/Bold~s1/p1/n4). Reshape a smart component with setComponentValues. Create a glyph with createGlyph { char: "K" } (it gets a layer in every master and the canvas shows it), then draw in it in the same edit; set spacing with setWidth and setSidebearings. Call describe(<op>) for an operation\'s arguments and an example.',
+      description: 'Run L0 operations as one undo step labelled with why. Edits apply directly unless the request changes more than 20 glyphs in all, or they use an operation that always asks for review, or propose is true; then they return a proposal ($p1) for commit. Address points by stable id (n7, s3, p1, or a/Bold/p0/n7), never by index; a smart component part\'s smart layer is the master name, a tilde and its id (_part.stem/Bold~s1/p1/n4). Reshape a smart component with setComponentValues. Create a glyph with createGlyph { char: "K" } (it gets a layer in every master and the canvas shows it), then draw in it in the same edit; set spacing with setWidth and setSidebearings. Call describe(<op>) for an operation\'s arguments and an example.',
       input_schema: {
         type: 'object',
         properties: {
@@ -219,7 +219,7 @@ function specs(registry) {
     {
       name: 'apply',
       effect: 'edits',
-      description: 'Apply an L2 treatment to a result set or selector, with parameters in font units or relative units like 0.6stem. inkTrap goes on inside corners; serif goes on stroke endings (target such as "n,i / all >> ending"; extend, thickness, bracket, sides). A glyph whose endings the designer has not confirmed gets its inferred endings tagged in the same edit, which makes it a proposal only the designer can accept: tell them, and do not commit it. Treatments run in every master. If a treatment is not built yet the error says so; use find and edit meanwhile.',
+      description: 'Apply an L2 treatment to a result set or selector, with parameters in font units or relative units like 0.2stem. inkTrap goes on inside corners; serif goes on stroke endings (target such as "n,i / all >> ending"; extend, thickness, bracket, sides). A glyph whose endings the designer has not confirmed gets its inferred endings tagged in the same edit, which makes it a proposal only the designer can accept: tell them, and do not commit it. Treatments run in every master. If a treatment is not built yet the error says so; use find and edit meanwhile.',
       input_schema: {
         type: 'object',
         properties: {

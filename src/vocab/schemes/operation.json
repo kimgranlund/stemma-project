@@ -183,7 +183,7 @@
     {
       "id": "operation:set-tension", "code": "setTension",
       "prefLabel": "set tension",
-      "definition": "Set the handle tension (Tunni ratio) of curve segments, keeping nodes and handle angles. \"Rounder\" raises it toward 0.75, \"flatter\" lowers it toward 0.55.",
+      "definition": "Set the handle tension (Tunni ratio) of curve segments, keeping nodes and handle angles. \"Rounder\" sets it toward 0.55, a circle; \"squarer\" raises it toward 0.75; \"flatter\" lowers it toward 0.45.",
       "namespace": "handle",
       "effects": {
         "structural": false,

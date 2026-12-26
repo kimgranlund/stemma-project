@@ -19,8 +19,9 @@ one (o, O). A straight side of a new glyph takes the control's straight sidebear
    view). To give one glyph another's sidebearings ("space the v like the o"), read the other glyph the same way.
    If a control glyph does not exist, say so and ask which glyph to take the values from. Never invent a value.
 3. Decide each side of the target from its shape: `anatomy` reports vertical stems; a side whose outermost points sit
-   on a vertical stem is straight, and a side made of a curve's extreme is round. When a side is neither (a diagonal,
-   as in v), say so and ask, or use the value the designer gave.
+   on a vertical stem is straight, and a side made of a curve's extreme is round. A diagonal side (w, y, k, x and
+   the capitals like them) takes the sidebearing of v, or of V for capitals: the third control. When the font has
+   neither, or the target is v itself, say so and ask, or use the value the designer gave.
 4. Apply with one `edit` per master: `setSidebearings` with `left` and `right`, the step's `master` set to that
    master's name. Sidebearings are measured on the outline's exact bounding box, and setting the left moves the
    outline and keeps the right.
@@ -29,5 +30,7 @@ one (o, O). A straight side of a new glyph takes the control's straight sidebear
 ## Rules
 
 - Each master is edited on its own; that is why there is one edit per master.
+- "Set to 60" and "add 10" are different requests. For "add 10", read each master's value and set it plus 10. One
+  number set in every master removes the difference between them: do that only when the designer asks for it.
 - A number in the request is a parameter: "60 on the left" means left 60, whatever the controls say.
 - Only setSidebearings and setWidth may change the font while this skill is active.
