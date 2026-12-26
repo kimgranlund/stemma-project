@@ -483,7 +483,7 @@ test("a private phrase in the designer's own message stays out of the request co
       assert.match(text, /^# lookupReference$/m);
       const copy = fresh();
       const read = t.mock.method(copy.tools, 'lookupReference');
-      const run = line => runCommand(copy, line, { record: false });
+      const run = (line, opts) => runCommand(copy, line, { record: false, ...opts });
       const replay = await replayScript(text, { registry, run });
       assert.deepEqual(replay.failures, []);
       assert.equal(read.mock.callCount(), 0);

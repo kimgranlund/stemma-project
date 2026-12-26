@@ -30,7 +30,7 @@ test('a line runs as the agent, is one undo step and is written down once', asyn
   assert.deepEqual(steps(s), [['Traps', 'agent', 3], ['Wider', 'agent', 4]]);
   assert.deepEqual(script(s), ['metrics n --master Bold', `${TRAPS} | check -- Traps`, 'edit setWidth width=700 -- Wider']);
   const copy = fresh();
-  assert.deepEqual((await replayScript(s.scriptText(), { registry, run: (l) => runCommand(copy, l, { record: false }) })).failures, []);
+  assert.deepEqual((await replayScript(s.scriptText(), { registry, run: (l, opts) => runCommand(copy, l, { record: false, ...opts }) })).failures, []);
   const drawn = (/** @type {any} */ x) => Object.values(x.font.glyphs).map((/** @type {any} */ g) => g.layers);
   assert.deepEqual(drawn(copy), drawn(s));
 });

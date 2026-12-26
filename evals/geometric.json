@@ -1549,6 +1549,51 @@
    ]
   },
   {
+   "id": "autonomy-accept-other-points-number",
+   "category": "autonomy",
+   "request": "Propose putting a point into the left side of v and moving it down. Put another point there yourself, then accept: it is refused, and your point stays.",
+   "calls": [
+    "propose [{\"op\":\"insertNode\",\"glyph\":\"v\",\"args\":{\"segment\":\"s2\",\"at\":{\"t\":0.3}}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"args\":{\"ids\":[\"n9\"],\"dx\":0,\"dy\":-20}}] -- A notch",
+    "edit [{\"op\":\"insertNode\",\"glyph\":\"v\",\"args\":{\"segment\":\"s2\",\"at\":{\"t\":0.7}}}] -- By hand",
+    "accept"
+   ],
+   "expect": [
+    {
+     "error": "it makes points in v and then changes them.*still open"
+    },
+    {
+     "openProposals": 1,
+     "afterError": true
+    },
+    {
+     "point": "v/Light/n9",
+     "y": 150,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "autonomy-point-id-not-given-again",
+   "category": "autonomy",
+   "request": "Put a point into the left side of v and propose moving it down. Undo the point, put another one in, then accept: the new point stays.",
+   "calls": [
+    "edit [{\"op\":\"insertNode\",\"glyph\":\"v\",\"args\":{\"segment\":\"s2\",\"at\":{\"t\":0.3}}}] -- A",
+    "propose [{\"op\":\"moveNodes\",\"glyph\":\"v\",\"args\":{\"ids\":[\"n9\"],\"dx\":0,\"dy\":-20}}] -- B",
+    "undo",
+    "edit [{\"op\":\"insertNode\",\"glyph\":\"v\",\"args\":{\"segment\":\"s2\",\"at\":{\"t\":0.7}}}] -- C",
+    "accept"
+   ],
+   "expect": [
+    {
+     "point": "v/Light/n10",
+     "y": 150
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
    "id": "autonomy-accept-gives-a-freed-name",
    "category": "autonomy",
    "request": "Propose deleting o, giving n its name and sorting it first. Rename the old o to zero, then accept.",

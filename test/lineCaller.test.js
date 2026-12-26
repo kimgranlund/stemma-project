@@ -419,7 +419,7 @@ test('a format 1 script stops at a designer\'s line and says whose it is', async
   for (const [line, says] of /** @type {[string, RegExp][]} */ ([[`gesture ${DRAG} -- Drag`, /the agent may not run a canvas gesture: that is the designer's step/], ['answer $q1 1', /the agent may not answer a question: that is the designer's step/], ['edit setWidth width=650', /say why/]])) {
     const s = fresh();
     await runCommand(s, 'ask {"question":"Which?","choices":["a","b"]}');
-    const { failures } = await replayScript(`# stemma-script 1\nedit setWidth width=640 -- Wider\n${line}\nedit setWidth width=700 -- Later\n`, { registry, run: (l) => runCommand(s, l, { record: false }) });
+    const { failures } = await replayScript(`# stemma-script 1\nedit setWidth width=640 -- Wider\n${line}\nedit setWidth width=700 -- Later\n`, { registry, run: (l, opts) => runCommand(s, l, { record: false, ...opts }) });
     assert.equal(failures.length, 1, line);
     assert.match(failures[0], says);
     assert.deepEqual(s.state.undoStack.map((/** @type {any} */ e) => e.label), ['Wider'], `${line}: nothing after it ran`);
@@ -456,7 +456,7 @@ test('two marked lines that overlap leave the session as it was (#1113)', async 
     const [a, b] = await Promise.all([first, second]);
     assert.equal(!!a.proposal, mark === HELD_MARK, 'the first is held again when its mark says so');
     assert.ok(b);
-    assert.deepEqual(s.whoNow(), { caller: 'person', turn: null, hold: false });
+    assert.deepEqual(s.whoNow(), { caller: 'person', turn: null, hold: false, replay: false });
     assert.ok(s.tools.edit([{ op: 'setWidth', args: { width: 640 } }], { why: 'Mine' }).applied);
     assert.equal(s.state.log.at(-1).by ?? 'person', 'person');
   }

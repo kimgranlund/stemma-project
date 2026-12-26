@@ -517,3 +517,13 @@ test('a nudge of an anchor lands inside its limit with the accents bound to it (
   const times = took.get(100) / took.get(0);
   assert.ok(times < 5, `100 accents cost ${times.toFixed(1)} times what none do`);
 });
+
+test('a point put in from the canvas under 20 open proposals (#1034) lands inside the budget', (t) => {
+  const s = createSession({ font: createSampleFont(), glyph: 'v' });
+  for (let i = 0; i < 20; i++) s.tools.edit([{ op: 'moveNodes', args: { ids: ['n3'], dx: i + 1, dy: 0 } }], { why: 'Wait', propose: true });
+  assert.equal(s.state.proposals.size, 20);
+  const seq = s.layer.seq;
+  const ms = medianFrame(() => [{ op: 'insertNode', args: { segment: 's2', at: { t: 0.5 } } }], (steps) => s.canvas.commitSteps(steps, 'Insert'));
+  assert.ok(s.layer.seq > seq);
+  inside(t, 'an insert under 20 open proposals', ms);
+});

@@ -1,0 +1,156 @@
+// A counter does not fall below where an open proposal started, and an accept that cannot start where its preview did is
+// refused (#1034). A proposal's steps mean the points of its preview only when they start from the same counters (layer.seq).
+//
+//   startsOf(p, glyph)            the counter each layer of a glyph the proposal shows started from
+//   floorsOf(proposals, glyphId)  the highest start any of them has, by layer
+//   seqFloorOf(s, script, replay, into)   what a run takes ({ floor, onLift }, compose.js): a "# seq" line's counters on replay
+//   refusedForIds(...)            why an accept that runs steps again is refused for a glyph, or null
+
+import { everyLayer } from '../core/model.js';
+import { glyphNameOf } from '../core/ids.js';
+import { idsIn, numbersIn } from '../core/compose.js';
+
+/** @param {any} p a proposal @param {any} glyph the glyph of p.before @returns {Record<string, number>} by layer target */
+function startsOf(p, glyph) {
+  const own = p.starts?.[glyph.id] ?? {};
+  return Object.fromEntries(everyLayer(glyph).map(([t, l]) => [t, own[t] ?? l.seq ?? 0]));
+}
+
+/** @param {Iterable<any>} proposals @param {string} glyphId @returns {Record<string, number>} */
+function floorsOf(proposals, glyphId) {
+  /** @type {Record<string, number>} */
+  const out = {};
+  for (const p of proposals) {
+    for (const g of Object.values(p.before)) {
+      if (/** @type {any} */ (g)?.id !== glyphId) continue;
+      for (const [t, n] of Object.entries(startsOf(p, g))) if (n > (out[t] ?? 0)) out[t] = n;
+    }
+  }
+  return out;
+}
+
+/**
+ * @param {any} s the session state @param {any} script the recorder (script.js) @param {boolean} replay the act is a replayed line's (cli.js LineCaller)
+ * @param {Record<string, Record<string, number>>} [into] takes the starts the run's lifts gave, for the proposal it makes
+ */
+export function seqFloorOf(s, script, replay, into) {
+  // A replayed act starts from what its "# seq" line gave, taken now, and has no floor without one; a live act's floor is the open proposals'.
+  const line = replay ? script.seqLine() : null;
+  return {
+    floor: (/** @type {string} */ gid) => {
+      if (!replay) return floorsOf(s.proposals.values(), gid);
+      const name = line ? glyphNameOf(s.font, gid) : null;
+      return (name != null && Object.hasOwn(line, name) ? line[name] : null) ?? {};
+    },
+    onLift: (/** @type {string} */ gid, /** @type {string} */ t, /** @type {number} */ n) => {
+      const name = glyphNameOf(s.font, gid);
+      if (name != null) script.noteSeq(name, t, n);
+      if (into) (into[gid] ??= {})[t] ??= n;
+    },
+  };
+}
+
+/**
+ * The steps that ran on a glyph when the proposal was made, each with the layers it ran on, as the runner gave them (runStepsOnFont
+ * ranOn). By the glyph's id, so a step after a rename counts under either name. A font operation counts for the glyph its arguments
+ * name, or for every glyph where they name none. Restores do not: their records are whole glyphs, not references.
+ * @param {any} p @param {any} was the glyph in p.before @returns {{ st: any, on: string[] }[]}
+ */
+function stepsOnGlyph(p, was) {
+  return p.steps.flatMap((/** @type {any} */ st, /** @type {number} */ i) => {
+    const { id, on } = p.ranOn[i];
+    if (st.op === 'restoreGlyphs' || st.op === 'restoreProject' || (id !== null && id !== was.id)) return [];
+    return [{ st, on: on ?? everyLayer(was).map(([t]) => t) }];
+  });
+}
+
+const idsOfLayer = (/** @type {any} */ l) => new Set([...l.paths.flatMap((/** @type {any} */ q) => [q.id, ...q.points.map((/** @type {any} */ x) => x.id)]), ...(l.anchors ?? []).map((/** @type {any} */ a) => a.id), ...(l.components ?? []).map((/** @type {any} */ c) => c.id)]);
+const addedIds = (/** @type {any} */ a, /** @type {any} */ b) => { const had = idsOfLayer(a); return [...idsOfLayer(b)].filter((id) => !had.has(id)).sort().join(' '); };
+
+/** The two points nearest a point along its path, among those both drawings have, without their order; null where the layer has no such point. @param {any} layer @param {string} id @param {(id: string) => boolean} both */
+function neighbours(layer, id, both) {
+  for (const path of layer.paths) {
+    const pts = path.points, i = pts.findIndex((/** @type {any} */ q) => q.id === id), n = pts.length;
+    if (i < 0) continue;
+    const next = (/** @type {number} */ dir) => {
+      for (let k = 1; k < n; k++) {
+        let j = i + dir * k;
+        if (path.closed) j = ((j % n) + n) % n; else if (j < 0 || j >= n) return '-';
+        if (both(pts[j].id)) return pts[j].id;
+      }
+      return '-';
+    };
+    return [next(-1), next(1)].sort();
+  }
+  return null;
+}
+
+/** The points an id stands for: itself, the node a segment ends at, the two a junction joins. @param {string} id */
+const pointsOfId = (id) => [id, ...(/^s\d+$/.test(id) ? [`n${id.slice(1)}`] : []), ...(/^nx(\d+)x(\d+)/.exec(id)?.slice(1).map((k) => `n${k}`) ?? [])];
+
+/** An old point a step names that sits between other points than when it was proposed, so it may be another point; null where there is none. @param {any} p @param {string} name @param {any} now */
+function otherPoint(p, name, now) {
+  const was = p.before[name], a = new Map(everyLayer(was)), b = new Map(everyLayer(now));
+  for (const { st, on } of stepsOnGlyph(p, was)) {
+    const ids = [...new Set(idsIn(st.args).flatMap(pointsOfId))];
+    for (const t of on) {
+      const la = a.get(t), lb = b.get(t);
+      if (!la || !lb || la === lb) continue;
+      const pa = idsOfLayer(la), pb = idsOfLayer(lb);
+      for (const id of ids) {
+        if (!pa.has(id) || !pb.has(id)) continue;
+        const both = (/** @type {string} */ x) => x !== id && pa.has(x) && pb.has(x);
+        const na = neighbours(la, id, both), nb = neighbours(lb, id, both);
+        if (!na || !nb) continue;
+        // An end of an open path is no neighbour: a path opened, closed or joined beside the point leaves the ones it has.
+        const ka = na.filter((x) => x !== '-'), kb = nb.filter((x) => x !== '-'), within = (/** @type {string[]} */ a, /** @type {string[]} */ b) => a.every((x) => b.includes(x));
+        const differs = !(within(ka, kb) || within(kb, ka));
+        if (differs) return id;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Why an accept that runs a proposal's steps again on a glyph it showed is refused: its steps name an id they make and the run
+ * starts from other counters than the preview's, or adds other ids; or an old point they name sits elsewhere. Null where it may run.
+ * Before the run (after undefined) it compares the counters; after it, the ids the run added.
+ * @param {any} p @param {string} name as the proposal knows the glyph @param {any} now the glyph in the font
+ * @param {{ floor?: (glyphId: string) => Record<string, number> }} fl @param {any} script the recorder @param {any} s the session state @param {any} [after] the glyph the run gave
+ * @returns {string | null} the cause, in words
+ */
+export function refusedForIds(p, name, now, fl, script, s, after) {
+  const was = p.before[name];
+  if (!was?.id || !now || now.id !== was.id) return null;
+  const note = (/** @type {Record<string, number>} */ from) => { for (const [t, n] of Object.entries(from)) script.noteSeq(now.name, t, n); };
+  const steps = stepsOnGlyph(p, was), start = startsOf(p, was), here = new Map(everyLayer(now));
+  const ran = [...new Set(steps.flatMap(({ on }) => on))].filter((t) => Object.hasOwn(start, t) && here.has(t));
+  const floor = fl.floor?.(was.id) ?? {};
+  const from = Object.fromEntries(ran.map((t) => [t, Math.max(here.get(t)?.seq ?? 0, floor[t] ?? 0)]));
+  if (after === undefined) {
+    const other = otherPoint(p, name, now);
+    if (other) { note(from); return `${other} in ${now.name} sits between other points than when it was proposed, so it may be another point. Reject it and make the edit again.`; }
+  }
+  const own = steps.some(({ st, on }) => { const top = Math.max(-1, ...numbersIn(st.args)); return on.some((t) => Object.hasOwn(start, t) && top > start[t]); });
+  if (!own) return null;
+  // The floor was read above a counter: the script says where the act started, so a replay starts there too.
+  note(Object.fromEntries(ran.filter((t) => (floor[t] ?? 0) > (here.get(t)?.seq ?? 0)).map((t) => [t, from[t]])));
+  const makes = `it makes points in ${now.name} and then changes them`;
+  if (after === undefined) {
+    const off = ran.find((t) => from[t] !== start[t]);
+    if (off === undefined) return null;
+    note(from);
+    if ((here.get(off)?.seq ?? 0) > start[off]) return `${makes}, and points were made in ${now.name} since it was proposed, so its ids would name other points. Undo that, or reject it and make the edit again.`;
+    const holder = [...s.proposals.values()].find((/** @type {any} */ o) => o !== p && Object.values(o.before).some((/** @type {any} */ g) => g?.id === was.id && (startsOf(o, g)[off] ?? 0) > start[off]));
+    if (holder) return `${makes}, and ${holder.id} holds the numbers it would give them. Accept or reject ${holder.id} first, or reject it and make the edit again.`;
+    return `${makes}, and it would not give them the numbers its preview did. Reject it and make the edit again.`;
+  }
+  const shown = /** @type {any} */ (Object.values(p.after)).find((g) => g?.id === was.id);
+  if (!shown) return null;
+  const a = new Map(everyLayer(after)), b = new Map(everyLayer(shown)), w = new Map(everyLayer(was));
+  const other = ran.find((t) => a.has(t) && b.has(t) && addedIds(here.get(t), a.get(t)) !== addedIds(w.get(t), b.get(t)));
+  if (other === undefined) return null;
+  note(from);
+  return `${makes}, and run on the font as it is now it gives them other numbers than its preview did. Reject it and make the edit again.`;
+}

@@ -80,6 +80,15 @@ test('reference refuses what it cannot do, and says what to do instead', async (
   await err({ action: 'calibrate', image: 'cat.png' }, /must be sha256:/);
 });
 
+test('a replayed trace starts from the counters its "# seq" line gives (#1034)', async () => {
+  const { session, att, tools } = await setup();
+  await tools.dispatch(session, 'reference', { action: 'calibrate', image: att.ref, glyph: 'M.alt' });
+  const line = tools.cliLine('reference', { action: 'trace', glyph: 'M.alt', mode: 'polygon' });
+  await runCommand(session, '# seq {"M.alt":{"m-light":40,"m-bold":40}}', { replay: true });
+  await runCommand(session, line, { replay: true });
+  for (const m of ['m-light', 'm-bold']) assert.ok(session.font.glyphs['M.alt'].layers[m].paths.every((p) => Number(p.id.slice(1)) >= 40), m);
+});
+
 test('trace counts every master\'s paths, since addPath and deletePath run in all of them', async () => {
   const { session, att, tools } = await setup();
   await tools.dispatch(session, 'reference', { action: 'calibrate', image: att.ref, glyph: 'M.alt' });

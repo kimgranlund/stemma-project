@@ -85,7 +85,7 @@ test('the script holds plain undo lines, and replays to the same font in the who
     assert.deepEqual(t.split('\n').filter((l) => /^(undo|redo)/.test(l)), ['undo', 'undo', 'redo', 'redo', 'undo', 'undo', 'redo']);
     const again = fresh();
     again.loadFont(structuredClone(start), { glyph: 'n' });
-    const r = await replayScript(t, { registry, run: (line) => runCommand(again, line, { record: false }) });
+    const r = await replayScript(t, { registry, run: (line, opts) => runCommand(again, line, { record: false, ...opts }) });
     assert.deepEqual(r.failures, []);
     assert.equal(widthOf(again), 610);
     assert.equal(again.state.undoStack.length, 1);
@@ -98,7 +98,7 @@ async function replayed(/** @type {any} */ s, /** @type {any} */ start, /** @typ
   for (const t of [text, committed]) {
     const again = fresh();
     again.loadFont(structuredClone(start), { glyph: 'n' });
-    const r = await replayScript(t, { registry, run: (line) => runCommand(again, line, { record: false }) });
+    const r = await replayScript(t, { registry, run: (line, opts) => runCommand(again, line, { record: false, ...opts }) });
     assert.deepEqual(r.failures, []);
     check(again);
   }
