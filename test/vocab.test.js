@@ -267,3 +267,16 @@ test('the parts of g, e and Q have names, and close words say how to tell them a
   assert.match(/** @type {any} */ (await s.tools.describe('stem width')).definition, /square to its stroke/);
   assert.deepEqual(s.words.toJSON().words, []);
 });
+
+test('style words, italics, small caps and caption sizes say what to change, and select nothing', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const says = { warmer: ['warm', /Softer corners/], crisp: ['crisp', /open apertures come first/], elegant: ['elegant', /smaller x-height/], friendlier: ['friendly', /single-storey a and g/], newspaper: ['newspaper', /Ink traps, lower contrast/], italics: ['italic', /square to their direction/], 'small caps': ['smallCapsCase', /same height as the x-height/], 'small sizes': ['captionSize', /pacing first, then thin strokes/] };
+  for (const [word, [id, text]] of Object.entries(says)) {
+    const page = /** @type {any} */ (await s.tools.describe(word));
+    assert.equal(page.id, id, word);
+    assert.match(page.definition, /** @type {RegExp} */ (text), word);
+    assert.ok(page.scopeNote && !page.default, `${word}: a direction, with no amount to apply`);
+  }
+  await assert.rejects(async () => s.tools.find('n / all >> warm'), /not something a selector can enumerate/);
+  assert.deepEqual(s.words.toJSON().words, []);
+});

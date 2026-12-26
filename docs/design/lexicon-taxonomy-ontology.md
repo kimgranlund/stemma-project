@@ -357,6 +357,7 @@ The vocabulary should live in the repo as one JSON file per scheme, with a valid
 
 ### Decisions
 
+- **2026-12-26. Style words, italics, small caps and caption sizes say what to change (Kim, worksheet).** Kim approved a reading of warm, crisp, elegant, friendly and newspaper, of the corrections and letter forms of an italic, of the height and weight of small caps, and of what changes and what stays at 6 to 9 points. They are concepts in `src/vocab/schemes/vague.json` and `case.json`, read with `define`. Each names a direction and no amount, so it has no `default` and the agent proposes from it. The drafts were general practice with no source opened; Kim's approval is what they rest on. The letter forms are for a serif face; for a sans Kim gave none, so the agent asks. *Check:* `test/vocab.test.js`.
 Kim Granlund decided these on 11 December 2026.
 
 - **Corner angles:** the convention above is confirmed. When no number is given, "sharp" means a turn of 85° or more.
