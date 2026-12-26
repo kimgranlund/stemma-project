@@ -6444,7 +6444,7 @@
    "expect": [
     {
      "result": "text",
-     "matches": "Tools while this skill is active: context, find, inspect, apply, check"
+     "matches": "Tools while this skill is active: context, find, inspect, cuts, apply, tune, check"
     }
    ]
   },
