@@ -22,7 +22,8 @@ fonts carry raised copies named `.case` that the `case` feature switches in.
    {<master>: shift, ...}, useWidth: true}`. Fourteen glyphs or fewer is a direct edit.
 4. Glyphs that need more than a shift (the at sign, guillemets in some designs) are listed for drawing.
 5. `setFeaturesFromNames {tags: ["case"], add: true}`.
-   The raised copies have no kerning of their own. Read the pairs with `kerning`: where a default is kerned, say which the copy lacks.
+   The raised copies have no kerning of their own. Ask `kerning` about each default: where it is
+   kerned, say so and with how many pairs, since it does not list them.
 6. `check` the new glyphs. Report each shift per master and what needs drawing.
 
 ## Rules
