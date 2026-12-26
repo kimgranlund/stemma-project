@@ -5,7 +5,8 @@
 //   node scripts/dialog-keys-smoke.cjs [url] [--webkit]
 // For each dialog, with the focus on a button in it, on its text (a real click) and on the page: every kind of canvas
 // key, with points selected and with a Pen path begun. The keys that would leave the page or undo behind the dialog must
-// be kept from the browser. The key that closes a dialog, held down, goes no further. With no dialog the keys work.
+// be kept from the browser. The key that closes a dialog, held down, goes no
+// further. With no dialog the keys work.
 
 const playwright = require('playwright');
 
@@ -23,6 +24,8 @@ const DIALOGS = { 'the shortcuts': ['dialog:has(dl)', 'h2, h3'], '⌘K': ['#cmdk
   const check = (ok, msg) => { console.log(ok ? 'ok' : 'FAIL', msg); if (!ok) failed = true; };
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   page.on('pageerror', (e) => check(false, e.message));
+  // Marks a press as held on from an earlier one, before the app hears it.
+  await page.addInitScript(() => window.addEventListener('keydown', (e) => { if (window.holding) Object.defineProperty(e, 'repeat', { value: true }); }, { capture: true }));
   await page.goto(url);
   await page.waitForFunction(() => window.stemma?.session);
   await page.evaluate(() => {
@@ -30,6 +33,8 @@ const DIALOGS = { 'the shortcuts': ['dialog:has(dl)', 'h2, h3'], '⌘K': ['#cmdk
     s.tools.edit([{ op: 'setWidth', glyph: 'n', args: { width: 640 } }], { why: 'a step to undo' });
     s.canvas.setSelection(s.font.glyphs.n.layers[s.state.master].paths[0].points.slice(0, 3).map((p) => p.id));
     window.addEventListener('keydown', (e) => { window.lastKey = e; }, { capture: true });
+    window.presses = 0;
+    document.querySelector('#cmdk-open').addEventListener('click', () => { window.presses++; });
   });
   /** What a key could change, once the canvas has drawn it. */
   const state = () => page.evaluate(async () => {
@@ -82,6 +87,18 @@ const DIALOGS = { 'the shortcuts': ['dialog:has(dl)', 'h2, h3'], '⌘K': ['#cmdk
     await page.keyboard.up('Escape');
     await close();
     check(await state() === before, `Escape held on from the sheet goes no further (${what})`);
+    // Enter held on from ⌘K, with the button that opened it focused by its click: it presses the button no more, and does nothing to the drawing.
+    await page.locator('#cmdk-open').click();
+    await page.keyboard.down('Escape');
+    await page.keyboard.up('Escape');
+    const presses = await page.evaluate(() => { window.holding = true; return window.presses; });
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Enter');
+    check(await page.evaluate(() => { window.holding = false; return window.presses; }) === presses && await state() === before, `Enter held on from ⌘K presses nothing and goes no further (${what})`);
+    if (pass === 'select') {
+      await page.keyboard.down('j'); await page.keyboard.down('j'); await page.keyboard.up('j');
+      check(await page.evaluate(() => stemma.session.state.cutMode), 'J held turns treatment editing on once');
+      await page.keyboard.press('j');
+    }
     await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).blur());
     await page.keyboard.press(pass === 'pen' ? 'Enter' : 'ArrowUp');
     check(await state() !== before, `with no dialog the keys work (${what})`);

@@ -298,11 +298,11 @@ test('the Select tool and the Pen edit nothing there, keep the browser from the 
 test('under a modal dialog, what would leave the page or undo behind it harms, but not in a field (issue #1128)', () => {
   assert.deepEqual([underModal({ querySelector: (/** @type {string} */ q) => (q === 'dialog:modal' ? {} : null) }), underModal({ querySelector: () => null }), underModal(undefined)], [true, false, false]);
   const cmd = IS_MAC ? { metaKey: true } : { ctrlKey: true };
-  const harms = (/** @type {any} */ e, /** @type {string} */ tagName) => harmsUnderModal({ ...e, target: { tagName } });
+  const harms = (/** @type {any} */ e, /** @type {string} */ tagName, type = 'text') => harmsUnderModal({ ...e, target: { tagName, type } });
   for (const e of [key('Backspace', 'Backspace'), key('ArrowLeft', 'ArrowLeft', cmd), key('z', 'KeyZ', cmd), key('z', 'KeyZ', { ...cmd, shiftKey: true }), key('r', 'KeyR', { ...cmd, shiftKey: true })]) {
-    assert.deepEqual([harms(e, 'BODY'), harms(e, 'BUTTON'), harms(e, 'INPUT')], [true, true, false], e.code);
+    assert.deepEqual([harms(e, 'BODY'), harms(e, 'BUTTON'), harms(e, 'SELECT'), harms(e, 'INPUT', 'checkbox'), harms(e, 'INPUT'), harms(e, 'TEXTAREA')], [true, true, true, true, false, false], e.code);
   }
-  for (const e of [key('Tab', 'Tab'), key('Enter', 'Enter'), key('Escape', 'Escape'), key(' ', 'Space'), key('ArrowDown', 'ArrowDown'), key('c', 'KeyC', cmd), key('a', 'KeyA', cmd)]) assert.equal(harms(e, 'BUTTON'), false, `${e.code} is the dialog's`);
+  for (const e of [key('Tab', 'Tab'), key('Enter', 'Enter'), key('Escape', 'Escape'), key(' ', 'Space'), key('ArrowDown', 'ArrowDown'), key('ArrowDown', 'ArrowDown', cmd), key('ArrowLeft', 'ArrowLeft'), key('c', 'KeyC', cmd), key('a', 'KeyA', cmd)]) assert.equal(harms(e, 'BUTTON'), false, `${e.code} is the dialog's`);
 });
 
 test('a control reached by the keyboard keeps Enter, Delete and the bare arrows; modified keys stay the canvas’s (issue #396)', () => {

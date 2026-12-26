@@ -371,8 +371,6 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       if (onControl ? t.dataset?.focusBy !== 'pointer' : document.documentElement.dataset.pointerIn !== 'canvas') return;
     }
     if (!hasKeys()) return;
-    // A key held down does these once: what closed a dialog would go on into the canvas (issue #1128).
-    if (e.repeat && ['Enter', 'Escape', 'j'].includes(e.key)) return;
     // The keys go to a half with a letter canvas where there is one (workHalf, src/app.js), so none shown here is none in view.
     const k = canvasKey(e, { inView: shown() });
     if (!k) return;
@@ -404,6 +402,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     }
     if (!isActive()) return;
     const cutMode = session.state.cutMode;
+    // Held down, these act once: the press that closed a dialog would go on into the canvas (issue #1128).
+    if (e.repeat && (k.cmd === 'cutMode' || k.cmd === 'escape')) return;
     switch (k.cmd) {
       case 'union': e.preventDefault(); unionSelected(); return;
       case 'splitCorner': if (!cutMode) { e.preventDefault(); splitOrJoin(); } return;
@@ -436,8 +436,10 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       case 'nodeType': {
         if (!sel().size) return;
         const ids = [...sel()].filter((id) => findPoint(layer(), id)?.point.kind === 'node');
-        // On a control focused by a click, Enter is the canvas's alone: the control is not pressed as well.
-        if (ids.length) { e.preventDefault(); session.canvas.commitSteps([{ op: 'setNodeType', args: { ids, type: k.type } }], k.type === 'g2' ? 'Make super-smooth' : 'Toggle smooth'); }
+        // On a control focused by a click, Enter is the canvas's alone: the control is not pressed as well, nor by the
+        // same press held down, which changes the type no second time.
+        if (ids.length) e.preventDefault();
+        if (ids.length && !e.repeat) { session.canvas.commitSteps([{ op: 'setNodeType', args: { ids, type: k.type } }], k.type === 'g2' ? 'Make super-smooth' : 'Toggle smooth'); }
         return;
       }
       case 'delete': if (sel().size) { e.preventDefault(); deleteSelected(k.breakPath, k.handlesOnly); } return;

@@ -128,15 +128,20 @@ export function yieldsToControl(k, e) {
  */
 export const underModal = (doc) => Boolean(doc?.querySelector('dialog:modal'));
 
+/** The kinds of input that take no text. */
+const NO_TEXT = new Set(['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit']);
+
 /**
- * Whether the browser's own answer to a key under a modal dialog would lose work: leave or reload the page (Backspace
- * and Cmd-Left in WebKit, Cmd-Shift-R), or undo in a field behind the dialog. In a text field the key is the field's.
+ * Whether the browser's own answer to a key under a modal dialog would lose work: leave or reload the page (Backspace and
+ * Cmd-Left in WebKit, Alt-Left elsewhere, Cmd-Shift-R), or undo in a field behind the dialog. In a text field the key is the field's.
  * @param {any} e the key event
  */
 export function harmsUnderModal(e) {
-  if (/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName ?? '')) return false;
-  const k = canvasKey(e, { inView: false });
-  return Boolean(k && (k.refused || k.cmd === 'undo' || k.cmd === 'redo'));
+  const t = e.target ?? {};
+  if (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !NO_TEXT.has(t.type))) return false;
+  const k = canvasKey(e);
+  if (k?.cmd === 'nudge') return k.dx !== 0 && Boolean(e.metaKey || e.ctrlKey || e.altKey);
+  return e.key === 'Backspace' || ['undo', 'redo', 'correctDirection'].includes(k?.cmd);
 }
 
 /**
