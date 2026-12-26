@@ -408,7 +408,7 @@ test('a pull request that loosens a limit it is judged by waits for Kim, with Fa
   // It is not Quick, so that Fable reads it too.
   const quick = pr('Lane: quick', [files[1]], [], [KIM_APPROVED]);
   assert.deepEqual([quick.lane, quick.reviewer, quick.ok], ['standard', 'fable', false]);
-  for (const path of ['scripts/loosened.mjs', 'scripts/ci-scope.mjs']) assert.deepEqual(pr('Lane: standard', [file(path)]).kim, [path]);
+  for (const path of ['scripts/loosened.mjs', 'scripts/ci-scope.mjs', 'scripts/ci-verdict.mjs', 'scripts/same-tree.mjs']) assert.deepEqual(pr('Lane: standard', [file(path)]).kim, [path]);
   assert.deepEqual(pr('Lane: standard', [file('test/budget.test.js', 2, { loosened: null })]).kim, []);
 });
 

@@ -21,12 +21,11 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { JUDGES, loosened } from './loosened.mjs';
+import { ALONE } from './test.mjs';
 import { REVIEWERS, SETTLED_PATH, VERSIONED, WAITING_LABEL, decide, reviewLines, settledUnchanged, versionOnly } from './pr-guard.mjs';
 
 /** The statuses main asks for. */
 export const REQUIRED = ['check', 'pr-guard', 'timing'];
-/** Test files that time something, so nothing may run beside them. */
-const ALONE = ['test/budget.test.js', 'test/fontImport.test.js'];
 /** The parts of `npm run check`: say reads how many passed from what a part printed. @type {{ name: string, node?: string[], npm?: string, say: RegExp }[]} */
 export const PARTS = [
   { name: 'validate', npm: 'validate', say: /()/ },
