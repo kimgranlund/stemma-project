@@ -182,18 +182,21 @@ test('an old point that sits between other points is refused, and one whose neig
 test('an edit that would give its points other numbers than its preview did is refused, whichever way the accept runs it', () => {
   // The points stay level, but a curve changed by hand gets an extreme more, so the point the edit moves would be the extreme.
   const steps = [{ op: 'addExtremes', glyph: 'o', args: {} }, { op: 'insertNode', glyph: 'o', args: { segment: 'n2', at: { t: 0.5 } } }];
-  for (const first of [[], [{ op: 'setFamilyName', args: { familyName: 'Fam' } }]]) {
-    const s = /** @type {Any} */ (setup({}).session), seq = s.font.glyphs.o.layers['m-light'].seq;
+  // A name the edit gives the letter is not the one the proposal knows it by.
+  const firsts = [[], [{ op: 'setFamilyName', args: { familyName: 'Fam' } }], [{ op: 'renameGlyph', args: { glyph: 'o', to: 'o.alt' } }]];
+  for (const first of firsts) {
+    const g = first[0]?.op === 'renameGlyph' ? 'o.alt' : 'o', s = /** @type {Any} */ (setup({}).session), seq = s.font.glyphs.o.layers['m-light'].seq;
     const seg = `s${s.font.glyphs.o.layers['m-light'].paths[0].points[3].id.slice(1)}`;
     steps[1].args.segment = seg;
-    const plan = s.tools.edit([...first, ...steps], { why: 'Look', plan: true });
+    const now = steps.map((st) => ({ ...st, glyph: g }));
+    const plan = s.tools.edit([...first, ...now], { why: 'Look', plan: true });
     assert.ok(plan);
     const made = `n${seq + 1}`;
-    const id = propose(s, [...first, ...steps, { op: 'moveNodes', glyph: 'o', args: { ids: [made], dx: 9, dy: 0 } }]);
+    const id = propose(s, [...first, ...now, { op: 'moveNodes', glyph: g, args: { ids: [made], dx: 9, dy: 0 } }]);
     edit(s, [{ op: 'moveNodes', glyph: 'o', args: { ids: ['h3'], dx: 0, dy: -60 } }]);
     assert.equal(s.font.glyphs.o.layers['m-light'].seq, seq, 'a move takes no number');
     const was = points(s, 'o');
-    assert.equal(accept(s, id), 'stale-ids', `${first.length} font steps first`);
+    assert.equal(accept(s, id), 'stale-ids', first[0]?.op ?? 'no font step first');
     assert.deepEqual(points(s, 'o'), was);
     assert.throws(() => s.tools.commit(id), /it gives them other numbers than its preview did/);
   }
