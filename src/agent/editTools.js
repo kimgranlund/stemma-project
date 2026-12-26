@@ -383,7 +383,8 @@ export function editTools(shared) {
       // An edit that answers a chat request is judged with what the request changed already (turnSteps.js).
       const request = requestShare(s, turn, { glyphs: Object.fromEntries(Object.keys(after).map((n) => [n, { before: before[n], after: after[n] }])), masters: pairCount ? proposal.masters : null });
       const policy = decide(caller, { glyphs: glyphCount, pairs: pairCount, ops: [...normalized.map((st) => st.op), ...impliedOps], request }, agent);
-      if (policy.verdict === 'refuse') throw new Error(`edit: ${policy.reason}`);
+      // Refused, it leaves its number for the next: a replay in the shell does not run a line that failed. A plan took none.
+      if (policy.verdict === 'refuse') { if (!plan) shared.dropId('$p'); throw new Error(`edit: ${policy.reason}`); }
       const held = policy.verdict === 'propose' ? policy.reason : hold ? HELD_FOR_REQUEST : null;
       // An op that asks for review (a calt pairing whose names do not match) becomes a proposal.
       const review = r.warnings.find((w) => w.code === 'needsReview');
@@ -435,7 +436,7 @@ export function editTools(shared) {
       }
       if (refuseHeld && (propose || held)) {
         shared.dropId('$p');
-        return { refused: reason, forRequest: hold || !!policy.forRequest };
+        return { refused: reason, forRequest: !!policy.forRequest };
       }
       if (!propose && !held) {
         s.proposals.set(id, proposal);

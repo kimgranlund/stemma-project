@@ -20,7 +20,7 @@
 // keyboard); an MCP client as the mcp caller, whose edits and exports are proposals; --ci as the ci caller,
 // which is refused whatever would change the font or its folder, and whose export writes into --out. Past making a new folder, nothing is written to
 // the folder until a save (a `save` line, or --save at the end; --save is skipped when a line failed, unless
-// --save-anyway). Exit status: 0; 1 when a line failed; 2 for a usage error (an unknown flag, a missing script).
+// --save-anyway). Exit status: 0; 1 when a line failed; 2 for a usage error (an unknown flag, a missing script) or a script whose header it cannot read or is of a newer format.
 
 import { parseArgs } from 'node:util';
 import { readFile } from 'node:fs/promises';

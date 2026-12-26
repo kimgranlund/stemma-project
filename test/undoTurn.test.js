@@ -181,7 +181,7 @@ test('a call made inside another has no number of its own', () => {
 test('a script line replayed during an answer is not part of it', async () => {
   const s = fresh();
   const chat = chatOf(s, [[edit(610, 'A')], [edit(612, 'B')], []]);
-  // "# by agent" runs the next line as the agent, until it settles, while the answer is open.
+  // "# by agent" runs the next line as the agent, while the answer is open.
   let replayed = Promise.resolve();
   s.subscribe((/** @type {string} */ why) => {
     if (why !== 'commit' || s.state.undoStack.at(-1)?.label !== 'A') return;

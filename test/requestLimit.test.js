@@ -303,6 +303,19 @@ test('a redraw held for the accents it reaches takes no proposal number either, 
   }
 });
 
+test('an edit the policy refuses leaves its proposal number for the next, and a refused plan, which took none, leaves the open ones', async () => {
+  const s = createSession({ font: fontWith(20), glyph: 'n' });
+  await runCommand(s, '# by web');
+  await assert.rejects(runCommand(s, 'edit removeOverlap -- Merge'), /^Error: edit: /);
+  assert.equal((await runCommand(s, 'propose setWidth width=700 -- Wider')).proposal, '$p1');
+  for (const [mark, line] of [['# by web', 'edit removeOverlap --plan -- Look'], ['# by ci', 'edit setWidth width=650 --plan -- Look']]) {
+    await runCommand(s, mark);
+    await assert.rejects(runCommand(s, line), /^Error: edit: /);
+  }
+  assert.equal((await runCommand(s, 'propose setWidth width=660 --glyph o -- Second')).proposal, '$p2');
+  assert.deepEqual([...s.state.proposals.keys()], ['$p1', '$p2']);
+});
+
 test('the hold ends with its act, and a mark typed during an answer takes nothing out of the count', async () => {
   const s = createSession({ font: fontWith(2), glyph: 'n' });
   for (const width of ['640', 'wide']) {
