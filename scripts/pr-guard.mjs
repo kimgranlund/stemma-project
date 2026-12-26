@@ -25,7 +25,7 @@ import { JUDGES, loosened } from './loosened.mjs';
 /** Paths only Kim merges: new dependencies, CI, the guard and what it imports, the settled decisions, the principles (docs/INTENT.md), the session's agents and hooks, vendored code.
  * `docs/INDEX.md` counts only when its settled-decisions section changes (`SETTLED_PATH`; Kim's choice, 18 December 2026), and
  * `package.json` and its lock only when more than Stemma's own version does (`VERSIONED`; Kim, 24 December 2026). */
-export const KIM_PATHS = [/^package(-lock)?\.json$/, /^\.npmrc$/, /^\.github\//, /^scripts\/pr-guard\.mjs$/, /^scripts\/(shared-paths|loosened|ci-scope)\.mjs$/, /^test\/prGuard\.test\.js$/, /^docs\/(INDEX|INTENT)\.md$/, /^\.claude\/(settings[^/]*\.json|agents\/)/, /^src\/vendor\//];
+export const KIM_PATHS = [/^package(-lock)?\.json$/, /^\.npmrc$/, /^\.github\//, /^scripts\/pr-guard\.mjs$/, /^scripts\/(shared-paths|loosened|ci-scope|ci-verdict|same-tree)\.mjs$/, /^test\/prGuard\.test\.js$/, /^docs\/(INDEX|INTENT)\.md$/, /^\.claude\/(settings[^/]*\.json|agents\/)/, /^src\/vendor\//];
 /** Paths a Quick pull request may not touch: the rules, the stop hook, lint, the root entry files (AGENTS.md, the CLAUDE.md that imports it, and CONTEXT.md
  * with the Facts every session reads), the principles and the docs index steer every later change. CONTEXT.md may change in one whose files are all DOCS. */
 export const NOT_QUICK = [/^\.claude\//, /^scripts\/stop-hook\.mjs$/, /^scripts\/lint\//, /^(CLAUDE|AGENTS|CONTEXT)\.md$/, /^docs\/(INDEX|INTENT)\.md$/];

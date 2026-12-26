@@ -287,3 +287,6 @@ test('a skill set that changes and changes back is listed again, since the newes
   assert.equal(cats[2].text, cats[0].text, 'the first set again');
   assert.doesNotMatch(cats[2].text, /slab-serifs/);
 });
+
+import { test as planted } from 'node:test';
+planted('PLANTED: fails on purpose, on one machine only', () => { throw new Error('planted'); });

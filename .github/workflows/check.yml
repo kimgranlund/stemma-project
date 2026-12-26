@@ -1,7 +1,8 @@
-# The gate: every pull request and every push to main runs `npm run check`
+# The gate: every pull request and every push to main runs the parts of `npm run check`
 # (validate, unit tests, geometric evals and the reference agent evals), the
-# same command a thread runs before it pushes. No key: the agent evals run
-# against their recorded reference answers. A second job, timing, runs the
+# same command a thread runs before it pushes, divided between four machines; the
+# required status `check` says whether all of them passed. No key: the agent evals run
+# against their recorded reference answers. A job of its own, timing, runs the
 # browser timing smokes; it needs npm and Playwright's Chromium download, and it
 # is a required check since 24 December 2026 (code-rubric.md).
 #
@@ -32,27 +33,105 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
+  # `npm run check` in four parts side by side: the unit tests on three machines, and the rest on a fourth. On a push to
+  # main whose files the pull request's check tested already, the steps are skipped, never the job (scripts/same-tree.mjs).
+  unit:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions: # read-only, and only for scripts/same-tree.mjs
+      contents: read
+      checks: read
+      issues: read
+      pull-requests: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2 # the merge commit and its first parent, for the X9 report
+          fetch-depth: 2 # the merge commit and its first parent, for the X9 report and the version
+
+      - name: Did the pull request's check test these very files?
+        id: same # with the runner's own Node
+        if: github.event_name == 'push'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/same-tree.mjs >> "$GITHUB_OUTPUT"
 
       - name: Set up Node
+        if: steps.same.outputs.tested != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
 
       - name: Install dev dependencies
+        if: steps.same.outputs.tested != 'true'
         run: npm ci
 
-      - name: npm run check
-        run: npm run check
+      - name: Unit tests, one third
+        if: steps.same.outputs.tested != 'true'
+        run: node scripts/test.mjs --shard=${{ matrix.shard }}/3
+
+  rest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: # read-only, and only for scripts/same-tree.mjs
+      contents: read
+      checks: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # the merge commit and its first parent, for the X9 report and the version
+
+      - name: Did the pull request's check test these very files?
+        id: same # with the runner's own Node
+        if: github.event_name == 'push'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/same-tree.mjs >> "$GITHUB_OUTPUT"
+
+      - name: Set up Node
+        if: steps.same.outputs.tested != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dev dependencies
+        if: steps.same.outputs.tested != 'true'
+        run: npm ci
+
+      - name: Validate
+        if: steps.same.outputs.tested != 'true'
+        run: npm run validate
+
+      - name: Tests that time something, each on its own
+        if: steps.same.outputs.tested != 'true'
+        run: node scripts/test.mjs --alone
+
+      - name: Geometric evals
+        if: steps.same.outputs.tested != 'true'
+        run: npm run eval
+
+      - name: Reference answers
+        if: steps.same.outputs.tested != 'true'
+        run: node evals/agent-run.mjs --reference
+
+      - name: Reference answers of the hard cases
+        if: steps.same.outputs.tested != 'true'
+        run: node evals/agent-run.mjs --reference --cases evals/agent-hard.json
+
+      - name: Recorded runs, replayed
+        if: steps.same.outputs.tested != 'true'
+        run: node evals/agent-run.mjs --replay-runs evals/runs
 
       - name: Grade the agent runs this change records (X10)
         if: github.event_name == 'pull_request'
@@ -66,6 +145,24 @@ jobs:
         if: github.event_name == 'pull_request'
         # HEAD is the merge commit GitHub made; its first parent is the base it merged onto.
         run: node scripts/shared-paths.mjs HEAD^1 HEAD
+
+  check:
+    # The required status. It says `success` only when every part did (scripts/ci-verdict.mjs), so it must always run: GitHub
+    # counts a skipped required job as passed.
+    needs: [unit, rest]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Every part succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/ci-verdict.mjs
 
   timing:
     # The browser timing smokes: the 4 ms frame budget and the open and export limits

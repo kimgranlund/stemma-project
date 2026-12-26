@@ -35,6 +35,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `check-fonts.py` | Check exported fonts with the tools browsers and font builders use: - OTS (opentype-sanitizer), the sanitiser Chrome and Firefox run on every web font; - fontTools: every table … |
 | `check-marks.mjs` | Shapes a base and combining marks with HarfBuzz (harfbuzzjs, test/support/harfbuzz.js) and prints where each mark lands relative to the base, to check the mark and mkmk features … |
 | `ci-scope.mjs` | Whether a change can alter what a browser shows, so that the Check workflow's two browser jobs, timing and guide, run only then (docs/design/code-rubric.md, 24 December 2026). |
+| `ci-verdict.mjs` | What the required status `check` says: that every job it is divided into succeeded (docs/design/code-rubric.md, 26 December 2026). |
 | `closed-stroke-fuzz.mjs` | Fuzz two-master closed strokes and compare them with another commit, in one process (#488). |
 | `collection-hosts-smoke.mjs` | #830 offline host parity. |
 | `controls-smoke.cjs` | The chrome's controls in the browser (docs/design/ui-components.md). |
@@ -81,6 +82,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `preview-smoke.cjs` | Check a built static preview in Chromium, served from a sub-path the way GitHub Pages serves it. |
 | `problems-smoke.cjs` | Problems and diagnostics smoke test (docs/design/problems-and-diagnostics.md). |
 | `questions-smoke.cjs` | Questions and canvas threads smoke test (docs/design/screen-layout.md). |
+| `same-tree.mjs` | Whether the files a merge put on main are the very ones its pull request's `check` tested, so that main need not test them again (docs/design/code-rubric.md, 26 December 2026). |
 | `scenes-smoke.cjs` | Scenes smoke test (docs/design/screen-layout.md). |
 | `serve.mjs` | The local dev server: serves the app (no build step; the browser loads the ES modules and JSON modules directly) and the model gateway under /api/. |
 | `shared-paths.mjs` | Rule X9 (.claude/rules/entry-files.md): a change to a shared contract goes in its own small PR, so other threads can rebase on it. |
@@ -91,7 +93,8 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `smoke-panes.cjs` | Opening a rail pane in a browser smoke the way a person does. |
 | `stop-hook.mjs` | Claude Code's Stop hook (.claude/settings.json): before an agent ends its turn with code changed, npm run validate must pass. |
 | `stroke-fuzz.mjs` | Fuzz two-master strokes through addStroke and addExtremes, and count what `check` finds once the outline is rounded as commit rounds it (#483). |
-| `test.mjs` | npm test: every test file in parallel, then the frame-budget tests on their own, so the other files' work does not land in their timings (docs/design/code-rubric.md, 2026-12-14). |
+| `test-seconds.json` |  |
+| `test.mjs` | npm test: every test file in parallel, then the ones that time something each on their own, so the other files' work does not land in their timings (docs/design/code-rubric.md, … |
 | `theme-smoke.cjs` | The theme chosen in the File menu, in the browser (src/ui/theme.js; docs/design/ui-colors.md, decision of 21 December 2026). |
 | `timing-smokes.mjs` | The browser timing smokes, run against a dev server this script starts and stops: the 4 ms frame budget (browser-smoke.cjs: a 20-node drag and a pan on a 500-node glyph) and the … |
 | `validate-vocab.mjs` | Validates the vocabulary files. |

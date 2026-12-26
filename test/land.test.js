@@ -83,7 +83,6 @@ test('the check has every part of npm run check and every test file once, and th
   const read = (/** @type {string} */ p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8'), { scripts } = JSON.parse(read('package.json'));
   const ours = ['npm test', ...PARTS.map((p) => (p.npm ? `npm run ${p.npm}` : `node ${p.node?.join(' ')}`))].map((c) => (c === `node ${scripts.eval.slice(5)}` ? 'npm run eval' : c));
   assert.deepEqual(ours.sort(), scripts.check.split(' && ').sort());
-  assert.match(read('scripts/test.mjs'), /'test\/\*\*\/!\(budget\)\.test\.js', 'test\/\*\*\/budget\.test\.js'/, 'npm test runs every test file');
   const files = /** @type {string[]} */ (readdirSync(new URL('.', import.meta.url), { recursive: true })).filter((f) => f.endsWith('.test.js')).map((f) => `test/${f}`), runs = plan(files);
   assert.deepEqual(runs.flatMap((r) => r.files).sort(), files.sort());
   assert.deepEqual(runs.map((r) => r.files.length), [files.length - 2, 1, 1], 'the two that time something run alone');

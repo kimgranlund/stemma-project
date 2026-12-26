@@ -37,7 +37,7 @@ test('a limit that is raised, dropped or passed over is said, in each file that 
     ['scripts/smoke-frames.cjs', 'g > FRAME_GAP', 'g > 9 * FRAME_GAP'],
     ['scripts/timing-smokes.mjs', 'if (code === SLOW)', 'while (code === SLOW)'],
     ['scripts/timing-smokes.mjs', "  ['scripts/perf-smoke.cjs', url],\n", ''],
-    ['scripts/test.mjs', ", 'test/**/budget.test.js'", ''],
+    ['scripts/test.mjs', "'test/budget.test.js', ", ''],
     ['evals/run.mjs', 'a.tolerance ?? 0.5', 'a.tolerance ?? 5'],
   ])) assert.match(changed(path, from, to) ?? '', /^changes (a|\d+) (lines? that judges? a time|limits?)$/, `${path}: ${from}`);
   assert.equal(changed('test/budget.test.js', /$/, "\ntest('one more', (t) => { inside(t, 'a new frame', 1, HELD_MS); });\n"), null, 'a new frame loosens nothing');
