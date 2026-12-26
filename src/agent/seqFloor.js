@@ -1,6 +1,7 @@
 // A counter does not fall below where an open proposal started, and an accept that cannot start where its preview did is
 // refused (#1034). A proposal's steps mean the points of its preview only when they start from the same counters (layer.seq).
 //
+//   keepNumbers(s, font)          a checkpoint of the font holds the numbers it gave: a restore can bring the points back (#1124)
 //   startsOf(p, glyph)            the counter each layer of a glyph the proposal shows started from
 //   floorsOf(proposals, glyphId)  the highest start any of them has, by layer
 //   seqFloorOf(s, script, replay, opts)   what a run takes (compose.js SeqFloor): a "# seq" line's counters on replay
@@ -13,6 +14,15 @@ import { idsIn, numbersIn, pointsOf } from '../core/compose.js';
 
 /** The glyph with that id among a proposal's, or null. @param {Record<string, any>} glyphs p.before or p.after @param {string} gid @returns {any} */
 const glyphIn = (glyphs, gid) => { const name = glyphNameOf({ glyphs }, gid); return name == null ? null : glyphs[name]; };
+
+/** Hold every layer's counter as a font being checkpointed has it, by glyph id. @param {any} s the session state @param {any} font */
+export function keepNumbers(s, font) {
+  for (const g of Object.values(font.glyphs)) {
+    if (!g.id) continue;
+    const had = s.keptNumbers.get(g.id) ?? {};
+    s.keptNumbers.set(g.id, { ...had, ...Object.fromEntries(everyLayer(g).map(([t, l]) => [t, Math.max(had[t] ?? 0, l.seq ?? 0)])) });
+  }
+}
 
 /** @param {any} p a proposal @param {any} glyph the glyph of p.before @returns {Record<string, number>} by layer target */
 function startsOf(p, glyph) {
@@ -36,7 +46,7 @@ function floorsOf(shown, glyph) {
 }
 
 /**
- * What a run takes (compose.js SeqFloor). A live act's floor is the open proposals', and an accept starts where its own preview did. A replayed
+ * What a run takes (compose.js SeqFloor). A live act's floor is the open proposals' and the checkpoints', and an accept starts where its own preview did. A replayed
  * act starts from what its "# seq" line gave, taken now, and has no floor without one.
  * @param {any} s the session state @param {any} script the recorder (script.js) @param {boolean} replay the act is a replayed line's (cli.js LineCaller)
  * @param {{ own?: any, into?: Record<string, Record<string, number>>, quiet?: boolean }} [opts] own: the proposal an accept runs again; into: takes the starts
@@ -69,7 +79,11 @@ export function seqFloorOf(s, script, replay, { own, into, quiet = false } = {})
     floor: (/** @type {string} */ gid) => {
       if (replay) return lineOf(gid);
       const at = showing(gid), name = at.length ? glyphNameOf(s.font, gid, at[0].g.name) : null;
-      return name == null ? {} : floorsOf(at, s.font.glyphs[name]);
+      const out = name == null ? {} : floorsOf(at, s.font.glyphs[name]);
+      const kept = s.keptNumbers.get(gid);
+      if (!kept) return out;
+      for (const [t, n] of Object.entries(kept)) out[t] = Math.max(out[t] ?? 0, n);
+      return out;
     },
     seeds: (/** @type {string} */ gid) => {
       if (replay) return lineOf(gid);

@@ -153,11 +153,13 @@ test('layers edited in step keep matching ids, and a layer the step leaves alone
 });
 
 test('an old point that sits between other points is refused, and one whose neighbours only came or went is not', async () => {
-  const t = setup({}), s = /** @type {Any} */ (t.session);
+  let t = /** @type {Any} */ (setup({}));
   await t.run('save');
-  edit(s, [ins(0.5, 's2')]);
+  edit(t.session, [ins(0.5, 's2')]);
   await t.run('checkpoint c1');
   await t.run('undo');
+  t = await reopened(t); // a checkpoint of an earlier session holds no number
+  const s = t.session;
   edit(s, [ins(0.5, 's5')]);
   const id = propose(s, [move('n9')]);
   await t.run('restore c1');
@@ -177,6 +179,54 @@ test('an old point that sits between other points is refused, and one whose neig
     assert.equal(accept(x, mine), 'landed', name);
     assert.notEqual(points(x)['m-light/n3'], was, name);
   }
+});
+
+test('a point made after a checkpoint gets no number the checkpoint holds, so a restore cannot put another point under a proposal', async () => {
+  const t = /** @type {Any} */ (setup({})), s = t.session;
+  await t.run('save');
+  edit(s, [ins(0.3)]);
+  await t.run('checkpoint c1');
+  await t.run('undo');
+  edit(s, [ins(0.7)]);
+  assert.deepEqual([has(s, 'n9'), has(s, 'n10')], [[false, false], [true, true]], 'on the same segment, both layers in step');
+  const id = propose(s, [move('n10')]);
+  await t.run('restore c1');
+  for (const p of [...s.state.proposals.values()]) if (p.id !== id) s.tools.commit(p.id, { byPerson: true });
+  const was = points(s);
+  assert.ok('m-light/n9' in was, 'the first point is back');
+  assert.notEqual(accept(s, id), 'landed');
+  assert.deepEqual(points(s), was);
+  // The restore took a checkpoint of its own, which holds n10.
+  edit(s, [ins(0.5, 's5')]);
+  assert.deepEqual([has(s, 'n10'), has(s, 'n11')], [[false, false], [true, true]]);
+});
+
+test('numbers are held from when a checkpoint is asked for, and an accept keeps its own', async () => {
+  const t = /** @type {Any} */ (setup({})), s = t.session;
+  await t.run('save');
+  edit(s, [ins(0.3)]);
+  const saving = t.run('checkpoint c1');
+  s.tools.history('undo');
+  edit(s, [ins(0.7)]);
+  await saving;
+  assert.deepEqual([has(s, 'n9'), has(s, 'n10')], [[false, false], [true, true]]);
+  const id = propose(s, [ins(0.4, 's5'), move('n11')]);
+  assert.equal(accept(s, id), 'landed', 'an edit proposed after the checkpoint starts above it');
+  // A later checkpoint with a lower counter lets none go, and the folder read again (keepHandles) is the same project.
+  const late = /** @type {Any} */ (setup({})), x = late.session;
+  await late.run('save');
+  edit(x, [ins(0.3)]);
+  await late.run('checkpoint c1');
+  await late.run('undo');
+  const font = x.font;
+  await late.run('checkpoint c2');
+  x.loadFont(font, { keepHandles: true });
+  edit(x, [ins(0.7)]);
+  assert.deepEqual([has(x, 'n9'), has(x, 'n10')], [[false, false], [true, true]]);
+  // A font opened anew starts from its own counters, though its glyphs have the same ids.
+  x.loadFont(font);
+  edit(x, [ins(0.7)]);
+  assert.deepEqual(has(x, 'n9'), [true, true]);
 });
 
 test('an edit that would give its points other numbers than its preview did is refused, whichever way the accept runs it', () => {
@@ -557,6 +607,21 @@ test('a session in which a counter was held up replays to the same font, and not
     assert.deepEqual([failures, points(s)], [[], points(t.session)]);
     assert.deepEqual(has((await played(bare(text), { font })).s, 'n9'), [true, true], 'the control');
   }
+});
+
+test('a number held for a checkpoint is in the script, so it replays without the project', async () => {
+  const font = createSampleFont(), t = setup({ font });
+  await t.run('save');
+  await t.run(`edit ${JSON.stringify([ins(0.3)])} -- A`);
+  await t.run('checkpoint c1');
+  await t.run('undo');
+  await t.run(`edit ${JSON.stringify([ins(0.7)])} -- B`);
+  const { text } = await t.session.scriptFile();
+  assert.match(text, /^# seq \{"v":\{"m-light":9,"m-bold":9\}\}$/m);
+  const { s } = await played(text, { font });
+  assert.deepEqual(has(s, 'n10'), [true, true]);
+  assert.deepEqual(points(s), points(t.session));
+  assert.deepEqual(has((await played(bare(text), { font })).s, 'n9'), [true, true], 'the control');
 });
 
 test('an accept refused for its ids is refused on replay, and the committed copy leaves its line out with it', async () => {

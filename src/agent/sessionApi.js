@@ -15,6 +15,7 @@ import { createModelTools } from '../tools/modelTools.js';
 import { createNumeralRegistry } from './numeralRegistry.js';
 import { checkRecord } from '../reference/index.js';
 import { changesNothing, refuseDesignersStep } from './commitTools.js';
+import { keepNumbers } from './seqFloor.js';
 
 const modelTools = createModelTools(registry);
 
@@ -155,6 +156,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
       s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear(); s.questions.clear();
       s.undoStack = []; s.redoStack = []; s.turnUndid = []; s.turnRedid = []; s.turnMoved = []; shared.unseen.fontOpened(); s.preview = null; s.highlight = null; s.lastFind = null; s.recentFinds = []; s.line = null; s.lineText = null; s.occurrence = null; s.proofText = null; s.proofGap = null; s.proofOccurrence = null; s.proofFeatures = { calt: true }; s.featureCode = null; s.selectionInChat = true;
       s.allMasters = settingsOf(font).font.moveInAllMasters;
+      if (!keepHandles) s.keptNumbers.clear(); // a reload of the folder is the same project
       if (!keepHandles) shared.resetIds?.(); // handles ($p1, $q1) count from 1, as on a fresh session
       script.restart(digest); // the saved script starts from this font
       s.log.push({ tool: 'open', font: font.familyName });
@@ -319,6 +321,8 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * @param {Record<string, any>} entry
      */
     record(entry) { s.log.push(entry); },
+    /** Hold the point numbers of a font that a checkpoint is made of, so no other point gets one (#1124). @param {any} font */
+    keepNumbers(font) { keepNumbers(s, font); },
     /**
      * Close an export or skill proposal the person accepted: drop it, log the entry, and emit 'commit'.
      * @param {string} id
