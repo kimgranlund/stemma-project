@@ -73,7 +73,7 @@ Kim chose this on 14 December 2026, after a Fable review. Before it, `draw` comp
 
 **PR A, the shared contract (rule X9). Landed as #348.**
 
-- A glyph-namespace op, `setSkeleton` (L0, font scope so it writes every master at once, `agent: 'line'`), stores or clears `{ skeleton, values, drawn }`: the skeleton, the values draw used per master, and an outline hash per master. It is saved in the glyph lib under `com.stemma.skeleton`, like the other `com.stemma.*` glyph keys (`src/store/glif.js`), and read back from UFO (glyph-creation.md, "The stored skeleton").
+- A glyph-namespace op, `setSkeleton` (L0, font scope so it writes every master at once, `agent: 'line'`), stores or clears `{ skeleton, values, drawn, system, copied }`: the skeleton, the values draw used per master, and an outline hash per master. It is saved in the glyph lib under `com.stemma.skeleton`, like the other `com.stemma.*` glyph keys (`src/store/glif.js`), and read back from UFO (glyph-creation.md, "The stored skeleton").
 - `draw` adds the `setSkeleton` step to its own edit, so drawing and storing are one undo step.
 
 PR A is done when:

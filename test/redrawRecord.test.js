@@ -21,8 +21,8 @@ const idOf = (s, name) => s.font.masters.find((/** @type {any} */ m) => m.name =
 const points = (s, g, m) => s.font.glyphs[g].layers[idOf(s, m)].paths.flatMap((/** @type {any} */ p) => p.points);
 /** @param {any} s @param {string} g @param {string} m */
 const spots = (s, g, m) => points(s, g, m).map((p) => [p.x, p.y]);
-/** Every layer's outline without its ids. @param {any} s */
-const outlines = (s) => JSON.stringify(Object.keys(s.font.glyphs).sort().map((n) => { const g = s.font.glyphs[n]; return [n, s.font.masters.map((/** @type {any} */ m) => [m.name, g.layers[m.id]]).concat(Object.entries(g.intermediates ?? {})).map(([m, l]) => [m, l.width, l.paths.map((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => [q.kind, q.x, q.y]))])]; }));
+/** Every layer's outline, its points by id. @param {any} s */
+const outlines = (s) => JSON.stringify(Object.keys(s.font.glyphs).sort().map((n) => { const g = s.font.glyphs[n]; return [n, s.font.masters.map((/** @type {any} */ m) => [m.name, g.layers[m.id]]).concat(Object.entries(g.intermediates ?? {})).map(([m, l]) => [m, l.width, l.paths.map((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => [q.id, q.kind, q.x, q.y]))])]; }));
 /** @param {string} name @param {number} wght @param {string} from @param {string} [more] */
 const add = (name, wght, from, more = '') => `edit [{"op":"addMaster","args":{"name":"${name}","location":{"wght":${wght}},"from":"${from}"${more}}}] -- ${name}`;
 /** @param {any} s @param {string} g @param {string} m @param {number} dy @param {number} [k] */
@@ -63,6 +63,11 @@ test('the copy holds only what the donor held: a blend or an empty master has no
   assert.ok(!(black in rec().values) && !(black in rec().drawn) && !('copied' in rec()));
   await run(s, 'edit [{"op":"addMaster","args":{"name":"Black","location":{"wght":900},"copy":"empty"}}] -- Empty');
   assert.ok(!(idOf(s, 'Black') in rec().drawn) && !('copied' in rec()));
+  await run(s, 'edit [{"op":"addMaster","args":{"name":"Semi","location":{"wght":600},"copy":"interpolate"}}] -- Blend');
+  assert.ok(!(idOf(s, 'Semi') in rec().drawn) && !(idOf(s, 'Semi') in rec().values) && !('copied' in rec()), 'a blend is no drawing');
+  await run(s, 'undo', 'edit [{"op":"addMaster","args":{"name":"Same","location":{"wght":600}}}] -- From the default master');
+  assert.deepEqual([rec().copied, rec().drawn[idOf(s, 'Same')]], [[idOf(s, 'Same')], rec().drawn['m-light']]);
+  await run(s, 'undo');
   const clean = rec();
   await run(s, 'edit [{"op":"deleteMaster","args":{"master":"Black"}}] -- Gone');
   assert.equal(rec(), clean, 'a record that holds nothing of the master is left as it is');
@@ -126,6 +131,7 @@ test('a letter with a layer of its own is not drawn over without a word', async 
     const was = s.font.glyphs.H;
     const r = await run(s, 'system redraw');
     assert.deepEqual([r.redrawn, r.skipped], [[], [{ glyph: 'H', masters: layer, reason: 'layers of its own, which only --fresh draws over' }]]);
+    assert.doesNotMatch(r.note, /with its corrections kept/, 'naming it is refused');
     await assert.rejects(run(s, 'system redraw H'), /intermediate or smart layers.*--fresh would draw over/);
     assert.equal(s.font.glyphs.H, was);
     assert.deepEqual((await run(s, 'system redraw H --fresh')).redrawn, ['H']);
@@ -200,6 +206,20 @@ test('a script saved now replays as it ran, whatever made the redraw read more, 
       const r = await replayScript(without, { registry, run: (line, opts) => runCommand(t, line, opts) });
       assert.ok(r.failures.length > 0 || outlines(t) !== outlines(s), `${name}: the line matters`);
     }
+  }
+  // A stroke whose own cut the spec's terminal renames without moving a point: the default draws it too, with another cut, and the
+  // act has no line. So the replay has to find the drawing the act found, here one that refuses the correction and draws the letter afresh.
+  const Q = JSON.stringify({ case: 'upper', width: 'stem*4', sides: ['straight', 'straight'], strokes: [{ points: [[0, 300], ['W', 300]], width: 'thin', cap: 'vertical' }] });
+  for (const hand of [true, false]) {
+    const q = fresh();
+    await run(q, 'system set terminal=butt', `draw Q --skeleton '${Q}'`);
+    if (hand) await nudge(q, 'Q', 'Light', 7);
+    await run(q, 'system set thin=30 --case upper --master Light');
+    if (hand) await assert.rejects(run(q, 'system redraw Q'), /other points/); else await run(q, 'system redraw');
+    await nudge(q, 'Q', 'Light', 3);
+    const file = await q.scriptFile();
+    assert.ok(!file.text.includes(WHOLE_MARK));
+    for (const text of Object.values(file)) assert.equal(outlines(await replay(text)), outlines(q));
   }
   // Another comment between the line and an act ends it.
   const c = fresh();
