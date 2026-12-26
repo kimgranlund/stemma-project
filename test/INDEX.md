@@ -164,6 +164,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `preview.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/preview.js`. |
 | `problemIds.test.js` | The id of a problem's place: its maker, the form a person sees, and its parser (docs/design/triage.md, step 1 of #872). |
 | `problemPlaces.test.js` | The places of what an open found (docs/design/triage.md, step 1 of #872): every maker of a problem gives them, they hold ids and not names, their ids are the same at every open, … |
+| `proposalIds.test.js` | An accept does not move a point because its id was given again (#1034, src/agent/seqFloor.js): a layer's counter does not fall below where an open proposal started, and an accept … |
 | `proposedOn.test.js` | A saved proposal is opened on the font it was made on (#975, src/core/proposedOn.js): accepting it gives what it gives in one session. |
 | `quality.test.js` | Type quality of an outline (src/measure/quality.js, #339): every built-in letter passes every row, and each row fails the flaw it names, on a drawing made to have only that flaw. |
 | `questions.test.js` | Questions with choices and canvas threads (tools.ask / tools.answer), against a real session: no DOM. |

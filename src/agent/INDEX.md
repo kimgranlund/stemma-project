@@ -54,6 +54,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `script.js` | The session script: one CLI line per act, whoever made it (the agent's tool calls, a command typed in the chat, the CLI box or ⌘K, a pane's button, a canvas gesture), so a session … |
 | `scriptCommitted.js` | The session script as git keeps it (#703; docs/design/foundation-gaps.md, "Saved, versioned scripts"): history/scripts/ is committed, and in a public font repository published. |
 | `scriptFile.js` | The header of a saved session script (docs/design/foundation-gaps.md, "Saved, versioned scripts"): comment lines ahead of the acts that say which format the file is, which op set … |
+| `seqFloor.js` | A counter does not fall below where an open proposal started, and an accept that cannot start where its preview did is refused (#1034). |
 | `session.js` | The session: the harness state that the canvas, the agent and the CLI share. |
 | `sessionApi.js` | The session's API: what the page, the CLI, the chat and the file service call, beside the tools. |
 | `sessionState.js` | The session's state: one plain object that the tools, the canvas side and the API read and write, and the find highlight kept by result-set handle. |

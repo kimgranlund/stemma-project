@@ -7,6 +7,7 @@
 //   fontProposedOn(on, font, asOpened)  the font to run the proposal's steps on
 
 import { glyphNamed } from './model.js';
+import { atCounters } from './compose.js';
 import { glyphAsSaved, glyphFromSaved } from './idEpoch.js';
 import { PROJECT_FIELDS, applyFields, fieldHash } from './projectFields.js';
 
@@ -34,7 +35,8 @@ const same = (/** @type {any} */ a, /** @type {any} */ b) => a === b || fieldHas
 export function proposedOn(p) {
   /** @type {Font} */
   const font = p.madeOn, shown = Object.entries(p.before);
-  const glyphs = Object.fromEntries(shown.filter(([, g]) => g?.id).map(([name, g]) => [g.id, { ...asKept(g), name }]));
+  // Each layer with the counter the run started it from (#1034), so the steps run on it again give the ids they gave.
+  const glyphs = Object.fromEntries(shown.filter(([, g]) => g?.id).map(([name, g]) => [g.id, { ...asKept(p.starts?.[g.id] ? atCounters(g, p.starts[g.id]) : g), name }]));
   /** @type {Record<string, string>} */
   const names = {};
   for (const name of wordsIn(Object.values(glyphs), new Set())) {

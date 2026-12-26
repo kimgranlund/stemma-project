@@ -591,9 +591,9 @@ export async function openHost({ folder, from = null, family = null, surface = '
     folderState: () => ({ unsaved: files.dirty() || link.stopped, stopped: link.stopped, wrote: link.wrote }),
     /**
      * Run one command line as this host's caller, until it settles.
-     * @param {string} line
+     * @param {string} line @param {{ replay?: boolean }} [opts] replay: a line of a saved script (runCommand)
      */
-    run(line) { return session.asCaller(caller, () => runCommand(session, line), { untilSettled: true }); },
+    run(line, { replay = false } = {}) { return session.asCaller(caller, () => runCommand(session, line, { replay }), { untilSettled: true }); },
   };
 }
 

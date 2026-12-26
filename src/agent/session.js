@@ -184,7 +184,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     // Who the running call is: its caller, the chat request it answers when the chat makes it, and whether it is a
     // replayed act to hold for its request's total. A tool that waits takes them before it waits and hands them to
     // edit, so none is another call's.
-    whoNow: () => ({ caller: shared.callerNow(), turn: /** @type {number | null} */ (s.actorTurn), hold: /** @type {boolean} */ (s.actorHold) }),
+    whoNow: () => ({ caller: shared.callerNow(), turn: /** @type {number | null} */ (s.actorTurn), hold: /** @type {boolean} */ (s.actorHold), replay: !!s.actorReplay }),
     // What an undo step says of its author: by, the caller that made the edit; acceptedBy, the one that accepted it,
     // for a proposal that waited; turn, the chat request whose call landed it.
     stepAuthor: (by, { acceptedBy = null, turn = null } = {}) => ({ by, ...(acceptedBy ? { acceptedBy } : {}), ...(turn != null ? { turn } : {}) }),

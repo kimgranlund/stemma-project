@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
-import { replayScript, readScriptHeader, HELD_MARK, SCRIPT_FORMAT, NEWEST_FORMAT } from '../src/agent/scriptFile.js';
+import { replayScript, readScriptHeader, HELD_MARK, SCRIPT_FORMAT, HELD_FORMAT } from '../src/agent/scriptFile.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { decide } from '../src/core/policy.js';
 import { registry } from '../src/kernel/index.js';
@@ -195,7 +195,7 @@ async function replay(live, font, { record = false } = {}) {
   const f = await live.scriptFile();
   assert.ok(f);
   const again = /** @type {any} */ (createSession({ font, glyph: 'n' }));
-  const r = await replayScript(f.text, { registry, run: (line) => runCommand(again, line, { record }) });
+  const r = await replayScript(f.text, { registry, run: (line, opts) => runCommand(again, line, { record, ...opts }) });
   return { ...f, again, failures: r.failures };
 }
 /** What two sessions must share: the glyphs, and the proposals that wait. @param {any} s */
@@ -221,14 +221,14 @@ test('a saved script holds the act again, whether it was accepted, rejected or l
       assert.deepEqual(failures, [], `${name}, ${then}`);
       assert.deepEqual(seen(again), seen(c.s), `${name}, ${then}`);
       for (const t of [text, committed]) {
-        assert.equal(readScriptHeader(t)?.format, NEWEST_FORMAT);
+        assert.equal(readScriptHeader(t)?.format, HELD_FORMAT);
         assert.equal(t.split('\n').filter((l) => l === HELD_MARK).length, 1, name);
         assert.doesNotMatch(t, /# by agent/);
       }
       // A replay that is written down says the same again.
       const twice = await replay(c.s, font, { record: true });
       const file = await twice.again.scriptFile();
-      assert.equal(readScriptHeader(file.text)?.format, NEWEST_FORMAT, name);
+      assert.equal(readScriptHeader(file.text)?.format, HELD_FORMAT, name);
       assert.equal(file.text.split('\n').filter((/** @type {string} */ l) => l === HELD_MARK).length, 1, name);
     }
   }

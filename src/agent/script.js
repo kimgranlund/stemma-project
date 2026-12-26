@@ -26,7 +26,7 @@ import { ulid } from '../core/ids.js';
 import { quoteWord, spellSeparators, unquote, LINE_END } from '../core/words.js';
 import { listWord } from '../tools/modelTools.js';
 import { modelDigest } from '../core/digest.js';
-import { scriptHeader, HELD_MARK } from './scriptFile.js';
+import { scriptHeader, HELD_MARK, readSeqLine } from './scriptFile.js';
 import { committedLine } from './scriptCommitted.js';
 
 /** A line as one line: an act's text (a why the model wrote) can hold a newline, and a replay must never run what follows it. In quotes U+2028 and U+2029 keep their value, by their code. @param {string} line */
@@ -90,6 +90,10 @@ export function scriptRecorder(s, { masterName }) {
   /** On replay, a "# by <caller>" line was read: the next act runs under that caller's row of the caller policy; hold: HELD_MARK was. */
   /** @type {{ by: import('../core/policy.js').CallerKind, hold: boolean } | null} */
   let heldNext = null;
+  /** The counters this act's layers started from where a floor stood above them, or an accept was refused for them (#1034): by glyph name, then layer, for its "# seq" line. @type {Record<string, Record<string, number>>} */
+  let seqNoted = {};
+  /** On replay, what a "# seq" line gave for the act after it, by glyph name and layer; null without one. @type {Record<string, Record<string, number>> | null} */
+  let seqQueued = null;
   /** Where the saved file starts: the script's length when the session began or last opened a font. */
   let startAt = s.script.length;
   /** The digest of the font it starts from, as it was when it started (digestLater). */
@@ -163,20 +167,23 @@ export function scriptRecorder(s, { masterName }) {
     record(line, { by = 'person', before = viewNow(), error, stopped, step, held = false } = {}) {
       // The ids belong to this act; whatever a replay queued for it is spent either way, even when
       // the act has no line (a tool that writes none).
-      const ids = minted;
+      const ids = minted, seq = seqNoted;
       minted = [];
       queued.clear();
+      seqNoted = {}; seqQueued = null;
       if (!line) return;
       line = oneLine(line);
       const idsLine = ids.length ? { line: oneLine(`# ids ${ids.map(([name, id]) => `${idName(name)}=${id}`).join(', ')}`), by } : null;
+      const seqLine = Object.keys(seq).length ? { line: oneLine(`# seq ${JSON.stringify(seq)}`), by } : null;
       const mark = held === 'request' ? HELD_MARK : `# by ${by}`;
       // An edit stopped before it ran made nothing, so it has no ids for the next act to take.
       if (stopped) { s.script.push({ line, by, error, stopped }); return; }
       // A failed act that still created a glyph keeps its ids, so the replayed failure mints the same.
       // A marked act that failed (a CI run's refused edit) keeps its mark, so a replay refuses it again.
-      if (error) { if (idsLine) s.script.push(idsLine); if (held) s.script.push({ line: mark, by }); s.script.push({ line, by, error }); return; }
+      if (error) { if (idsLine) s.script.push(idsLine); if (seqLine) s.script.push({ ...seqLine, ofFailed: true }); if (held) s.script.push({ line: mark, by }); s.script.push({ line, by, error }); return; }
       for (const v of viewLines(seen, before)) s.script.push({ line: v, by: 'view' });
       if (idsLine) s.script.push(idsLine);
+      if (seqLine) s.script.push(seqLine);
       if (held) s.script.push({ line: mark, by });
       // Which choice an answer took, read from the log: its line may name it by words the committed copy leaves out.
       const answered = /^answer\b/i.test(line) ? s.log.findLast((/** @type {any} */ e) => e.tool === 'answer') : null;
@@ -248,6 +255,7 @@ export function scriptRecorder(s, { masterName }) {
         from = () => (given ??= digest().then((d) => d ?? later(), () => later()));
       } else from = later;
       startAt = s.script.length; used = new Set(); seen = null; minted = []; queued.clear(); heldNext = null; epoch++;
+      seqNoted = {}; seqQueued = null;
     },
     /** Replay: a "# by <caller>" line was read, so the next act runs under that caller's row; hold: HELD_MARK was read, so it is held too. @param {import('../core/policy.js').CallerKind} [caller] @param {boolean} [hold] */
     queueHeld(caller = 'agent', hold = false) { heldNext = { by: caller, hold }; },
@@ -264,14 +272,24 @@ export function scriptRecorder(s, { masterName }) {
     async file({ registry, project = null }) {
       const entries = s.script.slice(startAt);
       if (!entries.some((e) => e.by !== 'view' && !e.line.startsWith('#'))) return null;
-      const header = scriptHeader({ registry, used: [...used], project, from: await from(), lines: entries.map((e) => e.line) });
+      // Each copy's header names the format its own lines need: the committed one leaves out a "# seq" line that went with a failed act.
+      const start = await from(), head = (/** @type {string[]} */ lines) => scriptHeader({ registry, used: [...used], project, from: start, lines });
       const lines = entries.map((e) => (e.error ? notRun(e) : e.step === 'file' ? `# ${e.line} (a project file step, not replayed)` : e.line));
-      const text = [header, ...lines].join('\n') + '\n';
-      const committed = [header, ...entries.map(committedLine).filter((l) => l !== null)].join('\n') + '\n';
+      const text = [head(entries.map((e) => e.line)), ...lines].join('\n') + '\n';
+      const kept = entries.map(committedLine).filter((l) => l !== null);
+      const committed = [head(kept), ...kept].join('\n') + '\n';
       return { text, committed };
     },
     /** After an act that recorded no line (a replay, a step that is not replayed): its ids are spent. */
-    spendIds() { minted = []; queued.clear(); },
+    spendIds() { minted = []; queued.clear(); seqNoted = {}; seqQueued = null; },
+    /** An act read a floor above this layer's counter, or an accept was refused for it: the counter it started from, for the act's "# seq" line. The last run counts. @param {string} glyph its name before the act @param {string} target @param {number} start */
+    noteSeq(glyph, target, start) { (seqNoted[glyph] ??= {})[target] = start; },
+    /** Replay: the text after "# seq", for the act that follows it. @param {string} text */
+    queueSeq(text) { seqQueued = readSeqLine(text); },
+    /** Replay: a comment that is no mark stands between the line and an act (a failed act the shell does not run again), so it ends it. */
+    dropSeq() { seqQueued = null; },
+    /** What a "# seq" line gave the act that is running, by glyph name and layer, or null. */
+    seqLine() { return seqQueued; },
     /** How many entries the script holds: a place to put a note later. */
     get length() { return s.script.length; },
     /**

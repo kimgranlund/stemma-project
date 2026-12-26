@@ -139,7 +139,7 @@ const readFile = (rootFS, end) => new TextDecoder().decode(rootFS.files.get([...
 /** Replay a saved script on a fresh session from start; the session and replayScript's answer. @param {string} text @param {any} start */
 async function replayOn(text, start) {
   const s = createSession({ font: structuredClone(start), glyph: Object.keys(start.glyphs)[0] });
-  const r = await replayScript(text, { registry, run: (line) => runCommand(s, line, { record: false }) });
+  const r = await replayScript(text, { registry, run: (line, opts) => runCommand(s, line, { record: false, ...opts }) });
   return { s, r };
 }
 

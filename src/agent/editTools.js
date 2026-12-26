@@ -5,6 +5,7 @@
 
 import { registry } from '../kernel/index.js';
 import { runStepsOnFont, checkStep } from '../core/compose.js';
+import { seqFloorOf } from './seqFloor.js';
 import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerBounds, layerInView, roundLayer, glyphNamed, everyLayer } from '../core/model.js';
 import { inkTargetsInPool, dryRunInPool } from '../workers/jobs.js';
 import { checkGlyph } from '../core/checks.js';
@@ -309,12 +310,12 @@ export function editTools(shared) {
      * command line, where the chat's agent may give them too.
      * refuseHeld: an edit that would open a proposal opens none and takes no $p number; it returns { refused: the reason, forRequest }.
      * on: for a saved proposal opened again, the font it was made on, which the steps run on (their masters are ids already), and whether it named no master.
-     * @param {{ why?: string, toolSteps?: boolean, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[], line?: boolean, refuseHeld?: boolean, on?: { font: any, viewDefault?: boolean }, caller?: import('../core/policy.js').CallerKind, turn?: number | null, hold?: boolean }} [opts]
+     * @param {{ why?: string, toolSteps?: boolean, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[], line?: boolean, refuseHeld?: boolean, on?: { font: any, viewDefault?: boolean }, caller?: import('../core/policy.js').CallerKind, turn?: number | null, hold?: boolean, replay?: boolean }} [opts]
      */
-    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped, toolSteps = false, line = false, refuseHeld = false, on, caller: given, turn: givenTurn = null, hold: givenHold = false } = {}) {
+    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped, toolSteps = false, line = false, refuseHeld = false, on, caller: given, turn: givenTurn = null, hold: givenHold = false, replay: givenReplay = false } = {}) {
       // Who asks: the caller a tool passes (one that waits on workers takes it before it waits), else the
       // caller whose call is running now (asCaller), else the person. turn, the chat request answered, goes with it, and hold, a replayed act that was held for that request's total.
-      const { caller, turn, hold } = given ? { caller: given, turn: givenTurn, hold: givenHold } : shared.whoNow();
+      const { caller, turn, hold, replay } = given ? { caller: given, turn: givenTurn, hold: givenHold, replay: givenReplay } : shared.whoNow();
       if (on && !propose) throw new Error('edit: on is for a proposal opened again');
       const font = on?.font ?? s.font;
       if (!Array.isArray(steps)) steps = [steps];
@@ -340,7 +341,10 @@ export function editTools(shared) {
       const m = master ? resolveTarget(font, master) ?? master : s.master;
       const viewDefault = on?.viewDefault ?? !master; // no master named: the layer in view, or the master for glyphs without it
       const noting = notingMasters(normalized);
-      const r = runStepsOnFont(noting.registry, font, m, normalized, { allMasters, defaultGlyph, viewDefault });
+      // A counter does not fall below an open proposal's start (#1034); a proposal opened again runs on the font it was made on, with the counters it had.
+      /** @type {Record<string, Record<string, number>>} */
+      const starts = {};
+      const r = runStepsOnFont(noting.registry, font, m, normalized, { allMasters, defaultGlyph, viewDefault, ...(on ? {} : seqFloorOf(s, shared.script, replay, { into: starts, quiet: plan })) });
       const { before, after } = diffGlyphs(font, r.font);
       // Compatibility is judged on the result, not between steps: a glyph drawn one master at a time is incompatible halfway.
       const warnings = [...renames, ...r.warnings.filter((w) => w.code !== 'incompatible').map((w) => ({ ...w, glyph: w.glyph ?? null }))];
@@ -359,6 +363,9 @@ export function editTools(shared) {
         // The exact project leaves the edit writes, and a hash of each as it was (issue #60).
         ...fieldRecord(font, r.font), masterIds: font.masters.map((/** @type {any} */ m) => m.id), styleResults: r.results.filter((/** @type {any} */ x) => x.op === 'setDerivedStyle'),
         before, after, order: Object.keys(r.font.glyphs), created: r.created, renamed: r.renamed, naming: namingOf(r),
+        ranOn: r.ranOn,
+        // The counters its run started from where a lift raised them, by glyph id and layer (seqFloor.js).
+        ...(Object.keys(starts).length ? { starts } : {}),
         warnings: Object.keys(after).length > 1 ? namedWarnings(summarizeWarnings, warnings, hasFontOps) : summarizeWarnings(warnings), warned: warningKeys(font, after, warnings), fontRev: font.rev,
         // Every glyph as it was, for one the edit does not show (takenBack.js). In memory alone, and shared with the font.
         glyphsThen: font.glyphs,
@@ -444,7 +451,7 @@ export function editTools(shared) {
         s.proposals.set(id, proposal);
         s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, direct: true, by: caller });
         let c;
-        try { c = shared.tools.commit(id, { caller, turn }); } catch (err) {
+        try { c = shared.tools.commit(id, { caller, turn, replay }); } catch (err) {
           // Stopped before it landed: it leaves no proposal, log entry or number behind.
           if (err instanceof UnseenChange) { s.proposals.delete(id); s.log.pop(); shared.dropId('$p'); }
           throw err;
@@ -485,7 +492,7 @@ export function editTools(shared) {
      */
     async apply(treatment, target, params = {}, { masters = 'all', mode = 'live', why, propose = false, plan = false } = {}) {
       // Taken before the first wait: by the time the edit runs, another caller's line may be running.
-      const { caller, turn, hold } = shared.whoNow();
+      const { caller, turn, hold, replay } = shared.whoNow();
       const type = vocab.resolve(treatment) ?? treatment;
       const T = Object.hasOwn(treatments, type) ? treatments[type] : undefined;
       if (!T) {
@@ -599,7 +606,7 @@ export function editTools(shared) {
         propose,
         // Baking at a junction removes overlap, so the caller policy judges it as removeOverlap too.
         ...(bakeJunctions ? { impliedOps: ['removeOverlap'] } : {}),
-        plan, skipped, caller, turn, hold,
+        plan, skipped, caller, turn, hold, replay,
       });
       // Re-applying to a corner that already has a trap replaces its params; say so once.
       const replaced = r.warnings.filter((w) => w.startsWith('treatmentReplaced')).length;
