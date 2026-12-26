@@ -1,7 +1,7 @@
 {
   "id": "vague",
   "prefLabel": "vague words",
-  "definition": "Everyday words with a default reading, or with a direction to propose from. Defaults live here, next to the concept, so they can be tuned per project and shown to the person.",
+  "definition": "Everyday words with a default reading, or with what to change and what to keep. Defaults live here, next to the concept, so they can be tuned per project and shown to the person.",
   "kind": "thesaurus",
   "concepts": [
     { "id": "vague:sharp", "code": "sharp", "prefLabel": "sharp", "altLabel": ["pointy", "sharp corner"], "definition": "A corner where the path turns at least 85 degrees (decided 11 December 2026).", "default": { "property": "turnAngle", "op": ">=", "value": 85, "unit": "degree", "setting": "sharpCornerTurn" }, "test": "turnAngle>=85", "appliesTo": ["corner"], "override": "a turnAngle or cornerAngle threshold from the request", "related": ["geometric-detail:acute-corner"], "scopeNote": "\"Sharp, N degrees or more\" reads as turnAngle>=N (cornerAngle<=180-N). Thresholds are parameters from the request, never fixed values." },

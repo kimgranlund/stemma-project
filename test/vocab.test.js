@@ -286,6 +286,7 @@ test('style words, italics, small caps and caption sizes say what Kim approved, 
     const page = /** @type {any} */ (await s.tools.describe(words[0]));
     const said = [page.definition.replace(' (Kim, 26 December 2026)', ''), page.scopeNote];
     for (const [i, text] of texts.entries()) assert.ok(said[i].includes(text), `${id}: ${text}`);
+    if (id === 'italic') assert.match(page.scopeNote, /^Letters that change form in a serif face: .* For a sans none are settled/);
     assert.equal(page.default, undefined, `${id}: a direction, with no amount to apply`);
     if (texts.length === 1) assert.match(page.scopeNote, /propose changes from this list.*the person picks/, id);
   }

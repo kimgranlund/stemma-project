@@ -32,6 +32,6 @@ The vocabulary as runtime data: SKOS-style JSON schemes in `schemes/`, the term 
 | `specimen.json` | specimen: Words for ingesting a type specimen: its panels and their kinds, the traits that set a design apart, and the rubric it is scored on (docs/design/specimen-ingestion.md). |
 | `treatment.json` | treatment: Geometry an operation adds: named, parametric design moves. |
 | `unit.json` | unit: Units and conventions for every quantity. |
-| `vague.json` | vague words: Everyday words with a default reading, or with a direction to propose from. |
+| `vague.json` | vague words: Everyday words with a default reading, or with what to change and what to keep. |
 
 <!-- end of generated part -->
