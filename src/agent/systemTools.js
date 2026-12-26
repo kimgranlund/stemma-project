@@ -343,14 +343,11 @@ export function systemTools(shared) {
       throw new Error(`system redraw: ${policy.reason}, so it would be ${policy.verdict === 'refuse' ? 'refused' : 'held as a proposal, which could draw over a hand edit made before it is accepted'}.${held}`);
     }
     const label = why ?? `Redraw ${redrawn.join(' ')} from the system spec`;
-    const r = shared.tools.edit(steps, { toolSteps: true, why: label, glyph: redrawn[0], plan, impliedOps: [...impliedOps] });
+    const r = shared.tools.edit(steps, { toolSteps: true, why: label, glyph: redrawn[0], plan, impliedOps: [...impliedOps], refuseHeld: true });
+    // It judges every glyph the redraw reaches, such as an accent bound to a letter's anchor, where the check above counts the letters.
+    if (r.refused) throw new (r.forRequest ? RequestLimit : Error)(`system redraw: ${r.refused}, so it would be held as a proposal, which could draw over a hand edit made before it is accepted. Name fewer glyphs, or ask the designer to run it.`);
     if (said.length) r.warnings = [...new Set([...said, ...(r.warnings ?? [])])];
     if (plan) return { ...r, redrawn, ...same, skipped, ...(note ? { note } : {}) };
-    if (!r.applied) {
-      // Held for any other reason: take it back rather than leave a redraw open.
-      if (r.proposal) shared.tools.commit(r.proposal, { reject: true });
-      throw new Error(`system redraw: the edit was held for review (${r.reason ?? 'see the warnings'}), so nothing was redrawn`);
-    }
     s.log.push({ tool: 'system', action: 'redraw', glyphs: redrawn });
     return { ...r, redrawn, ...same, skipped, ...(note ? { note } : {}) };
   }

@@ -254,10 +254,10 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * Run fn as this caller: the caller policy judges the edits it starts as the caller's, and logs them so.
      * The caller holds only while fn runs synchronously, so a line the person types while an agent's tool
      * waits on workers is the person's; a tool that waits takes the caller before it waits and passes it
-     * on (apply, restore). untilSettled keeps it until fn's promise settles, for a replay, where nothing
-     * else runs meanwhile. The model's tool dispatch runs each call in it.
+     * on (apply, restore), as a command line does (runCommand). untilSettled keeps it until fn's promise settles, for
+     * the shell and a replay, where nothing else runs meanwhile. The model's tool dispatch runs each call in it.
      * Two calls with untilSettled must not overlap: the later one's restore would undo the earlier one's
-     * caller out of order. Replays run one act at a time, so they never do.
+     * caller out of order. The shell and replays run one line at a time, so they never do.
      * turn: the chat request the call answers (beginTurn), for a call the chat makes; a call without one
      * belongs to none. hold: a replayed act that was held for what its
      * request had changed, which is held again whatever its size.

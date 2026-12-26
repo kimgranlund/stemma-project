@@ -270,6 +270,52 @@ test('a refused redraw is refused again, and takes no proposal number from the a
   }
 });
 
+test('a redraw held for the accents it reaches takes no proposal number either, live or in a replay (#1114)', async () => {
+  // By size alone, then for what its request had changed. Each letter carries an accent, which moves with its anchor.
+  for (const [limit, first, redraw, mark, why] of /** @type {[number, string[], string, string, RegExp][]} */ ([
+    [2, [], 'system redraw H E', '# by agent', /system redraw: touches 4 glyphs, more than 2, so it would be held as a proposal, .* Name fewer glyphs, or ask the designer to run it\./],
+    [3, ['n', 'o'], 'system redraw H', HELD_MARK, /system redraw: adds 2 glyphs to the 2 this request changed, more than 3, so it would be held/],
+  ])) {
+    const font = fontWith(limit), c = chat(limit, createSession({ font, glyph: 'n' }));
+    await runCommand(c.s, 'edit createGlyph glyph=acutecomb width=0 -- Accent');
+    await runCommand(c.s, 'edit addRectangle x=0 y=720 width=40 height=80 --glyph acutecomb --every-master -- Mark');
+    await runCommand(c.s, 'edit addAnchor name=_top x=20 y=700 --glyph acutecomb --every-master -- Anchor');
+    for (const l of ['H', 'E']) {
+      await runCommand(c.s, `draw ${l}`);
+      await runCommand(c.s, `edit addAnchor name=top x=300 y=700 --glyph ${l} --every-master -- Anchor`);
+      await runCommand(c.s, `edit createGlyph glyph=${l}acute width=600 -- New`);
+      await runCommand(c.s, `edit [{"op":"addComponent","args":{"base":"${l}"}},{"op":"addComponent","args":{"base":"acutecomb","anchor":"top","live":true}}] --glyph ${l}acute -- Compose`);
+    }
+    await runCommand(c.s, 'system set sbStraight=90 --case upper');
+    c.ask();
+    for (const g of first) assert.ok((await c.widen(g)).applied);
+    await assert.rejects(c.line(redraw), why);
+    assert.equal(c.s.state.proposals.size, 0);
+    // The number of the next held edit is the next one free, and accept finds it in the replay.
+    const next = Number((await runCommand(c.s, 'propose setWidth width=700 --glyph v -- Wider')).proposal.slice(2));
+    await runCommand(c.s, `accept $p${next}`);
+    for (const record of [false, true]) {
+      const { text, again, failures } = await replay(c.s, font, { record });
+      assert.deepEqual(failures, [], redraw);
+      assert.deepEqual(seen(again), seen(c.s), redraw);
+      assert.ok(text.includes(`${mark}\n# failed (agent): ${redraw}`), text);
+    }
+  }
+});
+
+test('an edit the policy refuses leaves its proposal number for the next, and a refused plan, which took none, leaves the open ones', async () => {
+  const s = createSession({ font: fontWith(20), glyph: 'n' });
+  await runCommand(s, '# by web');
+  await assert.rejects(runCommand(s, 'edit removeOverlap -- Merge'), /^Error: edit: /);
+  assert.equal((await runCommand(s, 'propose setWidth width=700 -- Wider')).proposal, '$p1');
+  for (const [mark, line] of [['# by web', 'edit removeOverlap --plan -- Look'], ['# by ci', 'edit setWidth width=650 --plan -- Look']]) {
+    await runCommand(s, mark);
+    await assert.rejects(runCommand(s, line), /^Error: edit: /);
+  }
+  assert.equal((await runCommand(s, 'propose setWidth width=660 --glyph o -- Second')).proposal, '$p2');
+  assert.deepEqual([...s.state.proposals.keys()], ['$p1', '$p2']);
+});
+
 test('the hold ends with its act, and a mark typed during an answer takes nothing out of the count', async () => {
   const s = createSession({ font: fontWith(2), glyph: 'n' });
   for (const width of ['640', 'wide']) {
