@@ -9,7 +9,7 @@
 //   yieldsToControl(k, e)  whether a command leaves the key to a control reached by the keyboard
 //   onKeyboardControl(t)   whether a key's target is a chrome control focused by the keyboard
 //   underModal(doc)        whether a modal dialog covers the canvas, so a key is not for it
-//   harmsUnderModal(e)     whether the browser's own answer to a key there would lose work
+//   harmsUnderModal(e, typedIn)  whether the browser's own answer to a key there would lose work
 //   inPageText(t)          whether a key is for the text of a pane, the chat or a scene view
 //
 // The letters follow Glyphs where its Handbook names them; the comparison,
