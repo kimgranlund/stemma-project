@@ -87,9 +87,9 @@ tools directly and are not limited.
 
 | Skill | What it does | Tools |
 |---|---|---|
-| `ink-traps` | Finds sharp inside corners, applies live ink traps with the font's defaults, reports counts and skips, checks. | context, find, inspect, apply, check |
+| `ink-traps` | Finds sharp inside corners, applies live ink traps with the font's defaults, reports counts and skips, checks; changes traps that are there. | context, find, inspect, cuts, apply, tune, check |
 | `letter-system` | Plans or judges a set of letters: what to draw first, and the widths, bar heights and arm lengths they share. | context, metrics, anatomy, measure, draw, view, edit, check |
-| `inline-and-line-fills` | Cuts an inline along the strokes, or draws the letter as lines, live: which pattern, end and width, and what a refusal means. | context, find, anatomy, apply, check, view |
+| `inline-and-line-fills` | Cuts an inline along the strokes, or draws the letter as lines, live: which pattern, end and width, and what a refusal means; changes or takes off one that is there. | context, find, anatomy, cuts, apply, tune, edit (detachTreatment), check, view |
 | `draw-letter` | Draws a whole letter from the font's measurements and reports what was measured or assumed. | context, draw, anatomy, check, edit |
 | `spacing-from-sides` | Sets sidebearings from straight and round control glyphs, one master at a time. | context, anatomy, inspect, measure, edit (setSidebearings, setWidth), check |
 | `outline-review` | A read-only review: direction, compatibility, open paths, handles, extremes. | context, check, find, inspect, measure |
@@ -179,7 +179,7 @@ For this skill each segment must have zero or two handles, including across the 
 
 ## Decisions
 
-- **2026-12-25. What we know about drawing letters goes into the guides (Kim's yes to the knowledge list, groups A, B and F).** Thirteen guides say more, and two are new: `letter-system` and `inline-and-line-fills`. The tool calls they name were run on the sample font. What an app makes of a weight is from the [OpenType wght axis](https://learn.microsoft.com/en-us/typography/opentype/spec/dvaraxistag_wght): 1 to 1000, Regular at 400, compared with `usWeightClass` and CSS `font-weight` (checked 25 December 2026).
+- **2026-12-25. What we know about drawing letters goes into the guides (Kim's yes to the knowledge list, groups A, B and F).** Thirteen guides say more, and two are new: `letter-system` and `inline-and-line-fills`. The tool calls they name were run on the sample font. What an app makes of a weight is from the [OpenType wght axis](https://learn.microsoft.com/en-us/typography/opentype/spec/dvaraxistag_wght): 1 to 1000, Regular at 400, compared with `usWeightClass` and CSS `font-weight` (checked 25 December 2026). A guide that applies a treatment also allows `cuts` and `tune` (26 December 2026): without them the agent could not change an inline that was there, which the paid run showed.
   - *Two lessons from a real chat.* The agent looks at every master before it says a letter is done, and it builds a letter from the ready-made parts (stem, bar, arch, bowl, leg, diagonal, round, arc) before it draws a curve of its own. `describe skeleton` lists those parts; nothing told the agent of them before.
   - *`draw` leaves the strokes overlapping.* Only when the designer asks for one outline does the agent join them, with `removeOverlap` as a second step.
   - *"Rounder" is closer to a circle and "squarer" its opposite (Kim).* Rounder sets the handles to a tension of 0.55, squarer and fuller to 0.75, flatter to 0.45. A circle is 0.55 only over a quarter turn; a shorter arc has another number. The words and their numbers are in [the lexicon](lexicon-taxonomy-ontology.md#decisions).

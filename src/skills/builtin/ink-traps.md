@@ -3,7 +3,7 @@ name: ink-traps
 description: Add ink traps to the sharp inside corners of a glyph, live, so the joins stay open at small sizes.
 tags: [treatment:ink-trap, geometric-detail:concave-corner, anatomy:crotch]
 triggers: ["ink trap", "ink-bleed well", "fills in at small sizes", "open up the joins"]
-tools: [context, find, inspect, apply, check]
+tools: [context, find, inspect, cuts, apply, tune, check]
 ---
 # Ink traps
 
@@ -15,6 +15,7 @@ and it is only turned into ordinary nodes when someone asks to bake it.
 
 1. Call `context` to learn the glyph in view, its masters and the selection. "These corners" means the selection;
    with no selection, work on the glyph in view.
+   To change traps that are there already, read them with `cuts` and change them with `tune`.
 2. Find the targets before changing anything:
    `find` with `@current / all >> corner[concave][sharp]` (sharp means a turn of 85 degrees or more, the font's
    `sharpCornerTurn`). If the designer gave an angle, use it as `turnAngle>=N`. Tell the designer the count and the

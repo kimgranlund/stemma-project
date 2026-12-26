@@ -105,6 +105,12 @@ test('the built-in registry is up to date and every built-in passes the strict c
   }
 });
 
+test('a built-in that applies a treatment can read and change one that is there', () => {
+  const applies = BUILTIN_SKILLS.filter((/** @type {any} */ s) => s.tools.includes('apply'));
+  assert.ok(applies.length > 1);
+  for (const s of applies) assert.deepEqual(['cuts', 'tune'].filter((t) => !s.tools.includes(t)), [], s.name);
+});
+
 test('a project skill overrides a built-in by name; an invalid one is reported, not loaded', () => {
   const s = fresh({
     skills: [
@@ -159,7 +165,7 @@ test('the CLI lists, matches and prints skills; a skill name is not a command', 
   assert.deepEqual((await runCommand(s, 'skills ink trap')).skills.map((k) => k.name), ['ink-traps']);
   const text = await runCommand(s, 'skill ink-traps');
   assert.match(text, /^<skill name="ink-traps" source="built-in">/);
-  assert.match(text, /Tools while this skill is active: context, find, inspect, apply, check/);
+  assert.match(text, /Tools while this skill is active: context, find, inspect, cuts, apply, tune, check/);
   await assert.rejects(runCommand(s, 'skill inktrap'), /Did you mean ink-traps\?/);
   await assert.rejects(runCommand(s, 'ink-traps'), /is a skill, not a command/);
 });
@@ -239,7 +245,7 @@ test('an active skill refuses tools it does not list; the font and undo stay as 
   const refused = requests[2].at(-1).content[0];
   assert.equal(refused.is_error, true);
   assert.equal(refused.refused, undefined, 'the refused flag stays in the page');
-  assert.match(refused.content, /edit is not allowed while the skill ink-traps is active\. Allowed: context, find, inspect, apply, check, skill, describe/);
+  assert.match(refused.content, /edit is not allowed while the skill ink-traps is active\. Allowed: context, find, inspect, cuts, apply, tune, check, skill, describe/);
   assert.ok(events.some((e) => e.type === 'tool' && e.refused));
   // The refused edit changed nothing and has no CLI line, so a replayed script never runs it.
   assert.equal(chat.script(), `# request: add ink traps to the n\nglyph n\nmaster Light\nskill ink-traps\napply inkTrap ${TRAPS}\n# end of request`);
