@@ -404,6 +404,9 @@ export function runStepsOnGlyph(registry, glyph, masterId, steps, opts = {}) {
   return fromStarts(opts, () => glyph, (starts, watch) => runAll(starts[gid] ? atCounters(glyph, starts[gid]) : glyph, watch));
 }
 
+/** The operations that put whole glyphs and the project's fields back. */
+export const RESTORES = ['restoreGlyphs', 'restoreProject'];
+
 /**
  * Run a list of steps on a font, in order, as one unit. A font operation
  * (scope 'font': createGlyph, renameGlyph ...) runs on the font; any other step
@@ -419,7 +422,8 @@ export function runStepsOnGlyph(registry, glyph, masterId, steps, opts = {}) {
  *   onFail: hears each step that fails, and the rest still run; without it the first one throws
  */
 export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
-  if (!opts.floor) return runFontSteps(registry, font, masterId, steps, opts);
+  // A restore gives out no number: it puts layers back with the counters they had, and while it waits it holds those itself (seqFloor.js heldBy).
+  if (!opts.floor || steps.every((st) => RESTORES.includes(st.op))) return runFontSteps(registry, font, masterId, steps, opts);
   /** The steps the last run could not do: only that run lands. @type {Step[]} */
   let failed = [];
   /** The names of the glyphs that rose, by id, as they were before the run. @type {Map<string, string>} */

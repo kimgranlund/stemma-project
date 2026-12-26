@@ -32,6 +32,7 @@ export function createState(opts) {
     referencesSavedRev: 0, // the revision last written to references/ or read from it
     sets: null, // named result sets ($c1), held by glyph and master id; see resultSets.js
     proposals: new Map(),
+    keptNumbers: new Map(), // the counters that the checkpoints made in this session hold, by glyph id and layer (seqFloor.js)
     tickets: new Map(), // $dN: tickets drafted for the person to review and file (see tools.ticket); kept across fonts
     questions: new Map(), // $qN: questions the agent asked the person, with choices (see tools.ask)
     exports: new Map(), // export proposals ($p ids too): files the person accepts; see src/store/files.js

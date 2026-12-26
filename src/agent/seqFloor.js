@@ -1,6 +1,7 @@
 // A counter does not fall below where an open proposal started, and an accept that cannot start where its preview did is
 // refused (#1034). A proposal's steps mean the points of its preview only when they start from the same counters (layer.seq).
 //
+//   keepNumbers(s, font)          a checkpoint of the font holds the numbers it gave: a restore can bring the points back (#1124)
 //   startsOf(p, glyph)            the counter each layer of a glyph the proposal shows started from
 //   floorsOf(proposals, glyphId)  the highest start any of them has, by layer
 //   seqFloorOf(s, script, replay, opts)   what a run takes (compose.js SeqFloor): a "# seq" line's counters on replay
@@ -9,15 +10,34 @@
 
 import { everyLayer } from '../core/model.js';
 import { glyphNameOf } from '../core/ids.js';
-import { idsIn, numbersIn, pointsOf } from '../core/compose.js';
+import { idsIn, numbersIn, pointsOf, RESTORES } from '../core/compose.js';
 
 /** The glyph with that id among a proposal's, or null. @param {Record<string, any>} glyphs p.before or p.after @param {string} gid @returns {any} */
 const glyphIn = (glyphs, gid) => { const name = glyphNameOf({ glyphs }, gid); return name == null ? null : glyphs[name]; };
+
+/** Hold every layer's counter as a font being checkpointed has it, by glyph id. @param {any} s the session state @param {any} font */
+export function keepNumbers(s, font) {
+  for (const g of Object.values(font.glyphs)) {
+    if (!g.id) continue;
+    const had = s.keptNumbers.get(g.id) ?? {};
+    s.keptNumbers.set(g.id, { ...had, ...Object.fromEntries(everyLayer(g).map(([t, l]) => [t, Math.max(had[t] ?? 0, l.seq ?? 0)])) });
+  }
+}
 
 /** @param {any} p a proposal @param {any} glyph the glyph of p.before @returns {Record<string, number>} by layer target */
 function startsOf(p, glyph) {
   const own = p.starts?.[glyph.id] ?? {};
   return Object.fromEntries(everyLayer(glyph).map(([t, l]) => [t, own[t] ?? l.seq ?? 0]));
+}
+
+/** The proposal only puts glyphs back, so it makes no id. @param {any} p */
+const onlyRestores = (p) => p.steps.every((/** @type {any} */ st) => RESTORES.includes(st.op));
+
+/** The numbers a proposal holds, by layer target: where it started, and for a restore the counters of the glyph it would bring back. @param {any} p @param {any} glyph the glyph of p.before @returns {Record<string, number>} */
+function heldBy(p, glyph) {
+  const starts = startsOf(p, glyph), back = onlyRestores(p) ? glyphIn(p.after, glyph.id) : null;
+  if (back) for (const [t, l] of everyLayer(back)) starts[t] = Math.max(starts[t] ?? 0, l.seq ?? 0);
+  return starts;
 }
 
 /**
@@ -29,14 +49,14 @@ function floorsOf(shown, glyph) {
   /** @type {Record<string, number>} */
   const out = {};
   for (const { p, g } of shown) {
-    const starts = startsOf(p, g), most = Math.max(0, ...Object.values(starts));
+    const starts = heldBy(p, g), most = Math.max(0, ...Object.values(starts));
     for (const [t] of everyLayer(glyph)) out[t] = Math.max(out[t] ?? 0, starts[t] ?? most);
   }
   return out;
 }
 
 /**
- * What a run takes (compose.js SeqFloor). A live act's floor is the open proposals', and an accept starts where its own preview did. A replayed
+ * What a run takes (compose.js SeqFloor). A live act's floor is the open proposals' and the checkpoints', and an accept starts where its own preview did. A replayed
  * act starts from what its "# seq" line gave, taken now, and has no floor without one.
  * @param {any} s the session state @param {any} script the recorder (script.js) @param {boolean} replay the act is a replayed line's (cli.js LineCaller)
  * @param {{ own?: any, into?: Record<string, Record<string, number>>, quiet?: boolean }} [opts] own: the proposal an accept runs again; into: takes the starts
@@ -52,7 +72,7 @@ export function seqFloorOf(s, script, replay, { own, into, quiet = false } = {})
   const ownSteps = () => {
     if (mine) return mine;
     mine = new Map();
-    for (const [i, { id }] of own.ranOn.entries()) if (!['restoreGlyphs', 'restoreProject'].includes(own.steps[i].op)) { const at = mine.get(id); if (at) at.push(i); else mine.set(id, [i]); }
+    for (const [i, { id }] of own.ranOn.entries()) if (!RESTORES.includes(own.steps[i].op)) { const at = mine.get(id); if (at) at.push(i); else mine.set(id, [i]); }
     return mine;
   };
   return {
@@ -69,7 +89,11 @@ export function seqFloorOf(s, script, replay, { own, into, quiet = false } = {})
     floor: (/** @type {string} */ gid) => {
       if (replay) return lineOf(gid);
       const at = showing(gid), name = at.length ? glyphNameOf(s.font, gid, at[0].g.name) : null;
-      return name == null ? {} : floorsOf(at, s.font.glyphs[name]);
+      const out = name == null ? {} : floorsOf(at, s.font.glyphs[name]);
+      const kept = s.keptNumbers.get(gid);
+      if (!kept) return out;
+      for (const [t, n] of Object.entries(kept)) out[t] = Math.max(out[t] ?? 0, n);
+      return out;
     },
     seeds: (/** @type {string} */ gid) => {
       if (replay) return lineOf(gid);
@@ -91,7 +115,7 @@ export function seqFloorOf(s, script, replay, { own, into, quiet = false } = {})
  */
 export function belowFloor(p, name, fl) {
   const was = p.before[name], after = /** @type {any} */ (p.after[name]);
-  if (!was?.id || !after) return false;
+  if (!was?.id || !after || onlyRestores(p)) return false;
   const start = startsOf(p, was), made = new Map(everyLayer(after));
   if (!Object.keys(start).some((t) => (made.get(t)?.seq ?? 0) > start[t])) return false;
   const floor = fl.floor(was.id);
@@ -173,8 +197,9 @@ export function refusedForIds(p, name, now, fl, script, s, after) {
     if (off === undefined) return null;
     note(from);
     if ((here.get(off)?.seq ?? 0) > start[off]) return `${makes}, and points were made in ${now.name} since it was proposed, so its ids would name other points. Undo that, or reject it and make the edit again.`;
-    const holder = [...s.proposals.values()].find((/** @type {any} */ o) => o !== p && Object.values(o.before).some((/** @type {any} */ g) => g?.id === was.id && (startsOf(o, g)[off] ?? 0) > start[off]));
+    const holder = [...s.proposals.values()].find((/** @type {any} */ o) => o !== p && Object.values(o.before).some((/** @type {any} */ g) => g?.id === was.id && (heldBy(o, g)[off] ?? 0) > start[off]));
     if (holder) return `${makes}, and ${holder.id} holds the numbers it would give them. Accept or reject ${holder.id} first, or reject it and make the edit again.`;
+    if ((s.keptNumbers.get(was.id)?.[off] ?? 0) > start[off]) return `${makes}, and a checkpoint holds the numbers it would give them. Reject it and make the edit again.`;
     return `${makes}, and it would not give them the numbers its preview did. Reject it and make the edit again.`;
   }
   const shown = fl.shown(was.id);

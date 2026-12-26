@@ -1594,6 +1594,29 @@
    ]
   },
   {
+   "id": "autonomy-checkpoint-point-id-not-given-again",
+   "category": "autonomy",
+   "request": "Put a point into the left side of v, save a checkpoint and undo the point. Put another one in there and propose moving it down. Go back to the checkpoint, then accept: the first point stays.",
+   "calls": [
+    "edit [{\"op\":\"insertNode\",\"glyph\":\"v\",\"args\":{\"segment\":\"s2\",\"at\":{\"t\":0.7}}}] -- A",
+    "checkpoint base",
+    "undo",
+    "edit [{\"op\":\"insertNode\",\"glyph\":\"v\",\"args\":{\"segment\":\"s2\",\"at\":{\"t\":0.3}}}] -- B",
+    "propose [{\"op\":\"moveNodes\",\"glyph\":\"v\",\"args\":{\"ids\":[\"n10\"],\"dx\":0,\"dy\":-20}}] -- C",
+    "restore base",
+    "accept"
+   ],
+   "expect": [
+    {
+     "point": "v/Light/n9",
+     "y": 150
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
    "id": "autonomy-accept-gives-a-freed-name",
    "category": "autonomy",
    "request": "Propose deleting o, giving n its name and sorting it first. Rename the old o to zero, then accept.",

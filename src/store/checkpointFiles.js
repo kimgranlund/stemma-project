@@ -36,6 +36,7 @@ export function checkpointTools({ session, store, now, save, projectId, forceFul
     requireStore('checkpoint');
     ensureGlyphIds(session.font);
     const { font } = session, asked = { name, why, now: now(), id: ulid(now()) };
+    session.keepNumbers(font); // before the save, during which an undo can turn a counter back
     let { checkpoint: c, files } = await makeCheckpoint(font, asked);
     const key = JSON.stringify([projectId(), name, { ...c, id: null, name: null, t: null }]);
     const before = failed.get(key);
