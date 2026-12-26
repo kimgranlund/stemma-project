@@ -20,17 +20,14 @@ function startsOf(p, glyph) {
 /**
  * The floor of each layer a glyph has. A layer a proposal did not have, because it was made since, may hold ids copied from one it had, so
  * its floor there is the highest of them.
- * @param {Iterable<any>} proposals @param {any} glyph the glyph in the font @returns {Record<string, number>}
+ * @param {{ p: any, g: any }[]} shown the open proposals that show the glyph, each with the glyph of its before @param {any} glyph the glyph in the font @returns {Record<string, number>}
  */
-function floorsOf(proposals, glyph) {
+function floorsOf(shown, glyph) {
   /** @type {Record<string, number>} */
   const out = {};
-  for (const p of proposals) {
-    for (const g of Object.values(p.before)) {
-      if (/** @type {any} */ (g)?.id !== glyph.id) continue;
-      const starts = startsOf(p, g), most = Math.max(0, ...Object.values(starts));
-      for (const [t] of everyLayer(glyph)) out[t] = Math.max(out[t] ?? 0, starts[t] ?? most);
-    }
+  for (const { p, g } of shown) {
+    const starts = startsOf(p, g), most = Math.max(0, ...Object.values(starts));
+    for (const [t] of everyLayer(glyph)) out[t] = Math.max(out[t] ?? 0, starts[t] ?? most);
   }
   return out;
 }
@@ -45,11 +42,20 @@ function floorsOf(proposals, glyph) {
 export function seqFloorOf(s, script, replay, { own, into, quiet = false } = {}) {
   const line = replay ? script.seqLine() : null;
   const lineOf = (/** @type {string} */ gid) => { const name = line ? glyphNameOf(s.font, gid) : null; return (name != null && Object.hasOwn(line, name) ? line[name] : null) ?? {}; };
+  /** The open proposals that show each glyph, by its id, from one walk when the act first asks: an act may ask for every glyph of the font. @type {Map<string, { p: any, g: any }[]> | null} */
+  let shown = null;
+  const showing = (/** @type {string} */ gid) => {
+    if (!shown) {
+      shown = new Map();
+      for (const p of s.proposals.values()) for (const g of /** @type {any[]} */ (Object.values(p.before))) if (g?.id) shown.set(g.id, [...(shown.get(g.id) ?? []), { p, g }]);
+    }
+    return shown.get(gid) ?? [];
+  };
   return {
     floor: (/** @type {string} */ gid) => {
       if (replay) return lineOf(gid);
-      const name = glyphNameOf(s.font, gid);
-      return name == null ? {} : floorsOf(s.proposals.values(), s.font.glyphs[name]);
+      const at = showing(gid), name = at.length ? glyphNameOf(s.font, gid) : null;
+      return name == null ? {} : floorsOf(at, s.font.glyphs[name]);
     },
     seeds: (/** @type {string} */ gid) => {
       if (replay) return lineOf(gid);

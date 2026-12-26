@@ -404,6 +404,28 @@ test('a counter a restore set back goes on from where the layer started', () => 
   const r = /** @type {Any} */ (runStepsOnFont(registry, { ...font, glyphs: { ...font.glyphs, v: high } }, 'm-light', [{ op: 'restoreGlyphs', args: { glyphs: { v: old } } }, ins(0.3)], { allMasters: true, floor: () => ({ 'm-light': 10, 'm-bold': 10 }), onLift: (_g, t, n) => { seen[t] = n; } }));
   assert.deepEqual(seen, { 'm-light': 12, 'm-bold': 12 });
   assert.ok(r.font.glyphs.v.layers['m-light'].paths[0].points.some((/** @type {Any} */ q) => q.id === 'n13'));
+  // A font operation after it too.
+  const c = /** @type {Any} */ (runStepsOnFont(registry, { ...font, glyphs: { ...font.glyphs, v: high } }, 'm-light', [{ op: 'restoreGlyphs', args: { glyphs: { v: old } } }, { op: 'convertPathsToComponent', args: { glyph: 'v', paths: [old.layers['m-light'].paths[0].id], name: '_part.v' } }], { allMasters: true, floor: () => ({ 'm-light': 10, 'm-bold': 10 }) }));
+  assert.equal(c.font.glyphs.v.layers['m-light'].components[0].id, 'c13');
+});
+
+test('an edit reads the open proposals once, however many glyphs it is on', () => {
+  const s = /** @type {Any} */ (setup({}).session), names = Array.from({ length: 40 }, (_, i) => `g${i}`);
+  edit(s, names.map((glyph) => ({ op: 'createGlyph', args: { glyph } })));
+  const p = s.state.proposals.get(propose(s, names.map((glyph) => ({ op: 'setWidth', glyph, args: { width: 700 } })))), before = p.before;
+  let read = 0;
+  Object.defineProperty(p, 'before', { get: () => { read += 1; return before; } });
+  edit(s, names.map((glyph) => ({ op: 'addAnchor', glyph, args: { name: 'top', x: 9, y: 9 } })));
+  assert.ok(read > 0 && read < 10, `${read} reads`);
+});
+
+test('only layers that stood level before the step rise together, whichever comes first', () => {
+  const font = /** @type {Any} */ (createSampleFont());
+  for (const [a, b] of [BOTH, [...BOTH].reverse()]) {
+    const v = { ...font.glyphs.v, id: 'gv', layers: { ...font.glyphs.v.layers, [b]: { ...font.glyphs.v.layers[b], seq: 9 } } }, seen = /** @type {Any} */ ({});
+    runStepsOnFont(registry, { ...font, glyphs: { ...font.glyphs, v } }, 'm-light', [ins(0.3)], { allMasters: true, floor: () => ({ [a]: 9, [b]: 10 }), onLift: (_g, t, n) => { seen[t] = n; } });
+    assert.deepEqual(seen, { [a]: 9, [b]: 10 });
+  }
 });
 
 test('a restore and a new point in one edit settle, and the accept lands', async () => {

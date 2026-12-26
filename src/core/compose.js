@@ -93,8 +93,9 @@ function fromStarts({ floor, seeds, onLift }, glyphs, run) {
     const seed = seeds?.(gid) ?? {}, least = /** @type {(gid: string) => Record<string, number>} */ (floor)(gid);
     const from = { ...old }, now = Object.fromEntries(ours.map((t) => [t, was.get(t)?.seq ?? 0]));
     for (const t of ours) if ((seed[t] ?? 0) > from[t]) { now[t] += seed[t] - from[t]; from[t] = seed[t]; }
-    for (const at of new Set(ours.filter((t) => now[t] < (least[t] ?? 0)).map((t) => now[t]))) {
-      const group = ours.filter((t) => now[t] === at), top = Math.max(...group.map((t) => Math.max(least[t] ?? 0, at < from[t] ? from[t] : 0)));
+    const level = { ...now };
+    for (const at of new Set(ours.filter((t) => level[t] < (least[t] ?? 0)).map((t) => level[t]))) {
+      const group = ours.filter((t) => level[t] === at), top = Math.max(...group.map((t) => Math.max(least[t] ?? 0, at < from[t] ? from[t] : 0)));
       for (const t of group) { from[t] = at < from[t] ? top : from[t] + top - at; now[t] = top; }
     }
     const moved = ours.filter((t) => now[t] !== (was.get(t)?.seq ?? 0));
@@ -490,7 +491,8 @@ function runFontSteps(registry, font, masterId, steps, opts, watch) {
       const target = step.master != null && !g.layers[step.master] ? resolveTarget(current, step.master) ?? step.master : step.master;
       // A default that is only the layer in view ('m1~i1', opts.viewDefault) runs in the master for a glyph with no drawing there (#251).
       const fallback = opts.viewDefault && target == null && !targetLayer(g, masterId) ? masterOfTarget(masterId) : masterId;
-      const run = (/** @type {Glyph} */ on) => runOnGlyph(registry, on, target ?? fallback, step, { allMasters: step.allMasters ?? opts.allMasters, env: { font: on === g ? current : { ...current, glyphs: { ...current.glyphs, [name]: on } }, masterId } });
+      // Run again on a raised copy, it still reads other glyphs from current: only its own glyph's counters differ there, and it gets its layer itself.
+      const run = (/** @type {Glyph} */ on) => runOnGlyph(registry, on, target ?? fallback, step, { allMasters: step.allMasters ?? opts.allMasters, env: { font: current, masterId } });
       let r = run(g);
       const gid = /** @type {any} */ (g).id, lift = gid ? watch?.rose(gid, g, r.glyph) : null;
       if (lift) r = run(atCounters(g, lift));
