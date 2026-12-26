@@ -14,14 +14,14 @@
   {
    "repeat": 1,
    "summary": {
-    "cases": 8,
-    "scored": 8,
+    "cases": 7,
+    "scored": 7,
     "infraErrors": 0,
-    "passed": 8,
+    "passed": 7,
     "byCategory": {
      "handle": [
-      2,
-      2
+      1,
+      1
      ],
      "treatment": [
       3,
@@ -44,81 +44,6 @@
     "outputTokens": 8670
    },
    "records": [
-    {
-     "id": "handle-rounder",
-     "category": "handle",
-     "turnsSent": 1,
-     "asked": false,
-     "calls": 7,
-     "toolErrors": 0,
-     "tools": [
-      {
-       "tool": "context",
-       "line": "status"
-      },
-      {
-       "tool": "anatomy",
-       "line": "anatomy n"
-      },
-      {
-       "tool": "find",
-       "line": "find n / all >> segment[faces=counter]"
-      },
-      {
-       "tool": "describe",
-       "line": "help setTension"
-      },
-      {
-       "tool": "inspect",
-       "line": "inspect $c1"
-      },
-      {
-       "tool": "measure",
-       "line": "measure tension $c1"
-      },
-      {
-       "tool": "edit",
-       "line": "edit [{\"op\":\"setTension\",\"glyph\":\"n\",\"master\":\"Light\",\"scope\":\"this\",\"args\":{\"segments\":[\"s7\"],\"tension\":0.6}}] --glyph n --master Light -- Make the counter side of the n's arch a bit rounder, left stem to top"
-      }
-     ],
-     "modelCalls": 4,
-     "usage": {
-      "input_tokens": 10,
-      "cache_creation_input_tokens": 1245,
-      "cache_read_input_tokens": 93060,
-      "output_tokens": 738
-     },
-     "models": [
-      "claude-opus-5-6"
-     ],
-     "fallback": false,
-     "errors": [],
-     "replies": [
-      "I made the counter-side curve of the n's arch, from the left stem up to the top (s7), a bit rounder in Light, the master in view. Its handle tension went from 0.67 and 0.65 to 0.60 at both ends; 0.55 is a true circle. The nodes and handle angles stayed where they were.\n\nThis curve carries slightly more white at the stem and slightly less at the shoulder than a square one, so check the join by eye. The right half of the arch is unchanged at 0.69 and 0.67, so the two halves now differ a little.\n\nBold is unchanged, at 0.69 and 0.66 on the same curve. I can set it to 0.60 too, or take Light further toward 0.55."
-     ],
-     "ms": 7925,
-     "infra": false,
-     "failures": [],
-     "pass": true,
-     "undoDepth": 1,
-     "undo": [
-      "Make the counter side of the n's arch a bit rounder, left stem to top"
-     ],
-     "script": [
-      "# request: Make the curve on the counter side of the n's arch, from the left stem up to the top, a bit rounder.",
-      "glyph n",
-      "master Light",
-      "status",
-      "anatomy n",
-      "find n / all >> segment[faces=counter]",
-      "help setTension",
-      "inspect $c1",
-      "measure tension $c1",
-      "edit [{\"op\":\"setTension\",\"glyph\":\"n\",\"master\":\"Light\",\"scope\":\"this\",\"args\":{\"segments\":[\"s7\"],\"tension\":0.6}}] --glyph n --master Light -- Make the counter side of the n's arch a bit rounder, left stem to top",
-      "# end of request"
-     ],
-     "unknownWords": []
-    },
     {
      "id": "handle-squarer",
      "category": "handle",
@@ -787,14 +712,14 @@
   {
    "repeat": 2,
    "summary": {
-    "cases": 8,
-    "scored": 8,
+    "cases": 7,
+    "scored": 7,
     "infraErrors": 0,
-    "passed": 8,
+    "passed": 7,
     "byCategory": {
      "handle": [
-      2,
-      2
+      1,
+      1
      ],
      "treatment": [
       3,
@@ -817,91 +742,6 @@
     "outputTokens": 8352
    },
    "records": [
-    {
-     "id": "handle-rounder",
-     "category": "handle",
-     "turnsSent": 1,
-     "asked": false,
-     "calls": 9,
-     "toolErrors": 0,
-     "tools": [
-      {
-       "tool": "context",
-       "line": "status"
-      },
-      {
-       "tool": "anatomy",
-       "line": "anatomy n"
-      },
-      {
-       "tool": "find",
-       "line": "find n / all >> segment[faces=counter]"
-      },
-      {
-       "tool": "describe",
-       "line": "help setTension"
-      },
-      {
-       "tool": "inspect",
-       "line": "inspect $c1 --full"
-      },
-      {
-       "tool": "measure",
-       "line": "measure tension $c1"
-      },
-      {
-       "tool": "edit",
-       "line": "edit [{\"op\":\"setTension\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"segments\":[\"s7\"],\"tension\":0.6}}] --glyph n --master Light -- Make the counter side of the n's arch, left stem to top, a bit rounder"
-      },
-      {
-       "tool": "measure",
-       "line": "measure tension n/Light/p1/s7"
-      },
-      {
-       "tool": "check",
-       "line": "check n"
-      }
-     ],
-     "modelCalls": 5,
-     "usage": {
-      "input_tokens": 12,
-      "cache_creation_input_tokens": 632,
-      "cache_read_input_tokens": 118939,
-      "output_tokens": 871
-     },
-     "models": [
-      "claude-opus-5-6"
-     ],
-     "fallback": false,
-     "errors": [],
-     "replies": [
-      "I made the counter-side curve from the left stem up to the top of the arch (s7) a bit rounder in Light, the master in view. Its handle tension went from 0.67 / 0.65 to 0.60 at both ends, where 0.55 is a circle. The nodes and handle angles stayed put, and the outline check shows no warnings.\n\n- **Right half:** the other half of the inner arch (s10) is still at 0.69 / 0.67, so it's now slightly squarer than the left.\n- **Bold:** I left it alone. The same curve there is at 0.69 / 0.66.\n\nDo you want the same change in Bold, or on the right half too?"
-     ],
-     "ms": 9121,
-     "infra": false,
-     "failures": [],
-     "pass": true,
-     "undoDepth": 1,
-     "undo": [
-      "Make the counter side of the n's arch, left stem to top, a bit rounder"
-     ],
-     "script": [
-      "# request: Make the curve on the counter side of the n's arch, from the left stem up to the top, a bit rounder.",
-      "glyph n",
-      "master Light",
-      "status",
-      "anatomy n",
-      "find n / all >> segment[faces=counter]",
-      "help setTension",
-      "inspect $c1 --full",
-      "measure tension $c1",
-      "edit [{\"op\":\"setTension\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"segments\":[\"s7\"],\"tension\":0.6}}] --glyph n --master Light -- Make the counter side of the n's arch, left stem to top, a bit rounder",
-      "measure tension n/Light/p1/s7",
-      "check n",
-      "# end of request"
-     ],
-     "unknownWords": []
-    },
     {
      "id": "handle-squarer",
      "category": "handle",
@@ -1545,14 +1385,14 @@
   {
    "repeat": 3,
    "summary": {
-    "cases": 8,
-    "scored": 8,
+    "cases": 7,
+    "scored": 7,
     "infraErrors": 0,
-    "passed": 8,
+    "passed": 7,
     "byCategory": {
      "handle": [
-      2,
-      2
+      1,
+      1
      ],
      "treatment": [
       3,
@@ -1575,81 +1415,6 @@
     "outputTokens": 8508
    },
    "records": [
-    {
-     "id": "handle-rounder",
-     "category": "handle",
-     "turnsSent": 1,
-     "asked": false,
-     "calls": 7,
-     "toolErrors": 0,
-     "tools": [
-      {
-       "tool": "context",
-       "line": "status"
-      },
-      {
-       "tool": "anatomy",
-       "line": "anatomy n"
-      },
-      {
-       "tool": "find",
-       "line": "find n / all >> segment[faces=counter]"
-      },
-      {
-       "tool": "describe",
-       "line": "help setTension"
-      },
-      {
-       "tool": "inspect",
-       "line": "inspect $c1"
-      },
-      {
-       "tool": "measure",
-       "line": "measure tension $c1"
-      },
-      {
-       "tool": "edit",
-       "line": "edit [{\"op\":\"setTension\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"segments\":[\"s7\"],\"tension\":0.6}}] --glyph n --master Light -- Make the counter side of the n's arch a bit rounder, left stem to top"
-      }
-     ],
-     "modelCalls": 4,
-     "usage": {
-      "input_tokens": 10,
-      "cache_creation_input_tokens": 345,
-      "cache_read_input_tokens": 93977,
-      "output_tokens": 747
-     },
-     "models": [
-      "claude-opus-5-6"
-     ],
-     "fallback": false,
-     "errors": [],
-     "replies": [
-      "I made the counter-side curve of the n's arch, from the left stem up to the top (s7), a bit rounder in Light, the master in view. Its handle tension was 0.67 and 0.65, and I set both handles to 0.60. A circle is about 0.55, so this goes roughly halfway there. The nodes and handle angles stay where they were.\n\nI left the other half of the arch's inner curve, from the top down to the right stem, at 0.69 and 0.67, so the two halves now differ slightly more.\n\nBold is unchanged: the same curve there is at 0.69 and 0.66. Do you want the same change in Bold?"
-     ],
-     "ms": 8350,
-     "infra": false,
-     "failures": [],
-     "pass": true,
-     "undoDepth": 1,
-     "undo": [
-      "Make the counter side of the n's arch a bit rounder, left stem to top"
-     ],
-     "script": [
-      "# request: Make the curve on the counter side of the n's arch, from the left stem up to the top, a bit rounder.",
-      "glyph n",
-      "master Light",
-      "status",
-      "anatomy n",
-      "find n / all >> segment[faces=counter]",
-      "help setTension",
-      "inspect $c1",
-      "measure tension $c1",
-      "edit [{\"op\":\"setTension\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"segments\":[\"s7\"],\"tension\":0.6}}] --glyph n --master Light -- Make the counter side of the n's arch a bit rounder, left stem to top",
-      "# end of request"
-     ],
-     "unknownWords": []
-    },
     {
      "id": "handle-squarer",
      "category": "handle",
