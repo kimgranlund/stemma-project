@@ -28,6 +28,9 @@ Never estimate coordinates by eye. Every number comes from `reference` (calibrat
 
 If the request fits more than one, ask once with `ask`, and recommend Rebuild.
 
+A style named with no picture ("a 2 like Ribeye's"): ask for one. A picture gets much closer than a name or a
+description. If the designer has none, draw from what they describe and say that it is a guess.
+
 ## 2. Read the reference before drawing
 
 Write each pass down in two or three lines. Where they disagree, say so.
@@ -44,6 +47,9 @@ terminals, and freeform parts (swashes, bolts, ornaments).
 **Inside-out (rules).** The widths that repeat: one stem, one thin, one round stem, one overshoot. Contrast and
 its axis, slant, terminal shape, corner rule, joins. `brief` measures them on filled ink; on an outline sketch
 read them from the landmarks (the distance between a stem's two edges).
+
+**Several copies.** In lettering, compare every copy of a letter before you take its measure, leave out copies with a
+swash or a join, and compare in pen widths, not pixels: the copies are rarely one size.
 
 The check: every part is built from a rule. A part no rule builds (a swash, an ornament) is drawn as its own
 stroke with a width profile, or as a few nodes at its corners and extremes. A shape made only of straight edges

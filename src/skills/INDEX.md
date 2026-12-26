@@ -27,7 +27,9 @@ Chat skills: the built-in Markdown files in `builtin/`, their generated `registr
 | `fix-overshoots.md` | Make round and pointed letters reach past the baseline and x-height or cap height into the master's overshoot zones, so they look as tall as the flat letters. |
 | `harmonize-curves.md` | Find kinked smooth nodes and curves whose curvature jumps or whose handles are uneven, and fix them so curvature runs on through each node. |
 | `ink-traps.md` | Add ink traps to the sharp inside corners of a glyph, live, so the joins stay open at small sizes. |
+| `inline-and-line-fills.md` | Cut an inline channel along a letter's strokes, or draw the letter as lines instead of solid ink - choose the pattern, the end and the widths, and explain a refusal. |
 | `kern-audit.md` | A read-only review of the kerning - group conflicts, exceptions that repeat their group value, pairs kerned in one master but not another, and classic pairs with no value. |
+| `letter-system.md` | Plan or judge a set of letters - what to draw first, widths, bar heights and arm lengths shared between letters, and whether the letters look like one family in words. |
 | `make-condensed.md` | Start a Condensed or Extended master by scaling glyphs horizontally while the vertical stems keep the Regular's weight, then list the rounds and diagonals that need the eye. |
 | `make-skill.md` | Write, change or delete a project skill, from what was just done or from a description; it is saved only when the designer accepts the proposal. |
 | `outline-review.md` | Review a glyph's outlines without changing them - direction, compatibility, open paths, handles and missing extremes. |

@@ -11,7 +11,8 @@ ops: [createGlyph, addComponent, setWidth, setFeaturesFromNames]
 Typesetters expect two choices: tabular figures (every figure one width, so columns line up) or proportional ones,
 and lining figures (cap height) or oldstyle ones (x-height, with 3 4 5 7 9 descending and 6 8 ascending). Stemma
 names the variants by suffix, as Glyphs does: `.tf` tabular lining, `.osf` oldstyle, `.tosf` tabular oldstyle, `.lf`
-proportional lining. At export, `setFeaturesFromNames` writes tnum, pnum, onum and lnum from those names.
+proportional lining. Other sets go by suffix too: `.numr` and `.dnom` (fractions), `.sups` (superiors) and `.sc`
+(small caps, the features smcp and c2sc). At export, `setFeaturesFromNames` writes tnum, pnum, onum and lnum from those names.
 
 ## Steps
 
@@ -26,6 +27,8 @@ proportional lining. At export, `setFeaturesFromNames` writes tnum, pnum, onum a
 4. Turn the features on: `setFeaturesFromNames {tags: ["tnum", "pnum"], add: true}`, with onum and lnum too when
    .osf or .lf glyphs exist. `add` keeps the features already on. A feature that features.fea already defines is
    left to it, and the export says so.
+   A new glyph does not take on the kerning of the figure it replaces. Where the default figure is in a kerning group,
+   name the group and offer to add the new one to it; tabular figures are usually left unkerned.
 5. `check` the new glyphs. Report the widths per master, which glyphs were made, which need drawing, and the features
    now written at export.
 

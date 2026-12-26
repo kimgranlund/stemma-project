@@ -119,6 +119,7 @@ export const SKELETON_FORMAT = {
   sides: "[left, right], each straight, round or diagonal: how the sidebearings are set",
   top: "'asc' for letters that reach the ascender (l, h, k)",
   strokes: "[{ points: [[x, y], [x, y, 'o'] for a handle, [x, y, 'smooth']], width or widths (one per on-curve point), cap ('butt', 'horizontal' or one per end), closed? }] or { ellipse: { cx, cy, rx, ry } } for a dot",
+  parts: "ready-made strokes, written in strokes as { part, ...arguments }: stem { x, bottom?, top? }, bar { y, from, to }, arch { left, right, top? }, bowl { x, right, bottom?, top? }, leg { x, y, to }, diagonal { from, to }, round { left?, right?, bottom?, top? }, arc (a round cut open, cut?), turnIn { x, to, y? }. x, left and right are centre lines. A b is a stem at stem/2 with top 'asc' and a bowl from x stem/2 to right W - roundStem/2",
   expressions: 'numbers, or expressions in W, H, stem, roundStem, thin, diag, os, xh, cap, asc with + - * / and parentheses. The box runs from x = 0 to W, y = 0 is the baseline.',
 };
 

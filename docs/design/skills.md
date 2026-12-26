@@ -88,6 +88,8 @@ tools directly and are not limited.
 | Skill | What it does | Tools |
 |---|---|---|
 | `ink-traps` | Finds sharp inside corners, applies live ink traps with the font's defaults, reports counts and skips, checks. | context, find, inspect, apply, check |
+| `letter-system` | Plans or judges a set of letters: what to draw first, and the widths, bar heights and arm lengths they share. | context, metrics, anatomy, draw, view, edit, check |
+| `inline-and-line-fills` | Cuts an inline along the strokes, or draws the letter as lines, live: which pattern, end and width, and what a refusal means. | context, find, measure, anatomy, apply, check, view |
 | `draw-letter` | Draws a whole letter from the font's measurements and reports what was measured or assumed. | context, draw, anatomy, check |
 | `spacing-from-sides` | Sets sidebearings from straight and round control glyphs, one master at a time. | context, anatomy, inspect, measure, edit (setSidebearings, setWidth), check |
 | `outline-review` | A read-only review: direction, compatibility, open paths, handles, extremes. | context, check, find, inspect, measure |
@@ -177,6 +179,10 @@ For this skill each segment must have zero or two handles, including across the 
 
 ## Decisions
 
+- **2026-12-25. What we know about drawing letters goes into the guides (Kim's yes to the knowledge list, groups A, B and F).** Twelve guides say more, and two are new: `letter-system` and `inline-and-line-fills`. Each instruction was run on the sample font before it was written down.
+  - *Two lessons from a real chat.* The agent looks at every master before it says a letter is done, and it builds a letter from the ready-made parts (stem, bar, arch, bowl, leg, diagonal, round, arc) before it draws a curve of its own. `describe skeleton` lists those parts; nothing told the agent of them before.
+  - *`draw` leaves the strokes overlapping.* Only when the designer asks for one outline does the agent join them, with `removeOverlap` as a second step.
+  - *"Rounder" is closer to a circle and "squarer" its opposite (Kim).* Rounder sets the handles to a tension of 0.55, squarer and fuller to 0.75, flatter to 0.45.
 - **2026-12-22.** Make companion drawing opt-in from an attached image. Keep its one-proposal limit, target, vocabulary and curve checks in chat even if another skill loads. The CLI replays the resulting proposal and the person's separate decision through existing operations.
 
 Made on 11 December 2026, open to Kim's review in the pull request.

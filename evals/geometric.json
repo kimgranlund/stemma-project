@@ -663,6 +663,22 @@
    "category": "handle",
    "request": "Make the shoulder curve rounder.",
    "calls": [
+    "edit setTension segments=s7 tension=0.55"
+   ],
+   "expect": [
+    {
+     "measure": "tension",
+     "at": "n/Light/s7",
+     "approx": 0.55,
+     "tolerance": 0.03
+    }
+   ]
+  },
+  {
+   "id": "handle-tension-squarer",
+   "category": "handle",
+   "request": "Make the shoulder curve squarer.",
+   "calls": [
     "edit setTension segments=s7 tension=0.75"
    ],
    "expect": [

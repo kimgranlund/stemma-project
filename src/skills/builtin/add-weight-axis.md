@@ -26,22 +26,35 @@ lighter.
    - `addInstance` `{styleName, location: {wght: N}}` for each named style inside the range: Thin 100, ExtraLight 200,
      Light 300, Regular 400, Medium 500, SemiBold 600, Bold 700, ExtraBold 800, Black 900.
 4. The new master is a copy. Offer to make it heavier: measure the stem with `anatomy` on n and H, then
-   `offsetPaths {distance: d}` in the new master only (each step's `master` set to it), with d = (target stem - stem) / 2.
-   An offset also raises tops and lowers bottoms by d. Put heights back only in glyphs that span one band, bottom
+   `offsetPaths {horizontal: d, vertical: e}` in the new master only (each step's `master` set to it), with
+   d = (target stem - stem) / 2. Thin strokes need less than stems: with e = d they gain as much, and the letter loses
+   its contrast. Take e = d x (thin stroke / stem), which keeps the contrast, unless the designer gives a number.
+   An offset also raises tops and lowers bottoms by e. Put heights back only in glyphs that span one band, bottom
    on the baseline and top on the x-height or cap height with no other line inside (n, o, x, H, O): `transformPoints`
-   on the whole layer, `matrix: [1, 0, 0, k, 0, f]` with k = h / (h + 2d) and f = yMin - k (yMin - d), where yMin
+   on the whole layer, `matrix: [1, 0, 0, k, 0, f]` with k = h / (h + 2e) and f = yMin - k (yMin - e), where yMin
    and h are the glyph's bounds and height in that master from `metrics` before the offset. Do not scale glyphs
    that cross a second line (h, b, d, p, g, accented letters): one scale cannot keep both the x-height and the
-   ascender, and the shoulder would drift. Leave them and list them with how far each line moved (d). The offset also cuts each
+   ascender, and the shoulder would drift. Leave them and list them with how far each line moved (e). The offset also cuts each
    sidebearing by d: end each glyph's steps with `setSidebearings {left: L, right: R}`, its sidebearings read from
-   `metrics` before the offset, unless the designer wants the Bold looser. More than 20 glyphs comes back as a
-   proposal: say so.
+   `metrics` before the offset, unless the designer wants the Bold looser. A request that changes more than 20
+   glyphs in all comes back as a proposal: say so.
+   This is a first draft: counters shrink by 2d. When the designer wants to keep them, move only the outside: in a
+   letter with a closed counter, `offsetPaths` with `paths` set to the outer path and the whole difference as its
+   distance. The letter then gets wider, or its sidebearings tighter; say which.
 5. `check` with `glyphs: "all"` for compatibility, then `interpolate` n and o at the instances; report the stem at each
    and any glyph that will not interpolate or whose counter collapses (`collapsed`, areaRatio near 0).
+
+## Weights that are not 100 to 900
+
+A master may sit at the stem width it has, such as 17 or 220. Apps expect a user weight of 100 to 900, so map it:
+one `setAxis {axis: "wght", minimum: 300, default: 300, maximum: 700, map: [[300, 17], [700, 220]]}`, where each pair
+is [user, design]. The default is the user weight of the default master. Masters stay where they are.
 
 ## Rules
 
 - Axes, masters and instances are structural: they apply to the whole font in one step.
+- Leave overlapping strokes overlapped. Merging them in each weight can break the match between masters; a static
+  export merges them itself. If the designer asks for it, do it last and `check` compatibility after.
 - Outline changes go in the new master only. Never offset the master the designer drew.
-- Report the axis range, the masters and their locations, the instances, the glyphs whose heights moved by d, and
+- Report the axis range, the masters and their locations, the instances, the glyphs whose heights moved by e, and
   what still needs drawing.

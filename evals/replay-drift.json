@@ -30,6 +30,101 @@
    "run": "2026-12-11-medium.json",
    "id": "glyph-delete",
    "reason": "Called deleteGlyph with glyph, which failed then and the agent retried with name. Since PR 256 (13 December 2026) every op takes glyph, so the first call deletes v and the retry finds no v."
+  },
+  {
+   "run": "2026-12-11-deictic-full-medium.json",
+   "id": "node-super-smooth",
+   "reason": "describe(\"super-smooth\") failed then; the vocabulary has learned the word since (25 December 2026), so it answers."
+  },
+  {
+   "run": "2026-12-11-deictic-full-medium.json",
+   "id": "sel-smooth-to-g2",
+   "reason": "describe(\"super-smooth\") failed then; the vocabulary has learned the word since (25 December 2026), so it answers."
+  },
+  {
+   "run": "2026-12-11-fixes-hard-medium.json",
+   "id": "hard-g2-counter-only",
+   "reason": "describe(\"super-smooth\") failed then; the vocabulary has learned the word since (25 December 2026), so it answers."
+  },
+  {
+   "run": "2026-12-11-fixes-medium.json",
+   "id": "node-super-smooth",
+   "reason": "describe(\"super-smooth\") failed then; the vocabulary has learned the word since (25 December 2026), so it answers."
+  },
+  {
+   "run": "2026-12-11-fixes-medium.json",
+   "id": "sel-smooth-to-g2",
+   "reason": "describe(\"super-smooth\") failed then; the vocabulary has learned the word since (25 December 2026), so it answers."
+  },
+  {
+   "run": "2026-12-11-hard-high.json",
+   "id": "hard-g2-counter-only",
+   "reason": "describe(\"super-smooth\") failed then; the vocabulary has learned the word since (25 December 2026), so it answers."
+  },
+  {
+   "run": "2026-12-11-hard-medium.json",
+   "id": "hard-g2-counter-only",
+   "reason": "describe(\"super-smooth\") failed then; the vocabulary has learned the word since (25 December 2026), so it answers."
+  },
+  {
+   "run": "2026-12-11-high.json",
+   "id": "node-super-smooth",
+   "reason": "describe(\"super-smooth\") failed then; the vocabulary has learned the word since (25 December 2026), so it answers."
+  },
+  {
+   "run": "2026-12-11-high.json",
+   "id": "sel-smooth-to-g2",
+   "reason": "describe(\"super-smooth\") failed then; the vocabulary has learned the word since (25 December 2026), so it answers."
+  },
+  {
+   "run": "2026-12-11-medium.json",
+   "id": "node-super-smooth",
+   "reason": "describe(\"super-smooth\") failed then; the vocabulary has learned the word since (25 December 2026), so it answers."
+  },
+  {
+   "run": "2026-12-11-medium.json",
+   "id": "sel-smooth-to-g2",
+   "reason": "describe(\"super-smooth\") failed then; the vocabulary has learned the word since (25 December 2026), so it answers."
+  },
+  {
+   "run": "2026-12-12-tools-final-hard-medium.json",
+   "id": "hard-g2-counter-only",
+   "reason": "describe(\"super-smooth\") failed then; the vocabulary has learned the word since (25 December 2026), so it answers."
+  },
+  {
+   "run": "2026-12-12-tools-final-medium.json",
+   "id": "node-super-smooth",
+   "reason": "describe(\"super-smooth\") failed then; the vocabulary has learned the word since (25 December 2026), so it answers."
+  },
+  {
+   "run": "2026-12-12-tools-final-medium.json",
+   "id": "sel-smooth-to-g2",
+   "reason": "describe(\"super-smooth\") failed then; the vocabulary has learned the word since (25 December 2026), so it answers."
+  },
+  {
+   "run": "2026-12-12-tools-hard-medium.json",
+   "id": "hard-g2-counter-only",
+   "reason": "describe(\"super-smooth\") failed then; the vocabulary has learned the word since (25 December 2026), so it answers."
+  },
+  {
+   "run": "2026-12-12-tools-medium.json",
+   "id": "node-super-smooth",
+   "reason": "describe(\"super-smooth\") failed then; the vocabulary has learned the word since (25 December 2026), so it answers."
+  },
+  {
+   "run": "2026-12-12-tools-medium.json",
+   "id": "sel-smooth-to-g2",
+   "reason": "describe(\"super-smooth\") failed then; the vocabulary has learned the word since (25 December 2026), so it answers."
+  },
+  {
+   "run": "2026-12-13-cli-parity-medium.json",
+   "id": "node-super-smooth",
+   "reason": "describe(\"super-smooth\") failed then; the vocabulary has learned the word since (25 December 2026), so it answers."
+  },
+  {
+   "run": "2026-12-13-cli-parity-medium.json",
+   "id": "sel-smooth-to-g2",
+   "reason": "describe(\"super-smooth\") failed then; the vocabulary has learned the word since (25 December 2026), so it answers."
   }
  ]
 }

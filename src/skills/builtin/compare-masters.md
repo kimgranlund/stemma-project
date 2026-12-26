@@ -18,7 +18,9 @@ counter can collapse or a path flip between masters, at an instance or past the 
    the reference master and the steps that would repair it.
 4. `interpolate` the glyphs with counters (a b d e g o p q and the capitals with bowls) at every instance
    (`at: ["instances"]`) and at the axis ends; collect `collapsed` paths and areaRatio below 0.25.
-5. Report a short table: glyph, where, what. Change nothing; offer the repairs from `landmarks` as one batch for the
+   When one letter blends badly and its masters are compatible, suggest an intermediate layer in that letter alone
+   (`addIntermediate`, at the location where it fails), not a new master for the whole font.
+5. Report a short table: glyph, where, what. Change nothing; offer the repairs from `landmarks` and any intermediate layer as one batch for the
    designer to approve.
 
 ## Rules
