@@ -134,11 +134,35 @@ test('a handle comes back as the hand left it after a redraw there and back, or 
     await run(s, light, 'system redraw n', heavy, 'system redraw n');
     for (const [i, p] of points(s, 'n').entries()) assert.ok(Math.abs(p.x - was[i].x) <= 1 && Math.abs(p.y - was[i].y) <= 1, `h32 ${dx},${dy}: ${p.id} at ${p.x},${p.y}, by hand ${was[i].x},${was[i].y}`);
   }
+  // Both handles of a smooth node of m and of u are many times longer at one spec than at the other: they keep one turn, however often it is redrawn.
+  // The grid rounds the turn of the short ones, which is two units at most on the long ones, and it does not add up.
+  for (const [g, a, b] of [['m', light, heavy], ['u', light, heavy], ['m', heavy, light]]) for (const id of ['h9', 'h11']) for (const [dx, dy] of [[0, 8], [8, 0], [-5, 3]]) {
+    const s = fresh();
+    await run(s, a, `draw ${g}`);
+    s.tools.edit([{ op: 'moveHandle', glyph: g, master: 'Light', allMasters: false, args: { id, dx, dy } }], { why: 'By hand' });
+    const was = points(s, g);
+    for (let k = 0; k < 4; k++) await run(s, b, `system redraw ${g}`, a, `system redraw ${g}`);
+    for (const [i, p] of points(s, g).entries()) assert.ok(Math.abs(p.x - was[i].x) <= 2 && Math.abs(p.y - was[i].y) <= 2, `${g} ${id} ${dx},${dy}: ${p.id} at ${p.x},${p.y}, by hand ${was[i].x},${was[i].y}`);
+  }
+  // A handle put on its node comes back there: a length of nothing is the hand's, and folds over nothing.
+  const none = await nWith('stem=150 thin=140', 'h32', 0, 0), [hx, hy] = at(none, 'n', 'h32'), [nx, ny] = at(none, 'n', 'n31');
+  move(none, 'n', ['h32'], nx - hx, ny - hy);
+  await run(none, light, 'system redraw n');
+  assert.ok(Math.abs(at(none, 'n', 'h32')[0] - at(none, 'n', 'n31')[0]) > 20, 'the light one has its length less what the hand took');
+  await run(none, heavy, 'system redraw n');
+  assert.deepEqual(at(none, 'n', 'h32'), at(none, 'n', 'n31'));
   // 71 long shortened to 8, on a drawing where it is a few units long: there is no such handle.
   const s = await nWith('', 'h32', -63, 0), was = s.font.glyphs.n;
   await run(s, heavy);
   await assert.rejects(run(s, 'system redraw n'), /the curve at h32 in Light would fold over itself/);
   assert.equal(s.font.glyphs.n, was);
+  // So is one of a node bent by hand, whose handles are each on their own.
+  const o = fresh();
+  await run(o, 'system set stem=40 thin=30 roundStem=40 --case lower --master Light', 'draw o --replace');
+  const P = points(o, 'o'), k = P.findIndex((p) => p.id === 'h39'), by = P[k - 1].kind === 'node' ? P[k - 1] : P[(k + 1) % P.length];
+  o.tools.edit([{ op: 'moveNodes', glyph: 'o', master: 'm-light', allMasters: false, args: { ids: ['h39'], dx: Math.round((by.x - P[k].x) * 0.9), dy: Math.round((by.y - P[k].y) * 0.9) } }], { why: 'By hand' });
+  await run(o, 'system set stem=150 thin=140 roundStem=150 --case lower --master Light');
+  await assert.rejects(run(o, 'system redraw o'), /the curve at h39 in Light would fold over itself/);
   // So is one with a line across its node, which no other handle gives a turn.
   const m = fresh();
   await run(m, 'draw m');
@@ -182,6 +206,16 @@ test('a curve that was smooth by hand is smooth on the new drawing; a corner sta
     await run(s, 'system set stem=150 thin=140 roundStem=150 --case lower --master Light', `system redraw ${g}`);
     for (const [node, j] of jointsOf(layer(s, g))) if (j.node.nodeType !== 'corner' && !bend(/** @type {any} */ (then.get(node)), 1)) assert.equal(bend(j, 1.5), 0, `${g} with ${id} moved: ${node} is bent`);
   }
+  // A corner made smooth by hand, which the new drawing has as a corner.
+  const [thin, bold] = ['stem=40 thin=30 roundStem=40', 'stem=150 thin=140 roundStem=150'].map((v) => `system set ${v} --case lower --master Light`);
+  const c = fresh();
+  await run(c, thin, 'draw u');
+  const turn = (/** @type {number} */ unit) => bend(/** @type {any} */ (jointsOf(layer(c, 'u')).get('n7')), unit);
+  assert.ok(turn(1) > 0, 'drawn as a corner');
+  c.tools.edit([{ op: 'setNodeType', glyph: 'u', args: { ids: ['n7'], type: 'smooth' }, master: 'm-light', allMasters: false }], { why: 'Smooth' });
+  assert.equal(turn(1), 0);
+  await run(c, bold, 'system redraw u');
+  assert.equal(turn(1.5), 0);
   const s = fresh();
   await run(s, 'draw o --replace');
   const id = points(s, 'o').find((p) => p.kind === 'node').id;
@@ -223,6 +257,7 @@ test('what cannot be followed is refused with its reason and leaves the letter a
     ['another start node', 'H', (s) => s.tools.edit([{ op: 'setStartNode', glyph: 'H', args: { id: layer(s, 'H').paths[0].points[1].id } }], { why: 'x' }), /another order/],
     ['reversed', 'H', (s) => s.tools.edit([{ op: 'reversePath', glyph: 'H', args: { path: layer(s, 'H').paths[0].id } }], { why: 'x' }), /another order/],
     ['a path put back in its place', 'H', (s) => s.tools.edit([{ op: 'deletePath', glyph: 'H', args: { path: layer(s, 'H').paths.at(-1).id } }, { op: 'addPath', glyph: 'H', args: { points: [[200, 100], [500, 100], [500, 140], [200, 140]], closed: true } }], { why: 'x' }), /added, taken out/],
+    ['two stems exchanged', 'H', (s) => { const [a, b, ...rest] = layer(s, 'H').paths.map((/** @type {any} */ p) => p.id); s.tools.edit([{ op: 'setPathOrder', glyph: 'H', args: { order: [b, a, ...rest] } }], { why: 'x' }); }, /another order/],
     ['a point added', 'H', (s) => { const p = layer(s, 'H').paths[0]; s.tools.edit([{ op: 'insertNode', glyph: 'H', args: { segment: p.points[0].id.replace('n', 's') } }], { why: 'x' }); }, /added, taken out/],
     ['a master added', 'H', async (s) => { move(s, 'H', [aNode(s, 'H')], 0, 9); s.tools.edit([{ op: 'addMaster', args: { name: 'Black', location: { wght: 900 }, from: 'Bold' } }], { why: 'x' }); }, /Black was added after it was drawn/],
     ['an intermediate layer', 'H', (s) => { move(s, 'H', [aNode(s, 'H')], 0, 9); s.tools.edit([{ op: 'addIntermediate', args: { glyph: 'H', master: 'Light', location: { wght: 500 }, copy: 'master' } }], { why: 'x' }); }, /intermediate or smart/],
@@ -243,7 +278,8 @@ test('what cannot be followed is refused with its reason and leaves the letter a
     assert.deepEqual([r.redrawn, r.corrected], [[g], undefined], name);
   }
   // A file reader that gives ids anew gives them in order, whatever was turned: the outline tells.
-  for (const op of [(/** @type {any} */ s) => ({ op: 'reversePath', args: { path: layer(s, 'H').paths[0].id } }), (/** @type {any} */ s) => ({ op: 'setStartNode', args: { id: layer(s, 'H').paths[0].points[2].id } }), (/** @type {any} */ s) => ({ op: 'setPathOrder', args: { order: layer(s, 'H').paths.map((/** @type {any} */ p) => p.id).reverse() } })]) {
+  for (const op of [(/** @type {any} */ s) => ({ op: 'reversePath', args: { path: layer(s, 'H').paths[0].id } }), (/** @type {any} */ s) => ({ op: 'setStartNode', args: { id: layer(s, 'H').paths[0].points[2].id } }), (/** @type {any} */ s) => ({ op: 'setPathOrder', args: { order: layer(s, 'H').paths.map((/** @type {any} */ p) => p.id).reverse() } }),
+    (/** @type {any} */ s) => ({ op: 'setPathOrder', args: { order: ((/** @type {any[]} */ [a, b, ...rest]) => [b, a, ...rest])(layer(s, 'H').paths.map((/** @type {any} */ p) => p.id)) } })]) {
     const s = fresh();
     await run(s, 'draw H');
     s.tools.edit([{ ...op(s), glyph: 'H' }], { why: 'x' });
@@ -310,6 +346,7 @@ test('a script replays a redraw as it ran: with the line before it the correctio
     command: (s) => run(s, 'command system redraw I'),
     agent: (s) => runToolLine(s, 'system redraw I', { by: 'agent' }),
     refused: async (s) => { await run(s, reverse(s)); await assert.rejects(run(s, 'system redraw I H')); },
+    'refused as a plan': async (s) => { await run(s, reverse(s)); await assert.rejects(run(s, 'system redraw I H --plan')); },
     'refused in a sequence': async (s) => { await run(s, reverse(s)); await assert.rejects(run(s, 'system redraw I ; system redraw H ; system set stem=70 --case upper')); },
   };
   for (const [way, act] of Object.entries(ways)) {
@@ -327,7 +364,7 @@ test('a script replays a redraw as it ran: with the line before it the correctio
     const kept = await replay(file.committed);
     for (const g of ['I', 'H']) assert.equal(outline(kept, g), outline(s, g), `${way}: ${g}, from the committed copy`);
     // The committed copy never runs a refused act again, so its line goes too.
-    if (way === 'refused') assert.ok(!file.committed.includes(KEEP_MARK) && readScriptHeader(file.committed)?.format !== NEWEST_FORMAT);
+    if (way === 'refused' || way === 'refused as a plan') assert.ok(!file.committed.includes(KEEP_MARK) && readScriptHeader(file.committed)?.format !== NEWEST_FORMAT);
   }
 
   // Saved before corrections were kept: the act has no such line, and it drew over them.

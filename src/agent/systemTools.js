@@ -336,6 +336,7 @@ export function systemTools(shared) {
       redrawn.push(name);
     }
     if (refused.length) throw new Error(`system redraw: ${refused.length === 1 ? 'a letter does' : `${refused.length} letters do`} not draw, so nothing was redrawn. ${refused.join(' | ')}`);
+    if (cannot.length && plan) shared.script.noteKeep(); // a plan leaves no mark unless it is refused: its line is then replayed to be refused again
     if (cannot.length) throw new Error(`system redraw: the corrections made by hand cannot be kept on ${cannot.length === 1 ? 'a letter' : `${cannot.length} letters`}, so nothing was redrawn. ${cannot.join(' | ')} Leave ${cannot.length === 1 ? 'it' : 'them'} out, or draw over the corrections with --fresh.`);
     const note = skipped.length ? `skipped: ${skipped.map((x) => `${x.glyph} (${x.reason} in ${x.masters.join(', ')})`).join(', ')}; name a glyph edited since drawn to redraw it with its corrections kept` : null;
     const none = kase && !candidates.length ? `no ${kase === 'upper' ? 'capital' : 'lowercase'} glyph${named.length ? ' named' : ''} has a stored skeleton` : 'no glyph has a stored skeleton; draw letters first';

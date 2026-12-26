@@ -102,28 +102,45 @@ const nodeOf = (p, i) => { const n = p.points.length, before = (i + n - 1) % n; 
 
 /** One of two vectors is more than LEVER times as long as the other, or has no length. @param {Vec} d @param {Vec} g */
 const unlike = (d, g) => { const [l, n] = [len(d), len(g)]; return l < NOTHING || n < NOTHING || n > LEVER * l || l > LEVER * n; };
-/** v turned as d was to c, and scaled as it was. @param {Vec} v @param {Vec} d @param {Vec} c @returns {Vec} */
+/** v turned as d was to c. @param {Vec} v @param {Vec} d @param {Vec} c @returns {Vec} */
 function turnedAs(v, d, c) {
-  const l = dot(d, d), re = dot(c, d) / l, im = cross(d, c) / l;
+  const l = len(d) * len(c), re = dot(c, d) / l, im = cross(d, c) / l;
   return { x: v.x * re - v.y * im, y: v.x * im + v.y * re };
 }
 
 /**
- * The hand's handle on the new drawing: d, c and g go from the node to the handle as drawn, by hand and as drawn now.
- * @param {Vec} d @param {Vec} c @param {Vec} g
- * @param {Vec[] | null} other d, c and g of the handle across a node that is smooth in all three: the two share one turn, which the other gives where its length is much the same
- * @returns {Vec | null} null where the hand's move would carry it to the other side of its node
+ * How long the hand's handle is on the new drawing: scaled as the hand did where the drawn and the new are much the same length, else
+ * longer or shorter by as much. Null where that is less than nothing: the hand's change would carry it past its node.
+ * @param {Vec[]} of d, c and g: from the node to the handle as drawn, by hand and as drawn now @param {number} unit
  */
-function handleBy(d, c, g, other) {
+function longBy([d, c, g], unit) {
+  const l = unlike(d, g) ? len(g) + len(c) - len(d) : (len(g) * len(c)) / len(d);
+  return l < -unit ? null : Math.max(0, l);
+}
+
+/** The hand's handle on the new drawing, where nothing across its node gives it a direction. @param {Vec[]} of as in longBy @param {number} unit @returns {Vec | null} */
+function handleBy([d, c, g], unit) {
   if (!apart(d, c)) return g;
   if (!apart(d, g)) return c;
-  if (!unlike(d, g)) return turnedAs(g, d, c);
-  if (other && !unlike(other[0], other[2]) && len(other[1]) >= NOTHING && len(g) >= NOTHING) {
-    const long = len(g) + len(c) - len(d);
-    return long < NOTHING ? null : scale(norm(turnedAs(g, other[0], other[1])), long);
-  }
+  if (!unlike(d, g)) return len(c) < NOTHING ? c : scale(turnedAs(g, d, c), len(c) / len(d));
   const sum = sub(add(g, c), d);
-  return dot(sum, g) < 0 ? null : sum;
+  return dot(sum, g) < 0 && len(sum) > unit ? null : sum;
+}
+
+/**
+ * A handle of a node that is smooth in all three drawings. The two sides of the node are one line, so they take one turn, the hand's:
+ * read from one handle to the other, or to the far node of a line across.
+ * @param {Vec[]} of as in longBy @param {Vec[]} across the same for the other side: its handle, or the far node of its line
+ * @param {number} unit @returns {Vec | null}
+ */
+function smoothBy(of, across, unit) {
+  const [d, c, g] = of;
+  if (!apart(d, c) && !apart(across[0], across[1])) return g;
+  if (!apart(d, g) && !apart(across[0], across[2])) return c;
+  const long = longBy(of, unit), axis = of.map((v, k) => sub(v, across[k]));
+  if (long === null) return null;
+  if (axis.some((v) => len(v) < NOTHING)) return handleBy(of, unit);
+  return scale(norm(turnedAs(len(g) < NOTHING ? axis[2] : g, axis[0], axis[1])), long);
 }
 
 /**
@@ -140,9 +157,9 @@ function pathWith(was, hand, next, unit) {
   });
   for (const [i, h] of points.entries()) {
     if (h.kind === 'node') continue;
-    const at = nodeOf(hand, i);
-    const by = (/** @type {number} */ k) => all.map((p) => sub(p.points[k], p.points[at])), [d, c, g] = by(i), over = (2 * at - i + 2 * n) % n;
-    const to = handleBy(d, c, g, hand.points[over].kind === 'handle' && smooth(at) ? by(over) : null);
+    const at = nodeOf(hand, i), over = (2 * at - i + 2 * n) % n;
+    const by = (/** @type {number} */ k) => all.map((p) => sub(p.points[k], p.points[at]));
+    const to = smooth(at) ? smoothBy(by(i), by(over), unit) : handleBy(by(i), unit);
     if (!to) return h.id;
     points[i] = { ...h, ...add(points[at], to) };
   }
