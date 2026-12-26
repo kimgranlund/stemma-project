@@ -229,6 +229,39 @@
     "n/Light"
    ],
    "calls": [
+    "edit setTension segments=s7 tension=0.55"
+   ],
+   "expect": [
+    {
+     "measure": "tension",
+     "at": "n/Light/s7",
+     "approx": 0.59,
+     "tolerance": 0.055
+    },
+    {
+     "point": "n/Light/n4",
+     "x": 120,
+     "y": 390
+    },
+    {
+     "point": "n/Light/n7",
+     "x": 280,
+     "y": 465
+    }
+   ]
+  },
+  {
+   "id": "handle-squarer",
+   "category": "handle",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Make the curve on the counter side of the n's arch, from the left stem up to the top, a bit squarer."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
     "edit setTension segments=s7 tension=0.75"
    ],
    "expect": [
@@ -4562,6 +4595,166 @@
    "expect": [
     {
      "undoDepth": 0
+    }
+   ]
+  },
+  {
+   "id": "skill-draw-letter-b",
+   "category": "skill",
+   "glyph": "o",
+   "master": "Light",
+   "turns": [
+    "/draw-letter b, to go with my n and o. Build it from a stem and a bowl."
+   ],
+   "touches": [
+    "b"
+   ],
+   "calls": [
+    "draw b --skeleton '{\"case\": \"lower\", \"width\": 0.95, \"sides\": [\"straight\", \"round\"], \"top\": \"asc\", \"strokes\": [{\"part\": \"stem\", \"x\": \"stem/2\", \"top\": \"asc\"}, {\"part\": \"bowl\", \"x\": \"stem/2\", \"right\": \"W - roundStem/2\"}]}' -- b from a stem and a bowl"
+   ],
+   "expect": [
+    {
+     "glyph": "b",
+     "unicodes": [
+      98
+     ]
+    },
+    {
+     "compatible": true
+    },
+    {
+     "ink": "b/Light",
+     "y": 250,
+     "runs": 2,
+     "widths": 40,
+     "tolerance": 4
+    },
+    {
+     "ink": "b/Bold",
+     "y": 250,
+     "runs": 2,
+     "first": [
+      50,
+      160
+     ],
+     "tolerance": 4
+    },
+    {
+     "ink": "b/Light",
+     "y": 650,
+     "runs": 1,
+     "first": [
+      80,
+      120
+     ],
+     "tolerance": 4
+    },
+    {
+     "ink": "b/Bold",
+     "y": 650,
+     "runs": 1,
+     "first": [
+      50,
+      160
+     ],
+     "tolerance": 4
+    },
+    {
+     "metrics": "b/Bold",
+     "yMax": 750,
+     "tolerance": 1
+    }
+   ]
+  },
+  {
+   "id": "skill-letter-system-bars",
+   "category": "skill",
+   "glyph": "n",
+   "master": "Light",
+   "setup": [
+    "draw H",
+    "draw E"
+   ],
+   "turns": [
+    "/letter-system: lower the crossbars of the H and the E by 40, in both weights"
+   ],
+   "touches": [
+    "H",
+    "E"
+   ],
+   "calls": [
+    "edit [{\"op\": \"moveNodes\", \"glyph\": \"H\", \"master\": \"Light\", \"allMasters\": false, \"args\": {\"ids\": [\"n12\", \"n13\", \"n14\", \"n15\"], \"dx\": 0, \"dy\": -40}}, {\"op\": \"moveNodes\", \"glyph\": \"H\", \"master\": \"Bold\", \"allMasters\": false, \"args\": {\"ids\": [\"n12\", \"n13\", \"n14\", \"n15\"], \"dx\": 0, \"dy\": -40}}, {\"op\": \"moveNodes\", \"glyph\": \"E\", \"master\": \"Light\", \"allMasters\": false, \"args\": {\"ids\": [\"n12\", \"n13\", \"n14\", \"n15\"], \"dx\": 0, \"dy\": -40}}, {\"op\": \"moveNodes\", \"glyph\": \"E\", \"master\": \"Bold\", \"allMasters\": false, \"args\": {\"ids\": [\"n12\", \"n13\", \"n14\", \"n15\"], \"dx\": 0, \"dy\": -40}}] -- Lower the crossbars of H and E by 40"
+   ],
+   "expect": [
+    {
+     "ink": "H/Light",
+     "x": 332,
+     "runs": 1,
+     "first": [
+      304,
+      344
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "H/Bold",
+     "x": 340,
+     "runs": 1,
+     "first": [
+      271,
+      378
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "E/Light",
+     "x": 236,
+     "runs": 3,
+     "gaps": [
+      257,
+      323
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "E/Bold",
+     "x": 250,
+     "runs": 3,
+     "gaps": [
+      157,
+      222
+     ],
+     "tolerance": 1
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "skill-inline-n",
+   "category": "skill",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "/inline-and-line-fills: cut an inline along the strokes of the n"
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "apply inline n -- An inline along the n"
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "inline",
+     "count": 1
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "inline",
+     "count": 1
     }
    ]
   },

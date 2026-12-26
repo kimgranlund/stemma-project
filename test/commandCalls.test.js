@@ -116,7 +116,7 @@ test('each bar holds a share at it and stops one over it', () => {
 
 test('the counter names the cases with no finished run, refuses a set with no calls, exits with 1 over a bar, and refuses runs of two tool lists', (t) => {
   const planned = plannedCases();
-  assert.deepEqual([planned.length, new Set(planned).size, planned.includes('unknown-flare'), planned.includes('command-new-family'), planned.includes('hard-overshoot')], [149, 149, false, true, true]);
+  assert.deepEqual([planned.length, new Set(planned).size, planned.includes('unknown-flare'), planned.includes('command-new-family'), planned.includes('hard-overshoot')], [153, 153, false, true, true]);
   assert.deepEqual(missingCases([{ id: 'a', tools: [] }, { id: 'b' }, { id: 'c', tools: [], skipped: true }, { id: 'd', tools: [], infra: true }, { id: 'e', tools: [], infra: true }, { id: 'e', tools: [] }], ['a', 'b', 'c', 'd', 'e', 'f']), ['b', 'c', 'd', 'f']);
   const dir = mkdtempSync(join(tmpdir(), 'command-calls-'));
   t.after(() => rmSync(dir, { recursive: true }));
@@ -125,13 +125,13 @@ test('the counter names the cases with no finished run, refuses a set with no ca
   const good = file('a.json', 'one'), bad = file('b.json', 'one', true), base = file('c.json', 'two'), first = file('d.json', 'one', false, planned.slice(0, 1));
   assert.equal(run(good, first).status, 0);
   const partial = run(good);
-  assert.deepEqual([partial.status, partial.stdout.split('\n')[0]], [1, `NOT COMPLETE: 1 of the 149 cases have no finished run in these files: ${planned[0]}`]);
+  assert.deepEqual([partial.status, partial.stdout.split('\n')[0]], [1, `NOT COMPLETE: 1 of the 153 cases have no finished run in these files: ${planned[0]}`]);
   const empty = run(file('e.json', 'one', false, planned, false));
   assert.equal(empty.status, 1);
   assert.match(empty.stderr, /No tool call is recorded/);
   assert.doesNotMatch(empty.stdout, /within/);
   const over = run(good, first, bad);
-  assert.deepEqual([over.status, /148 of 297 \(49\.8%, OVER 3%\)/.test(over.stdout), /NOT COMPLETE/.test(over.stdout)], [1, true, false]);
+  assert.deepEqual([over.status, /152 of 305 \(49\.8%, OVER 3%\)/.test(over.stdout), /NOT COMPLETE/.test(over.stdout)], [1, true, false]);
   const mixed = run(good, base);
   assert.equal(mixed.status, 1);
   assert.match(mixed.stderr, /different tools; give those of one: .*a\.json \(one\), .*c\.json \(two\)/);

@@ -72,6 +72,7 @@ const utf16 = (/** @type {string} */ t) => Buffer.concat([Buffer.from([0xff, 0xf
 const STOPS = [
   ['a kerning.plist cut short', (h) => h.write(`${UFO(LIGHT)}/kerning.plist`, '<plist><dict>'), [`${UFO(LIGHT)}/kerning.plist`]],
   ['a cut .glif', (h) => h.edit(`${UFO(LIGHT)}/glyphs/n.glif`, half), [`${UFO(LIGHT)}/glyphs/n.glif`]],
+  ['a .glif with another glyph\'s after its own, as an older Stemma saved in Safari (#1093)', async (h) => { const o = await readFile(h.path(`${UFO(LIGHT)}/glyphs/o.glif`), 'utf8'); await h.edit(`${UFO(LIGHT)}/glyphs/n.glif`, (t) => `${t}${o}`); }, [`${UFO(LIGHT)}/glyphs/n.glif`]],
   ['an empty lib.plist', (h) => h.write(`${UFO(LIGHT)}/lib.plist`, ''), [`${UFO(LIGHT)}/lib.plist`]],
   ['a contents.plist cut short, and a bad .glif it lists', async (h) => { await h.edit(`${UFO(LIGHT)}/glyphs/contents.plist`, half); await h.edit(`${UFO(LIGHT)}/glyphs/o.glif`, half); }, [`${UFO(LIGHT)}/glyphs/contents.plist`, `${UFO(LIGHT)}/glyphs/o.glif`]],
   ['a layercontents.plist that names no drawing', async (h) => { await h.write(`${UFO(LIGHT)}/layercontents.plist`, '<plist><array><array><string>a</string><string>glyphs.a</string></array></array></plist>'); await h.gone(`${UFO(LIGHT)}/glyphs/contents.plist`); }, [`${UFO(LIGHT)}/layercontents.plist`]],

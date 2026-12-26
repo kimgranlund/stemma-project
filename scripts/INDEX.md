@@ -30,6 +30,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `capture-font-digit.mjs` | Offline single-digit capture (#792). |
 | `chat-composer-smoke.cjs` | The chat composer's buttons, in the browser (docs/design/screen-layout.md, "The composer"). |
 | `chat-images-smoke.cjs` | Images in the chat, in the browser (docs/design/chat-images.md). |
+| `chat-prose-smoke.cjs` | An agent's reply in the browser (docs/design/screen-layout.md, "Every kind of formatting"): what no unit test sees. |
 | `chat-run.mjs` | Run chat requests headlessly through the real gateway and the real chat loop, against the sample font, and print what happened: the model's progress notes, every tool call with … |
 | `check-fonts.py` | Check exported fonts with the tools browsers and font builders use: - OTS (opentype-sanitizer), the sanitiser Chrome and Firefox run on every web font; - fontTools: every table … |
 | `check-marks.mjs` | Shapes a base and combining marks with HarfBuzz (harfbuzzjs, test/support/harfbuzz.js) and prints where each mark lands relative to the base, to check the mark and mkmk features … |
@@ -37,11 +38,13 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `closed-stroke-fuzz.mjs` | Fuzz two-master closed strokes and compare them with another commit, in one process (#488). |
 | `collection-hosts-smoke.mjs` | #830 offline host parity. |
 | `controls-smoke.cjs` | The chrome's controls in the browser (docs/design/ui-components.md). |
+| `dialog-keys-smoke.cjs` | Keys while a dialog covers the canvas (issue #1128; docs/design/bezier-editor-spec.md, 26 December 2026): no key changes the font, the selection, the tool or a path the Pen is … |
 | `drawing-smoke.cjs` | Drawing tools smoke test (docs/design/bezier-editor-spec.md, Decisions of 12 December 2026). |
 | `export-fonts.mjs` | Build OTF, TTF or variable TTF files from a designspace on disk, for checking by hand: node scripts/export-fonts.mjs path/to/Font.designspace --format otf\|ttf\|variable --out … |
 | `export-prototype-fixtures.py` | Regenerates test/fixtures/prototype: JSON snapshots of the knowledge in kimgranlund/stemma-prototype that this repo tests against. |
 | `export-smoke.cjs` | Browser check of OTF and TTF export. |
 | `glyph-cells-smoke.cjs` | Glyph cells in the browser (src/ui/glyphCells.js; docs/design/ui-components.md, "Glyph cells"): the Glyphs pane and the Grid scene draw only the cells in view. |
+| `glyph-names-check.mjs` | Compares the table of glyph names (src/core/glyphNames.js) with the two lists it was read from. |
 | `glyphs-find-smoke.cjs` | Glyphs and Find panes smoke test (docs/design/screen-layout.md, the rail panes). |
 | `ingest-specimen.mjs` | Ingest a specimen page and write its record, specimen-record/1 (docs/design/specimen-ingestion.md): node scripts/ingest-specimen.mjs page.png record.json [--source source.json] … |
 | `inspector-smoke.cjs` | Masters scene inspector smoke test (GitHub issue #65, docs/design/masters-and-axes.md). |
@@ -94,6 +97,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `validate-vocab.mjs` | Validates the vocabulary files. |
 | `vendor-solid.mjs` | Vendor Solid 2.0 into src/vendor/solid/ from the npm registry, so the page, workers and Node tests load it as plain ES modules with no build step. |
 | `vocab-params.mjs` | The default of a treatment param in the vocabulary, checked on its own so a test can show it refuse (issue #520). |
+| `webkit-save-smoke.cjs` | A save in Safari's engine, read back from the browser's storage (docs/design/stemma-project-folder.md, decision of 25 December 2026). |
 | `webmcp-smoke.cjs` | WebMCP smoke test (issue #363, docs/design/agent-tool-api.md "Doors"): the page offers its model tools on the browser's real WebMCP model context, and a browser agent's calls run … |
 
 ### `bench-backends/`

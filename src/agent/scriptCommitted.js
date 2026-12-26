@@ -9,10 +9,11 @@
 
 import { COMMAND_SPECS } from './commandSpecs.js';
 import { splitWhy } from './pipeline.js';
+import { isHeldMark } from './scriptFile.js';
 import { shortPaths } from '../core/shortPaths.js';
 import { jsonWord } from '../core/words.js';
 
-/** @typedef {{ line: string, by: string, error?: string, stopped?: boolean, step?: 'file', answered?: { choice: number | null } }} ScriptEntry */
+/** @typedef {{ line: string, by: string, error?: string, stopped?: boolean, step?: 'file', answered?: { choice: number | null }, ofFailed?: boolean }} ScriptEntry */
 
 /** A line whose why, after a lone -- or as --why "…", has its paths cut; the words of the act stay as they are. @param {string} line */
 function shortWhy(line) {
@@ -47,7 +48,9 @@ function askWithoutText(line) {
  * @param {ScriptEntry} entry
  * @returns {string | null}
  */
-export function committedLine({ line, by, error, stopped, step, answered }) {
+export function committedLine({ line, by, error, stopped, step, answered, ofFailed }) {
+  // The counters a failed act started from go with it: kept, they would be the next act's.
+  if (ofFailed) return null;
   const note = /^#\s*/.exec(line)?.[0] ?? '';
   const cmd = line.slice(note.length).split(/\s/, 1)[0].toLowerCase();
   // Without the colon of the whole copy's "# failed (agent): edit …": replayScript runs what follows one, and a bare
@@ -55,7 +58,7 @@ export function committedLine({ line, by, error, stopped, step, answered }) {
   if (error) return `# ${stopped ? 'not run' : 'failed'} (${by})${Object.hasOwn(COMMAND_SPECS, cmd) ? ` ${cmd}` : ''}`;
   if (note && cmd === 'request:') return null;
   if (cmd === 'ticket') return '# ticket (its text is not kept here)';
-  if (/^(ids|by)$/.test(cmd) && note) return line;
+  if (note && (/^(ids|by|seq)$/.test(cmd) || isHeldMark(line))) return line;
   // Only a comment's words are cut at any slash: an act's name may hold one (restore v1/final), and it replays.
   const named = NAMES_FILES.has(cmd);
   if (note) return named ? `# ${shortFileStep(line.slice(note.length))}` : shortPaths(line);

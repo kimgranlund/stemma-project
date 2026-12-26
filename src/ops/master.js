@@ -11,6 +11,7 @@
 // fault; a fault the font already had does not stop it, so each can be mended apart.
 
 import { clone, makeLayer, defaultMasterOf } from '../core/model.js';
+import { recordWithCopy, recordWithout } from '../core/skeleton.js';
 import { axesOf, newDesignspaceFaults, designToUser, freeId, designAxesOf, nameSources } from '../core/designspace.js';
 import { mastersAt, blendLayers, meetings, sourcesAt } from '../core/interpolate.js';
 import { kerningMembership, isGroupKey } from '../core/kerning.js';
@@ -277,6 +278,8 @@ export function register(registry) {
         const width = from?.width ?? Object.values(g.layers)[0]?.width ?? 0;
         const layer = b?.status === 'blended' ? b.layer : duplicate && from ? { ...clone(from), masterId: id } : makeLayer(name, id, width);
         const next = { ...g, layers: { ...g.layers, [id]: layer } };
+        // What draw kept of the donor's letter is true of its copy; a blend or an empty layer is no drawing (src/core/skeleton.js).
+        if (g.skeleton) next.skeleton = copy === 'outlines' && from ? recordWithCopy(g.skeleton, donor.id, id) : recordWithout(g.skeleton, id);
         const sl = g.smartLayers?.[donor.id];
         if (b?.smart) {
           next.smartLayers = { ...g.smartLayers, [id]: b.smart };
@@ -334,11 +337,7 @@ export function register(registry) {
         if (g.smartLayers?.[m.id]) { const { [m.id]: _s, ...sl } = g.smartLayers; next.smartLayers = sl; }
         // A stored skeleton's values and outline hash for the master go with it, so a master added later
         // under the same id does not inherit them (src/core/skeleton.js).
-        if (g.skeleton && (g.skeleton.values?.[m.id] || g.skeleton.drawn?.[m.id])) {
-          const { [m.id]: _v, ...values } = g.skeleton.values ?? {};
-          const { [m.id]: _d, ...drawn } = g.skeleton.drawn ?? {};
-          next.skeleton = { ...g.skeleton, ...(g.skeleton.values ? { values } : {}), drawn };
-        }
+        if (g.skeleton) next.skeleton = recordWithout(g.skeleton, m.id);
         if (g.intermediates && goneIntermediates.size) {
           const kept = Object.fromEntries(Object.entries(g.intermediates).filter(([id]) => !goneIntermediates.has(id)));
           if (Object.keys(kept).length) next.intermediates = kept; else delete next.intermediates;

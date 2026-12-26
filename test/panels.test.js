@@ -792,10 +792,10 @@ test('the Cuts panel model: rows for placed and free corners, explicit and inher
   assert.equal(p.depth.value, '15');
   assert.equal(p.depth.explicit, 'all');
   assert.equal(p.aperture.explicit, 'none');
-  assert.equal(p.aperture.inherited, '0.35stem');
+  assert.equal(p.aperture.inherited, '0.35thinstem');
   assert.deepEqual(p.shape.choices, ['notch', 'round', 'slot']);
   assert.deepEqual(one.masters.map((m) => [m.name, m.drawn]), [['Light', true], ['Bold', true]]);
-  assert.match(one.masters[1].facts, /depth 15, aperture 38\.5, stem 110/);
+  assert.match(one.masters[1].facts, /depth 15, aperture 21, stem 110/);
   // Two placements that disagree on depth: mixed, and "set on some" where only one overrides.
   await s.tools.apply('inkTrap', ['nx2x8'], { depth: 25 });
   const two = treatmentsModel(s.tools.cuts('T'), s.tools.tune(['t1', 't2']), schemas);

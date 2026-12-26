@@ -181,7 +181,8 @@ export function exportTools({ store, session, download, now, saved, proof, proje
     else if (builds?.length) {
       // The digest of each font handed over, and its bytes until the next build replaces them.
       receipts = proof.addBuilds(builds, { rev: session.font.rev, at: new Date(now()).toISOString() });
-      onSave(await save({ quiet: true }), false);
+      // The person has the file by now: a failure from here on is the save's, and says so (fileFailureEntry in src/diag/capture.js).
+      try { onSave(await save({ quiet: true }), false); } catch (err) { throw Object.assign(/** @type {any} */ (err), { exported: fileName }); }
     }
     return {
       exported: fileName, format, bytes: bytes.length, ...(files != null ? { files } : {}), ...(fonts ? { fonts } : {}),

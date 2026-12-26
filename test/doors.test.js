@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { inflateSync, crc32 } from 'node:zlib';
+import { NEWEST_FORMAT } from '../src/agent/scriptFile.js';
 import { registry } from '../src/kernel/index.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
@@ -362,6 +363,23 @@ test('a proposal the client rejected stays rejected after a refused save (#364 r
   assert.equal(again.isError, false, again.text);
   assert.deepEqual(await readdir(join(folder, 'proposals')).catch(() => []), []);
   useSurface('node');
+});
+
+test('a proposal held in one host is refused after another renamed the point ids it names in the folder (#1034)', async () => {
+  const folder = await sampleProject();
+  const [held, other] = [await openHost({ folder }), await openHost({ folder })];
+  const at = { glyph: 'v', master: 'Bold', allMasters: false };
+  held.session.tools.edit([{ op: 'moveNodes', args: { ids: ['n2'], dx: 7, dy: 0 }, ...at }], { why: 'Mine', propose: true });
+  const r = other.session.tools.edit([{ op: 'renamePoints', args: { path: 'p1', map: { n2: 'n3', n3: 'n2' } }, ...at }], { why: 'Rename' });
+  if (r.proposal) other.session.tools.commit(r.proposal);
+  await other.run('save');
+  const said = await held.run('save');
+  assert.match(said.reloaded.note, /had changed on disk/);
+  const [mine] = held.session.state.proposals.values();
+  assert.equal(mine.why, 'Mine');
+  const font = held.session.font;
+  assert.throws(() => held.session.tools.commit(mine.id), (/** @type {any} */ e) => e.code === 'stale-ids');
+  assert.equal(held.session.font, font);
 });
 
 test('accepting an export settles it when its save reads a changed folder again, and says so (#365 review)', async () => {
@@ -736,6 +754,34 @@ test('a problem line is never cut between the halves of a surrogate pair (#731)'
 
 /** What no text for a person may hold: a control but the line break and the tab, a direction mark, a mark that shows nothing. */
 const UNSAFE = /[\0-\x08\x0b-\x1f\x7f-\x9f\u00ad\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff]/;
+
+test('the shell reads the header of a script it is given or piped: a newer format runs nothing, and format 1 runs as the agent (#1112)', async () => {
+  const folder = await sampleProject(), file = join(folder, '..', 'fix.stemma-script');
+  const wider = 'edit setWidth width=640 --glyph n -- Wider', merge = 'edit removeOverlap --glyph n -- Merge';
+  /** Run a script both ways: each JSON line's result, the status and stderr. @param {string} text @param {string[]} [args] */
+  const both = async (text, args = []) => {
+    await writeFile(file, text);
+    return [spawnSync(process.execPath, [BIN, folder, '--json', '--script', file, ...args], { encoding: 'utf8' }), spawnSync(process.execPath, [BIN, folder, '--json', ...args], { input: text, encoding: 'utf8' })]
+      .map((r) => ({ status: r.status, stderr: r.stderr, results: r.stdout.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l).result) }));
+  };
+  for (const r of await both(`\n# stemma-script ${NEWEST_FORMAT + 1}\n${wider}\n`, ['--save-anyway'])) {
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, new RegExp(`This script is format ${NEWEST_FORMAT + 1}; this Stemma reads format ${NEWEST_FORMAT} and older`));
+    assert.deepEqual(r.results, []);
+  }
+  assert.doesNotMatch(await readFile(join(folder, 'sources/StemmaTest-Light.ufo/glyphs/n.glif'), 'utf8'), /width="640"/, 'nothing was written');
+  // removeOverlap asks for review from the agent, and runs directly for the shell.
+  for (const [header, held] of /** @type {[string, boolean][]} */ ([['# stemma-script 1', true], [`# stemma-script ${NEWEST_FORMAT}`, false], ['# a note', false]])) {
+    for (const r of await both(`${header}\r\n# another note\r\n\r\n${merge}\r\n`)) {
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(!!r.results.at(-1).proposal, held, header);
+    }
+  }
+  // The format is the script's alone: a line given with -e before it stays the shell's.
+  await writeFile(file, `# stemma-script 1\n${merge}\n`);
+  const mixed = spawnSync(process.execPath, [BIN, folder, '--json', '-e', merge, '--script', file], { encoding: 'utf8' }).stdout.trim().split('\n').map((l) => !!JSON.parse(l).result?.proposal);
+  assert.deepEqual([mixed[0], mixed.at(-1)], [false, true]);
+});
 
 test('text for a terminal loses controls, direction marks and marks that show nothing, and keeps what scripts need (#731)', () => {
   assert.equal(oneLine('Ev\x1b[31mil\u202egnp\u200b\x9b2J'), 'Ev [31milgnp 2J');

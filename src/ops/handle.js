@@ -88,7 +88,7 @@ export function register(registry) {
   registry.define({
     name: 'setTension',
     namespace: 'handle',
-    summary: 'Set the handle tension (Tunni ratio) of curve segments, keeping nodes and handle angles. "Rounder" raises it toward 0.75, "flatter" lowers it toward 0.55.',
+    summary: 'Set the handle tension (Tunni ratio) of curve segments, keeping nodes and handle angles. "Rounder" sets it toward 0.55, a circle; "squarer" raises it toward 0.75; "flatter" lowers it toward 0.45.',
     args: {
       type: 'object',
       properties: { segments: S.segments, tension: { type: 'number', minimum: 0.05, maximum: 1 } },

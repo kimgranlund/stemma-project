@@ -8,7 +8,8 @@
 //   runStepsOnFont(registry, font, masterId, steps, opts)        steps that may create, rename or delete glyphs
 
 import { checkCompatibility } from './checks.js';
-import { localId, parseAddress, masterById, resolveTarget, splitTarget, masterOfTarget, layerInView as targetLayer, withLayerInView as withTargetLayer, glyphNamed } from './model.js';
+import { localId, parseAddress, masterById, resolveTarget, splitTarget, masterOfTarget, layerInView as targetLayer, withLayerInView as withTargetLayer, glyphNamed, everyLayer } from './model.js';
+import { glyphNameOf } from './ids.js';
 import { resolveBindings, liveGlyphs } from './bindings.js';
 import { SurfaceRefusal } from './registry.js';
 /** @import { Layer, Glyph, Font } from './types.js' */
@@ -32,6 +33,103 @@ const ID_LISTS = ['ids', 'segments'], ID_ARGS = ['id', 'segment', 'nodeId', 'pat
 
 /** The keys of a treatment's target that hold one. */
 const TARGET_IDS = ['node', 'junction', 'ending', 'shape'];
+
+/** The form of an id a layer's counter gives (a node, handle, path, anchor or component, and the segment that ends at a node), and of a junction between two of them. */
+const ID_FORM = /^[nhpacs](\d+)$/, JUNCTION_FORM = /^nx(\d+)x(\d+)/;
+
+/**
+ * The ids a step's arguments hold: every string and every key, at any depth, that has the form of an id a layer's counter gives, or
+ * of an address that ends in one. It knows no argument names. A node type (g2) and a treatment (t2) come from elsewhere.
+ * @param {any} args @returns {string[]}
+ */
+export function idsIn(args) {
+  /** @type {string[]} */
+  const out = [];
+  const take = (/** @type {string} */ text) => { const id = text.slice(text.lastIndexOf('/') + 1); if (ID_FORM.test(id) || JUNCTION_FORM.test(id)) out.push(id); };
+  const walk = (/** @type {any} */ v) => {
+    if (typeof v === 'string') take(v);
+    else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { take(k); walk(x); }
+  };
+  walk(args ?? {});
+  return out;
+}
+
+/** The points an id stands for: itself, the node a segment ends at, the two a junction joins. @param {string} id @returns {string[]} */
+export const pointsOf = (id) => [id, ...(id[0] === 's' ? [`n${ID_FORM.exec(id)?.[1]}`] : (JUNCTION_FORM.exec(id) ?? []).slice(1).map((k) => `n${k}`))];
+
+/** The numbers of those ids: both of a junction's. @param {any} args @returns {number[]} */
+export const numbersIn = (args) => idsIn(args).flatMap((id) => (JUNCTION_FORM.exec(id) ?? ID_FORM.exec(id) ?? []).slice(1).map(Number));
+
+/** A run is made again only where a start rose in it, and one run finds the starts of every glyph: two are usual, and this many means a fault here. */
+const MOST_RUNS = 50;
+
+/**
+ * What a run asks while it goes: rose, after a step changed a glyph, gives the counters its layers must stand at for that step to be run
+ * again, or null; stale, whether a start rose in this run, so that it will be thrown away.
+ * @typedef {{ rose: (gid: string, before: any, after: any) => Record<string, number> | null, stale: () => boolean }} Watch
+ */
+
+/**
+ * Run so that no layer mints an id from below its floor, and each layer has one start for the whole run: the one a proposal keeps and a
+ * script writes. Where a step would mint one, the layer rises there and the step is run again, so the rest of the run finds what else has
+ * to rise; then the whole run is made again with every start raised before its first step. The start is the layer's seed (what an accept
+ * or a replay already knows it started from), or else so much higher that it stands at the highest floor among the layers level with it
+ * that rose in the same step, which rise with it, so that layers edited in step keep ids that match (model.js newId). A counter that a
+ * step set back below its start (a restore) goes on from the start. A layer the run itself makes has no start, and is left as it comes.
+ * A run that fails gives its starts too: a script writes them before the failed act.
+ * @template T @param {SeqFloor} opts @param {(gid: string, name: string) => any} first the glyph with that id as it was before the run, or null; name: the one it has now
+ * @param {(starts: Record<string, Record<string, number>>, watch: Watch) => T} run @returns {T}
+ */
+function fromStarts({ floor, seeds, onLift }, first, run) {
+  /** @type {Record<string, Record<string, number>>} */
+  const starts = {};
+  let stale = false;
+  const rose = (/** @type {string} */ gid, /** @type {any} */ before, /** @type {any} */ after) => {
+    const was = new Map(everyLayer(before)), up = everyLayer(after).filter(([t, l]) => was.has(t) && (l.seq ?? 0) > (was.get(t)?.seq ?? 0)).map(([t]) => t);
+    const origin = up.length ? first(gid, before.name) : null;
+    if (!origin) return null;
+    const old = Object.fromEntries(everyLayer(origin).map(([t, l]) => [t, starts[gid]?.[t] ?? l.seq ?? 0])), ours = up.filter((t) => Object.hasOwn(old, t));
+    const seed = seeds?.(gid) ?? {}, least = /** @type {(gid: string) => Record<string, number>} */ (floor)(gid);
+    const from = { ...old }, now = Object.fromEntries(ours.map((t) => [t, was.get(t)?.seq ?? 0]));
+    for (const t of ours) if ((seed[t] ?? 0) > from[t]) { now[t] += seed[t] - from[t]; from[t] = seed[t]; }
+    const level = { ...now };
+    for (const at of new Set(ours.filter((t) => level[t] < (least[t] ?? 0)).map((t) => level[t]))) {
+      const group = ours.filter((t) => level[t] === at), top = Math.max(...group.map((t) => Math.max(least[t] ?? 0, at < from[t] ? from[t] : 0)));
+      for (const t of group) { from[t] = at < from[t] ? top : from[t] + top - at; now[t] = top; }
+    }
+    const moved = ours.filter((t) => now[t] !== (was.get(t)?.seq ?? 0));
+    if (!moved.length) return null;
+    for (const t of moved) { (starts[gid] ??= {})[t] = from[t]; if (from[t] > old[t]) stale = true; }
+    return Object.fromEntries(moved.map((t) => [t, now[t]]));
+  };
+  const say = () => { for (const [gid, layers] of Object.entries(starts)) for (const [t, n] of Object.entries(layers)) onLift?.(gid, t, n); };
+  for (let runs = 0; runs < MOST_RUNS; runs++) {
+    stale = false;
+    try {
+      const r = run(starts, { rose, stale: () => stale });
+      if (!stale) { say(); return r; }
+    } catch (err) { if (!stale) { say(); throw err; } }
+  }
+  throw Object.assign(new Error('The edit could not be given point ids that no open proposal names. Accept or reject the open proposals and run it again.'), { forIds: true });
+}
+
+/** A glyph with those layers, and no others, copied at those counters. @param {any} glyph @param {Record<string, number>} lift @returns {any} */
+export function atCounters(glyph, lift) {
+  const up = (/** @type {string} */ t, /** @type {any} */ l) => (Object.hasOwn(lift, t) ? { ...l, seq: lift[t] } : l);
+  return {
+    ...glyph,
+    layers: Object.fromEntries(Object.entries(glyph.layers).map(([mid, l]) => [mid, up(mid, l)])),
+    ...(glyph.intermediates ? { intermediates: Object.fromEntries(Object.entries(glyph.intermediates).map(([iid, l]) => [iid, up(`${/** @type {any} */ (l).masterId}~${iid}`, l)])) } : {}),
+    ...(glyph.smartLayers ? { smartLayers: Object.fromEntries(Object.entries(glyph.smartLayers).map(([mid, ls]) => [mid, /** @type {any[]} */ (ls).map((l) => up(`${mid}~${l.smartId}`, l))])) } : {}),
+  };
+}
+
+/**
+ * What a run takes so that a counter does not fall below an open proposal's start (#1034), each by glyph id and layer target: floor,
+ * the least a counter may stand at when an id is made; seeds, the starts already known; and onLift, which hears each raised start.
+ * @typedef {{ floor?: (glyphId: string) => Record<string, number>, seeds?: (glyphId: string) => Record<string, number>, onLift?: (glyphId: string, target: string, start: number) => void }} SeqFloor
+ */
 
 /** The full addresses in the arguments that localizeArgs strips, in the order of its keys, and in those that localizeNested does. @param {Record<string, any>} [args] */
 export const addressesOf = (args = {}) => [...[...ID_LISTS, ...ID_ARGS].map((key) => args[key]), ...TARGET_IDS.map((key) => args.target?.[key]), Array.isArray(args.endings) ? args.endings.map((e) => e?.segment) : undefined]
@@ -193,7 +291,7 @@ export function forAllMasters(registry, opName) {
       throw new Error(warnings[0]?.message.replace(/^.*?did not run in [^:]+: /, '') ?? `${opName} did not run`);
     }
     warnings.push(...checkCompatibility(withIntermediates(next)));
-    return { glyph: next, undo: { op: opName, args, before: glyph }, warnings, info: infos };
+    return { glyph: next, undo: { op: opName, args, before: glyph }, warnings, info: infos, on: targets.map((x) => x.target) };
   };
   return run;
 }
@@ -239,7 +337,7 @@ const atTarget = (env, target) => ({ ...(env ?? {}), target });
  * @param {string} masterId
  * @param {Step} step
  * @param {{ allMasters?: boolean, env?: object }} [options]
- * @returns {{ glyph: Glyph, undo: { op: string, args?: Record<string, any>, before: Glyph }, warnings: StepWarning[], info: Record<string, any> }}
+ * @returns {{ glyph: Glyph, undo: { op: string, args?: Record<string, any>, before: Glyph }, warnings: StepWarning[], info: Record<string, any>, on: string[] }} on: the targets of the layers it ran in
  */
 export function runOnGlyph(registry, glyph, masterId, step, { allMasters, env } = {}) {
   checkStep(step);
@@ -256,7 +354,7 @@ export function runOnGlyph(registry, glyph, masterId, step, { allMasters, env } 
   /** @type {StepWarning[]} */
   const warnings = r.warnings.map((/** @type {StepWarning} */ w) => ({ ...w, master: masterId }));
   if (def.effects.structural) warnings.push(...checkCompatibility(withIntermediates(next)));
-  return { glyph: next, undo: { op: step.op, args: step.args, before: glyph }, warnings, info: { [masterId]: r.info } };
+  return { glyph: next, undo: { op: step.op, args: step.args, before: glyph }, warnings, info: { [masterId]: r.info }, on: [masterId] };
 }
 
 /**
@@ -283,19 +381,31 @@ export function checkStep(step) {
  * @param {Glyph} glyph
  * @param {string} masterId
  * @param {Step[]} steps
- * @param {{ allMasters?: boolean, env?: object }} [opts]
+ * @param {{ allMasters?: boolean, env?: object } & SeqFloor} [opts]
  */
 export function runStepsOnGlyph(registry, glyph, masterId, steps, opts = {}) {
-  let current = glyph;
-  /** @type {StepWarning[]} */
-  const warnings = [];
-  for (const step of steps) {
-    const r = runOnGlyph(registry, current, step.master ?? masterId, step, { allMasters: step.allMasters ?? opts.allMasters, env: opts.env });
-    current = r.glyph;
-    warnings.push(...r.warnings);
-  }
-  return { glyph: current, undo: { op: 'pipe', args: { steps }, before: glyph }, warnings };
+  const gid = /** @type {any} */ (glyph).id;
+  /** @param {Glyph} start @param {Watch} [watch] */
+  const runAll = (start, watch) => {
+    let current = start;
+    /** @type {StepWarning[]} */
+    const warnings = [];
+    for (const step of steps) {
+      const run = (/** @type {Glyph} */ g) => runOnGlyph(registry, g, step.master ?? masterId, step, { allMasters: step.allMasters ?? opts.allMasters, env: opts.env });
+      let r = run(current);
+      const lift = watch?.rose(gid, current, r.glyph);
+      if (lift) r = run(atCounters(current, lift));
+      current = r.glyph;
+      warnings.push(...r.warnings);
+    }
+    return { glyph: current, undo: { op: 'pipe', args: { steps }, before: glyph }, warnings };
+  };
+  if (!opts.floor || !gid) return runAll(glyph);
+  return fromStarts(opts, () => glyph, (starts, watch) => runAll(starts[gid] ? atCounters(glyph, starts[gid]) : glyph, watch));
 }
+
+/** The operations that put whole glyphs and the project's fields back. */
+export const RESTORES = ['restoreGlyphs', 'restoreProject'];
 
 /**
  * Run a list of steps on a font, in order, as one unit. A font operation
@@ -308,10 +418,37 @@ export function runStepsOnGlyph(registry, glyph, masterId, steps, opts = {}) {
  * @param {Font} font
  * @param {string} masterId the default layer target
  * @param {Step[]} steps
- * @param {{ allMasters?: boolean, defaultGlyph?: string, viewDefault?: boolean, onFail?: (step: Step) => void }} [opts] viewDefault: masterId is only the layer in view, so a glyph without that layer runs in its master
+ * @param {{ allMasters?: boolean, defaultGlyph?: string, viewDefault?: boolean, onFail?: (step: Step) => void } & SeqFloor} [opts] viewDefault: masterId is only the layer in view, so a glyph without that layer runs in its master
  *   onFail: hears each step that fails, and the rest still run; without it the first one throws
  */
 export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
+  // A restore gives out no number: it puts layers back with the counters they had, and while it waits it holds those itself (seqFloor.js heldBy).
+  if (!opts.floor || steps.every((st) => RESTORES.includes(st.op))) return runFontSteps(registry, font, masterId, steps, opts);
+  /** The steps the last run could not do: only that run lands. @type {Step[]} */
+  let failed = [];
+  /** The names of the glyphs that rose, by id, as they were before the run. @type {Map<string, string>} */
+  const names = new Map();
+  const first = (/** @type {string} */ gid, /** @type {string} */ likely) => {
+    const name = names.get(gid) ?? glyphNameOf(font, gid, likely);
+    if (name == null) return null;
+    names.set(gid, name);
+    return font.glyphs[name];
+  };
+  const out = fromStarts(opts, first, (starts, watch) => {
+    failed = [];
+    const up = Object.entries(starts).map(([gid, at]) => { const n = /** @type {string} */ (names.get(gid)); return [n, atCounters(font.glyphs[n], at)]; });
+    return runFontSteps(registry, up.length ? { ...font, glyphs: { ...font.glyphs, ...Object.fromEntries(up) } } : font, masterId, steps, opts.onFail ? { ...opts, onFail: (step) => { failed.push(step); } } : opts, watch);
+  });
+  failed.forEach((step) => opts.onFail?.(step));
+  return out;
+}
+
+/**
+ * One run of runStepsOnFont. watch hears every glyph a step changed, with its id, as it was and as it is, and raises its counters.
+ * @param {Registry} registry @param {any} font @param {string} masterId @param {Step[]} steps @param {NonNullable<Parameters<typeof runStepsOnFont>[4]>} opts
+ * @param {Watch} [watch]
+ */
+function runFontSteps(registry, font, masterId, steps, opts, watch) {
   let current = font;
   /** @type {StepWarning[]} */
   const warnings = [];
@@ -322,6 +459,8 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
   const results = [];
   /** @type {Record<string, string | undefined>[]} */
   const gave = [];
+  /** What each step ran on: the glyph's id and its layer targets; for a font operation the glyph its arguments name, or null for none, with no layers. @type {{ id: string | null | undefined, on: string[] | null }[]} */
+  const ranOn = [];
   /** @type {string | null} */
   let lastCreated = null;
   for (const step of steps) {
@@ -330,7 +469,21 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
       const def = registry.get(step.op);
       registry.admit(step.op);
       if (def.scope === 'font') {
-        const r = def.fn(current, step.args ?? {}, { font: current, masterId });
+        const named = step.args?.glyph;
+        ranOn.push({ id: named == null ? null : glyphNamed(current, named)?.id, on: null });
+        let r = def.fn(current, step.args ?? {}, { font: current, masterId });
+        if (watch) {
+          /** @type {Record<string, any>} */
+          const up = {};
+          for (const [n, g] of Object.entries(r.font.glyphs)) {
+            const was = Object.hasOwn(current.glyphs, n) ? /** @type {any} */ (current.glyphs[n]) : null;
+            if (was && was !== g && was.id && was.id === /** @type {any} */ (g).id) { const lift = watch.rose(was.id, was, g); if (lift) up[n] = atCounters(was, lift); }
+          }
+          if (Object.keys(up).length) {
+            const at = { ...current, glyphs: { ...current.glyphs, ...up } };
+            r = def.fn(at, step.args ?? {}, { font: at, masterId });
+          }
+        }
         current = r.font;
         warnings.push(...r.warnings);
         results.push({ op: step.op, ...r.info });
@@ -350,12 +503,18 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
       const target = step.master != null && !g.layers[step.master] ? resolveTarget(current, step.master) ?? step.master : step.master;
       // A default that is only the layer in view ('m1~i1', opts.viewDefault) runs in the master for a glyph with no drawing there (#251).
       const fallback = opts.viewDefault && target == null && !targetLayer(g, masterId) ? masterOfTarget(masterId) : masterId;
-      const r = runOnGlyph(registry, g, target ?? fallback, step, { allMasters: step.allMasters ?? opts.allMasters, env: { font: current, masterId } });
+      // Run again on a raised copy, it still reads other glyphs from current: only its own glyph's counters differ there, and it gets its layer itself.
+      const run = (/** @type {Glyph} */ on) => runOnGlyph(registry, on, target ?? fallback, step, { allMasters: step.allMasters ?? opts.allMasters, env: { font: current, masterId } });
+      let r = run(g);
+      const gid = /** @type {any} */ (g).id, lift = gid ? watch?.rose(gid, g, r.glyph) : null;
+      if (lift) r = run(atCounters(g, lift));
+      ranOn.push({ id: gid, on: r.on });
       current = { ...current, glyphs: { ...current.glyphs, [name]: r.glyph } };
       warnings.push(...r.warnings.map((w) => ({ ...w, glyph: name })));
     } catch (err) {
-      if (!opts.onFail) throw err;
-      opts.onFail(step);
+      // A run that will be thrown away goes on, to find the starts of the other glyphs.
+      if (!opts.onFail && !watch?.stale()) throw err;
+      opts.onFail?.(step);
     }
   }
   // Placements bound live to anchors follow what the steps changed, in the same edit (src/core/bindings.js).
@@ -367,5 +526,5 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
     current = b.font;
     for (const p of b.problems) warnings.push({ code: 'bindingUnresolved', message: `${p.glyph} ${p.id}: ${p.reason}; it stays where it is`, glyph: p.glyph });
   }
-  return { font: current, warnings, created, renamed, results, gave };
+  return { font: current, warnings, created, renamed, results, gave, ranOn };
 }

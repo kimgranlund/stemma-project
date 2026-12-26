@@ -18,6 +18,7 @@ import { imageHash } from '../core/backgroundImage.js';
 import { toBase64 } from './images.js';
 import { measureFont } from '../draw/measure.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
+import { detachAll } from './clearGlyph.js';
 import { flattenPath } from '../core/model.js';
 
 /** @import { SpecimenRecord } from '../reference/record.js' */
@@ -221,11 +222,8 @@ export function referenceTools(shared) {
     if (!input.replace) throw new Error(`reference ${action}: ${glyph} already has paths (in ${drawn.map((x) => x.name).join(', ')}); pass replace: true to ${over} (undo brings them back), or apply: false to read ${what} only.`);
     const ids = (/** @type {any} */ l) => (l.paths ?? []).map((/** @type {any} */ p) => p.id).sort().join(' ');
     if (new Set(layers.map((x) => ids(x.l))).size > 1) throw new Error(`reference ${action}: ${glyph}'s masters hold different paths (${layers.map((x) => `${x.name}: ${ids(x.l) || 'none'}`).join('; ')}), so replace cannot clear them in one step; delete them in each master first, or make the masters compatible.`);
-    // Every path goes, so every treatment has lost what it sits on: left, one on the whole glyph or a junction would cut
-    // into the new drawing, and one on a node or an ending would stay as a cut check reports as skipped (#537).
-    const live = [...new Set(layers.flatMap((x) => (x.l.treatments ?? []).map((/** @type {any} */ t) => t.id)))];
     return [
-      ...(live.length ? [{ op: 'detachTreatment', glyph, args: { ids: live } }] : []),
+      ...detachAll(g),
       ...drawn[0].l.paths.map((/** @type {any} */ p) => ({ op: 'deletePath', glyph, args: { path: p.id } })),
     ];
   }
@@ -336,7 +334,7 @@ export function referenceTools(shared) {
 
   async function reference(input) {
     // Taken before the image is decoded: by the time an edit runs, another caller's line may be running.
-    const { caller, turn } = shared.whoNow();
+    const { caller, turn, hold, replay } = shared.whoNow();
     const { action } = input;
     if (action === 'specimen') return specimen(input);
     if (action === 'label') return label(input);
@@ -355,7 +353,7 @@ export function referenceTools(shared) {
       steps.push(placed
         ? { op: 'setImage', glyph, master: master.name, args: { ...cal.placement } }
         : { op: 'addImage', glyph, master: master.name, args: { image: `sha256:${hash}`, ...cal.placement, opacity: 0.5 } });
-      const applied = summary(shared.tools.edit(steps, { why: input.why ?? `Calibrate the reference behind ${glyph}`, glyph, caller, turn }));
+      const applied = summary(shared.tools.edit(steps, { why: input.why ?? `Calibrate the reference behind ${glyph}`, glyph, caller, turn, hold, replay }));
       // An edit can come back as a proposal (the person's review settings); then nothing is placed yet,
       // and trace would only say to calibrate again.
       const waiting = applied?.proposal ? { next: `the placement is proposal ${applied.proposal}, waiting for the person to accept it; trace once it is accepted, and do not calibrate again` } : {};
@@ -372,7 +370,7 @@ export function referenceTools(shared) {
       if (t.inline) steps.push(keepInline(glyph, t.inline));
       const hatch = t.lineFill ? weighed(steps, fillStep(glyph, t.lineFill), t.lineFill, glyph, master) : null;
       if (hatch && 'op' in hatch) steps.push(hatch);
-      const applied = shared.tools.edit(steps, { why: input.why ?? `Trace the reference into ${glyph}${hatch && 'op' in hatch ? ', with its lines live' : ''}`, glyph, caller, turn });
+      const applied = shared.tools.edit(steps, { why: input.why ?? `Trace the reference into ${glyph}${hatch && 'op' in hatch ? ', with its lines live' : ''}`, glyph, caller, turn, hold, replay });
       const fill = hatch && 'op' in hatch ? drewFill(applied, glyph, master, hatch.args.params.pattern) : null;
       const channel = t.inline ? drewInline(applied, glyph) : null;
       const step = channel && !channel.drawn ? `the inline did not draw (${channel.reason}); ${TUNE_INLINE}` : fill && !fill.drawn ? `the lines did not draw (${fill.reason}); ${TUNE_FILL['lines' in fill ? 'flow' : 'hatch']} or detach them, then compare` : `compare it now${t.inline ? ' (compare reads the image with its channel, and the drawing draws the channel live)' : ''}${fill ? ' (compare judges the letterform without the lines, and reports the lines beside it)' : ''}; the paths are in every master, so derive the others (offsetPaths in that master) once it passes`;
@@ -400,7 +398,7 @@ export function referenceTools(shared) {
       if (fillOf && 'op' in fillOf && fillOf.args.params.pattern === 'flow' && strokes.length > 1) steps.push({ op: 'removeOverlap', glyph, args: {} });
       const hatch = weighed(steps, fillOf, k.lineFill, glyph, master);
       if (hatch && 'op' in hatch) steps.push(hatch);
-      const applied = shared.tools.edit(steps, { why: input.why ?? `Draw ${glyph} from the strokes of the reference${k.inline ? ', with its inline' : ''}${hatch && 'op' in hatch ? ', with its lines live' : ''}`, glyph, caller, turn });
+      const applied = shared.tools.edit(steps, { why: input.why ?? `Draw ${glyph} from the strokes of the reference${k.inline ? ', with its inline' : ''}${hatch && 'op' in hatch ? ', with its lines live' : ''}`, glyph, caller, turn, hold, replay });
       const fill = hatch && 'op' in hatch ? drewFill(applied, glyph, master, hatch.args.params.pattern) : null;
       const channel = k.inline ? drewInline(applied, glyph) : null;
       const next = channel && !channel.drawn ? `the inline did not draw (${channel.reason}); ${TUNE_INLINE}` : fill && !fill.drawn ? `the lines did not draw (${fill.reason}); ${TUNE_FILL['lines' in fill ? 'flow' : 'hatch']} or detach them, then compare`

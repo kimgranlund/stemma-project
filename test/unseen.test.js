@@ -544,7 +544,7 @@ test('a stopped edit is a comment in both copies of the script, and a replay ski
   for (const t of [text, committed]) {
     const again = fresh();
     again.loadFont(structuredClone(start), { glyph: 'n' });
-    assert.deepEqual((await replayScript(t, { registry, run: (line) => runCommand(again, line, { record: false }) })).failures, []);
+    assert.deepEqual((await replayScript(t, { registry, run: (line, opts) => runCommand(again, line, { record: false, ...opts }) })).failures, []);
     assert.equal(again.font.glyphs.n.layers['m-light'].width, 700);
     assert.equal(again.state.undoStack.length, 2);
   }

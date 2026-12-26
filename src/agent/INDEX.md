@@ -8,16 +8,19 @@ The session and everything that talks to the model: the session tools, the CLI a
 |---|---|
 | `acceptWarnings.js` | What an accept that ran its steps again warns of (#1040): what the proposal did not show, glyph by glyph. |
 | `canvasSide.js` | The canvas side of the session: what the canvas calls while the person edits (preview, commitSteps, selection, scenes, glyph and master in view). |
+| `carried.js` | What the agent hears with the next message to it, and not before (docs/design/screen-layout.md, "A rejected export starts no answer"). |
 | `changes.js` | What an edit changes, for the session: steps normalized to full addresses, the glyph and kerning diffs a proposal shows, the changes applied as one undo entry, components an edit … |
 | `chat.js` | The chat agent's loop, in the page. |
 | `chatPanel.js` | The chat card: a message log and an input wired to createChat. |
 | `chatSettings.js` | The chat's model and effort pickers. |
+| `clearGlyph.js` | The steps that empty a glyph before it is drawn again: draw, a recipe and a trace with replace, and system redraw. |
 | `cli.js` | The CLI: the chat box with a prefix, parsed by the same registry the agent uses. |
 | `collectionApprovals.js` | Independent operator decisions for an exact collection release (#830). |
 | `commandSpecs.js` | The command table's declarations: for each CLI command, what kind of act it is, the flags it takes, whether a replay runs it again, and whether it returns a result set. |
 | `commitLater.js` | What changed in the kerning and the project fields while a proposal waited: commit runs the proposal again on the font as it is and lands its difference, never the font it was … |
 | `commitTools.js` | The session's tools that settle changes: commit (accept or reject a proposal, whole or by glyph) and history (undo, redo, list). |
 | `companion.js` | Guard the built-in companion study before chat can dispatch a drawing. |
+| `curveWarnings.js` | What an edit that moved points or handles did to the rounds beside them, where the result still looks valid: the top of a round slid off its node, or a smooth node became a corner. |
 | `designspacePreview.js` | The preview an edit to the designspace carries (#88): each axis's tag and name, each master's and named instance's place before and after (in user coordinates, as the Masters pane … |
 | `diffFormat.js` | One diff format for what an edit changes (docs/design/cli-ideas.md, section 3): per glyph and master, the nodes moved (dx, dy in font units, keyed by stable id), the points, … |
 | `editTools.js` | The session's tools that change the font: edit, apply and draw. |
@@ -26,6 +29,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `explain.js` | explain: an op, a treatment or a selector shown on a copy of a glyph, before and after, with the diff --plan prints (docs/design/cli-ideas.md, section 7). |
 | `fieldsBack.js` | What the designer changed since in the system spec, the axes, the instances and the intermediate layers that an accept would take back (#1043, docs/design/undo-authors.md). |
 | `glyphThumbs.js` | Glyphs drawn small in the chat: the agent trace's before and after for each step that changed a glyph, and a proposal card's glyphs (docs/design/screen-layout.md, Decisions of 18 … |
+| `handKept.js` | What a hand changed on a letter that draw drew, put on its new drawing (docs/design/glyph-creation.md, decision of 26 December 2026). |
 | `hatchWarnings.js` | What an edit says of a hatch in a font with more than one master: it is drawn per master and does not blend. |
 | `history.js` | Keeping the chat's history valid for the thinking blocks in it. |
 | `images.js` | Images in the chat: a picture pasted, dropped or picked in the composer goes with the next message as a Messages API image block (docs/design/chat-images.md). |
@@ -44,12 +48,14 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `questionTools.js` | The session's question tools: ask and answer. |
 | `readTools.js` | The session's read-only and view tools: context, find, inspect, measure, uses, metrics, render, check and describe. |
 | `recipes.js` | Recipes: accented letters built from components bound to anchors (issue #81). |
+| `redrawInPlace.js` | How system redraw moves the points of a letter nobody edited instead of drawing it afresh, so point ids, live treatments and what names them stay (docs/design/glyph-creation.md, … |
 | `referenceTools.js` | The session's reference tool: draw from a reference image (docs/design/reference-images.md, issue #270). |
 | `resultSets.js` | Named result sets ($c1, $c2...) from find, held by stable id. |
 | `screenView.js` | What the agent sees of the screen around the canvas (docs/design/agent-tool-api.md, "What the agent sees of the screen"): the scene and split, the open left pane, the right tab, … |
 | `script.js` | The session script: one CLI line per act, whoever made it (the agent's tool calls, a command typed in the chat, the CLI box or ⌘K, a pane's button, a canvas gesture), so a session … |
 | `scriptCommitted.js` | The session script as git keeps it (#703; docs/design/foundation-gaps.md, "Saved, versioned scripts"): history/scripts/ is committed, and in a public font repository published. |
 | `scriptFile.js` | The header of a saved session script (docs/design/foundation-gaps.md, "Saved, versioned scripts"): comment lines ahead of the acts that say which format the file is, which op set … |
+| `seqFloor.js` | A counter does not fall below where an open proposal started, and an accept that cannot start where its preview did is refused (#1034). |
 | `session.js` | The session: the harness state that the canvas, the agent and the CLI share. |
 | `sessionApi.js` | The session's API: what the page, the CLI, the chat and the file service call, beside the tools. |
 | `sessionState.js` | The session's state: one plain object that the tools, the canvas side and the API read and write, and the find highlight kept by result-set handle. |

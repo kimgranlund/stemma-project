@@ -5,7 +5,7 @@
 //   roundStem  a horizontal ray through the middle of o (O)
 //   thin       a vertical ray through the middle of o (O): the bottom stroke
 //   os         how far o (O) reaches below the baseline
-//   diag       two rays through the left stroke of v (V), turned into a width square to the stroke
+//   diag       two rays through the left stroke of v (V), above where its strokes meet, turned into a width square to the stroke
 //   sb         sidebearings of straight (n, H), round (o, O) and diagonal (v, V) sides
 //   factor     how wide the font runs: n's (H's) body width over its height (n, h or u; H or N), against a reference
 // Anything the font cannot show falls back to a ratio of the em, or to the other
@@ -63,16 +63,21 @@ function measureCase(font, masterId, kase, out) {
   const diagGlyph = first(font, src.diag);
   if (diagGlyph) {
     const layer = layerOf(diagGlyph);
-    const y1 = H * 0.35, y2 = H * 0.65;
-    const a = inkRuns(layer, { y: y1 }, font)[0], c = inkRuns(layer, { y: y2 }, font)[0];
-    if (a && c) {
+    const at = (/** @type {number} */ k) => inkRuns(layer, { y: H * k }, font);
+    // Where the strokes have met, one run is both of them, and far too wide: a heavy v with a sharp point is solid to a
+    // third of its height and more. So the lower ray goes up until the strokes stand apart, and the upper one with it.
+    // It stays 0.3 above, but not over 0.9.
+    const above = (/** @type {number} */ x) => Math.min(x + 0.3, 0.9);
+    const k = [0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75].find((x) => at(x).length > 1 && at(above(x)).length > 1);
+    if (k !== undefined) {
+      const y1 = H * k, y2 = H * above(k), a = at(k)[0], c = at(above(k))[0];
       const w = ((a[1] - a[0]) + (c[1] - c[0])) / 2;
       const slope = ((c[0] + c[1]) / 2 - (a[0] + a[1]) / 2) / (y2 - y1); // dx per dy along the stroke
       r.diag = w / Math.sqrt(1 + slope * slope);
+      out.from[`${kase} diagonal`] = diagGlyph;
     }
     const b = layerBounds(layer, font);
     if (b) r.sbDiagonal = b.xMin;
-    out.from[`${kase} diagonal`] = diagGlyph;
   }
   return r;
 }
@@ -105,7 +110,7 @@ export function measureFont(font, masterId) {
   fill('roundStem', (c) => Math.round(c.stem * 1.05), '1.05 stems (no o to measure)');
   fill('thin', (c) => Math.round(c.stem * 0.8), '0.8 stem (no o to measure)');
   fill('os', () => Math.round(upm * 0.012), '1.2% of the em (no o to measure)');
-  fill('diag', (c) => Math.round(c.stem * 0.92), '0.92 stem (no v to measure)');
+  fill('diag', (c) => Math.round(c.stem * 0.92), '0.92 stem (no v to measure, or its strokes do not stand apart where they are read)');
   fill('factor', () => 1, 'regular width (no n or H to measure)');
   fill('sbStraight', (c) => Math.round(c.stem * 1.6), '1.6 stems (no n or H to measure)');
   fill('sbRound', (c) => Math.round(c.sbStraight * 0.7), '0.7 of the straight sidebearing (no o)');

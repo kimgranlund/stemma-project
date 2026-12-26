@@ -180,8 +180,16 @@ export function acceptStatus(result) {
 }
 
 /**
+ * Whether the agent hears of a decision only with the person's next message: a rejected export leaves
+ * it nothing to do, so an answer to it would be noise (Kim, 25 December 2026).
+ * @param {{ kind: string }} p @param {'accept' | 'reject'} action @param {string} [error] why it failed, if it did
+ */
+export const hearsLater = (p, action, error) => p.kind === 'export' && action === 'reject' && !error;
+
+/**
  * What the agent is told when the person settles its proposal, as the person's next message:
- * the click starts its next turn, so it carries on without anything typed (Kim, 14 December 2026).
+ * the click starts its next turn, so it carries on without anything typed (Kim, 14 December 2026),
+ * but for a rejected export (hearsLater).
  * @param {{ id: string, why: string, kind: string, confirm: boolean }} p   from agentProposal
  * @param {'accept' | 'reject'} action
  * @param {any} [result]   the commit's or the export's result

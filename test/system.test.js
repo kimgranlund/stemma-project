@@ -97,10 +97,10 @@ test('system redraw keeps the values a glyph was drawn with: order does not matt
   assert.deepEqual(['n', 'o', 'O', 'H'].map((g) => outline(s, g)), once, 'redrawing again and again does not drift');
 });
 
-test('system redraw: a master added since drawing counts as edited; respacing does not, with rounding on or off', async () => {
+test('system redraw: an empty master added since drawing counts as edited; respacing does not, with rounding on or off', async () => {
   const s = fresh();
   await runCommand(s, 'draw I');
-  s.tools.edit([{ op: 'addMaster', args: { name: 'Black', location: { wght: 900 }, from: 'Bold' } }], { why: 'Black' });
+  s.tools.edit([{ op: 'addMaster', args: { name: 'Black', location: { wght: 900 }, copy: 'empty' } }], { why: 'Black' });
   const r = /** @type {any} */ (await runCommand(s, 'system redraw'));
   assert.deepEqual(r.skipped, [{ glyph: 'I', masters: ['Black'], reason: 'edited since drawn' }]);
 
@@ -116,20 +116,92 @@ test('system redraw: a master added since drawing counts as edited; respacing do
   }
 });
 
-test('system redraw skips a glyph with live treatments, and refuses one named', async () => {
+test('drawing a letter again leaves its anchors on it: still when nothing changed, with the left edge when that moved', async () => {
+  const s = fresh();
+  await runCommand(s, 'draw H');
+  await runCommand(s, 'edit addAnchor name=top x=300 y=700 --glyph H --every-master -- Anchor');
+  const at = () => s.font.masters.map((/** @type {any} */ m) => s.font.glyphs.H.layers[m.id].anchors.map((/** @type {any} */ a) => [a.x, a.y]));
+  for (const line of ['system redraw H', 'system redraw', 'draw H --replace']) {
+    await runCommand(s, line);
+    assert.deepEqual(at(), [[[300, 700]], [[300, 700]]], line);
+  }
+  await runCommand(s, 'system set sbStraight=95 --case upper --master Light');
+  await runCommand(s, 'system redraw H');
+  assert.deepEqual(at(), [[[315, 700]], [[300, 700]]], 'the left edge moved from 80 to 95 in Light alone');
+  // Spaced by hand, the letter goes back to the spec's left edge and takes the anchor along.
+  await runCommand(s, 'edit setSidebearings left=120 --glyph H --master Bold --this-master -- Looser');
+  assert.deepEqual(at()[1], [[370, 700]]);
+  await runCommand(s, 'system redraw H');
+  assert.deepEqual(at()[1], [[300, 700]]);
+  // An empty letter has no edge: an anchor put there first stays where it was put.
+  await runCommand(s, 'edit createGlyph glyph=E width=500 -- New');
+  await runCommand(s, 'edit addAnchor name=top x=250 y=700 --glyph E --every-master -- Anchor');
+  await runCommand(s, 'draw E --replace');
+  assert.deepEqual(s.font.masters.map((/** @type {any} */ m) => s.font.glyphs.E.layers[m.id].anchors[0].x), [250, 250]);
+  // One made of components has the edge that they draw: here H's own, set 40 further in.
+  await runCommand(s, 'edit createGlyph glyph=I width=700 -- New');
+  await runCommand(s, 'edit addComponent base=H x=40 --glyph I --every-master -- Made of H');
+  await runCommand(s, 'edit addAnchor name=top x=250 y=700 --glyph I --every-master -- Anchor');
+  const edge = (/** @type {any} */ m) => Math.min(...s.font.glyphs.H.layers[m.id].paths.flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.x))) + 40;
+  const was = s.font.masters.map(edge);
+  await runCommand(s, 'draw I --replace');
+  s.font.masters.forEach((/** @type {any} */ m, /** @type {number} */ i) => {
+    const l = s.font.glyphs.I.layers[m.id];
+    assert.equal(l.anchors[0].x - 250, Math.min(...l.paths.flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.x))) - was[i]);
+  });
+});
+
+test('anchors stay while the left edge does, on a coarse grid and with rounding off', async () => {
+  // On a coarse grid the edge lands on the grid and not where the spec asks, most of all in a diagonal.
+  for (const rounding of [{ enabled: true, grid: 10 }, { enabled: true, grid: 5 }, { enabled: false, grid: 1 }]) {
+    for (const [letter, value] of /** @type {[string, number][]} */ ([['V', 5], ['V', 85], ['O', 83], ['H', 84]])) {
+      const f = /** @type {any} */ (createSampleFont());
+      const s = createSession({ font: { ...f, settings: { ...f.settings, font: { ...f.settings?.font, rounding } } }, glyph: 'n' });
+      await runCommand(s, `system set ${{ V: 'sbDiagonal', O: 'sbRound', H: 'sbStraight' }[letter]}=${value} --case upper`);
+      await runCommand(s, `draw ${letter}${s.font.glyphs[letter] ? ' --replace' : ''}`);
+      await runCommand(s, `edit addAnchor name=top x=300 y=700 --glyph ${letter} --every-master -- Anchor`);
+      const at = () => s.font.masters.map((/** @type {any} */ m) => s.font.glyphs[letter].layers[m.id].anchors[0].x);
+      for (let i = 0; i < 3; i++) await runCommand(s, `draw ${letter} --replace`);
+      for (const x of at()) assert.ok(Math.abs(x - 300) < 1e-6, `${letter} ${value}, grid ${rounding.enabled ? rounding.grid : 'off'}: ${at()}`);
+    }
+  }
+  // The spec asks for 84, the edge lands on 80 where it was, so an anchor off the grid (from before the grid was set) stays.
+  const s = fresh();
+  await runCommand(s, 'system set sbDiagonal=80 --case upper');
+  await runCommand(s, 'draw V');
+  await runCommand(s, 'edit addAnchor name=top x=303 y=700 --glyph V --every-master -- Anchor');
+  const t = createSession({ font: { ...s.font, settings: { ...s.font.settings, font: { ...s.font.settings.font, rounding: { enabled: true, grid: 10 } } } }, glyph: 'n' });
+  await runCommand(t, 'system set sbDiagonal=84 --case upper');
+  await runCommand(t, 'draw V --replace');
+  assert.deepEqual(t.font.masters.map((/** @type {any} */ m) => t.font.glyphs.V.layers[m.id].anchors[0].x), [303, 303]);
+});
+
+test('system redraw keeps live treatments where the points stay, and skips a glyph whose points do not', async () => {
   const s = fresh();
   await runCommand(s, 'draw H');
   await runCommand(s, "apply inkTrap 'H / all >> corner[concave]' --depth 20");
   assert.ok(s.font.glyphs.H.layers['m-light'].treatments?.length, 'H has ink traps');
   await runCommand(s, 'system set stem=60 --case upper');
+  assert.deepEqual((await runCommand(s, 'system redraw')).redrawn, ['H'], 'its points move in place, and the traps stay on them');
+  assert.ok(s.font.glyphs.H.layers['m-light'].treatments?.length);
+  // Edited by hand, it would be drawn afresh, without them.
+  await runCommand(s, `edit moveNodes ids=${s.font.glyphs.H.layers['m-light'].paths[0].points[0].id} dx=0 dy=-9 --glyph H -- By hand`);
   const r = /** @type {any} */ (await runCommand(s, 'system redraw'));
   assert.deepEqual(r.redrawn, []);
   assert.deepEqual(r.skipped.map((/** @type {any} */ x) => [x.glyph, x.reason]), [['H', 'live treatments']]);
-  await assert.rejects(runCommand(s, 'system redraw H'), /live treatments .*bake or detach/);
+  await assert.rejects(runCommand(s, 'system redraw H --fresh'), /live treatments .*bake or detach/);
   await assert.rejects(runCommand(s, 'system redraw --propose'), /no --propose/);
+  // One that a smart or intermediate layer alone has counts as well.
+  for (const [layer, ...steps] of [['Light~i1', { op: 'addIntermediate', args: { glyph: 'H', master: 'Light', location: { wght: 500 }, copy: 'master' } }],
+    ['Light~s1', { op: 'addGlyphAxis', args: { glyph: 'H', name: 'Height', min: 0, max: 100 } }, { op: 'addSmartLayer', args: { glyph: 'H', location: { Height: 0 } } }]]) {
+    const own = fresh();
+    await runCommand(own, 'draw H');
+    own.tools.edit([...steps, { op: 'attachTreatment', glyph: 'H', args: { type: 'roundCorner', target: { node: own.font.glyphs.H.layers['m-light'].paths[0].points[0].id }, params: { radius: 2 } }, master: layer, allMasters: false }], { why: 'x' });
+    assert.deepEqual((await runCommand(own, 'system redraw')).skipped.map((/** @type {any} */ x) => [x.glyph, x.masters]), [['H', [layer]]]);
+  }
 });
 
-test('system redraw skips a glyph edited by hand and names it, unless the command names it', async () => {
+test('system redraw skips a glyph edited by hand and names it; by name it keeps the edit, and --fresh draws over it', async () => {
   const s = fresh();
   await runCommand(s, `draw H --skeleton '${JSON.stringify(H)}'`);
   await runCommand(s, 'draw I');
@@ -145,7 +217,10 @@ test('system redraw skips a glyph edited by hand and names it, unless the comman
   assert.match(r.note, /I \(edited since drawn in Bold\)/);
   assert.equal(outline(s, 'I'), edited, 'the hand edit is kept');
   const named = /** @type {any} */ (await runCommand(s, 'system redraw I'));
-  assert.deepEqual(named.redrawn, ['I']);
+  assert.deepEqual([named.redrawn, named.corrected], [['I'], ['I']]);
+  const y = () => s.font.glyphs.I.layers['m-bold'].paths[0].points.find((/** @type {any} */ p) => p.id === node.id).y;
+  assert.equal(y(), -20, 'the hand edit is on the new drawing');
+  assert.deepEqual((await runCommand(s, 'system redraw I --fresh')).drawnOver, ['I']);
   assert.notEqual(outline(s, 'I'), edited);
   await assert.rejects(runCommand(s, 'system redraw n'), /n has no stored skeleton/);
   await assert.rejects(runCommand(s, 'system redraw Q'), /no glyph Q/);
@@ -220,7 +295,7 @@ test('system redraw --case limits it; bad flags and options are refused', async 
   assert.ok(s.tools.system('show', /** @type {any} */ (null)).masters, 'null options read as none');
   assert.match(/** @type {any} */ (await runCommand(s, 'system redraw H --case lower')).note, /no lowercase glyph named has a stored skeleton/);
   const named = /** @type {any} */ (s.tools.system('redraw', { glyphs: 'H l' }));
-  assert.deepEqual(named.redrawn, ['H', 'l'], 'glyphs as a string is a list of names');
+  assert.deepEqual([named.unchanged, named.redrawn], [['H'], ['l']], 'glyphs as a string is a list of names');
 });
 
 test('with a grid of 0.1, respacing is not an edit of the drawing', async () => {

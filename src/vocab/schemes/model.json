@@ -270,6 +270,7 @@
         "composite"
       ],
       "definition": "A glyph placed by reference in another glyph.",
+      "scopeNote": "For a part that is the same everywhere; a smart component is for one whose proportions change from letter to letter.",
       "excludes": "GDEF class 4 and UI components",
       "exactMatch": [
         "glyphs:GSComponent",

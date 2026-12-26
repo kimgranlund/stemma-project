@@ -1,17 +1,17 @@
-// glyph namespace: createGlyph, createGlyphs, deleteGlyph, renameGlyph, renameGlyphs, restoreGlyphs, setUnicodes, setSkeleton.
+// glyph namespace: createGlyph, createGlyphs, deleteGlyph, renameGlyph, renameGlyphs, restoreGlyphs, setUnicodes, setSkeleton, setDrawnOutline.
 //
 // These are font operations (scope 'font'): they run on a copy of the font
 // whose glyphs map is new, and they always cover every master. A glyph object
 // is replaced, never changed in place, so undo keeps the old one.
 
-import { makeLayer, componentUsers, mapLayers, unitsPerEmOf, glyphNamed } from '../core/model.js';
+import { makeLayer, everyLayer, componentUsers, mapLayers, unitsPerEmOf, glyphNamed } from '../core/model.js';
 import { glyphNameFor, codePointForName, parseCodePoint, guessCategory, glyphNameProblem, planGlyphSet } from '../core/unicode.js';
 import { mustGlyph, xmlText, xmlAttr } from './util.js';
 import { applyFields } from '../core/projectFields.js';
 import { firstNames, intermediatesChanged } from '../core/intermediateList.js';
 import { NOTE_CONTROL, TAG_CONTROL } from '../core/glyphProperties.js';
 import { renameInKerning, deleteFromKerning } from '../core/kerning.js';
-import { skeletonShapeProblem, heldValuesProblem, drawnOutlines } from '../core/skeleton.js';
+import { skeletonShapeProblem, heldValuesProblem, drawnSystemProblem, drawnOutlines } from '../core/skeleton.js';
 /** @import { Registry } from '../core/registry.js' */
 
 /** Apply a change to every master's kerning groups and pairs, replacing only the masters it changes. */
@@ -21,6 +21,9 @@ function updateKerning(font, fn) {
     return groups === m.groups && kerning === m.kerning ? m : { ...m, groups, kerning };
   });
 }
+
+/** The types a node can have (src/core/types.js). */
+const NODE_TYPES = ['corner', 'smooth', 'tangent', 'g2'];
 
 const unicodeList = {
   type: 'array',
@@ -467,6 +470,7 @@ export function register(registry) {
         glyph: glyphName,
         skeleton: { type: ['object', 'null'], description: 'The skeleton as draw takes it: { case, width, sides, strokes }; null forgets it' },
         values: { type: 'object', description: 'By master id, the values draw used ({ "m-light": { "stem": 40, "factor": 1.2 } }), so a redraw keeps them unless the system spec sets them' },
+        system: { type: 'object', description: 'The font-wide values draw used, { "curve": 0.6, "terminal": "round" }, each only where the spec sets it; only draw and system redraw give it' },
         drawn: { type: 'boolean', description: 'Only draw and system redraw say true: the outline was just drawn from the skeleton. Otherwise the glyph counts as edited, so a redraw leaves its outline alone unless it is named' },
       },
       required: ['glyph', 'skeleton'],
@@ -475,7 +479,7 @@ export function register(registry) {
     effects: { idempotent: true },
     masters: 'all',
     example: { glyph: 'I', skeleton: { case: 'upper', width: 'stem', sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem', cap: 'horizontal' }] } },
-    run(font, { glyph: name, skeleton, values, drawn: fresh = false }, ctx) {
+    run(font, { glyph: name, skeleton, values, system, drawn: fresh = false }, ctx) {
       const g = mustGlyph(font, name, ctx);
       if (skeleton === null) {
         const { skeleton: _gone, ...rest } = g;
@@ -486,10 +490,60 @@ export function register(registry) {
       if (problem) return ctx.fail(`${problem}. Example: ${JSON.stringify({ case: 'upper', width: 'stem', sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem' }] })}`);
       const bad = values === undefined ? null : heldValuesProblem(values);
       if (bad) return ctx.fail(bad);
+      const odd = system === undefined ? null : drawnSystemProblem(system);
+      if (odd) return ctx.fail(odd);
       // Without a hash the outline counts as edited: nobody has said that the skeleton gave it.
       const drawn = fresh ? drawnOutlines(g, font) : {};
-      font.glyphs[name] = { ...g, skeleton: { skeleton: structuredClone(skeleton), ...(values ? { values: structuredClone(values) } : {}), drawn } };
+      font.glyphs[name] = { ...g, skeleton: { skeleton: structuredClone(skeleton), ...(values ? { values: structuredClone(values) } : {}), drawn, ...(system ? { system: structuredClone(system) } : {}) } };
       return { drawn };
+    },
+  });
+
+  registry.define({
+    name: 'setDrawnOutline',
+    namespace: 'glyph',
+    scope: 'font',
+    // Only system redraw runs it: edit refuses it as a step of anyone's own (src/agent/editTools.js).
+    agent: 'line',
+    summary: 'Move every point of a letter that draw drew to where a redraw puts it, in every master, with its ids kept. Only system redraw runs it.',
+    args: {
+      type: 'object',
+      properties: {
+        glyph: glyphName,
+        layers: { type: 'object', description: 'By master id, every master: { width, points }, where points gives each point of the layer by id as [x, y] or, for a node, [x, y, "corner" | "smooth" | "tangent" | "g2"]' },
+      },
+      required: ['glyph', 'layers'],
+      additionalProperties: false,
+    },
+    effects: { structural: true, idempotent: true },
+    masters: 'all',
+    example: { glyph: 'I', layers: { 'm-light': { width: 200, points: { n1: [80, 0, 'corner'], n2: [120, 0, 'corner'], n3: [120, 700, 'corner'], n4: [80, 700, 'corner'] } } } },
+    run(font, { glyph: name, layers }, ctx) {
+      const g = mustGlyph(font, name, ctx);
+      if (everyLayer(g).length > Object.keys(g.layers).length) return ctx.fail(`${name} has intermediate or smart layers, which this does not redraw`);
+      const ids = font.masters.map((m) => m.id);
+      const unknown = Object.keys(layers).filter((id) => !ids.includes(id)), left = ids.filter((id) => !Object.hasOwn(layers, id) || !g.layers[id]);
+      if (unknown.length) return ctx.fail(`no master ${unknown.join(', ')}; give the masters by id: ${ids.join(', ')}`);
+      if (left.length) return ctx.fail(`${left.join(', ')} left out: give every master of ${name}`);
+      const next = { ...g, layers: { ...g.layers } };
+      for (const id of ids) {
+        const { width, points } = layers[id] ?? {}, layer = g.layers[id];
+        if (!Number.isFinite(width) || !points || typeof points !== 'object') return ctx.fail(`${id}: give { width, points }, with width a number`);
+        const rest = new Set(Object.keys(points));
+        const paths = layer.paths.map((p) => ({ ...p, points: p.points.map((n) => {
+          const to = Object.hasOwn(points, n.id) ? points[n.id] : null;
+          if (!Array.isArray(to)) return ctx.fail(`${id}: point ${n.id} is left out; give every point of the layer`);
+          rest.delete(n.id);
+          const [x, y, nodeType] = to;
+          if (!Number.isFinite(x) || !Number.isFinite(y)) return ctx.fail(`${id}: ${n.id} needs [x, y] as numbers; got ${JSON.stringify(to)}`);
+          if (n.kind === 'node' ? !NODE_TYPES.includes(nodeType) : nodeType !== undefined) return ctx.fail(`${id}: ${n.id} is a ${n.kind}, which takes ${n.kind === 'node' ? `a type, one of ${NODE_TYPES.join(', ')}` : 'no type'}; got ${JSON.stringify(to)}`);
+          return { ...n, x, y, ...(n.kind === 'node' ? { nodeType } : {}) };
+        }) }));
+        if (rest.size) return ctx.fail(`${id}: no point ${[...rest].join(', ')} in ${name}`);
+        next.layers[id] = { ...layer, width, paths };
+      }
+      font.glyphs[name] = next;
+      return { moved: name };
     },
   });
 }

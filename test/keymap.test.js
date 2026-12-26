@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canvasKey, IS_MAC, yieldsToControl, onKeyboardControl, inPageText } from '../src/canvas/keymap.js';
+import { canvasKey, IS_MAC, yieldsToControl, onKeyboardControl, inPageText, underModal, harmsUnderModal } from '../src/canvas/keymap.js';
 import { nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from '../src/canvas/selectionActions.js';
 import { pointsInPolygon } from '../src/canvas/hittest.js';
 import { zoomBox } from '../src/canvas/navTool.js';
@@ -293,6 +293,23 @@ test('the Select tool and the Pen edit nothing there, keep the browser from the 
       while (s.state.undoStack.length > 1) s.tools.history('undo');
     }
   } finally { select.dispose(); ac.abort(); Object.assign(globalThis, kept); }
+});
+
+test('under a modal dialog, what would leave the page or undo behind it harms, but not in a field (issue #1128)', () => {
+  assert.deepEqual([underModal({ querySelector: (/** @type {string} */ q) => (q === 'dialog:modal' ? {} : null) }), underModal({ querySelector: () => null }), underModal(undefined)], [true, false, false]);
+  const cmd = IS_MAC ? { metaKey: true } : { ctrlKey: true };
+  const harms = (/** @type {any} */ e, /** @type {string} */ tagName, type = 'text') => harmsUnderModal({ ...e, target: { tagName, type } });
+  for (const e of [key('Backspace', 'Backspace'), key('ArrowLeft', 'ArrowLeft', cmd), key('z', 'KeyZ', cmd), key('z', 'KeyZ', { ...cmd, shiftKey: true }), key('r', 'KeyR', { ...cmd, shiftKey: true })]) {
+    assert.deepEqual([harms(e, 'BODY'), harms(e, 'BUTTON'), harms(e, 'SELECT'), harms(e, 'INPUT', 'checkbox'), harms(e, 'INPUT'), harms(e, 'TEXTAREA')], [true, true, true, true, false, false], e.code);
+  }
+  for (const e of [key('Tab', 'Tab'), key('Enter', 'Enter'), key('Escape', 'Escape'), key(' ', 'Space'), key('ArrowDown', 'ArrowDown'), key('ArrowDown', 'ArrowDown', cmd), key('ArrowLeft', 'ArrowLeft'), key('c', 'KeyC', cmd), key('a', 'KeyA', cmd)]) assert.equal(harms(e, 'BUTTON'), false, `${e.code} is the dialog's`);
+});
+
+test('in a dialog a field nobody typed in keeps undo and redo from the browser, and no other key (#1132)', () => {
+  const cmd = IS_MAC ? { metaKey: true } : { ctrlKey: true };
+  const [typed, untouched] = [{ tagName: 'INPUT', type: 'text' }, { tagName: 'TEXTAREA' }], typedIn = (/** @type {any} */ f) => f === typed;
+  for (const e of [key('z', 'KeyZ', cmd), key('z', 'KeyZ', { ...cmd, shiftKey: true })]) assert.deepEqual([typed, untouched].map((target) => harmsUnderModal({ ...e, target }, typedIn)), [false, true]);
+  for (const e of [key('Backspace', 'Backspace'), key('ArrowLeft', 'ArrowLeft', cmd), key('a', 'KeyA', cmd), key('z', 'KeyZ')]) assert.equal(harmsUnderModal({ ...e, target: untouched }, typedIn), false, e.code);
 });
 
 test('a control reached by the keyboard keeps Enter, Delete and the bare arrows; modified keys stay the canvas’s (issue #396)', () => {

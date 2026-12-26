@@ -2,9 +2,11 @@
 //
 // Names follow the Adobe Glyph List for New Fonts (AGLFN) for ASCII and the
 // Latin-1 Supplement, the names UFO and Glyphs files use for these characters;
-// any other character gets uniXXXX (or uXXXXX above the BMP). Letters A-Z and
+// any other character gets uniXXXX (or uXXXXX above the BMP), though a glyph made as
+// "quoteright" is given its code point (glyphNames.js). Letters A-Z and
 // a-z are their own names.
 
+import { CODE_POINTS } from './glyphNames.js';
 /** @import { Font } from './types.js' */
 
 /** @type {Record<number, string>} */
@@ -49,13 +51,15 @@ export function codePointName(cp) {
   return cp > 0xffff ? `u${hex.padStart(5, '0')}` : `uni${hex.padStart(4, '0')}`;
 }
 
-/** The code point a name stands for, when the name says it (K, zero, uni004B, u1F600); else null.
+/** The code point a name stands for, when the name says it (K, zero, quoteright, uni004B, u1F600); else null.
  * @param {string} name
  * @returns {number | null}
  */
 export function codePointForName(name) {
   if (/^[A-Za-z]$/.test(name)) return name.codePointAt(0) ?? null;
   for (const [cp, n] of Object.entries(AGL)) if (n === name) return Number(cp);
+  const known = CODE_POINTS.get(name);
+  if (known !== undefined) return known;
   let m = /^uni([0-9A-F]{4})$/.exec(name);
   if (m) return parseInt(m[1], 16);
   m = /^u([0-9A-F]{4,6})$/.exec(name);

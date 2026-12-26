@@ -6,7 +6,7 @@ import { runsAsOne } from './pipeline.js';
 import { inputHoldsLookup, toolLineEcho } from './cli.js';
 import { SurfaceRefusal } from '../core/registry.js';
 import { registry } from '../kernel/index.js';
-import { parseAddress, masterById, findPoint, settingsOf, layerInView, defaultMasterOf, glyphNamed } from '../core/model.js';
+import { parseAddress, masterById, findPoint, settingsOf, layerInView, defaultMasterOf, glyphNamed, everyLayer } from '../core/model.js';
 import { vocab } from '../vocab/index.js';
 import { createWordQueue } from '../vocab/queue.js';
 import { ensureGlyphIds } from '../core/ids.js';
@@ -15,6 +15,7 @@ import { createModelTools } from '../tools/modelTools.js';
 import { createNumeralRegistry } from './numeralRegistry.js';
 import { checkRecord } from '../reference/index.js';
 import { changesNothing, refuseDesignersStep } from './commitTools.js';
+import { keepNumbers } from './seqFloor.js';
 
 const modelTools = createModelTools(registry);
 
@@ -155,6 +156,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
       s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear(); s.questions.clear();
       s.undoStack = []; s.redoStack = []; s.turnUndid = []; s.turnRedid = []; s.turnMoved = []; shared.unseen.fontOpened(); s.preview = null; s.highlight = null; s.lastFind = null; s.recentFinds = []; s.line = null; s.lineText = null; s.occurrence = null; s.proofText = null; s.proofGap = null; s.proofOccurrence = null; s.proofFeatures = { calt: true }; s.featureCode = null; s.selectionInChat = true;
       s.allMasters = settingsOf(font).font.moveInAllMasters;
+      if (!keepHandles) s.keptNumbers.clear(); // a reload of the folder is the same project
       if (!keepHandles) shared.resetIds?.(); // handles ($p1, $q1) count from 1, as on a fresh session
       script.restart(digest); // the saved script starts from this font
       s.log.push({ tool: 'open', font: font.familyName });
@@ -194,7 +196,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     lineEcho: (line) => toolLineEcho(line),
     /** Whether the input of a command call holds a lookup, whose words no message may repeat (modelTools.js). @param {any} input */
     holdsLookup: (input) => inputHoldsLookup(JSON.stringify(input) ?? ''),
-    /** @param {string | null | undefined} line @param {{ by?: import('../core/policy.js').CallerKind, before?: any, error?: string, stopped?: boolean, step?: 'file', held?: boolean }} [opts] */
+    /** @param {string | null | undefined} line @param {{ by?: import('../core/policy.js').CallerKind, before?: any, error?: string, stopped?: boolean, step?: 'file', held?: boolean | 'request' }} [opts] */
     recordLine: (line, opts) => {
       // A caller that changes nothing (a CI run) has its acts marked, whoever's spelling the line used: "# by ci"
       // goes before each, so the script says CI ran it and a replay runs it under CI's row again.
@@ -203,7 +205,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     },
     /** Refuse one of the designer's own steps to the running caller, for a service that has no caller of its own (proofSamples.js). @param {string} tool @param {string} what @param {string} instead */
     refuseDesignersStep: (tool, what, instead) => refuseDesignersStep(shared.callerNow(), tool, what, instead),
-    /** The running call's caller and the chat request it answers, for a line to take before it waits (runCommand). @returns {{ caller: import('../core/policy.js').CallerKind, turn: number | null }} */
+    /** The running call's caller, the chat request it answers and whether it is held for that request's total and whether it is a replayed line, for a line to take before it waits (runCommand). @returns {{ caller: import('../core/policy.js').CallerKind, turn: number | null, hold: boolean, replay: boolean }} */
     whoNow: () => shared.whoNow(),
     /** The caller whose call is running now (asCaller), else the person. @returns {import('../core/policy.js').CallerKind} */
     callerNow: () => shared.callerNow(),
@@ -212,9 +214,23 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     scriptLength: () => script.length,
     /** @param {string} pairs the rest of a "# ids K=…, L=…" line: the ids the next act reuses (runCommand) */
     queueIds: (pairs) => script.queueIds(pairs),
-    /** A replayed "# by <caller>" line: the next act runs under that caller's row (runCommand). @param {import('../core/policy.js').CallerKind} [caller] */
-    queueHeld: (caller) => script.queueHeld(caller),
-    /** The caller whose "# by" line the act about to run follows, or null; asking spends it (runCommand). */
+    /** A replayed "# seq" line: the counters the next act's layers start from (runCommand). A layer it names that the font does not have stops the replay, as a failed line does. @param {string} text */
+    queueSeq: (text) => {
+      script.queueSeq(text);
+      for (const [name, layers] of Object.entries(script.seqLine() ?? {})) {
+        const g = glyphNamed(s.font, name), has = g ? new Set(everyLayer(g).map(([t]) => t)) : null;
+        const odd = Object.keys(layers).find((t) => !has?.has(t));
+        if (!g || odd) { script.dropMarks(); throw new Error(`# seq: ${g ? `${name} has no layer ${odd}` : `there is no glyph ${name}`}, so the next act cannot start from the counters it had`); }
+      }
+    },
+    /** A replayed KEEP_MARK: the next act's redraw keeps the corrections of the letters it names (runCommand). */
+    queueKeep: () => script.queueKeep(),
+    /** A replayed WHOLE_MARK: the next act's redraw reads all that is kept with a letter (runCommand). */
+    queueWhole: () => script.queueWhole(),
+    dropMarks: () => script.dropMarks(),
+    /** A replayed "# by <caller>" line: the next act runs under that caller's row (runCommand); hold: it was held for its request's total, and is again. @param {import('../core/policy.js').CallerKind} [caller] @param {boolean} [hold] */
+    queueHeld: (caller, hold) => script.queueHeld(caller, hold),
+    /** What the mark before the act about to run says ({ by, hold }), or null; asking spends it (runCommand). */
     takeHeld: () => script.takeHeld(),
     /**
      * The saved script for this session since it began or last opened a font: { text, committed }
@@ -254,18 +270,19 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * Run fn as this caller: the caller policy judges the edits it starts as the caller's, and logs them so.
      * The caller holds only while fn runs synchronously, so a line the person types while an agent's tool
      * waits on workers is the person's; a tool that waits takes the caller before it waits and passes it
-     * on (apply, restore). untilSettled keeps it until fn's promise settles, for a replay, where nothing
-     * else runs meanwhile. The model's tool dispatch runs each call in it.
+     * on (apply, restore), as a command line does (runCommand). untilSettled keeps it until fn's promise settles, for
+     * the shell and a replay, where nothing else runs meanwhile. The model's tool dispatch runs each call in it.
      * Two calls with untilSettled must not overlap: the later one's restore would undo the earlier one's
-     * caller out of order. Replays run one act at a time, so they never do.
-     * turn: the chat request the call answers (beginTurn), for a call the chat makes; a call without one,
-     * a replayed line during an answer among them, belongs to none.
-     * @template T @param {import('../core/policy.js').CallerKind} caller @param {() => T} fn @param {{ untilSettled?: boolean, turn?: number | null }} [opts] @returns {T}
+     * caller out of order. The shell and replays run one line at a time, so they never do.
+     * turn: the chat request the call answers (beginTurn), for a call the chat makes; a call without one
+     * belongs to none. hold: a replayed act that was held for what its
+     * request had changed, which is held again whatever its size.
+     * @template T @param {import('../core/policy.js').CallerKind} caller @param {() => T} fn @param {{ untilSettled?: boolean, turn?: number | null, hold?: boolean, replay?: boolean }} [opts] replay: the call is a line of a saved script being replayed (runCommand) @returns {T}
      */
-    asCaller(caller, fn, { untilSettled = false, turn = null } = {}) {
-      const was = s.actor, wasTurn = s.actorTurn;
-      s.actor = caller; s.actorTurn = turn;
-      const done = () => { s.actor = was; s.actorTurn = wasTurn; };
+    asCaller(caller, fn, { untilSettled = false, turn = null, hold = false, replay = false } = {}) {
+      const was = s.actor, wasTurn = s.actorTurn, wasHold = s.actorHold, wasReplay = s.actorReplay;
+      s.actor = caller; s.actorTurn = turn; s.actorHold = hold; s.actorReplay = replay;
+      const done = () => { s.actor = was; s.actorTurn = wasTurn; s.actorHold = wasHold; s.actorReplay = wasReplay; };
       let r;
       try { r = fn(); } catch (err) { done(); throw err; }
       if (untilSettled && r && typeof (/** @type {any} */ (r)).then === 'function') return /** @type {any} */ (r).finally(done);
@@ -308,6 +325,8 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * @param {Record<string, any>} entry
      */
     record(entry) { s.log.push(entry); },
+    /** Hold the point numbers of a font that a checkpoint is made of, so no other point gets one (#1124). @param {any} font */
+    keepNumbers(font) { keepNumbers(s, font); },
     /**
      * Close an export or skill proposal the person accepted: drop it, log the entry, and emit 'commit'.
      * @param {string} id

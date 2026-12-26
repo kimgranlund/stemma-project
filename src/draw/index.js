@@ -150,7 +150,7 @@ const HELD_KEYS = ['stem', 'roundStem', 'thin', 'diag', 'os', 'factor', 'sbStrai
 /**
  * Compile a skeleton to edit steps for a glyph that exists (or is created by an
  * earlier step). Returns { steps, report, used } where report holds the numbers used per master,
- * by name, and used the case's values per master id, exact, as a glyph keeps them (setSkeleton).
+ * by name, and used the case's values per master id, exact, as a glyph keeps them (setSkeleton), with system, the spec's curve and terminal where it sets them.
  * held, by master id, replaces what the font would measure: a redraw takes the values the glyph
  * was drawn with, and only the system spec changes them (system redraw).
  * @param {any} font
@@ -276,5 +276,8 @@ export function compileSkeleton(font, sk, { glyph, held } = {}) {
     if (bySpec.length && bySpec.length < masters.length) from[k] = `system spec in ${bySpec.join(', ')}; measured in the rest`;
     else if (bySpec.length) from[k] = 'system spec';
   }
-  return { steps, report, assumed, from, used, parts: expanded.used };
+  // The font-wide values it was drawn with, as a glyph keeps them.
+  const { curve } = meas[masters[0].name];
+  const system = { ...(curve === undefined ? {} : { curve }), ...(terminal === undefined ? {} : { terminal }) };
+  return { steps, report, assumed, from, used, system, parts: expanded.used };
 }

@@ -23,6 +23,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `caller.test.js` | The caller kind goes with each call (issue #300): the agent's call holds its caller only while it starts, so a line the person types while an agent's tool waits is the person's, … |
 | `canvas.test.js` | Tests `src/canvas/hittest.js`, `src/canvas/view.js`, `src/core/svgpath.js`. |
 | `canvasNote.test.js` | The message over the canvas (src/ui/canvasNote.js) and what Copy and Paste say there when no scene in view has the status line (src/canvas/selectTool.js; … |
+| `carried.test.js` | What waits for the next message to the agent, such as a rejected export (docs/design/screen-layout.md). |
 | `cffWrite.test.js` | The CFF writer of the .otf export (src/export/cffWrite.js, issue #487). |
 | `changedLayers.test.js` | An open says that a glyph's intermediate or smart layers changed since a saved proposal was made (#1038), as it does of its masters' layers. |
 | `characterSets.test.js` | Full character inventory (#834). |
@@ -30,6 +31,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `chatSettings.test.js` | Tests `src/agent/chatSettings.js`, `src/agent/chat.js`. |
 | `checkpointLayers.test.js` | A checkpoint holds the intermediate and smart layers of a glyph, and a restore puts them back (#1032). |
 | `ci.test.js` | The ci caller (docs/design/cli-ideas.md, section 5): a font repo's CI run reads, checks and exports into a folder, and is refused whatever would change the font or its folder. |
+| `closedCounter.test.js` | A counter that runs the wrong way in one master: closed by a heavy stroke, or really reversed (src/core/checks.js). |
 | `cmdk.test.js` | ⌘K's choices (src/ui/cmdk.js): no DOM. |
 | `collapse.test.js` | Export guard for contours that collapse between masters (fixture G3, #58): the masters start a contour at different points, so it blends to nothing; static and variable export … |
 | `collection.test.js` | Numeral collections (#790): build from a synthetic specimen and a compiled test face, verify independent pins, then attack the byte budgets, approvals and computed counts. |
@@ -46,6 +48,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `cornerComponent.test.js` | Corner components (#84): one designer-drawn open profile fitted live to corners of several glyphs. |
 | `correlate.test.js` | Comparing rings from every start at once (src/core/correlate.js) against trying each start in turn (#525). |
 | `correspondence.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/kernel/index.js`. |
+| `curveWarnings.test.js` | What an edit says when it slides the top of a round off its node, or bends a smooth node (src/agent/curveWarnings.js). |
 | `cutSave.test.js` | A save stopped at any of its steps, and the project opened again (src/store/project.js, loadProject and recoverJournal, #879): the open works from the folder as the recovery left … |
 | `cuts.test.js` | Live cuts on the canvas (#83): pick a treatment target, change one param, see every master. |
 | `decisions.test.js` | The decision cards' state (src/ui/decisions.js) and the layout helpers (src/ui/layout.js), against a real session: no DOM. |
@@ -93,10 +96,12 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `glyphsAxisNumbers.test.js` | A number of a .glyphs file that goes into the designspace and is none (docs/design/stemma-project-folder.md, 22 December 2026, #910): each place one can be, with what an open … |
 | `glyphsfile.test.js` | .glyphs and .glyphspackage import and export (Glyphs 2 and 3), checked against glyphsLib 6.17.2's reading of the same files. |
 | `gradeRuns.test.js` | The independent grader for recorded agent runs (evals/grade-runs.mjs, rule X10): it replays a record's script and scores it, and a recorded verdict that the replay does not … |
+| `handKept.test.js` | system redraw n keeps what was changed by hand on n (src/agent/handKept.js, redrawInPlace.js; docs/design/glyph-creation.md, 26 December 2026). |
 | `hatch.test.js` | Fill with lines, the hatch pattern (GitHub #499): straight parallel lines at one angle, a step apart, each master hatched on its own (Kim, 18 December 2026). |
 | `headComponent.test.js` | Head components (src/treatments/headComponent.js): a _head glyph docked on an open path's end by its anchors. |
 | `helpers.js` |  |
 | `icons.test.js` | Icons are Phosphor SVGs vendored in src/vendor/phosphor/ (Kim's choice, 2026-12-15). |
+| `idEpoch.test.js` | The mark of renamed point ids is saved with the layer and with an open proposal (#1034, src/core/idEpoch.js), so an accept after a reopen or a restore is refused where the … |
 | `ids.test.js` | Stable glyph ids: references made before a rename still point at the same glyph after it. |
 | `images.test.js` | Images in the chat (docs/design/chat-images.md): the pure helpers, the chat's image blocks and script lines, the gateway's checks, the save to attachments/ and the problem report. |
 | `inPlaceWrites.test.js` | A save killed while it writes a file in place, in a folder that takes no new file or no new name (#943, docs/design/stemma-project-folder.md, decision of 23 December 2026). |
@@ -160,12 +165,15 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `preview.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/preview.js`. |
 | `problemIds.test.js` | The id of a problem's place: its maker, the form a person sees, and its parser (docs/design/triage.md, step 1 of #872). |
 | `problemPlaces.test.js` | The places of what an open found (docs/design/triage.md, step 1 of #872): every maker of a problem gives them, they hold ids and not names, their ids are the same at every open, … |
+| `proposalIds.test.js` | An accept does not move a point because its id was given again (#1034, src/agent/seqFloor.js): a layer's counter does not fall below where an open proposal started, and an accept … |
 | `proposedOn.test.js` | A saved proposal is opened on the font it was made on (#975, src/core/proposedOn.js): accepting it gives what it gives in one session. |
 | `quality.test.js` | Type quality of an outline (src/measure/quality.js, #339): every built-in letter passes every row, and each row fails the flaw it names, on a drawing made to have only that flaw. |
 | `questions.test.js` | Questions with choices and canvas threads (tools.ask / tools.answer), against a real session: no DOM. |
 | `real-fonts-round2.test.js` | What the second hands-on test with real families found (13 December 2026: Fraunces, Plus Jakarta Sans, Rubik, Atkinson Hyperlegible Next and Figtree, each built by Stemma and by … |
 | `recipes.test.js` | Anchored composites: recipes classified before building, and marks bound to anchors that follow a moved anchor live (src/agent/recipes.js, src/core/bindings.js). |
 | `redraw.test.js` | Tests `src/ui/redraw.js`. |
+| `redrawInPlace.test.js` | system redraw moves the points of a letter nobody edited (src/agent/redrawInPlace.js; docs/design/glyph-creation.md, 25 December 2026): the outline is the one a fresh drawing … |
+| `redrawRecord.test.js` | What is kept with a drawn letter so a redraw can keep hand work after a master is added or the curve is set twice, and what a script saved before that still does … |
 | `reference.test.js` | Reference images (src/reference/, docs/design/reference-images.md, issue #270): PNG read and write, the ink and its threshold, calibration, tracing to polygons and cubics, compare … |
 | `referenceContracts.test.js` | Wire contracts (#818). |
 | `referenceDiagonals.test.js` | Diagonals in reference letter (src/reference/diagonals.js, docs/design/reference-images.md item 10): N, V, W and Z read their diagonals' lean, width and travel, an O, C, G or S … |
@@ -179,6 +187,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `renderStudy.test.js` | Paired sketch experiment on public character specimens. |
 | `reopenCache.test.js` | The reopen cache (src/store/reopenCache.js): a cache opens only as exactly the files its token stands for, whatever stopped part way, and an edit rewrites few parts. |
 | `replayAll.test.js` | Every model tool replays from its CLI line (docs/design/agent-tool-api.md, "Every tool has a CLI spelling"). |
+| `requestLimit.test.js` | The review threshold counts what a chat request changed, not one edit (docs/design/agent-tool-api.md, 25 December 2026): what counts, what is held, and that a saved script holds … |
 | `restoreAfterSave.test.js` | A restore after a save and an open: what those write of themselves is no difference to it (#1037). |
 | `roundEnding.test.js` | Tests `src/core/model.js`, `src/treatments/index.js`, `src/treatments/roundEnding.js`. |
 | `roundTrip.test.js` | S3: every file format has a reader and a writer with mirror names, and survives a round trip. |
@@ -225,6 +234,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `theme.test.js` | The theme chosen in the File menu (src/ui/theme.js; docs/design/ui-colors.md, decision of 21 December 2026). |
 | `tickets.test.js` | Tickets the agent drafts (tools.ticket) and the ticket kinds they follow (src/diag/ticketKinds.json): a draft is checked against its kind, kept in the session, offered to the page … |
 | `toolFamilies.test.js` | The session's tools come from one file per family (src/agent/*Tools.js), and every tool has a CLI spelling, so a chat transcript replays as a script. |
+| `trapSize.test.js` | An ink trap with no size of its own is the same size in every weight: a share of the thinnest stem its corner has in any master (src/treatments/inkTrap.js; … |
 | `treatments.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/core/checks.js`. |
 | `triage.test.js` | stemma triage FONT (bin/triage.mjs, docs/design/triage.md step 4): every file that keeps a font from opening is named in one run, putting exactly those back opens the font, what … |
 | `trimHolds.test.js` | The tests a trimmed stroke plan must pass (src/core/trimHolds.js). |

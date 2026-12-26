@@ -26,9 +26,11 @@ export function defaultTitle(entries) {
 /**
  * One session log entry (session.state.log) as a command line. Gestures and
  * edits replay through "edit [steps] -- why"; the others keep what the log has.
+ * clean runs before a long line is cut, so that no half of what it takes out is left.
+ * @param {any} e @param {(s: string) => string} [clean]
  */
-export function logLine(e) {
-  const cut = (s) => (s.length > 2000 ? `${s.slice(0, 2000)}…[cut]` : s);
+export function logLine(e, clean = (s) => s) {
+  const cut = (/** @type {string} */ line) => { const s = clean(line); return s.length > 2000 ? `${s.slice(0, 2000)}…[cut]` : s; };
   switch (e.tool) {
     case 'gesture': return cut(`edit ${JSON.stringify(e.steps)} -- ${e.label ?? 'gesture'}`);
     case 'edit': return cut(`${e.direct ? 'edit' : 'propose'} ${JSON.stringify(e.steps)}${e.why ? ` -- ${e.why}` : ''}`);
@@ -64,10 +66,10 @@ export function buildReport({ entries = [], turns = [], script = '', log = [], e
   const cmd = outlines ? redactText : redactOutline;
   const picked = only ? entries.filter((e) => only.includes(e.id)) : entries;
   /** @type {Record<string, any>} */
-  const r = { schema: SCHEMA_ID, kind, createdAt: iso(now), title: redactText(title || defaultTitle(picked)) };
+  const r = { schema: SCHEMA_ID, kind, createdAt: iso(now), title: cmd(title || defaultTitle(picked)) };
   if (kind === 'report' && type !== 'bug' && ticketKind(type)) r.type = type; // a problem report keeps its shape: no type means bug
   if (labels.length) r.labels = labels.map((l) => redactText(String(l)));
-  if (expected) r.expected = redactText(expected);
+  if (expected) r.expected = cmd(expected);
   if (details) r.details = cmd(details); // a bug's steps are edit inputs: their points go as the script's do
   if (inc.env) {
     if (app) r.app = redactValue(app);
@@ -76,18 +78,18 @@ export function buildReport({ entries = [], turns = [], script = '', log = [], e
   }
   if (inc.chat) {
     r.chat = { turns: turns.map((t) => ({
-      at: iso(t.at), user: redactText(t.user ?? ''), ...(t.images?.length ? { images: t.images.map(({ ref, type, width, height, bytes }) => ({ ref, type, width, height, bytes })) } : {}),
+      at: iso(t.at), user: cmd(t.user ?? ''), ...(t.images?.length ? { images: t.images.map(({ ref, type, width, height, bytes }) => ({ ref, type, width, height, bytes })) } : {}),
       calls: (t.calls ?? []).map((c) => (c.ok ? { cli: cmd(c.cli), ok: true } : { cli: cmd(c.cli), ok: false, error: redactResult(c.error ?? '') })),
-      ...(t.reply ? { reply: redactText(t.reply) } : {}), ...(t.error ? { error: redactText(t.error) } : {}),
+      ...(t.reply ? { reply: cmd(t.reply) } : {}), ...(t.error ? { error: cmd(t.error) } : {}),
     })) };
     r.script = cmd(script);
   }
-  if (inc.ops) r.ops = log.slice(-MAX_OPS).map((e) => cmd(logLine(e)));
+  if (inc.ops) r.ops = log.slice(-MAX_OPS).map((e) => cmd(logLine(e, cmd)));
   if (inc.errors) r.errors = picked.map((e) => ({
     id: e.id, at: iso(e.first), ...(e.count > 1 ? { last: iso(e.last), repeats: e.count } : {}),
     source: e.source, level: e.level, message: redactResult(e.message),
     ...(e.cli ? { cli: cmd(e.cli) } : {}), ...(e.turn != null ? { turn: e.turn, call: e.call } : {}),
-    ...(e.stack ? { stack: e.stack.map(redactText) } : {}), ...(e.detail ? { detail: redactResult(e.detail) } : {}),
+    ...(e.stack ? { stack: e.stack.map(redactOutline) } : {}), ...(e.detail ? { detail: redactResult(e.detail) } : {}),
   }));
   if (images.length) r.images = images.map(({ ref, type, width, height, data, source }) => ({ ref, type, width, height, ...(source ? { source } : {}), data }));
   r.redacted = ['API key', 'outline coordinates in tool results and errors', 'file paths on disk'];

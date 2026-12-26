@@ -3,7 +3,7 @@
 //   - the term resolver: every pref, alt and hidden label to one concept id
 //   - enums: a scheme's notations, used as tool parameter enums
 //   - the taxonomy: broader / narrower and branch membership
-//   - the glossary the agent loads into its context
+//   - the glossary: every concept in a line each (the agent looks words up one at a time, with describe and find)
 // A term is defined in exactly one place: these files.
 //
 // Ids. A concept's stored id is `scheme:kebab-id` (property:advance-width); its

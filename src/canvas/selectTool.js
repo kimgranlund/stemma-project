@@ -14,7 +14,7 @@ import { hitTest, pointsInRect, pointsInPolygon, hitTreatment, hitAnchor, hitCom
 import { runsAsSteps, stepsInto } from '../core/runs.js';
 import { editingInView } from '../core/scenes.js';
 import { selectedClosedPaths, cornerAction, nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from './selectionActions.js';
-import { canvasKey, yieldsToControl, inPageText, onKeyboardControl, ALT_NAME } from './keymap.js';
+import { canvasKey, yieldsToControl, inPageText, underModal, onKeyboardControl, ALT_NAME } from './keymap.js';
 
 /** How long a message over the canvas stays when it need not wait for the person, as the problem notice does. */
 const TOLD_MS = 6000;
@@ -352,6 +352,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   }
 
   function onKeyDown(e) {
+    if (underModal(input.ownerDocument)) return;
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
     // Space is tracked in both halves, so Space-drag pans whichever half the press lands in. On a control reached by
     // the keyboard (data-focus-by, set by src/ui/controls.js) it presses the control instead (WAI-ARIA APG: Space
@@ -401,6 +402,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     }
     if (!isActive()) return;
     const cutMode = session.state.cutMode;
+    // Held down, these act once: the press that closed a dialog would go on into the canvas (issue #1128).
+    if (e.repeat && (k.cmd === 'cutMode' || k.cmd === 'escape')) return;
     switch (k.cmd) {
       case 'union': e.preventDefault(); unionSelected(); return;
       case 'splitCorner': if (!cutMode) { e.preventDefault(); splitOrJoin(); } return;
@@ -433,8 +436,10 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       case 'nodeType': {
         if (!sel().size) return;
         const ids = [...sel()].filter((id) => findPoint(layer(), id)?.point.kind === 'node');
-        // On a control focused by a click, Enter is the canvas's alone: the control is not pressed as well.
-        if (ids.length) { e.preventDefault(); session.canvas.commitSteps([{ op: 'setNodeType', args: { ids, type: k.type } }], k.type === 'g2' ? 'Make super-smooth' : 'Toggle smooth'); }
+        // On a control focused by a click, Enter is the canvas's alone: the control is not pressed as well, nor by the
+        // same press held down, which changes the type no second time.
+        if (ids.length) e.preventDefault();
+        if (ids.length && !e.repeat) { session.canvas.commitSteps([{ op: 'setNodeType', args: { ids, type: k.type } }], k.type === 'g2' ? 'Make super-smooth' : 'Toggle smooth'); }
         return;
       }
       case 'delete': if (sel().size) { e.preventDefault(); deleteSelected(k.breakPath, k.handlesOnly); } return;

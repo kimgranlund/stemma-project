@@ -27,7 +27,8 @@ const url = `http://127.0.0.1:${port}/`;
 // it presses the panes' buttons, which no unit test does. It is last, after everything that is timed. theme-smoke.cjs
 // follows it (docs/design/ui-colors.md, decision of 21 December 2026): the File menu's theme rows by keyboard, the
 // theme before the first paint and in forced colours, none of which a unit test can see. layout-smoke.cjs and
-// glyphs-find-smoke.cjs come last (Kim, 22 December 2026; docs/design/code-rubric.md).
+// glyphs-find-smoke.cjs come after it (Kim, 22 December 2026; docs/design/code-rubric.md), then chat-prose-smoke.cjs,
+// how a reply looks, and last dialog-keys-smoke.cjs: no unit test has a real modal dialog.
 const SMOKES = [
   ['scripts/browser-smoke.cjs', url],
   ['scripts/perf-smoke.cjs', url],
@@ -39,6 +40,8 @@ const SMOKES = [
   ['scripts/presence-smoke.cjs', url],
   ['scripts/layout-smoke.cjs', url],
   ['scripts/glyphs-find-smoke.cjs', url],
+  ['scripts/chat-prose-smoke.cjs', url],
+  ['scripts/dialog-keys-smoke.cjs', url],
 ];
 
 /** The exit code of a smoke that missed a time limit and found nothing else wrong (browser-smoke.cjs, perf-smoke.cjs). */

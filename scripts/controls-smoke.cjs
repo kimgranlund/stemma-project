@@ -6,7 +6,7 @@
 // the arrows, Space and Tab with them, and that every state
 // of a button shows: hover, held and disabled faces differ from rest in light and dark, the focus ring on a solid face
 // has its inner gap, in forced colours a pressed segment is Highlight, and a font that fails to open stays in the
-// Problems list (a notice, the bell's count and a row, issue #486), and so does a save that fails (#491).
+// Problems list (a notice, the bell's count and a row, issue #486), and so do a save (#491) and an export (#1090) that fail.
 // Then the dialog that asks for the name of a copy, that every id a control points to is on the page, and that a menu
 // holds rows alone (#1015).
 // Then that the browser asks before a reload that would lose an edit, and not after a save (#956).
@@ -450,6 +450,25 @@ async function failedSave(page) {
   await page.evaluate(() => { window.showDirectoryPicker = window.realPicker; window.stemma.files.store.syncLinked = window.realSync; });
 }
 
+// An export that fails stays in the Problems list (#1090), from the File menu and from the agent's proposal alike.
+async function failedExport(page) {
+  const latest = () => page.evaluate(() => window.stemma.diagnostics.view().at(-1));
+  const count = () => page.evaluate(() => window.stemma.diagnostics.view().length);
+  await page.evaluate(() => { const store = window.stemma.files.store; window.realExport = store.exportFile; store.exportFile = () => Promise.reject(new Error(`o places itself ${window.exportsTried = (window.exportsTried ?? 0) + 1}`)); });
+  const grown = async (/** @type {number} */ n) => page.waitForFunction((k) => window.stemma.diagnostics.view().length > k, n, { timeout: 15000 }).then(() => true, () => false);
+  let n = await count();
+  await page.click('[data-menu="app"] summary');
+  await page.click('[data-format="variable"]');
+  check(await grown(n) && (await latest()).message === 'Variable font (.ttf) was not exported: o places itself 1', `a failed export from the File menu is in Problems (${(await latest()).message})`);
+  n = await count();
+  const held = await page.evaluate(() => window.stemma.session.tools.project({ action: 'export', format: 'variable', why: 'to try it' }));
+  await page.click('#tab-decisions');
+  await page.click(`[data-accept-export="${held.proposal}"]`);
+  check(await grown(n) && (await latest()).message === 'Variable font (.ttf) was not exported: o places itself 2', `and so is one whose proposal was accepted (${(await latest()).message})`);
+  await page.evaluate(() => { window.stemma.files.store.exportFile = window.realExport; });
+  await page.click('#tab-chat');
+}
+
 // The browser's own question before the page goes with unsaved work (src/ui/askBeforeLeaving.js, #956). A page that
 // stayed keeps the mark put on its window; one that was loaded again has lost it.
 async function leaving(page) {
@@ -489,7 +508,7 @@ async function leaving(page) {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(url);
     await page.waitForSelector('#tool-palette button');
-    if (scheme === 'light') { await keyboard(page); await splitPan(page); await failedOpen(page); await failedSave(page); }
+    if (scheme === 'light') { await keyboard(page); await splitPan(page); await failedOpen(page); await failedSave(page); await failedExport(page); }
     await states(page, scheme);
     if (scheme === 'light') await leaving(page);
     check(errors.length === 0, `${scheme}: no page errors ${errors.join(' | ')}`);

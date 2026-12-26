@@ -198,7 +198,7 @@
    "altLabel": [
     "round cap"
    ],
-   "definition": "A round stroke end without a swell.",
+   "definition": "A round stroke end without a swell: it keeps the stroke's width.",
    "broader": [
     "specimen:terminal-shape"
    ]
@@ -208,6 +208,7 @@
    "code": "ballTerminal",
    "prefLabel": "ball terminal",
    "definition": "An attached round bulb wider than its stroke.",
+   "scopeNote": "It swells at once, most clearly from a narrow neck. Judge its size against the stroke just before the swelling. A loose dot is not one.",
    "broader": [
     "specimen:terminal-shape"
    ]
@@ -217,6 +218,7 @@
    "code": "teardropTerminal",
    "prefLabel": "teardrop terminal",
    "definition": "A drop with a round tip tapering into the stroke.",
+   "scopeNote": "It widens slowly, where a ball swells at once.",
    "broader": [
     "specimen:terminal-shape"
    ]
@@ -319,6 +321,7 @@
     "inline"
    ],
    "definition": "A visible channel inset in a solid stroke.",
+   "scopeNote": "A letter drawn as its outline alone has no channel.",
    "excludes": "outline or shadow alone",
    "related": [
     "specimen:fill-and-lining",
@@ -427,6 +430,26 @@
     "property:spacing"
    ],
    "scopeNote": "Narrower than rhythm in the prototype repository's ontology (stemma-prototype, quality:rhythm), which is the regularity of text or stems: here only the gaps between the glyphs of a set line, as a share of the stem."
+  },
+  {
+   "id": "specimen:oldstyle-figures",
+   "code": "oldstyleFigures",
+   "prefLabel": "oldstyle figure",
+   "altLabel": [
+    "old-style figure",
+    "text figure",
+    "oldstyle numeral",
+    "old-style numeral",
+    "oldstyle number",
+    "oldstyle",
+    "old style"
+   ],
+   "definition": "Figures at x-height, with 6 and 8 rising above it and 3, 4, 5, 7 and 9 below the baseline.",
+   "related": [
+    "glyph-category:number-category",
+    "classification:historical-humanist"
+   ],
+   "scopeNote": "Named with .osf, or .tosf when tabular."
   }
  ]
 }

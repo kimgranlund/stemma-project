@@ -37,7 +37,7 @@ function fixture() {
 
 const RECIPES = ['U+dieresiscomb=Udieresis', 'U+dieresiscomb+acutecomb=Udieresisacute', 'U+ringcomb=Uring'];
 
-test('the plan classifies ready, empty, missing, cycle, custom and dotless recipes before anything is built', () => {
+test('the plan classifies ready, empty, missing, cycle, custom and dotless recipes before anything is built', async () => {
   const { session: s } = fixture();
   const font = s.font;
   const r = s.tools.recipes([...RECIPES, 'U+gravecomb=Ugrave', 'Udieresis+U=U', 'i+acutecomb=iacute', 'n+acutecomb=n.x']);
@@ -49,6 +49,31 @@ test('the plan classifies ready, empty, missing, cycle, custom and dotless recip
   s.tools.edit([{ op: 'createGlyph', args: { glyph: 'Udieresis' } }, { op: 'addRectangle', args: { x: 0, y: 0, width: 10, height: 10 } }], { why: 'Own drawing' });
   assert.equal(s.tools.recipes(['U+dieresiscomb=Udieresis']).recipes[0].status, 'custom');
   assert.equal(s.tools.recipes(['U+dieresiscomb=Udieresis'], { replace: true }).recipes[0].status, 'ready');
+  // All of that artwork goes, what Bold alone has too, and what was attached to it.
+  s.tools.edit([{ op: 'addRectangle', glyph: 'Udieresis', args: { x: 50, y: 0, width: 10, height: 10 }, master: 'Bold', allMasters: false }], { why: 'Bold only' });
+  const node = s.font.glyphs.Udieresis.layers[B].paths[1].points[0].id;
+  s.tools.edit([{ op: 'attachTreatment', glyph: 'Udieresis', args: { type: 'roundCorner', target: { node }, params: { radius: 2 } }, master: 'Bold', allMasters: false }], { why: 'Round' });
+  const twice = s.tools.recipes(['U+dieresiscomb=Udieresis', 'U+ringcomb+dieresiscomb=Udieresis', 'U+dieresiscomb=Udieresis'], { replace: true }).recipes;
+  assert.deepEqual([twice[0].status, 'detaches' in twice[0]], ['duplicate', false], 'one that is not built takes nothing off');
+  const built = s.tools.recipes(['U+dieresiscomb=Udieresis'], { replace: true, build: true });
+  assert.deepEqual([built.recipes[0].detaches, built.built, built.warnings], [['t1'], ['Udieresis'], []]);
+  const shape = () => [L, B].map((m) => { const l = s.font.glyphs.Udieresis.layers[m]; return [l.components?.length ?? 0, l.paths.length, l.treatments?.length ?? 0]; });
+  assert.deepEqual(shape(), [[2, 0, 0], [2, 0, 0]]);
+  await runCommand(s, 'undo');
+  assert.deepEqual(shape(), [[0, 1, 0], [0, 2, 1]], 'undo');
+});
+
+test('a drawing on an intermediate layer alone is the glyph\'s own, and is replaced only when asked', () => {
+  const { session: s } = fixture();
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'Udieresis' } }, { op: 'addIntermediate', args: { glyph: 'Udieresis', master: 'Light', location: { wght: 500 }, copy: 'master' } }], { why: 'Empty' });
+  assert.equal(s.tools.recipes(['U+dieresiscomb=Udieresis']).recipes[0].status, 'ready');
+  s.tools.edit([{ op: 'addRectangle', glyph: 'Udieresis', args: { x: 0, y: 0, width: 10, height: 10 }, master: 'Light~i1', allMasters: false }], { why: 'Own drawing' });
+  assert.equal(s.tools.recipes(['U+dieresiscomb=Udieresis']).recipes[0].status, 'custom');
+  // The same under masters that are the composite already.
+  s.tools.recipes(['U+dieresiscomb=Udieresis'], { replace: true, build: true });
+  assert.equal(s.tools.recipes(['U+dieresiscomb=Udieresis']).recipes[0].status, 'ready');
+  s.tools.edit([{ op: 'addRectangle', glyph: 'Udieresis', args: { x: 0, y: 0, width: 10, height: 10 }, master: 'Light~i1', allMasters: false }], { why: 'Own drawing' });
+  assert.equal(s.tools.recipes(['U+dieresiscomb=Udieresis']).recipes[0].status, 'custom');
 });
 
 test('a dotless base is required under a top mark', () => {

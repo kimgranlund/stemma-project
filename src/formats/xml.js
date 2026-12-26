@@ -8,6 +8,9 @@
 // source, so a caller can keep an element it does not understand byte for byte.
 // An error has the offset of its place, as plist.js's errors do.
 //
+// parseXML(text, { only: true }) stops where a second element follows the root, which is then no XML file; without it the
+// last one is returned, since some callers read a piece of a file.
+//
 // parseXML(text, { keepAll: true }) returns the whole file instead, for a caller that asks what a file holds
 // (src/store/lostItems.js): { name: '#document', ... } whose children are the root element and what is beside it. A
 // comment, an instruction, a doctype with declarations of its own and text outside the root are then elements
@@ -26,8 +29,8 @@ function decodeEntities(s) {
 export const escapeText = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 export const escapeAttr = (s) => String(s).replace(/[&<>"\n\r\t]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\n': '&#10;', '\r': '&#13;', '\t': '&#9;' }[c]));
 
-/** @param {string} text @param {{ keepAll?: boolean }} [opts] @returns {any} */
-export function parseXML(text, { keepAll = false } = {}) {
+/** @param {string} text @param {{ keepAll?: boolean, only?: boolean }} [opts] @returns {any} */
+export function parseXML(text, { keepAll = false, only = false } = {}) {
   let i = 0;
   const n = text.length;
   /** @type {any[]} */
@@ -64,6 +67,7 @@ export function parseXML(text, { keepAll = false } = {}) {
       continue;
     }
     // start tag
+    if (only && root) throw Object.assign(new Error(`XML: another element follows <${root.name}>, at offset ${i}`), { offset: i, second: true });
     const start = i;
     i++;
     const nameStart = i;

@@ -26,6 +26,7 @@
 import { parseXML, elements, firstElement, sourceOf, textOf, attrString, formatNumber, numberOfText, escapeText, escapeAttr } from '../formats/xml.js';
 import { LABEL_COLORS, labelOfColor } from '../core/glyphProperties.js';
 import { checkedPlacement } from '../core/backgroundImage.js';
+import { EPOCH_KEY, isSavedEpoch, savedEpoch } from '../core/idEpoch.js';
 import { fromElement, toPlistLines } from '../formats/plist.js';
 import { soundEntries, hexCodePoint } from './unreadable.js';
 import { storedId, codeName, mapAnatomy, mapTreatments, upgradeTreatments } from './storedIds.js';
@@ -40,6 +41,7 @@ export const LIB = {
   subCategory: 'com.stemma.subCategory',
   case: 'com.stemma.case',
   tags: 'com.stemma.tags', // per glyph: its tags, [string] (src/core/glyphProperties.js)
+  idEpoch: EPOCH_KEY, // per layer whose point ids were renamed: a mark that changes with each rename, so a proposal made before it is refused (src/core/idEpoch.js)
   nodeTypes: 'com.stemma.nodeTypes', // per layer: { n7: 'tangent' } for node types UFO's smooth flag cannot say
   glyphAxes: 'com.stemma.glyphAxes', // per glyph: a smart part's axes, [{ name, min, max }] (src/core/smart.js)
   glyphLocation: 'com.stemma.glyphLocation', // per layer: where a part's master or smart layer sits, { Height: 100 }
@@ -50,7 +52,7 @@ export const LIB = {
   masterMetricsKeys: 'com.stemma.masterMetricsKeys', // per layer: this master's own spacing links, over the shared ones
   backgroundImage: 'com.stemma.backgroundImage', // per layer: an image to trace over, { image: 'sha256:<hex>', x, y, height, opacity } (src/core/backgroundImage.js)
   alternates: 'com.stemma.alternates', // per glyph: the alternate it takes, by feature: { calt: { glyph: id, mode } } (src/core/alternates.js)
-  skeleton: 'com.stemma.skeleton', // per glyph: the skeleton draw built it from, and per master the values it used and its outline hash, { skeleton, values, drawn } (src/core/skeleton.js)
+  skeleton: 'com.stemma.skeleton', // per glyph: the skeleton draw built it from, and per master the values it used and its outline hash, { skeleton, values, drawn, system, copied } (src/core/skeleton.js)
 };
 const GLYPH_KEYS = { [LIB.glyphId]: 'id', [LIB.anatomy]: 'anatomy', [LIB.category]: 'category', [LIB.subCategory]: 'subCategory', [LIB.case]: 'case', [LIB.tags]: 'tags', [LIB.glyphAxes]: 'axes', [LIB.alternates]: 'alternates', [LIB.metricsKeys]: 'metricsKeys', [LIB.skeleton]: 'skeleton' };
 const LAYER_KEYS = { [LIB.glyphLocation]: 'location', [LIB.smartLayerId]: 'smartId', [LIB.masterMetricsKeys]: 'metricsKeys', [LIB.backgroundImage]: 'backgroundImage' };
@@ -69,6 +71,18 @@ let glifsRead = 0;
 export const glifReadCount = () => glifsRead;
 
 /**
+ * A glif's one element. A file with more than one glyph is refused, as reading one of them would draw another glyph in
+ * this one's place, and a save would write that over the rest (#1093).
+ * @param {string} text
+ */
+function glyphElement(text) {
+  try { return parseXML(text, { only: true }); } catch (err) {
+    if (!(/** @type {any} */ (err).second)) throw err;
+    throw new Error('holds more than one glyph, where a glyph\'s file holds one. An older Stemma wrote such files when it saved in Safari. The drawings are still in them, so keep a copy of the project as it is', { cause: err });
+  }
+}
+
+/**
  * Parse a .glif. Returns { name, unicodes, glyphFields, layer } where glyphFields
  * holds the glyph-level values found in this glif's lib (id, anatomy, ...).
  * A number that cannot be read (1e999, or no number at all) is never in the result: unreadable, there only
@@ -76,7 +90,7 @@ export const glifReadCount = () => glifsRead;
  */
 export function readGlif(text, masterId) {
   glifsRead++;
-  const root = parseXML(text);
+  const root = glyphElement(text);
   if (root.name !== 'glyph') throw new Error(`glif: root is <${root.name}>, expected <glyph>`);
   const name = root.attrs.name;
   const advance = firstElement(root, 'advance');
@@ -114,6 +128,7 @@ export function readGlif(text, masterId) {
     else if (k in GLYPH_KEYS) glyphFields[GLYPH_KEYS[k]] = v;
     // A placement that is not well formed is kept as it was, as unknown lib data, and never drawn.
     else if (k === LIB.backgroundImage) { const bg = checkedPlacement(v); if (bg) layerFields.backgroundImage = bg; else extraLib[k] = v; }
+    else if (k === LIB.idEpoch && isSavedEpoch(v)) layerFields.idEpoch = v;
     else if (k in LAYER_KEYS) layerFields[LAYER_KEYS[k]] = v;
     else if (k === LIB.componentValues) componentValues = v;
     else if (k === LIB.componentBindings) componentBindings = v;
@@ -377,6 +392,8 @@ function emitGlif(glyph, layer, { isDefault, codeNames }, sink) {
   if (bakedHatch.length) lib[LIB.bakedHatchPaths] = bakedHatch;
   if (layer.treatments?.length) lib[LIB.treatments] = mapTreatments(layer.treatments, toFile);
   for (const [key, field] of Object.entries(LAYER_KEYS)) if (layer[field] != null) lib[key] = layer[field];
+  const mark = savedEpoch(layer.idEpoch);
+  if (mark) lib[LIB.idEpoch] = mark;
   const values = Object.fromEntries(components.filter((c) => c.values && Object.keys(c.values).length).map((c) => [c.id, c.values]));
   if (Object.keys(values).length) lib[LIB.componentValues] = values;
   const binds = Object.fromEntries(components.filter((c) => c.bind).map((c) => [c.id, c.bind]));

@@ -825,3 +825,22 @@ test('export: an instance placed past any number is only said to be left out, an
   assert.deepEqual((await said(at(900)))[1].map((n) => n.slice(0, 35)), ['Instance Wide sits outside its axes']);
   assert.deepEqual(await said(at(NaN, { linkedMaster: 'm-bold' })), [['Wide'], []]);
 });
+
+test('export: a component loop is named the whole way round, static and variable, and a glyph met by two ways is none (#1090)', async () => {
+  const { compileFonts } = await import('../src/export/compile.js');
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  /** The sample font with m, which places the drawn l, and with each glyph given placing only those named. @param {Record<string, string[]>} placing */
+  const font = (placing) => {
+    const f = structuredClone(createSampleFont());
+    for (const name of ['m', 'l']) f.glyphs[name] = { ...structuredClone(f.glyphs.o), name, unicodes: [] };
+    for (const [name, bases] of Object.entries({ m: ['l'], ...placing })) for (const l of Object.values(f.glyphs[name].layers)) Object.assign(l, { paths: [], components: bases.map((base, i) => ({ id: `c${i}`, base, transform: [1, 0, 0, 1, 0, 0] })) });
+    return f;
+  };
+  // The loop is met from n, and o places the sound m before it: neither is part of the way round.
+  const loop = font({ n: ['o'], o: ['m', 'v'], v: ['o'] }), said = /^o places itself through its components \(o → v → o\), so it has no outline\. Remove one of these placements\.$/;
+  await assert.rejects(compileVariable(loop, { now: NOW }), (/** @type {Error} */ e) => said.test(e.message));
+  const st = await compileFonts(loop, { format: 'ttf', masters: true, now: NOW });
+  assert.equal(st.failed.length, 2);
+  for (const f of st.failed) assert.match(f.reason, said);
+  assert.ok((await compileVariable(font({ n: ['o', 'v'], o: ['m'], v: ['m'] }), { now: NOW })).font.bytes.length, 'n meets m by two ways');
+});

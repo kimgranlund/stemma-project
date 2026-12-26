@@ -663,6 +663,22 @@
    "category": "handle",
    "request": "Make the shoulder curve rounder.",
    "calls": [
+    "edit setTension segments=s7 tension=0.55"
+   ],
+   "expect": [
+    {
+     "measure": "tension",
+     "at": "n/Light/s7",
+     "approx": 0.55,
+     "tolerance": 0.03
+    }
+   ]
+  },
+  {
+   "id": "handle-tension-squarer",
+   "category": "handle",
+   "request": "Make the shoulder curve squarer.",
+   "calls": [
     "edit setTension segments=s7 tension=0.75"
    ],
    "expect": [
@@ -1549,6 +1565,74 @@
    ]
   },
   {
+   "id": "autonomy-accept-other-points-number",
+   "category": "autonomy",
+   "request": "Propose putting a point into the left side of v and moving it down. Put another point there yourself, then accept: it is refused, and your point stays.",
+   "calls": [
+    "propose [{\"op\":\"insertNode\",\"glyph\":\"v\",\"args\":{\"segment\":\"s2\",\"at\":{\"t\":0.3}}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"args\":{\"ids\":[\"n9\"],\"dx\":0,\"dy\":-20}}] -- A notch",
+    "edit [{\"op\":\"insertNode\",\"glyph\":\"v\",\"args\":{\"segment\":\"s2\",\"at\":{\"t\":0.7}}}] -- By hand",
+    "accept"
+   ],
+   "expect": [
+    {
+     "error": "it makes points in v and then changes them.*still open"
+    },
+    {
+     "openProposals": 1,
+     "afterError": true
+    },
+    {
+     "point": "v/Light/n9",
+     "y": 150,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "autonomy-point-id-not-given-again",
+   "category": "autonomy",
+   "request": "Put a point into the left side of v and propose moving it down. Undo the point, put another one in, then accept: the new point stays.",
+   "calls": [
+    "edit [{\"op\":\"insertNode\",\"glyph\":\"v\",\"args\":{\"segment\":\"s2\",\"at\":{\"t\":0.3}}}] -- A",
+    "propose [{\"op\":\"moveNodes\",\"glyph\":\"v\",\"args\":{\"ids\":[\"n9\"],\"dx\":0,\"dy\":-20}}] -- B",
+    "undo",
+    "edit [{\"op\":\"insertNode\",\"glyph\":\"v\",\"args\":{\"segment\":\"s2\",\"at\":{\"t\":0.7}}}] -- C",
+    "accept"
+   ],
+   "expect": [
+    {
+     "point": "v/Light/n10",
+     "y": 150
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
+   "id": "autonomy-checkpoint-point-id-not-given-again",
+   "category": "autonomy",
+   "request": "Put a point into the left side of v, save a checkpoint and undo the point. Put another one in there and propose moving it down. Go back to the checkpoint, then accept: the first point stays.",
+   "calls": [
+    "edit [{\"op\":\"insertNode\",\"glyph\":\"v\",\"args\":{\"segment\":\"s2\",\"at\":{\"t\":0.7}}}] -- A",
+    "checkpoint base",
+    "undo",
+    "edit [{\"op\":\"insertNode\",\"glyph\":\"v\",\"args\":{\"segment\":\"s2\",\"at\":{\"t\":0.3}}}] -- B",
+    "propose [{\"op\":\"moveNodes\",\"glyph\":\"v\",\"args\":{\"ids\":[\"n10\"],\"dx\":0,\"dy\":-20}}] -- C",
+    "restore base",
+    "accept"
+   ],
+   "expect": [
+    {
+     "point": "v/Light/n9",
+     "y": 150
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
    "id": "autonomy-accept-gives-a-freed-name",
    "category": "autonomy",
    "request": "Propose deleting o, giving n its name and sorting it first. Rename the old o to zero, then accept.",
@@ -2154,6 +2238,32 @@
    ]
   },
   {
+   "id": "edit-tilted-handle-warns",
+   "category": "handle",
+   "request": "Pull the handle at the top of the Bold o down by 30.",
+   "calls": [
+    "edit [{\"op\":\"moveHandle\",\"glyph\":\"o\",\"args\":{\"id\":\"h9\",\"dx\":0,\"dy\":-30}}] --master Bold --this-master"
+   ],
+   "expect": [
+    {
+     "warning": "extremeMoved: o \\(Bold\\): n8 was the top of its curve, which now reaches 4 units above it"
+    }
+   ]
+  },
+  {
+   "id": "edit-raise-round-bends-sides-warns",
+   "category": "node",
+   "request": "Raise the top of the Bold o by 30 and scale the handles beside it.",
+   "calls": [
+    "edit [{\"op\":\"moveNodes\",\"glyph\":\"o\",\"args\":{\"ids\":[\"n8\"],\"dx\":0,\"dy\":30,\"preserveCurvature\":true}}] --master Bold --this-master"
+   ],
+   "expect": [
+    {
+     "warning": "smoothNodeBent: o \\(Bold\\): the curve was smooth at n(5, n11|11, n5) and now has a corner there"
+    }
+   ]
+  },
+  {
    "id": "check-outside-zone",
    "category": "check",
    "request": "Give Light a 4-unit overshoot zone at the x-height, then check the n.",
@@ -2246,7 +2356,7 @@
     },
     {
      "result": "params.depth",
-     "equals": "0.6stem"
+     "equals": "0.6thinstem"
     },
     {
      "result": "fromFontDefaults",
@@ -2409,6 +2519,43 @@
    ]
   },
   {
+   "id": "treat-ink-traps-same-size-every-weight",
+   "category": "treatment",
+   "request": "Put ink traps in the H where the bar meets the stems, the same size in Light and Bold.",
+   "calls": [
+    "draw H",
+    "apply inkTrap 'H / all >> corner[concave]'",
+    {
+     "tool": "tune",
+     "input": {
+      "glyph": "H",
+      "targets": [
+       "t1"
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "placements.0.perMaster.Light.depth",
+     "equals": 24
+    },
+    {
+     "result": "placements.0.perMaster.Bold.depth",
+     "equals": 24
+    },
+    {
+     "result": "placements.0.perMaster.Bold.aperture",
+     "equals": 14
+    },
+    {
+     "treatment": "H/Bold",
+     "type": "inkTrap",
+     "count": 4
+    }
+   ]
+  },
+  {
    "id": "treat-tune-inspect",
    "category": "treatment",
    "request": "What depth is the ink trap on the n's shoulder at in each master? Don't change it.",
@@ -2431,7 +2578,7 @@
     },
     {
      "result": "placements.0.perMaster.Bold.depth",
-     "equals": 60.49
+     "equals": 22.89
     },
     {
      "treatment": "n/Bold",
@@ -3109,6 +3256,29 @@
     },
     {
      "undo": "Add .ss01"
+    }
+   ]
+  },
+  {
+   "id": "glyph-create-named-past-latin1",
+   "category": "glyph",
+   "request": "Make empty glyphs for the closing quote and the dotless i, by their glyph names.",
+   "calls": [
+    "edit createGlyph glyph=quoteright -- Closing quote",
+    "edit createGlyph glyph=idotless -- Dotless i"
+   ],
+   "expect": [
+    {
+     "glyph": "quoteright",
+     "unicodes": [
+      8217
+     ]
+    },
+    {
+     "glyph": "idotless",
+     "unicodes": [
+      305
+     ]
     }
    ]
   },
@@ -4535,6 +4705,41 @@
    ]
   },
   {
+   "id": "draw-replace-trapped",
+   "category": "draw",
+   "request": "Redraw the v, which has ink traps, from the font's measurements.",
+   "glyph": "v",
+   "calls": [
+    "apply inkTrap 'v / all >> corner[concave]'",
+    "draw v --replace",
+    "check v"
+   ],
+   "expect": [
+    {
+     "result": "warnings",
+     "equals": []
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "draw-diagonal-after-sharp-v",
+   "category": "draw",
+   "request": "Redraw the v as one stroke with a sharp point, then draw the x to match.",
+   "calls": [
+    "draw v --replace --skeleton '{\"case\":\"lower\",\"width\":0.9,\"sides\":[\"diagonal\",\"diagonal\"],\"strokes\":[{\"points\":[[\"stem*0.7\",\"H\"],[\"W/2\",\"stem*1.1\"],[\"W - stem*0.7\",\"H\"]],\"width\":\"stem*1.1\",\"cap\":\"horizontal\"}]}'",
+    "draw x --replace"
+   ],
+   "expect": [
+    {
+     "result": "measurements.Bold.diagonal",
+     "matches": "^1(20|21)"
+    }
+   ]
+  },
+  {
    "id": "draw-replace-existing",
    "category": "draw",
    "request": "Redraw the o from the font's measurements.",
@@ -4670,6 +4875,85 @@
      "xMin": 80,
      "xMax": 530,
      "tolerance": 1
+    }
+   ]
+  },
+  {
+   "id": "draw-redraw-keeps-hand-in-a-master-added",
+   "category": "draw",
+   "request": "Draw H, make its bar 12 heavier by hand, add a Black master from Bold with stems of 150 and redraw H. The bar keeps the correction in Black too.",
+   "calls": [
+    "draw H",
+    "edit moveNodes ids=n14,n15 dx=0 dy=12 --glyph H --every-master -- A heavier bar",
+    "edit [{\"op\":\"addMaster\",\"args\":{\"name\":\"Black\",\"location\":{\"wght\":900},\"from\":\"Bold\"}}] -- A Black master",
+    "system set stem=150 --case upper --master Black -- Heavier stems",
+    "system redraw H"
+   ],
+   "expect": [
+    {
+     "ink": "H/Black",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      150,
+      150
+     ],
+     "tolerance": 1
+    },
+    {
+     "point": "H/Black/n14",
+     "y": 430
+    },
+    {
+     "point": "H/Black/n12",
+     "y": 311
+    },
+    {
+     "point": "H/Bold/n2",
+     "x": 160,
+     "y": 0
+    },
+    {
+     "undoDepth": 5
+    }
+   ]
+  },
+  {
+   "id": "draw-redraw-keeps-hand",
+   "category": "draw",
+   "request": "Draw H, make its bar 12 heavier by hand, then make the capitals' stems 60 and redraw H. The bar keeps the correction.",
+   "calls": [
+    "draw H",
+    "edit moveNodes ids=n14,n15 dx=0 dy=12 --glyph H -- A heavier bar",
+    "system set stem=60 --case upper --master Light -- Heavier stems",
+    "system redraw H"
+   ],
+   "expect": [
+    {
+     "ink": "H/Light",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      60,
+      60
+     ],
+     "tolerance": 1
+    },
+    {
+     "point": "H/Light/n14",
+     "y": 396
+    },
+    {
+     "point": "H/Light/n12",
+     "y": 344
+    },
+    {
+     "point": "H/Light/n2",
+     "x": 140,
+     "y": 0
+    },
+    {
+     "undoDepth": 4
     }
    ]
   },
@@ -6200,7 +6484,7 @@
    "expect": [
     {
      "result": "text",
-     "matches": "Tools while this skill is active: context, find, inspect, apply, check"
+     "matches": "Tools while this skill is active: context, find, inspect, cuts, apply, tune, check"
     }
    ]
   },
@@ -7722,6 +8006,40 @@
    ]
   },
   {
+   "id": "recipe-replace-own-drawing",
+   "category": "anchor",
+   "request": "Udieresis has a drawing of its own, with a rounded corner. Build it from U and its mark in its place.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"U\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":60,\"y\":0,\"width\":480,\"height\":700}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"top\",\"x\":300,\"y\":700}},{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"dieresiscomb\",\"unicodes\":[\"U+0308\"],\"category\":\"Mark\",\"width\":0}},{\"op\":\"addRectangle\",\"args\":{\"x\":40,\"y\":40,\"width\":120,\"height\":40}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"_top\",\"x\":100,\"y\":0}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"top\",\"x\":100,\"y\":120}},{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"Udieresis\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":0,\"y\":0,\"width\":90,\"height\":90}}] -- Parts",
+    "apply roundCorner 'Udieresis / all >> corner' --radius 10",
+    "recipes U+dieresiscomb=Udieresis --build --replace -- Build Udieresis",
+    "check Udieresis"
+   ],
+   "expect": [
+    {
+     "result": "warnings",
+     "equals": []
+    },
+    {
+     "component": "Udieresis/Light",
+     "base": "dieresiscomb",
+     "x": 200,
+     "y": 700,
+     "bind": "live"
+    },
+    {
+     "component": "Udieresis/Bold",
+     "base": "dieresiscomb",
+     "x": 200,
+     "y": 700
+    },
+    {
+     "metrics": "Udieresis/Light",
+     "width": 600
+    }
+   ]
+  },
+  {
    "id": "recipe-stacked-marks-follow",
    "category": "anchor",
    "request": "Build U-dieresis-acute from U and its marks, then move the dieresis's top anchor 12 to the right in Light; the acute follows.",
@@ -7905,6 +8223,31 @@
      "onlyChanged": [
       "n"
      ]
+    }
+   ]
+  },
+  {
+   "id": "check-trap-drawn-apart",
+   "category": "check",
+   "request": "Draw a bar and a stem across it as a t, trap the join, and check it.",
+   "glyph": "n",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"t\"}},{\"op\":\"addPath\",\"glyph\":\"t\",\"args\":{\"points\":[[0,0],[260,0],[260,300],[0,300]]}},{\"op\":\"addPath\",\"glyph\":\"t\",\"args\":{\"points\":[[200,500],[200,{\"Light\":-20,\"Bold\":40}],[200,{\"Light\":-70,\"Bold\":-10},\"o\"],[210,-150,\"o\"],[230,-200],[400,-200],[400,500]]}}] -- A bar and a stem across it",
+    "edit [{\"op\":\"attachTreatment\",\"glyph\":\"t\",\"args\":{\"type\":\"inkTrap\",\"target\":{\"junction\":\"nx5x8\"},\"params\":{\"depth\":20,\"aperture\":16}}}] -- Trap the join",
+    "check t"
+   ],
+   "expect": [
+    {
+     "result": "warnings.0.code",
+     "equals": "incompatible"
+    },
+    {
+     "result": "warnings.0.message",
+     "matches": "with t1 drawn in, path 1 has a line in one master where another has a curve"
+    },
+    {
+     "result": "warnings.length",
+     "equals": 1
     }
    ]
   },
@@ -14141,6 +14484,48 @@
     },
     {
      "undoDepth": 3
+    }
+   ]
+  },
+  {
+   "id": "draw-redraw-in-place-keeps-traps",
+   "category": "draw",
+   "request": "Draw an H with ink traps where the bar meets the stems, make the capitals' stems 48 in Light, and redraw. The corners keep their ids and the traps stay on them.",
+   "calls": [
+    "draw H",
+    "apply inkTrap 'H / all >> corner[concave]' --depth 20",
+    "system set stem=48 --case upper --master Light",
+    "system redraw"
+   ],
+   "expect": [
+    {
+     "result": "redrawn",
+     "equals": [
+      "H"
+     ]
+    },
+    {
+     "point": "H/Light/n7",
+     "x": 584,
+     "y": 0
+    },
+    {
+     "treatment": "H/Light",
+     "type": "inkTrap",
+     "count": 4
+    },
+    {
+     "ink": "H/Light",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      48,
+      48
+     ],
+     "tolerance": 1
+    },
+    {
+     "undoDepth": 4
     }
    ]
   }

@@ -4,8 +4,8 @@
 // Each has a CLI spelling in cli.js.
 
 import { registry } from '../kernel/index.js';
-import { parseAddress, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, layerShown, masterOfTarget, resolveTarget, resolveLayerTarget, splitTarget, targetLabel, sourceTargets, brokenComponents, glyphNamed } from '../core/model.js';
-import { componentsAt, standIns, unplaced } from '../core/interpolate.js';
+import { parseAddress, defaultMasterOf, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, layerShown, masterOfTarget, resolveTarget, resolveLayerTarget, splitTarget, targetLabel, sourceTargets, brokenComponents, glyphNamed } from '../core/model.js';
+import { componentsAt, perMasterReason, standIns, unplaced } from '../core/interpolate.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
 import { fieldLines } from '../core/projectFields.js';
 import { measureLayer, measures } from '../measure/index.js';
@@ -13,7 +13,7 @@ import { layerToSVG } from '../core/svgpath.js';
 import { vocab } from '../vocab/index.js';
 import { findInPool, checkInPool, measureInPool, boundsInPool } from '../workers/jobs.js';
 import { refuseComponents } from '../select/selector.js';
-import { treatments, treatmentDefaults } from '../treatments/index.js';
+import { treatments, treatmentDefaults, treatmentEnv, liveLayer, pairingProblem } from '../treatments/index.js';
 import { SKELETONS, SKELETON_FORMAT } from '../draw/index.js';
 import { createModelTools } from '../tools/modelTools.js';
 import { activeSurface, SURFACES } from '../surfaces/index.js';
@@ -315,6 +315,23 @@ export function readTools(shared) {
       const skipped = (g) => sourcesOf(g).flatMap(([target, layer]) => liveOf(layer, target).skipped.map((sk) => ({
         glyph: g.name, master: masterName(target), code: 'treatmentSkipped', message: `${sk.id} at ${sk.target} is not drawn: ${sk.reason}`,
       })));
+      // Masters that pair as stored and not as drawn, which a variable font refuses. A treatment on a crossing removes the glyph's
+      // overlaps first, and strokes can cross on a line in one master and on a curve in another. Not said of a treatment that is not
+      // drawn (skipped says so), of lines drawn per master on purpose (hatchWarnings.js), or of a glyph the default master lacks, which that font leaves out.
+      const apart = (g) => {
+        const font = proposed ?? s.font, sources = sourcesOf(g);
+        if (sources.length < 2 || !g.layers[defaultMasterOf(font).id] || !sources.some(([, l]) => l.treatments?.length)) return [];
+        const live = sources.map(([target, l]) => liveOf(l, target, font));
+        if (live.some((r) => r.skipped.length) || perMasterReason(live.flatMap((r) => r.layer.paths))) return [];
+        const problem = (layers) => pairingProblem(layers.map((l) => l.paths.filter((path) => path.closed)));
+        const why = problem(sources.map(([, l]) => l)) ? null : problem(live.map((r) => r.layer));
+        if (!why) return [];
+        // The treatments that do it alone; none when only two together do.
+        const idsOf = ([, l]) => (l.treatments ?? []).map((t) => t.id), ids = [...new Set(sources.flatMap(idsOf))];
+        const by = ids.filter((id) => problem(sources.map(([target, l]) => liveLayer(l, treatmentEnv(font, target), { only: [id] }).layer)));
+        const it = by.length === 1 ? 'it' : 'them', everywhere = by.every((id) => sources.every((x) => idsOf(x).includes(id)));
+        return [{ glyph: g.name, master: '', code: 'incompatible', message: `with ${by.length ? by.join(', ') : 'its treatments'} drawn in, ${why}: a variable font that holds ${g.name} is refused. ${everywhere ? `Detach ${it}, or redraw the glyph so that its strokes cross on the same segments in every master` : `Attach ${it} in every master, or detach ${it}`}` }];
+      };
       // Nodes that overshoot past an overshoot zone of their master (issue #78). Cheap, so read here.
       const zones = (g) => Object.entries(g.layers).flatMap(([mid, layer]) => {
         const m = masterById(s.font, mid);
@@ -341,7 +358,7 @@ export function readTools(shared) {
           glyphs: results.length,
           warnings: results.flatMap((r) => {
             const g = glyphNamed(s.font, r.glyph);
-            const live = g && Object.values(g.layers).some((l) => l.treatments?.length) ? skipped(g) : [];
+            const live = g && sourcesOf(g).some(([, l]) => l.treatments?.length) ? [...skipped(g), ...apart(g)] : [];
             return [...r.warnings.map((w) => ({ glyph: r.glyph, master: masterName(w.master), code: w.code, message: w.message })), ...(g ? [...zones(g), ...broken(g)] : []), ...live];
           }),
           ranIn: s.pool ? 'workers' : 'main thread',
@@ -353,6 +370,7 @@ export function readTools(shared) {
         ...zones(g),
         ...broken(g),
         ...skipped(g),
+        ...apart(g),
       ]);
     },
     /**
@@ -427,7 +445,7 @@ function opPage(name) {
   const c = vocab.get(name);
   return {
     ...registry.describe(name),
-    ...(registry.get(name).agent === 'line' ? { note: 'The chat\'s agent runs it in a command line (edit or propose), not as a step of the edit tool.' } : {}),
+    ...(registry.get(name).agent === 'line' ? { note: name === 'setDrawnOutline' ? 'Only system redraw runs it; no caller gives it as a step.' : 'The chat\'s agent runs it in a command line (edit or propose), not as a step of the edit tool.' } : {}),
     ...(formerNames.length ? { formerNames } : {}),
     ...(c ? { label: c.prefLabel, alsoCalled: c.altLabel ?? [] } : {}),
   };

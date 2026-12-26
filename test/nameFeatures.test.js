@@ -160,3 +160,17 @@ test('the setting survives an empty master made the default', () => {
   font = registry.apply(font, { op: 'setDefaultMaster', args: { master: 'Black' } }).font ?? font;
   assert.deepEqual(featuresFromNamesOf(font), ['smcp']);
 });
+
+test('a small capital takes the capital of its own letter: long s and dotless i do not take S and I', () => {
+  const unicodes = new Map([['S', [0x53]], ['s', [0x73]], ['longs', [0x17f]], ['I', [0x49]], ['i', [0x69]], ['dotlessi', [0x131]], ['AE', [0xc6]], ['ae', [0xe6]], ['s.sc', []], ['longs.sc', []], ['i.sc', []], ['dotlessi.sc', []], ['ae.sc', []]]);
+  const { text } = nameFeatureCode([...unicodes.keys()], { tags: ['c2sc', 'smcp'], unicodes });
+  const c2sc = /feature c2sc \{([^}]*)\}/.exec(text)?.[1] ?? '';
+  assert.deepEqual([...c2sc.matchAll(/sub \\?(\S+) by \\?([^\s;]+)/g)].map((m) => `${m[1]} ${m[2]}`).sort(), ['AE ae.sc', 'I i.sc', 'S s.sc']);
+  assert.match(text, /longs by \\?longs\.sc/, 'long s keeps its own');
+  // The way back from ᾳ is two letters, and no other letter is meant.
+  const greek = new Map([['Alphaprosgegrammeni', [0x1fbc]], ['alphaypogegrammeni', [0x1fb3]], ['Alphaprosgegrammeni.sc', []]]);
+  assert.match(nameFeatureCode([...greek.keys()], { tags: ['c2sc', 'smcp'], unicodes: greek }).text, /alphaypogegrammeni by \\?Alphaprosgegrammeni\.sc/);
+  // To the small letter as well: the Ohm sign's is ω, whose capital is Ω.
+  const ohm = new Map([['Ohm', [0x2126]], ['omega', [0x3c9]], ['Ohm.sc', []]]);
+  assert.doesNotMatch(nameFeatureCode([...ohm.keys()], { tags: ['c2sc', 'smcp'], unicodes: ohm }).text, /omega by/);
+});

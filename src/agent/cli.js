@@ -72,6 +72,7 @@ import { LOOKUP_SUMMARY, namesLookup } from '../tools/lookupSchema.js';
 import { commandSpec, unknownFlags, unknownFlagError, takeFlags } from './commandSpecs.js';
 import { commandParts, splitTop, runPipeline, expandSetAlgebra, splitWhy } from './pipeline.js';
 import { explainLine } from './explain.js';
+import { isHeldMark, isKeepMark, isWholeMark } from './scriptFile.js';
 import { VIEW_FLAGS, readList, readParam } from '../tools/modelTools.js';
 import { SurfaceRefusal } from '../core/registry.js';
 import { CALLER_KINDS, noLooser } from '../core/policy.js';
@@ -558,6 +559,7 @@ export const COMMAND_TABLE = {
         opts[toks[i].slice(2)] = v;
         i++;
       } else if (toks[i] === '--propose') opts.propose = true;
+      else if (toks[i] === '--fresh') opts.fresh = true;
       else if (toks[i] === '--piece') {
         if (toks[i + 1] === undefined) throw new Error('system score: --piece needs the piece as JSON, such as --piece \'{"image":"sha256:…","letters":{"E":[[10,5,70,95]]}}\'');
         opts.piece = toks[++i];
@@ -920,13 +922,16 @@ export function findLine(line) {
  * unwritten (a command that runs another, such as project, or a replay). inner: the line is part of
  * another act (a pipeline stage, project's command), so the glyph ids it mints and the ids a "# ids"
  * line queued stay for that act; any other line spends them when it ends, recorded or not.
- * by, turn: who runs the line, and the chat request it answers; the running call's when not given. They are taken
+ * by, turn, hold: who runs the line, the chat request it answers, and whether it is replayed as held for that request; the running call's when not given.
+ * replay: the line is one of a saved script that its reader is replaying (replayScript, the binary's --script and a script piped in with
+ * its header), so a "# seq" line counts and gives the next act its counters, and an act without one has no floor (#1034); the running
+ * call's when not given. A typed line and a tool's line have none. They are taken
  * once and set again for each part of the line and each stage of a pipeline, and not across a wait, so what the
  * designer does meanwhile is theirs. A caller that holds its row until the line settles (the shell, CI, a replay)
  * goes on doing so.
  * @param {any} session @param {string} line @param {{ record?: boolean, inner?: boolean } & Partial<LineCaller>} [opts]
  */
-export async function runCommand(session, line, { record = true, inner = false, by, turn = null } = {}) {
+export async function runCommand(session, line, { record = true, inner = false, by, turn = null, hold = false, replay } = {}) {
   if (by !== undefined && !CALLER_KINDS.includes(by)) throw new Error(`runCommand: no caller kind ${JSON.stringify(by)}; give one of ${CALLER_KINDS.join(', ')}`);
   const text = bareLine(line);
   // "# …" is a comment: a script's notes, such as the image a request carried ("# image sha256:…").
@@ -937,24 +942,38 @@ export async function runCommand(session, line, { record = true, inner = false, 
   // "# ids K=…" names the glyph ids the next act minted live, so a replay reuses them (script.js).
   const ids = text.match(/^#\s*ids\s+(.*)$/);
   if (ids) { session.queueIds?.(ids[1]); return null; }
+  // Who runs the line, taken once: the caller given, else the running call's. Whether it is a replay goes with it, and is the running call's where the line does not say.
+  /** @type {LineCaller} */
+  const running = by !== undefined ? { by, turn, hold, replay: !!replay } : { ...callerOf(session), ...(replay !== undefined ? { replay } : {}) };
+  // "# seq {"v":{"m-light":9}}" gives the counters the next act's layers started from live (#1034). It counts in a replay only: typed, or
+  // sent by a tool, it is a comment like any other.
+  const seq = running.replay ? text.match(/^#\s*seq\s+(.*)$/) : null;
+  if (seq) { session.queueSeq?.(seq[1]); return null; }
+  // The next act's redraw kept the corrections of the letters it names; without the line a replayed one draws over them, as it did when it was saved.
+  if (running.replay && isKeepMark(text)) { session.queueKeep?.(); return null; }
+  // The same for a redraw that read all that is kept with its letters: without the line it reads what it did then.
+  if (running.replay && isWholeMark(text)) { session.queueWhole?.(); return null; }
   // "# by agent" (or mcp, web): the next act was that caller's and the caller policy held it live, so it
   // runs under that caller's row and is held again; the person's own line would apply directly (src/core/policy.js).
   // "# by ci" marks every act of a CI run, so what it was refused is refused again.
   const marked = text.match(/^#\s*by (\w+)$/)?.[1];
   if (marked && /** @type {readonly string[]} */ (CALLER_KINDS).includes(marked)) { session.queueHeld?.(marked); return null; }
+  // The same for an act of the chat's agent held for what its request had changed, which a replay cannot count (scriptFile.js).
+  if (isHeldMark(text)) { session.queueHeld?.('agent', true); return null; }
   if (!text) return null;
   // Any other comment stands between the mark and an act (a project file step written as a comment), so it ends the mark.
-  if (text.startsWith('#')) { session.takeHeld?.(); return null; }
+  if (text.startsWith('#')) { session.takeHeld?.(); if (running.replay) session.dropMarks?.(); return null; }
   // The mark can only tighten: it counts when the marked caller's row is at least as strict in every column
   // as the row of the caller running now, and is dropped otherwise, so the act stays the running caller's.
   // A CI run, an MCP client or a web page that reads "# by shell" is no shell; the designer's and the
-  // shell's own rows are the loosest, so their replays take every mark as before.
+  // shell's own rows are the loosest, so their replays take every mark as before. The act stays part of the request it
+  // answers, if it answers one, so a mark typed meanwhile takes no act out of the count.
   const mark = !inner && typeof session.asCaller === 'function' ? session.takeHeld?.() ?? null : null;
-  const running = by !== undefined ? { by, turn } : callerOf(session);
-  const held = mark && noLooser(mark, running.by) ? mark : null;
+  const held = mark && noLooser(mark.by, running.by) ? { by: mark.by, turn: running.turn, hold: mark.hold || running.hold, replay: running.replay } : null;
   try {
-    // A replayed held act runs under its caller's row until it settles; nothing else runs during a replay.
-    return await (held ? session.asCaller(held, () => runAct(session, text, record, { by: held, turn: null }), { untilSettled: true }) : runAct(session, text, record, running));
+    // The line hands its caller on to what it starts. Set on the session until the line settles, two that overlap would
+    // put it back in the wrong order, and the designer's next edits would be the agent's (#1113).
+    return await runAct(session, text, record, held ?? running);
   } finally {
     if (!inner) session.spendIds?.();
   }
@@ -966,7 +985,7 @@ export async function runCommand(session, line, { record = true, inner = false, 
  * for a tool's line; a stage is read as runCommand reads it. A refused line ran nothing, so it writes no line.
  * @param {any} session @param {string} line @param {{ record?: boolean } & Partial<LineCaller>} [opts] by: the agent when not given
  */
-export async function runToolLine(session, line, { record = true, by = 'agent', turn = null } = {}) {
+export async function runToolLine(session, line, { record = true, by = 'agent', turn = null, hold = false, replay = false } = {}) {
   const text = bareLine(line);
   if (LINE_END.test(text) || commandParts(text, ';')) throw new Error('Give one command, or one pipeline joined with |. Run the next one in a call of its own.');
   if (!text || text.startsWith('#')) throw new Error('Give a command, such as check n. A # line is a note for the session script and runs nothing.');
@@ -982,24 +1001,25 @@ export async function runToolLine(session, line, { record = true, by = 'agent', 
     // A command that takes free text reads another command after ; or | as text, and says it went well.
     if (spec.freeText && (splitTop(rest, ';').length > 1 || splitTop(rest, '|').length > 1 || (cmd === 'scene' && hideQuoted(splitWhy(rest).body).includes(';')))) throw new Error(`${cmd}: put a text that holds ; or | in quotes. Run the next command in a call of its own.`);
   }
-  return runCommand(session, line, { record, by, turn });
+  return runCommand(session, line, { record, by, turn, hold, replay });
 }
 
-/** Who runs a line. @typedef {{ by: import('../core/policy.js').CallerKind, turn: number | null }} LineCaller */
+/** Who runs a line; hold: a replayed act that was held for what its request had changed; replay: the line is one of a saved script being replayed. @typedef {{ by: import('../core/policy.js').CallerKind, turn: number | null, hold: boolean, replay: boolean }} LineCaller */
 
 /** The running call's caller, as a line takes it before it waits. @param {any} session @returns {LineCaller} */
 function callerOf(session) {
-  const { caller = 'person', turn = null } = session.whoNow?.() ?? {};
-  return { by: caller, turn };
+  const { caller = 'person', turn = null, hold = false, replay = false } = session.whoNow?.() ?? {};
+  return { by: caller, turn, hold, replay };
 }
 
 /** Start fn as the line's caller; it holds until fn first waits (sessionApi asCaller). @template T @param {any} session @param {LineCaller} who @param {() => T} fn @returns {T} */
-const startAs = (session, { by, turn }, fn) => (session.asCaller ? session.asCaller(by, fn, { turn }) : fn());
+const startAs = (session, { by, turn, hold, replay }, fn) => (session.asCaller ? session.asCaller(by, fn, { turn, hold, replay }) : fn());
 
 /**
  * What writes an act in the script when it ends, as its caller's: the shell's typed lines are the person's, as in the
  * app. An act the caller policy held gets a "# by" line, as a tool call's does, and so does one that failed, since a
- * replay as the designer would run what this caller was refused.
+ * replay as the designer would run what this caller was refused. One held or refused for what its request had changed
+ * gets HELD_MARK instead, also when it is a replay that is being written.
  * @param {any} session @param {string} text @param {LineCaller} who
  */
 function lineRecorder(session, text, { by }) {
@@ -1011,7 +1031,8 @@ function lineRecorder(session, text, { by }) {
   return {
     /** @param {string[]} [lines] @param {{ step?: 'file' }} [opts] */
     done(lines = [text], opts = {}) {
-      const held = changesNothing(by) || (own && waiting().some((p) => !open.has(p)));
+      const opened = own ? waiting().filter((p) => !open.has(p)) : [];
+      const held = opened.some((p) => p.heldFor === 'request') ? 'request' : changesNothing(by) || opened.length > 0;
       // The view from before goes with the first line only: a later one would put it back, as the act never did.
       for (const [i, line] of lines.entries()) session.recordLine?.(line, { by: author, held, ...(i ? {} : { before }), ...opts });
     },
@@ -1020,7 +1041,7 @@ function lineRecorder(session, text, { by }) {
       // A surface refusal ran nothing, so it writes no line: a replay where the surface serves it runs it.
       if (err instanceof SurfaceRefusal) return;
       // stopped: it would have written over a change the agent had not been told of, so it never ran (unseen.js).
-      session.recordLine?.(text, { by: author, held: author !== 'person', before, error: String(err?.message ?? err), ...(err?.name === 'UnseenChange' ? { stopped: true } : {}) });
+      session.recordLine?.(text, { by: author, held: err?.name === 'RequestLimit' ? 'request' : author !== 'person', before, error: String(err?.message ?? err), ...(err?.name === 'UnseenChange' ? { stopped: true } : {}) });
     },
   };
 }

@@ -11,7 +11,7 @@ Asked for by Kim on 22 December 2026 (#872, #875): "in-app chat should on-parity
 - **Before that, a recorded line is one command, and a line runs as whoever sent it.** Before step 2 some words, such as `accept` and `delete`, carried the designer's authority whoever typed them.
 - **Parity by construction.** The model finds commands with `describe("commands")`, built from the command table. A new command reaches the chat with no new tool, and the tool list does not change.
 - **One recorded paid run,** about $12 before repeats and at most $30, before the tool merges, against numbers written down before it.
-- **Not the same as the shell in one way.** A line in Claude Code runs as the shell, all of it directly. The chat stays the agent: an edit of more than 20 glyphs, overlap removal and an export still wait for the designer.
+- **Not the same as the shell in one way.** A line in Claude Code runs as the shell, all of it directly. The chat stays the agent: an edit that takes a request past 20 glyphs, overlap removal and an export still wait for the designer.
 
 ## The gap
 
@@ -78,18 +78,18 @@ Some tools also lack options their command has:
 - **`lookupReference` and `reference` are refused in a line.** The first must stay out of the records. The second loses its picture on the command line. Both keep their tools.
 - **Skills.** `skill NAME` is refused in a line, since it would print the skill without starting it. While a skill is active only its listed tools run, so `command` is refused. A project skill may not list it at first.
 
-**The system through a line.** The agent sets the font's system with `system set` and `system name`, and draws from it again with `system redraw`. Parts and letter recipes (`setSystem`) and forgetting a skeleton (`setSkeleton`) are steps of an `edit` or `propose` line. The two operations are marked `agent: 'line'` in the registry: the `edit` tool does not list them and refuses them, so its budget stays as it is, and an MCP client and a web page, which have no command lines, are refused them everywhere, `system set` and `system name` too. `edit` in `src/agent/editTools.js` refuses the operations by caller, and `system` in `src/agent/systemTools.js` the two actions.
+**The system through a line.** The agent sets the font's system with `system set` and `system name`, and draws from it again with `system redraw`. Parts and letter recipes (`setSystem`) and forgetting a skeleton (`setSkeleton`) are steps of an `edit` or `propose` line. `setSystem` and `setSkeleton` are marked `agent: 'line'` in the registry: the `edit` tool does not list them and refuses them, so its budget stays as it is, and an MCP client and a web page, which have no command lines, are refused them everywhere, `system set` and `system name` too. `edit` in `src/agent/editTools.js` refuses the operations by caller, and `system` in `src/agent/systemTools.js` the two actions.
 
 | Line | Judged by the policy table as |
 |---|---|
 | `system set`, `system name` | An edit of no glyph, since no outline moves: it lands, as one undo step. With `--propose`, or when the font lists `setSystem` under `alwaysPropose`, it waits as a proposal |
-| `system redraw` within the font's review threshold, 20 glyphs unless it is changed | An edit: it lands |
+| `system redraw` that keeps its request within the font's review threshold, 20 glyphs unless it is changed | An edit: it lands |
 | `system redraw` of more | Refused, with "Name fewer glyphs". It cannot wait as a proposal, which accepted later would draw over a hand edit made meanwhile |
 | `edit setSystem …`, such as a part or a letter recipe | As `system set` |
 | `edit setSkeleton …` | An edit of the glyph it names |
 | `system show`, `score`, `fit` | Not at all: they change nothing |
 
-**A skeleton that did not draw the outline.** `setSkeleton` used to store the outline as it stood as the drawn one. So a skeleton given for a letter drawn by hand made the letter look as drawn, and the next `system redraw` drew over it with nothing said. Now only `draw` and `system redraw` say that an outline was drawn from its skeleton (`drawn: true`). A step that says so itself is refused, the designer's too. Without it the glyph counts as edited: a redraw leaves it and names it, until the command names the glyph.
+**A skeleton that did not draw the outline.** `setSkeleton` used to store the outline as it stood as the drawn one. So a skeleton given for a letter drawn by hand made the letter look as drawn, and the next `system redraw` drew over it with nothing said. Now only `draw` and `system redraw` say that an outline was drawn from its skeleton (`drawn: true`). A step that says so itself is refused, the designer's too. Without it the glyph counts as edited: a redraw leaves it and names it, and `system redraw` with its name and `--fresh` draws over it (since 26 December 2026; its name alone is refused, as there is no drawing to tell its hand work from). `setDrawnOutline`, which moves a drawn letter's points to where a redraw puts them, has the same mark and is `system redraw`'s alone: no caller may give it as a step.
 
 **What becomes redundant:** nothing yet. After the run, `words`, `uses` and `history` are candidates, each needing its own evidence.
 

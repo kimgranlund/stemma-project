@@ -8,7 +8,7 @@
 // time (its key decides the merge) and on stacks only when a new entry starts.
 // Pure: no DOM, an injectable clock, so it runs in Node tests.
 
-import { redactResult, redactText } from './redact.js';
+import { redactOutline, redactResult, redactText } from './redact.js';
 
 export const DEFAULTS = { max: 200, mergeMs: 60_000, turns: 20 };
 export const SOURCES = ['page', 'worker', 'tool', 'gateway', 'render'];
@@ -45,7 +45,7 @@ export function createDiagnostics({ max = DEFAULTS.max, mergeMs = DEFAULTS.merge
     const entry = {
       id: `d${nextId++}`, source: SOURCES.includes(source) ? source : 'page', level: level === 'warn' ? 'warn' : 'error',
       message: msg, first: t, last: t, count: 1,
-      ...(stack ? { stack: redactText(String(stack)).split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 12) } : {}),
+      ...(stack ? { stack: redactOutline(String(stack)).split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 12) } : {}),
       ...(detail ? { detail: redactResult(String(detail)).slice(0, 2000) } : {}),
       ...(turn != null ? { turn } : {}), ...(call != null ? { call } : {}), ...(cli ? { cli: redactText(cli) } : {}),
     };
@@ -97,10 +97,11 @@ export function createDiagnostics({ max = DEFAULTS.max, mergeMs = DEFAULTS.merge
 
 /**
  * The Problems entry for a File menu action that failed (issues #486, #491): an open names the file it could not
- * read, a save the font that was not saved, Save as the copy, a link the folder. A save or link whose browser copy
+ * read, a save the font that was not saved, Save as the copy, a link the folder, an export what was asked for
+ * (or, where error.exported names the file handed over, that the save after it failed). A save or link whose browser copy
  * was written but whose folder was not (error.stage 'sync') says both. The side that refused is the store
  * worker when the error came from it, else the page.
- * @param {{ action: 'open' | 'save' | 'save as' | 'link', file: string, error: any }} failure
+ * @param {{ action: 'open' | 'save' | 'save as' | 'link' | 'export', file: string, error: any }} failure
  * @returns {{ source: 'page' | 'worker', level: 'error', message: string, detail: string, stack?: string }}
  */
 export function fileFailureEntry({ action, file, error }) {
@@ -109,6 +110,7 @@ export function fileFailureEntry({ action, file, error }) {
   const message = action === 'open'
     // A font's own refusal already starts "<file> could not be opened:" (fontFile.js).
     ? (reason.startsWith(`${file} could not be opened`) ? reason : `${file} could not be opened: ${reason}`)
+    : action === 'export' ? (error?.exported ? `${error.exported} was exported, but the save after it failed: ${reason}` : `${file} was not exported: ${reason}`)
     : action === 'save as' ? `A copy named ${file} was not saved: ${reason}`
     : action === 'link' ? `${file} was not linked for saving${error?.stage === 'sync' ? ' (the font was saved in this browser)' : ''}: ${reason}`
     : error?.stage === 'sync' ? `${file} was saved in this browser but not synced to ${error.folder ?? 'the linked folder'}: ${reason}`

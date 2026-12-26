@@ -52,7 +52,7 @@ test('a test that is skipped is said in every file, and in a file that does more
 
 test('a test or smoke that holds a time to a limit is one of the files that judge, or is here with its reason', () => {
   // A guard against code that never ends, many times over what it takes, and not a budget; or no time of the app's.
-  const NOT = ['test/geometry.test.js', 'test/lineNames.test.js', 'test/markdown.test.js', 'test/real-fonts-round2.test.js', 'test/store.test.js', 'test/treatments.test.js', 'test/unseen.test.js', 'test/loosened.test.js', 'test/prGuard.test.js', 'scripts/chat-composer-smoke.cjs'];
+  const NOT = ['test/diagnostics.test.js', 'test/geometry.test.js', 'test/lineNames.test.js', 'test/markdown.test.js', 'test/real-fonts-round2.test.js', 'test/store.test.js', 'test/treatments.test.js', 'test/unseen.test.js', 'test/loosened.test.js', 'test/prGuard.test.js', 'scripts/chat-composer-smoke.cjs'];
   const found = ['test', 'scripts'].flatMap((dir) => readdirSync(new URL(`../${dir}/`, import.meta.url)).map((f) => `${dir}/${f}`)).filter((p) => (/^test\/.*\.test\.js$/.test(p) || /smoke[^/]*\.cjs$/.test(p)) && /performance\.now\(\) *-|_MS\b|\bslow\(/.test(read(p)));
   assert.deepEqual(found.filter((p) => !Object.hasOwn(JUDGES, p) && !NOT.includes(p)), []);
 });
