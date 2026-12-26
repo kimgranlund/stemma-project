@@ -343,7 +343,7 @@ export function systemTools(shared) {
     const none = kase && !candidates.length ? `no ${kase === 'upper' ? 'capital' : 'lowercase'} glyph${named.length ? ' named' : ''} has a stored skeleton` : 'no glyph has a stored skeleton; draw letters first';
     const same = { ...(unchanged.length ? { unchanged } : {}), ...(corrected.length ? { corrected } : {}), ...(drawnOver.length ? { drawnOver } : {}) };
     if (small.length) said.push(`correctionTooSmall: the correction of ${small.join('; ')} is smaller than the grid on the new drawing, so it is gone`);
-    if (straight.length) said.push(`bendTooSmall: the bend made by hand at ${straight.join('; ')} does not show on the new drawing, where a handle there is only a few units long, so the curve is smooth there from now on`);
+    if (straight.length) said.push(`bendTooSmall: the bend made by hand at ${straight.join('; ')} is too slight to show on the new drawing, so the curve is smooth there from now on`);
     if (!steps.length) return { redrawn, ...same, skipped, note: note ?? (unchanged.length ? 'every letter is already as the spec draws it' : none) };
     // A redraw held as a proposal would be accepted against the font as it is then, drawing over a hand
     // edit made meanwhile, so one the caller policy would hold is refused instead (src/core/policy.js).

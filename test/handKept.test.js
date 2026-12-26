@@ -189,7 +189,7 @@ test('a bend made by hand that the new drawing does not show is named, and one i
     return s;
   };
   const s = await bent(true);
-  assert.match(String((await run(s, bold, 'system redraw n')).warnings), /bendTooSmall: the bend made by hand at n n31 in Light does not show/);
+  assert.match(String((await run(s, bold, 'system redraw n')).warnings), /bendTooSmall: the bend made by hand at n n31 in Light is too slight to show/);
   assert.doesNotMatch(String((await run(await bent(false), bold, 'system redraw n')).warnings), /bendTooSmall/, 'both handles turned: no bend');
   assert.doesNotMatch(String((await run(await bent(true), 'system set stem=70 thin=40 roundStem=70 --case lower --master Light', 'system redraw n')).warnings), /bendTooSmall/, 'the bend is there still');
 });
