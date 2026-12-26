@@ -18,7 +18,7 @@ import { fieldsBack } from './fieldsBack.js';
 import { takenBack, takenBackText, withUnshown } from './takenBack.js';
 import { acceptWarnings } from './acceptWarnings.js';
 import { hatchWarnings } from './hatchWarnings.js';
-import { seqFloorOf, refusedForIds } from './seqFloor.js';
+import { seqFloorOf, belowFloor, refusedForIds } from './seqFloor.js';
 
 
 /**
@@ -534,7 +534,7 @@ export function commitTools(shared) {
    * edit again on the main thread (P-005), so only a few are tried one by one (triesFor), those left out and still in the font first.
    * @param {any} p @param {string[]} out the names left out @param {(name: string) => string[]} landsOn the font's names for one
    * @param {(name: string) => boolean} gone
-   * @param {{ byPerson: boolean, caller: import('../core/policy.js').CallerKind }} as @returns {{ can: string[][], untried: number, refused: boolean, undoes: any }} refused: whether a try was refused, and not stale; undoes: the refusal of a pick that would undo what the designer did since
+   * @param {{ byPerson: boolean, caller: import('../core/policy.js').CallerKind, replay: boolean }} as @returns {{ can: string[][], untried: number, refused: boolean, undoes: any }} refused: whether a try was refused, and not stale; undoes: the refusal of a pick that would undo what the designer did since
    */
   function landable(p, out, landsOn, gone, as) {
     /** @type {any} */
@@ -546,7 +546,7 @@ export function commitTools(shared) {
         const { undoLabel, stale } = shared.tools.commit(p.id, { ...as, glyphs, trial: true });
         return undoLabel ? glyphs.filter((n) => ![deleted(n), ...landsOn(n)].some((said) => stale.includes(said))) : [];
       } catch (/** @type {any} */ err) {
-        if (err.code === 'stale-glyphs') undoes = err;
+        if (err.code === 'stale-glyphs' || err.forIds) undoes = err;
         if (/^stale/.test(err.code)) return [];
         refused = true;
         if (err.dead) return [];
@@ -718,7 +718,8 @@ export function commitTools(shared) {
       /** What the steps warn of when they run again; null while they have not. @type {any[] | null} */
       let said = null;
       const renamed = renamedSince.size > 0;
-      const moved = renamed ? names : names.filter((name) => s.font.glyphs[name] !== p.before[name]);
+      const fl = seqFloorOf(s, shared.script, replay, { own: p });
+      const moved = renamed ? names : names.filter((name) => s.font.glyphs[name] !== p.before[name] || belowFloor(p, name, fl));
       // Point ids were renamed in a glyph since the proposal was made (or the renaming was undone):
       // its steps would land on other points, so it is not rebased.
       const renumbered = Object.keys(p.after).filter(wanted).filter((name) => {
@@ -744,10 +745,10 @@ export function commitTools(shared) {
       const rerun = (moved.length && (p.hasFontOps || renamed)) || fontMoved || mastersMoved || metaStale(p.meta);
       const stepsOn = (/** @type {string} */ name) => p.steps.filter((/** @type {any} */ st) => (st.glyph ?? p.defaultGlyph) === name);
       // Its steps mean the points of its preview only from the counters the preview started from (#1034, seqFloor.js). In a replay only an act with a "# seq" line is checked.
-      const fl = seqFloorOf(s, shared.script, replay), checked = !replay || !!shared.script.seqLine();
+      const checked = !replay || !!shared.script.seqLine();
       const forIds = (/** @type {string} */ name, /** @type {any} */ ran) => {
         const now = glyphNamed(s.font, follow(name));
-        const why = checked && wanted(name) && p.before[name] && now && (rerun || now !== p.before[name]) ? refusedForIds(p, name, now, fl, shared.script, s, ran) : null;
+        const why = checked && wanted(name) && p.before[name] && now && (rerun || moved.includes(name)) ? refusedForIds(p, name, now, fl, shared.script, s, ran) : null;
         if (why) throw Object.assign(new Error(`${p.id} is stale: ${why} ${p.id} is still open.`), { code: 'stale-ids', proposal: p.id, glyphs: [follow(name)], forIds: true });
       };
       for (const name of Object.keys(p.before)) forIds(name, undefined);
@@ -971,7 +972,7 @@ export function commitTools(shared) {
       const lands = !!(accepted.length || entry.masters || meta || sorted.order);
       if (trial) return { accepted, stale, undoLabel: lands ? p.why : null, kerningChanged: false, changed: [] };
       // A part that has all gone stale lands nothing: it stays open while another pick lands, or is refused for the pick it needs beside it.
-      const { can, untried, refused, undoes } = (glyphs || exceptGlyphs) && stale.length && !lands ? landable(p, out, landsOn, (n) => gone.has(n), { byPerson, caller: who }) : { can: [], untried: 0, refused: false, undoes: null };
+      const { can, untried, refused, undoes } = (glyphs || exceptGlyphs) && stale.length && !lands ? landable(p, out, landsOn, (n) => gone.has(n), { byPerson, caller: who, replay }) : { can: [], untried: 0, refused: false, undoes: null };
       if (can.length || untried || (refused && !undoes)) {
         const how = !can.length && !untried ? 'No other pick that was tried can land. Reject it' : `${can.length ? `Pick from those that can (${someNames(can.map((c) => c.map((n) => both(n, follow(n))).join(' with ')))})` : 'No other pick that was tried can land; pick others'}, or reject it`;
         throw refuse(`was not accepted, because nothing of this selection can land: the font has changed since it was proposed (${someNames(stale)}). ${how} and make the edit again.`, { code: 'stale-selection', stale });

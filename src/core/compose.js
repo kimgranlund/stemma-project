@@ -54,30 +54,56 @@ export function idsIn(args) {
   return out;
 }
 
+/** The points an id stands for: itself, the node a segment ends at, the two a junction joins. @param {string} id @returns {string[]} */
+export const pointsOf = (id) => [id, ...(id[0] === 's' ? [`n${ID_FORM.exec(id)?.[1]}`] : (JUNCTION_FORM.exec(id) ?? []).slice(1).map((k) => `n${k}`))];
+
 /** The numbers of those ids: both of a junction's. @param {any} args @returns {number[]} */
 export const numbersIn = (args) => idsIn(args).flatMap((id) => (JUNCTION_FORM.exec(id) ?? ID_FORM.exec(id) ?? []).slice(1).map(Number));
 
+/** Thrown out of a run that has to start again with a counter raised. */
+const AGAIN = Symbol('again');
+/** Each new run raises a layer at least once; far more runs than a font has layers in one edit means the counters never settle. */
+const MOST_STARTS = 1000;
+
 /**
- * The layers a step is run again for, and the counter each starts from: those whose counter rose from below their floor, and with each
- * every layer that was level with it before the step and rose in it too, all at the highest floor among them, so that layers edited in
- * step keep ids that match (model.js newId). Null where no counter rose from below a floor; the floor is asked for only once one rose.
- * @param {any} before the glyph before the step @param {any} after @param {() => Record<string, number>} floors by layer target
- * @returns {Record<string, number> | null}
+ * Run with each counter that has to rise raised before the first step, so that a layer has one start for the whole run: the one a
+ * proposal keeps and a script writes. A run in which a layer mints an id from below its floor is thrown away and run again. The layer
+ * then starts at its seed (what an accept or a replay already knows it started from), or else so much higher that it stands at the
+ * highest floor among the layers level with it that rose in the same step, which rise with it, so that layers edited in step keep ids
+ * that match (model.js newId). A layer the run itself makes has no start, and is left as it comes.
+ * @template T @param {SeqFloor} opts @param {(gid: string) => any} first the glyph as it was before the run
+ * @param {(starts: Record<string, Record<string, number>>, rose: (gid: string, before: any, after: any) => void) => T} run @returns {T}
  */
-function liftOf(before, after, floors) {
-  const was = new Map(everyLayer(before)), seq = (/** @type {string} */ t) => was.get(t)?.seq ?? 0;
-  const rose = everyLayer(after).filter(([t, l]) => was.has(t) && (l.seq ?? 0) > seq(t)).map(([t]) => t);
-  if (!rose.length) return null;
-  const floor = floors();
-  const low = rose.filter((t) => seq(t) < (floor[t] ?? 0));
-  if (!low.length) return null;
-  /** @type {Record<string, number>} */
-  const out = {};
-  for (const level of new Set(low.map(seq))) {
-    const group = rose.filter((t) => seq(t) === level), top = Math.max(...group.map((t) => floor[t] ?? 0));
-    for (const t of group) out[t] = top;
+function fromStarts({ floor, seeds, onLift }, first, run) {
+  /** @type {Record<string, Record<string, number>>} */
+  const starts = {};
+  const rose = (/** @type {string} */ gid, /** @type {any} */ before, /** @type {any} */ after) => {
+    const was = new Map(everyLayer(before)), up = everyLayer(after).filter(([t, l]) => was.has(t) && (l.seq ?? 0) > (was.get(t)?.seq ?? 0)).map(([t]) => t);
+    const origin = up.length ? first(gid) : null;
+    if (!origin) return;
+    const from = Object.fromEntries(everyLayer(origin).map(([t, l]) => [t, starts[gid]?.[t] ?? l.seq ?? 0]));
+    const level = (/** @type {string} */ t) => was.get(t)?.seq ?? 0, ours = up.filter((t) => Object.hasOwn(from, t));
+    const seed = seeds?.(gid) ?? {}, low = ours.filter((t) => (seed[t] ?? 0) > from[t]);
+    if (low.length) {
+      for (const t of low) (starts[gid] ??= {})[t] = seed[t];
+      throw AGAIN;
+    }
+    const least = /** @type {(gid: string) => Record<string, number>} */ (floor)(gid), below = ours.filter((t) => level(t) < (least[t] ?? 0));
+    if (!below.length) return;
+    for (const at of new Set(below.map(level))) {
+      const group = ours.filter((t) => level(t) === at), top = Math.max(...group.map((t) => least[t] ?? 0));
+      for (const t of group) (starts[gid] ??= {})[t] = from[t] + top - at;
+    }
+    throw AGAIN;
+  };
+  for (let runs = 0; runs < MOST_STARTS; runs++) {
+    try {
+      const r = run(starts, rose);
+      for (const [gid, layers] of Object.entries(starts)) for (const [t, n] of Object.entries(layers)) onLift?.(gid, t, n);
+      return r;
+    } catch (err) { if (err !== AGAIN) throw err; }
   }
-  return out;
+  throw new Error('The edit could not be given point ids that no open proposal names. Accept or reject the open proposals and run it again.');
 }
 
 /** A glyph with those layers, and no others, copied at those counters. @param {any} glyph @param {Record<string, number>} lift @returns {any} */
@@ -92,9 +118,9 @@ export function atCounters(glyph, lift) {
 }
 
 /**
- * What a run takes so that a counter does not fall below an open proposal's start (#1034): floor gives a glyph's floors by layer
- * target, and onLift hears each layer a step was run again for, with the counter it started from.
- * @typedef {{ floor?: (glyphId: string) => Record<string, number>, onLift?: (glyphId: string, target: string, start: number) => void }} SeqFloor
+ * What a run takes so that a counter does not fall below an open proposal's start (#1034), each by glyph id and layer target: floor,
+ * the least a counter may stand at when an id is made; seeds, the starts already known; and onLift, which hears each raised start.
+ * @typedef {{ floor?: (glyphId: string) => Record<string, number>, seeds?: (glyphId: string) => Record<string, number>, onLift?: (glyphId: string, target: string, start: number) => void }} SeqFloor
  */
 
 /** The full addresses in the arguments that localizeArgs strips, in the order of its keys, and in those that localizeNested does. @param {Record<string, any>} [args] */
@@ -350,22 +376,22 @@ export function checkStep(step) {
  * @param {{ allMasters?: boolean, env?: object } & SeqFloor} [opts]
  */
 export function runStepsOnGlyph(registry, glyph, masterId, steps, opts = {}) {
-  let current = glyph;
-  /** @type {StepWarning[]} */
-  const warnings = [];
   const gid = /** @type {any} */ (glyph).id;
-  for (const step of steps) {
-    const run = (/** @type {Glyph} */ g) => runOnGlyph(registry, g, step.master ?? masterId, step, { allMasters: step.allMasters ?? opts.allMasters, env: opts.env });
-    let r = run(current);
-    const lift = opts.floor && gid ? liftOf(current, r.glyph, () => /** @type {any} */ (opts).floor(gid)) : null;
-    if (lift) {
-      for (const [t, n] of Object.entries(lift)) opts.onLift?.(gid, t, n);
-      r = run(atCounters(current, lift));
+  /** @param {Glyph} start @param {(before: Glyph, after: Glyph) => void} [rose] */
+  const runAll = (start, rose) => {
+    let current = start;
+    /** @type {StepWarning[]} */
+    const warnings = [];
+    for (const step of steps) {
+      const r = runOnGlyph(registry, current, step.master ?? masterId, step, { allMasters: step.allMasters ?? opts.allMasters, env: opts.env });
+      rose?.(current, r.glyph);
+      current = r.glyph;
+      warnings.push(...r.warnings);
     }
-    current = r.glyph;
-    warnings.push(...r.warnings);
-  }
-  return { glyph: current, undo: { op: 'pipe', args: { steps }, before: glyph }, warnings };
+    return { glyph: current, undo: { op: 'pipe', args: { steps }, before: glyph }, warnings };
+  };
+  if (!opts.floor || !gid) return runAll(glyph);
+  return fromStarts(opts, () => glyph, (starts, rose) => runAll(starts[gid] ? atCounters(glyph, starts[gid]) : glyph, (before, after) => rose(gid, before, after)));
 }
 
 /**
@@ -383,6 +409,19 @@ export function runStepsOnGlyph(registry, glyph, masterId, steps, opts = {}) {
  *   onFail: hears each step that fails, and the rest still run; without it the first one throws
  */
 export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
+  if (!opts.floor) return runFontSteps(registry, font, masterId, steps, opts);
+  return fromStarts(opts, (gid) => Object.values(font.glyphs).find((g) => /** @type {any} */ (g).id === gid), (starts, rose) => {
+    const up = Object.entries(font.glyphs).filter(([, g]) => starts[/** @type {any} */ (g).id]).map(([n, g]) => [n, atCounters(g, starts[/** @type {any} */ (g).id])]);
+    return runFontSteps(registry, up.length ? { ...font, glyphs: { ...font.glyphs, ...Object.fromEntries(up) } } : font, masterId, steps, opts, rose);
+  });
+}
+
+/**
+ * One run of runStepsOnFont. rose hears every glyph a step changed, with its id, as it was and as it is.
+ * @param {Registry} registry @param {any} font @param {string} masterId @param {Step[]} steps @param {NonNullable<Parameters<typeof runStepsOnFont>[4]>} opts
+ * @param {(gid: string, before: any, after: any) => void} [rose]
+ */
+function runFontSteps(registry, font, masterId, steps, opts, rose) {
   let current = font;
   /** @type {StepWarning[]} */
   const warnings = [];
@@ -405,22 +444,11 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
       if (def.scope === 'font') {
         const named = step.args?.glyph;
         ranOn.push({ id: named == null ? null : glyphNamed(current, named)?.id, on: null });
-        let r = def.fn(current, step.args ?? {}, { font: current, masterId });
-        if (opts.floor) {
-          // The glyphs it changed whose counters rose from below a floor: it runs again on the font with those layers at their starts.
-          /** @type {Record<string, any>} */
-          const up = {};
+        const r = def.fn(current, step.args ?? {}, { font: current, masterId });
+        if (rose) {
           for (const [n, g] of Object.entries(r.font.glyphs)) {
-            const was = Object.hasOwn(current.glyphs, n) ? /** @type {any} */ (current.glyphs[n]) : null, gid = was?.id;
-            if (!was || was === g || !gid || /** @type {any} */ (g).id !== gid) continue;
-            const lift = liftOf(was, g, () => /** @type {any} */ (opts).floor(gid));
-            if (!lift) continue;
-            for (const [t, start] of Object.entries(lift)) opts.onLift?.(gid, t, start);
-            up[n] = atCounters(was, lift);
-          }
-          if (Object.keys(up).length) {
-            const at = { ...current, glyphs: { ...current.glyphs, ...up } };
-            r = def.fn(at, step.args ?? {}, { font: at, masterId });
+            const was = Object.hasOwn(current.glyphs, n) ? /** @type {any} */ (current.glyphs[n]) : null;
+            if (was && was !== g && was.id && was.id === /** @type {any} */ (g).id) rose(was.id, was, g);
           }
         }
         current = r.font;
@@ -442,18 +470,14 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
       const target = step.master != null && !g.layers[step.master] ? resolveTarget(current, step.master) ?? step.master : step.master;
       // A default that is only the layer in view ('m1~i1', opts.viewDefault) runs in the master for a glyph with no drawing there (#251).
       const fallback = opts.viewDefault && target == null && !targetLayer(g, masterId) ? masterOfTarget(masterId) : masterId;
-      const run = (/** @type {Glyph} */ on) => runOnGlyph(registry, on, target ?? fallback, step, { allMasters: step.allMasters ?? opts.allMasters, env: { font: on === g ? current : { ...current, glyphs: { ...current.glyphs, [name]: on } }, masterId } });
-      let r = run(g);
-      const gid = /** @type {any} */ (g).id, lift = opts.floor && gid ? liftOf(g, r.glyph, () => /** @type {any} */ (opts).floor(gid)) : null;
-      if (lift) {
-        for (const [t, start] of Object.entries(lift)) opts.onLift?.(gid, t, start);
-        r = run(atCounters(g, lift));
-      }
+      const r = runOnGlyph(registry, g, target ?? fallback, step, { allMasters: step.allMasters ?? opts.allMasters, env: { font: current, masterId } });
+      const gid = /** @type {any} */ (g).id;
+      if (gid) rose?.(gid, g, r.glyph);
       ranOn.push({ id: gid, on: r.on });
       current = { ...current, glyphs: { ...current.glyphs, [name]: r.glyph } };
       warnings.push(...r.warnings.map((w) => ({ ...w, glyph: name })));
     } catch (err) {
-      if (!opts.onFail) throw err;
+      if (!opts.onFail || err === AGAIN) throw err;
       opts.onFail(step);
     }
   }

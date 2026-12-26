@@ -282,8 +282,8 @@ export function scriptRecorder(s, { masterName }) {
     },
     /** After an act that recorded no line (a replay, a step that is not replayed): its ids are spent. */
     spendIds() { minted = []; queued.clear(); seqNoted = {}; seqQueued = null; },
-    /** An act read a floor above this layer's counter, or an accept was refused for it: the counter it started from, for the act's "# seq" line. The first one stands. @param {string} glyph its name before the act @param {string} target @param {number} start */
-    noteSeq(glyph, target, start) { (seqNoted[glyph] ??= {})[target] ??= start; },
+    /** An act read a floor above this layer's counter, or an accept was refused for it: the counter it started from, for the act's "# seq" line. The last run counts. @param {string} glyph its name before the act @param {string} target @param {number} start */
+    noteSeq(glyph, target, start) { (seqNoted[glyph] ??= {})[target] = start; },
     /** Replay: the text after "# seq", for the act that follows it. @param {string} text */
     queueSeq(text) { seqQueued = readSeqLine(text); },
     /** Replay: a comment that is no mark stands between the line and an act (a failed act the shell does not run again), so it ends it. */

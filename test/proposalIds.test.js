@@ -235,6 +235,164 @@ test('a step on the font keeps a counter up too, and another glyph\'s ids are no
   assert.equal(accept(three, mixed), 'landed');
 });
 
+const only = (/** @type {string} */ master) => ({ master, allMasters: false });
+const ids = (/** @type {Any} */ s, /** @type {string} */ m) => Object.keys(points(s)).filter((k) => k.startsWith(`${m}/`)).map((k) => k.split('/')[1]);
+/** Light alone gets n9 and n10, a waiting proposal names n10 in Light, and the last insert is undone: Light's floor is 10, and both layers stand lower. @param {Any} t */
+async function apart(t) {
+  await t.run(`edit ${JSON.stringify([ins(0.3, 's2', only('Light'))])} -- A`);
+  await t.run(`edit ${JSON.stringify([ins(0.5, 's5', only('Light'))])} -- B`);
+  await t.run(`propose ${JSON.stringify([move('n10', only('Light'))])} -- C`);
+  await t.run('undo');
+}
+
+test('a layer that rose by itself earlier in the same edit has one start for the whole edit', async () => {
+  const font = createSampleFont(), t = setup({ font }), s = /** @type {Any} */ (t.session);
+  await apart(t);
+  await t.run(`edit ${JSON.stringify([ins(0.3, 's2', only('Bold')), ins(0.5, 's6')])} -- D`);
+  assert.deepEqual([ids(s, 'm-light').slice(-1), ids(s, 'm-bold').filter((i) => Number(i.slice(1)) > 8)].map((l) => l.length), [1, 2]);
+  assert.ok(has(s, 'n11').every(Boolean), 'the point both layers got in one step has one id');
+  const f = await s.scriptFile();
+  assert.match(f.text, /^# seq \{"v":\{"m-light":10,"m-bold":9\}\}$/m);
+  for (const text of [f.text, f.committed]) {
+    const { s: again, failures } = await played(text, { font });
+    assert.deepEqual([failures, points(again)], [[], points(s)]);
+  }
+});
+
+test('a proposal that raised one layer in its second step leaves a point made since alone, and opens from a file', async () => {
+  const steps = [ins(0.3, 's2', only('Bold')), ins(0.5, 's6'), move('n10', only('Bold'))];
+  const t = setup({}), s = /** @type {Any} */ (t.session);
+  await apart(t);
+  edit(s, [ins(0.7, 's2', only('Bold'))]);
+  await t.run('undo');
+  const id = propose(s, steps);
+  assert.deepEqual(s.state.proposals.get(id).starts, { [s.font.glyphs.v.id]: { 'm-light': 10, 'm-bold': 9 } });
+  await t.run('redo');
+  const hand = points(s)['m-bold/n9'];
+  assert.ok(hand);
+  assert.equal(accept(s, id), 'landed');
+  assert.equal(points(s)['m-bold/n9'], hand);
+  await t.run('undo');
+  await t.run('undo');
+  propose(s, steps);
+  const again = /** @type {Any} */ ((await reopened(t)).session), mine = [...again.state.proposals.values()].find((/** @type {Any} */ p) => p.steps.length === 3);
+  assert.ok(mine, 'it is not closed as one that no longer applies');
+  edit(again, [{ op: 'setWidth', glyph: 'v', args: { width: 700 } }]);
+  const shown = mine.after.v;
+  assert.equal(accept(again, mine.id), 'landed');
+  const drawn = (/** @type {Any} */ l) => l.paths.map((/** @type {Any} */ p) => p.points.map((/** @type {Any} */ q) => [q.id, Math.round(q.x), Math.round(q.y)]));
+  for (const m of BOTH) assert.deepEqual(drawn(again.font.glyphs.v.layers[m]), drawn(shown.layers[m]), m);
+});
+
+test('a pick that cannot land does not use up a proposal whose other part is only refused for its ids', async () => {
+  const font = createSampleFont(), t = setup({ font }), s = /** @type {Any} */ (t.session);
+  const n5 = s.font.glyphs.o.layers['m-light'].paths[0].points.find((/** @type {Any} */ q) => q.kind === 'node' && q.id !== 'n2').id;
+  const lines = [`propose ${JSON.stringify([ins(0.3), move('n9'), { op: 'moveNodes', glyph: 'o', args: { ids: [n5], dx: 9, dy: 0 } }])} -- A`,
+    `edit ${JSON.stringify([ins(0.7)])} -- B`, `edit ${JSON.stringify([{ op: 'deleteNodes', glyph: 'o', args: { ids: [n5] } }])} -- C`];
+  for (const line of lines) await t.run(line);
+  await assert.rejects(async () => t.run('accept $p1 --glyphs o'), /still open/);
+  assert.ok(s.state.proposals.has('$p1'));
+  // As main saved it: refused, then the other part accepted.
+  const old = await played(['# stemma-script 3', ...lines, '# failed (person): accept $p1 --glyphs o', 'accept $p1 --glyphs v'].join('\n'), { font });
+  assert.deepEqual([old.failures, has(old.s, 'n10')], [[], [true, true]]);
+});
+
+test('a point in a master made since the proposal does not get a number it names', async () => {
+  const t = setup({}), s = /** @type {Any} */ (t.session);
+  edit(s, [ins(0.3)]);
+  const id = propose(s, [move('n9', { allMasters: true })]);
+  await t.run('undo');
+  edit(s, [{ op: 'addMaster', args: { name: 'Medium', location: { wght: 400 } } }]);
+  const made = s.font.masters.find((/** @type {Any} */ m) => m.name === 'Medium').id;
+  edit(s, [ins(0.5, 's5', only(made))]);
+  assert.equal(s.font.glyphs.v.layers[made].paths[0].points.some((/** @type {Any} */ q) => q.id === 'n9'), false);
+  assert.equal(accept(s, id), 'stale');
+});
+
+test('an accept that would land as shown is run again where another open proposal holds its numbers', async () => {
+  const s = /** @type {Any} */ (setup({}).session);
+  const plain = propose(s, [ins(0.3)]);
+  edit(s, [ins(0.7)]);
+  const names = propose(s, [move('n9')]);
+  await runCommand(s, 'undo');
+  assert.equal(accept(s, plain), 'landed');
+  assert.deepEqual([has(s, 'n9'), has(s, 'n10')], [[false, false], [true, true]]);
+  const was = points(s);
+  assert.equal(accept(s, names), 'stale');
+  assert.deepEqual(points(s), was);
+});
+
+test('an accept after a rename starts where its preview did, and a restore of whole glyphs is not read as naming ids', async () => {
+  const t = setup({}), s = /** @type {Any} */ (t.session);
+  edit(s, [ins(0.3)]);
+  propose(s, [move('n9')]);
+  await t.run('undo');
+  const id = propose(s, [ins(0.7), move('n10')]);
+  edit(s, [{ op: 'renameGlyph', args: { glyph: 'v', to: 'vee' } }]);
+  assert.equal(accept(s, id), 'landed');
+  assert.ok('m-light/n10' in points(s, 'vee'));
+  const x = setup({}), y = /** @type {Any} */ (x.session);
+  await x.run('save');
+  edit(y, [ins(0.3), move('n9')]);
+  const kept = y.font.glyphs.v;
+  await x.run('undo');
+  const held = y.tools.edit([{ op: 'restoreGlyphs', args: { glyphs: { v: kept } } }, { op: 'setWidth', glyph: 'n', args: { width: 640 } }], { why: 'Held', propose: true }).proposal;
+  edit(y, [{ op: 'setWidth', glyph: 'n', args: { width: 630 } }, ins(0.6)]);
+  assert.notEqual(accept(y, held), 'stale-ids');
+});
+
+test('an accept starts each layer where its preview did, though the layers stand level now', async () => {
+  const s = /** @type {Any} */ (setup({}).session);
+  edit(s, [ins(0.3, 's2', only('Light'))]);
+  const id = propose(s, [ins(0.7), move('n10', only('Light'))]); // Light n10, Bold n9
+  await runCommand(s, 'undo');
+  assert.equal(accept(s, id), 'landed');
+  assert.deepEqual([ids(s, 'm-light').includes('n10'), ids(s, 'm-bold').includes('n9')], [true, true]);
+});
+
+test('a plan writes no counters into the script, and a "# seq" line is spent by one act', async () => {
+  const t = setup({}), s = /** @type {Any} */ (t.session);
+  edit(s, [ins(0.3)]);
+  propose(s, [move('n9')]);
+  await t.run('undo');
+  s.tools.edit([ins(0.7)], { why: 'Look', plan: true });
+  await t.run('edit setWidth width=640 -- Wider n');
+  assert.doesNotMatch(s.scriptText(), /# seq/);
+  for (const record of [true, false]) {
+    const x = /** @type {Any} */ (createSession({ font: createSampleFont(), glyph: 'v' }));
+    const run = (/** @type {string} */ line) => runCommand(x, line, { record, replay: true });
+    await run('# seq {"v":{"m-light":21,"m-bold":21}}');
+    await run(`gesture ${JSON.stringify([ins(0.3)])} -- Drag`);
+    assert.ok(ids(x, 'm-light').includes('n22'), 'a gesture takes it too');
+    await run('undo');
+    await run(`edit ${JSON.stringify([ins(0.3)])} -- Again`);
+    assert.ok(ids(x, 'm-light').includes('n9'), `record ${record}`);
+  }
+});
+
+test('the counters hold on an intermediate and a smart layer', async () => {
+  const s = /** @type {Any} */ (setup({}).session);
+  edit(s, [{ op: 'addIntermediate', args: { glyph: 'v', master: 'Light', location: { wght: 400 } } }]);
+  const [iid] = Object.keys(s.font.glyphs.v.intermediates);
+  const inter = () => s.font.glyphs.v.intermediates[iid].paths[0].points.map((/** @type {Any} */ q) => q.id);
+  edit(s, [ins(0.3)]);
+  propose(s, [move('n9')]);
+  await runCommand(s, 'undo');
+  edit(s, [ins(0.7)]);
+  assert.ok(inter().includes('n10') && !inter().includes('n9'));
+  const id = propose(s, [ins(0.2), move('n11')]);
+  edit(s, [ins(0.5, 's5')]);
+  refused(s, id);
+  const x = /** @type {Any} */ (setup({}).session);
+  edit(x, [{ op: 'addGlyphAxis', args: { glyph: 'v', name: 'Height', min: 0, max: 100 } }, { op: 'addSmartLayer', args: { glyph: 'v', location: { Height: 0 } } }]);
+  const smart = () => Object.values(x.font.glyphs.v.smartLayers).flat().map((/** @type {Any} */ l) => l.paths[0].points.map((/** @type {Any} */ q) => q.id));
+  edit(x, [ins(0.3)]);
+  propose(x, [move('n9')]);
+  await runCommand(x, 'undo');
+  edit(x, [ins(0.7)]);
+  assert.ok(smart().length && smart().every((l) => l.includes('n10') && !l.includes('n9')));
+});
+
 test('an old point lands where its path was opened at it since', () => {
   for (const at of ['n3', 'n4', 'n2']) {
     const s = /** @type {Any} */ (setup({}).session), id = propose(s, [move('n3')]);

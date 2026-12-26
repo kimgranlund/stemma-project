@@ -3,12 +3,13 @@
 //
 //   startsOf(p, glyph)            the counter each layer of a glyph the proposal shows started from
 //   floorsOf(proposals, glyphId)  the highest start any of them has, by layer
-//   seqFloorOf(s, script, replay, into)   what a run takes ({ floor, onLift }, compose.js): a "# seq" line's counters on replay
+//   seqFloorOf(s, script, replay, opts)   what a run takes (compose.js SeqFloor): a "# seq" line's counters on replay
+//   belowFloor(p, name, fl)       whether an accept runs a glyph again though it did not change
 //   refusedForIds(...)            why an accept that runs steps again is refused for a glyph, or null
 
 import { everyLayer } from '../core/model.js';
 import { glyphNameOf } from '../core/ids.js';
-import { idsIn, numbersIn } from '../core/compose.js';
+import { idsIn, numbersIn, pointsOf } from '../core/compose.js';
 
 /** @param {any} p a proposal @param {any} glyph the glyph of p.before @returns {Record<string, number>} by layer target */
 function startsOf(p, glyph) {
@@ -16,38 +17,65 @@ function startsOf(p, glyph) {
   return Object.fromEntries(everyLayer(glyph).map(([t, l]) => [t, own[t] ?? l.seq ?? 0]));
 }
 
-/** @param {Iterable<any>} proposals @param {string} glyphId @returns {Record<string, number>} */
-function floorsOf(proposals, glyphId) {
+/**
+ * The floor of each layer a glyph has. A layer a proposal did not have, because it was made since, may hold ids copied from one it had, so
+ * its floor there is the highest of them.
+ * @param {Iterable<any>} proposals @param {any} glyph the glyph in the font @returns {Record<string, number>}
+ */
+function floorsOf(proposals, glyph) {
   /** @type {Record<string, number>} */
   const out = {};
   for (const p of proposals) {
     for (const g of Object.values(p.before)) {
-      if (/** @type {any} */ (g)?.id !== glyphId) continue;
-      for (const [t, n] of Object.entries(startsOf(p, g))) if (n > (out[t] ?? 0)) out[t] = n;
+      if (/** @type {any} */ (g)?.id !== glyph.id) continue;
+      const starts = startsOf(p, g), most = Math.max(0, ...Object.values(starts));
+      for (const [t] of everyLayer(glyph)) out[t] = Math.max(out[t] ?? 0, starts[t] ?? most);
     }
   }
   return out;
 }
 
 /**
+ * What a run takes (compose.js SeqFloor). A live act's floor is the open proposals', and an accept starts where its own preview did. A replayed
+ * act starts from what its "# seq" line gave, taken now, and has no floor without one.
  * @param {any} s the session state @param {any} script the recorder (script.js) @param {boolean} replay the act is a replayed line's (cli.js LineCaller)
- * @param {Record<string, Record<string, number>>} [into] takes the starts the run's lifts gave, for the proposal it makes
+ * @param {{ own?: any, into?: Record<string, Record<string, number>>, quiet?: boolean }} [opts] own: the proposal an accept runs again; into: takes the starts
+ *   the run raised, for the proposal it makes; quiet: a run that lands nothing (a plan), which the script need not say
  */
-export function seqFloorOf(s, script, replay, into) {
-  // A replayed act starts from what its "# seq" line gave, taken now, and has no floor without one; a live act's floor is the open proposals'.
+export function seqFloorOf(s, script, replay, { own, into, quiet = false } = {}) {
   const line = replay ? script.seqLine() : null;
+  const lineOf = (/** @type {string} */ gid) => { const name = line ? glyphNameOf(s.font, gid) : null; return (name != null && Object.hasOwn(line, name) ? line[name] : null) ?? {}; };
   return {
     floor: (/** @type {string} */ gid) => {
-      if (!replay) return floorsOf(s.proposals.values(), gid);
-      const name = line ? glyphNameOf(s.font, gid) : null;
-      return (name != null && Object.hasOwn(line, name) ? line[name] : null) ?? {};
+      if (replay) return lineOf(gid);
+      const name = glyphNameOf(s.font, gid);
+      return name == null ? {} : floorsOf(s.proposals.values(), s.font.glyphs[name]);
+    },
+    seeds: (/** @type {string} */ gid) => {
+      if (replay) return lineOf(gid);
+      const was = own && Object.values(own.before).find((/** @type {any} */ g) => g?.id === gid);
+      return was ? startsOf(own, was) : {};
     },
     onLift: (/** @type {string} */ gid, /** @type {string} */ t, /** @type {number} */ n) => {
       const name = glyphNameOf(s.font, gid);
-      if (name != null) script.noteSeq(name, t, n);
-      if (into) (into[gid] ??= {})[t] ??= n;
+      if (name != null && !quiet) script.noteSeq(name, t, n);
+      if (into) (into[gid] ??= {})[t] = n;
     },
   };
+}
+
+/**
+ * Whether a proposal whose glyph did not change since must be run again all the same: it made ids in a layer from below a floor, so
+ * another open proposal may name one of them.
+ * @param {any} p @param {string} name as the proposal knows the glyph @param {{ floor: (glyphId: string) => Record<string, number> }} fl
+ */
+export function belowFloor(p, name, fl) {
+  const was = p.before[name], after = /** @type {any} */ (p.after[name]);
+  if (!was?.id || !after) return false;
+  const start = startsOf(p, was), made = new Map(everyLayer(after));
+  if (!Object.keys(start).some((t) => (made.get(t)?.seq ?? 0) > start[t])) return false;
+  const floor = fl.floor(was.id);
+  return Object.keys(start).some((t) => (made.get(t)?.seq ?? 0) > start[t] && start[t] < (floor[t] ?? 0));
 }
 
 /**
@@ -85,14 +113,11 @@ function neighbours(layer, id, both) {
   return null;
 }
 
-/** The points an id stands for: itself, the node a segment ends at, the two a junction joins. @param {string} id */
-const pointsOfId = (id) => [id, ...(/^s\d+$/.test(id) ? [`n${id.slice(1)}`] : []), ...(/^nx(\d+)x(\d+)/.exec(id)?.slice(1).map((k) => `n${k}`) ?? [])];
-
 /** An old point a step names that sits between other points than when it was proposed, so it may be another point; null where there is none. @param {any} p @param {string} name @param {any} now */
 function otherPoint(p, name, now) {
   const was = p.before[name], a = new Map(everyLayer(was)), b = new Map(everyLayer(now));
   for (const { st, on } of stepsOnGlyph(p, was)) {
-    const ids = [...new Set(idsIn(st.args).flatMap(pointsOfId))];
+    const ids = [...new Set(idsIn(st.args).flatMap(pointsOf))];
     for (const t of on) {
       const la = a.get(t), lb = b.get(t);
       if (!la || !lb || la === lb) continue;
@@ -130,7 +155,7 @@ export function refusedForIds(p, name, now, fl, script, s, after) {
   const from = Object.fromEntries(ran.map((t) => [t, Math.max(here.get(t)?.seq ?? 0, floor[t] ?? 0)]));
   if (after === undefined) {
     const other = otherPoint(p, name, now);
-    if (other) { note(from); return `${other} in ${now.name} sits between other points than when it was proposed, so it may be another point. Reject it and make the edit again.`; }
+    if (other) { note(from); return `${other} in ${now.name} sits between other points than when it was proposed, so it may be another point. Undo what changed there, or reject it and make the edit again.`; }
   }
   const own = steps.some(({ st, on }) => { const top = Math.max(-1, ...numbersIn(st.args)); return on.some((t) => Object.hasOwn(start, t) && top > start[t]); });
   if (!own) return null;

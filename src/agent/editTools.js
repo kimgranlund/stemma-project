@@ -344,7 +344,7 @@ export function editTools(shared) {
       // A counter does not fall below an open proposal's start (#1034); a proposal opened again runs on the font it was made on, with the counters it had.
       /** @type {Record<string, Record<string, number>>} */
       const starts = {};
-      const r = runStepsOnFont(noting.registry, font, m, normalized, { allMasters, defaultGlyph, viewDefault, ...(on ? {} : seqFloorOf(s, shared.script, replay, starts)) });
+      const r = runStepsOnFont(noting.registry, font, m, normalized, { allMasters, defaultGlyph, viewDefault, ...(on ? {} : seqFloorOf(s, shared.script, replay, { into: starts, quiet: plan })) });
       const { before, after } = diffGlyphs(font, r.font);
       // Compatibility is judged on the result, not between steps: a glyph drawn one master at a time is incompatible halfway.
       const warnings = [...renames, ...r.warnings.filter((w) => w.code !== 'incompatible').map((w) => ({ ...w, glyph: w.glyph ?? null }))];
@@ -451,7 +451,7 @@ export function editTools(shared) {
         s.proposals.set(id, proposal);
         s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, direct: true, by: caller });
         let c;
-        try { c = shared.tools.commit(id, { caller, turn }); } catch (err) {
+        try { c = shared.tools.commit(id, { caller, turn, replay }); } catch (err) {
           // Stopped before it landed: it leaves no proposal, log entry or number behind.
           if (err instanceof UnseenChange) { s.proposals.delete(id); s.log.pop(); shared.dropId('$p'); }
           throw err;
