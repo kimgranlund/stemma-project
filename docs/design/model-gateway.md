@@ -31,7 +31,7 @@ The page owns the conversation and the font; the gateway owns everything that co
 | Tool table | The model tools, their JSON Schemas, effects and CLI spellings, built from the session tools and the operation registry | `src/tools/modelTools.js` |
 | Gateway | The API key, the pinned endpoint, retries before the first byte, timeouts, request limits, replay and record | `gateway/gateway.mjs`, `gateway/upstream.mjs` |
 | Config | Default model `claude-opus-5-6` and effort `medium`, the models and efforts the page may pick (`choices`), API version `2026-10-21`, betas, adaptive thinking with progress updates, server-side fallbacks, prompt caching, limits | `gateway/config.json` |
-| Pickers | The model and effort menus in the composer, the pick kept in this browser's localStorage (`stemma.chat.pick`) | `src/agent/chatSettings.js` |
+| Picker | The combined model and effort menu in the composer, the pick kept in this browser's localStorage (`stemma.chat.pick`) | `src/agent/chatSettings.js` |
 | System prompt | How the agent grounds words, selects before it changes, addresses by stable id and reports results | `gateway/system.md` |
 
 The model sees `context`, `find`, `inspect`, `measure`, `edit`, `apply`, `check`, `commit`, `history` and `describe`. `edit`'s operation enum is the registry's names, so a new operation reaches the model with no extra code. `script` and `render` stay off the list until code mode and image rendering exist.

@@ -39,7 +39,7 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
   const open = new Set(); // entry ids whose trace is unfolded
   let opener = null, only = null, view = 'json', lastErrorCount = 0, noticeRun = { count: 0, since: 0 }, noticeTimer = 0, pendingRender = false;
 
-  const tabShowing = () => layout.state.tab === 'problems';
+  const tabShowing = () => layout.state.tab === 'problems' && !$('#panel-problems')?.hidden;
   const time = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 
   // ---------------------------------------------------------------- bell and tab count
@@ -128,7 +128,7 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
   function showTab() { layout.selectTab('problems', { focus: true }); }
   /** Called by the app's onTab: the tab became visible. */
   function onTab(name) {
-    if (name !== 'problems') return;
+    if (name !== 'problems' || !tabShowing()) return;
     diagnostics.markSeen(); lastErrorCount = 0; counts(); renderList(); hideNotice();
   }
   bell.addEventListener('click', showTab, { signal });

@@ -382,26 +382,35 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
 
   // ---------------------------------------------------------------- tabs
   const tabs = [...$$('.tabs [role="tab"]')];
-  function selectTab(name, { focus = false } = {}) {
-    state.tab = name;
+  let agentOpen = false;
+  function syncTabs(focus = false) {
+    const visible = !state.narrow || agentOpen;
     for (const t of tabs) {
-      const on = t.dataset.tab === name;
-      t.setAttribute('aria-selected', String(on));
+      const on = t.dataset.tab === state.tab;
+      t.setAttribute('aria-selected', String(on && visible));
       t.tabIndex = on ? 0 : -1;
-      $(`#${t.getAttribute('aria-controls')}`).hidden = !on;
+      $(`#${t.getAttribute('aria-controls')}`).hidden = !on || !visible;
       if (on && focus) t.focus();
     }
-    if (name === 'chat') badge('chat', null);
+    if (visible && state.tab === 'chat') badge('chat', null);
+  }
+  function selectTab(name, { focus = false } = {}) {
+    state.tab = name;
+    if (state.narrow && !agentOpen) setAgentOpen(true);
+    syncTabs(focus);
     save();
     onTab(name);
   }
   for (const t of tabs) {
-    t.addEventListener('click', () => selectTab(t.dataset.tab), { signal });
+    t.addEventListener('click', () => {
+      if (state.narrow && agentOpen && state.tab === t.dataset.tab) setAgentOpen(false);
+      else selectTab(t.dataset.tab);
+    }, { signal });
     // Arrow keys move between tabs (WAI-ARIA tabs pattern, automatic activation), on a tab reached by the keyboard, as
     // in every group of src/ui/controls.js: after a click the arrows stay the canvas's, and a modified arrow is never a move.
     t.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
       if (t.dataset.focusBy === 'pointer' || modified(e)) return;
-      const next = nextIndex(e.key, tabs.indexOf(t), tabs.length);
+      const next = nextIndex(e.key, tabs.indexOf(t), tabs.length, 'vertical');
       if (next === null) return;
       e.preventDefault();
       selectTab(tabs[next].dataset.tab, { focus: true });
@@ -420,29 +429,36 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
   // While another tab shows, new chat lines would be read by no one: mark the Chat tab instead.
   const log = $('[data-chat-log]');
   if (log && typeof MutationObserver === 'function') {
-    new MutationObserver(() => { if (state.tab !== 'chat') badge('chat', true); }).observe(log, { childList: true });
+    const lines = new MutationObserver(() => {
+      if (state.tab !== 'chat' || (state.narrow && !agentOpen)) badge('chat', true);
+    });
+    lines.observe(log, { childList: true });
+    signal.addEventListener('abort', () => lines.disconnect(), { once: true });
   }
 
-  // ---------------------------------------------------------------- the pane fit
-  // Below NARROW_MAX px the panes slim, then float over the canvas (paneFit); floating, the right pane opens from the
-  // Agent button.
-  const agentBtn = $('#agent-toggle');
+  // Only the panel folds. Its rail keeps the last tab as a keyboard entry point.
   const right = $('#right-pane');
-  let agentOpen = false;
   function setAgentOpen(on) {
     agentOpen = Boolean(on);
     layout.classList.toggle('agent-open', agentOpen);
-    agentBtn?.setAttribute('aria-expanded', String(agentOpen || !state.narrow));
-    if (agentOpen) badge('agent', null);
+    const focused = right?.querySelector('.tab-panel:focus-within');
+    syncTabs();
+    if (focused && state.narrow && !agentOpen) tabs.find(t => t.tabIndex === 0)?.focus();
     onResize();
   }
   function setNarrow(on) {
+    const folded = state.narrow && !agentOpen;
     state.narrow = Boolean(on);
     layout.classList.toggle('narrow', state.narrow);
     setAgentOpen(false);
+    if (folded && !on) onTab(state.tab);
   }
-  agentBtn?.addEventListener('click', () => setAgentOpen(!agentOpen), { signal });
-  right?.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.isComposing && state.narrow && agentOpen) { setAgentOpen(false); agentBtn.focus(); } }, { signal });
+  right?.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented || !state.narrow || !agentOpen) return;
+    e.preventDefault();
+    setAgentOpen(false);
+    tabs.find(t => t.tabIndex === 0)?.focus();
+  }, { signal });
   // Escape on a control that a floating pane hides folds the pane and leaves focus on the control (WCAG 2.2, 2.4.11,
   // docs/design/screen-layout.md, 22 December 2026). Heard as the key leaves the layout: after a menu or a field that
   // used it, and before the canvas's own Escape on the window, which would deselect as well. Two panes that hide it
@@ -459,12 +475,6 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
       if (pane === left) openPane(null); else setAgentOpen(false);
     }
   }, { signal });
-  // With the right pane folded away, a new chat line marks the Agent button.
-  if (log && typeof MutationObserver === 'function') {
-    const lines = new MutationObserver(() => { if (state.narrow && !agentOpen) badge('agent', true); });
-    lines.observe(log, { childList: true });
-    signal.addEventListener('abort', () => lines.disconnect(), { once: true });
-  }
   /** Fit the panes to the window: on mounting, when the window resizes and when a pane's width is set. */
   function refit() {
     if (!view) return;
@@ -484,9 +494,10 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
   // Where the panes float, the left one starts closed whatever was saved: it would hide the canvas's controls before
   // the person asked for it.
   if (state.narrow) openPane(null, state.rail); else openPane(state.rail);
-  selectTab(state.tab);
+  syncTabs();
+  onTab(state.tab);
   /** Show the right pane on a narrow window (a no-op when it is docked). */
   function showAgent() { if (state.narrow) setAgentOpen(true); }
   // Asking for a tab from elsewhere (a decision's link, the bell) shows the right pane on a narrow window.
-  return { state, openPane, selectTab: (name, o) => { showAgent(); selectTab(name, o); }, badge, setWidth: (side, px) => { setWidth(side, px); refit(); }, showAgent, setAgentOpen, setGlyphList: (/** @type {boolean} */ on) => { state.glyphList = on; save(); }, dispose: () => { ac.abort(); stopMounted(); } };
+  return { state, openPane, selectTab, badge, setWidth: (side, px) => { setWidth(side, px); refit(); }, showAgent, setAgentOpen, setGlyphList: (/** @type {boolean} */ on) => { state.glyphList = on; save(); }, dispose: () => { ac.abort(); stopMounted(); } };
 }

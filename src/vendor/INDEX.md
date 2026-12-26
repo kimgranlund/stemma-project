@@ -34,13 +34,17 @@ Third-party code, vendored as is. Never edit; replace the whole file and note th
 | `align-top.svg` |  |
 | `arrow-u-up-left.svg` |  |
 | `arrow-u-up-right.svg` |  |
+| `arrow-up.svg` |  |
 | `arrows-in-line-horizontal.svg` |  |
 | `arrows-left-right.svg` |  |
 | `arrows-out-line-horizontal.svg` |  |
 | `bell.svg` |  |
 | `bezier-curve.svg` |  |
 | `caret-down.svg` |  |
+| `chat-circle.svg` |  |
+| `check-square.svg` |  |
 | `flask.svg` |  |
+| `git-diff.svg` |  |
 | `image.svg` |  |
 | `magnifying-glass.svg` |  |
 | `puzzle-piece.svg` |  |

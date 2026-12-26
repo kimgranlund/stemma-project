@@ -12,7 +12,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `changes.js` | What an edit changes, for the session: steps normalized to full addresses, the glyph and kerning diffs a proposal shows, the changes applied as one undo entry, components an edit … |
 | `chat.js` | The chat agent's loop, in the page. |
 | `chatPanel.js` | The chat card: a message log and an input wired to createChat. |
-| `chatSettings.js` | The chat's model and effort pickers. |
+| `chatSettings.js` | The chat's model and effort menu. |
 | `clearGlyph.js` | The steps that empty a glyph before it is drawn again: draw, a recipe and a trace with replace, and system redraw. |
 | `cli.js` | The CLI: the chat box with a prefix, parsed by the same registry the agent uses. |
 | `collectionApprovals.js` | Independent operator decisions for an exact collection release (#830). |

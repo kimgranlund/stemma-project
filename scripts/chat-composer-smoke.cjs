@@ -38,7 +38,7 @@ async function run(browser, scheme, reducedMotion) {
   const form = page.locator('#chat form.composer');
 
   check(await image.getAttribute('aria-label') === 'Add an image' && !!(await image.getAttribute('title')) && (await image.innerText()).trim() === '', `${tag}: Image is icon-only, named and with a tooltip`);
-  check(await send.evaluate((b) => b.textContent.trim()) === 'Send' && !(await send.getAttribute('aria-label')), `${tag}: idle, the button is Send`);
+  check(await page.getByRole('button', { name: 'Send', exact: true }).isVisible() && await send.locator('.icon-arrow-up').isVisible(), `${tag}: idle, the arrow is named Send`);
   check(await page.locator('#chat [data-chat-stop]').count() === 0, `${tag}: no separate Stop button`);
   const idleBox = await send.boundingBox();
   if (shots) await form.screenshot({ path: `${shots}/${scheme}-idle.png` });
@@ -169,7 +169,7 @@ async function reconnect(browser) {
   let mode = 'replay', sent = 0;
   await page.route('**/api/messages', route => { sent++; return route.abort(); });
   await page.route('**/api/status', route => mode === 'offline' ? route.abort() : route.fulfill({
-    json: { mode, model, effort: 'medium', choices: { models: [{ id: model, label: 'Sample' }], efforts: ['medium'] } },
+    json: { mode, model, effort: 'medium', choices: { models: [{ id: model, label: 'Sample' }, { id: 'other', label: 'Other' }], efforts: ['low', 'medium', 'high'] } },
   }));
   await page.goto(url);
   const label = page.locator('[data-chat-mode]'), draft = page.locator('#chat textarea');
@@ -184,6 +184,13 @@ async function reconnect(browser) {
   await page.locator('[data-chat-model]').waitFor();
   check((await label.innerText()).includes('Sample') && await draft.inputValue() === 'Unsent draft' && sent === 0,
     'Chat reconnects from replay through offline to live without sending or losing a draft');
+  const pick = page.getByRole('combobox', { name: 'Model and effort' });
+  check(await pick.locator('option').count() === 6 && await pick.inputValue() === '1', 'one menu shows the allowed pairs and selects the gateway default');
+  await pick.selectOption({ label: 'Other · High' });
+  check((await label.innerText()).includes('Other · High') && await draft.inputValue() === 'Unsent draft' && sent === 0, 'changing both settings keeps the draft unsent');
+  await page.reload();
+  await pick.waitFor();
+  check(await pick.locator('option:checked').innerText() === 'Other · High', 'the combined pick survives reload');
   for (const [name, expected] of [['status', 'Light'], ['inspect', 'n16'], ['metrics', 'Width'], ['check', 'No outline warnings.']]) {
     if (name !== 'status') await page.reload();
     await page.locator('[data-chat-model]').waitFor();

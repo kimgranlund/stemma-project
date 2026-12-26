@@ -363,12 +363,9 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
   }
   .rail { --raised-face: transparent; }
 }
-:where(body:has(> #layout)) .bar .brand { letter-spacing: .12em; text-transform: lowercase; }
+.app-menu > summary.brand img { display: block; inline-size: calc(var(--control-h) - 2 * var(--border)); }
 .rail button[aria-expanded="true"] {
   background: var(--solid-face); color: var(--on-solid); box-shadow: none;
-}
-:where(body:has(> #layout)) .tabs [role="tab"][aria-selected="true"] {
-  border-bottom-color: var(--solid-face); font-weight: 600;
 }
 .noise-axis.segmented button,
 :where(body:has(> #layout)) .axis-bar .segmented button { padding-inline: var(--inset); }
@@ -385,11 +382,16 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .segmented button { --button-face: transparent; --button-edge: transparent; --button-face-hover: var(--row-hover-face); --button-edge-hover: var(--row-hover-edge); --button-edge-active: transparent; --button-face-disabled: transparent; --button-edge-disabled: transparent; --focus-gap: var(--recessed-face); min-block-size: var(--segment-row); border-radius: var(--radius-row); padding: 0 calc(var(--button-end) - var(--frame-pad) - var(--border)); }
 .segmented button[aria-pressed="true"] { --button-face: var(--solid-face); --button-edge: var(--solid-face); --button-ink: var(--on-solid); --button-face-hover: var(--solid-hover-face); --button-edge-hover: var(--solid-hover-face); --button-face-active: var(--solid-pressed-face); --button-edge-active: var(--solid-pressed-face); }
 
-.right-pane { position: relative; display: flex; flex-direction: column; min-height: 0; border-left: var(--border) solid var(--ground-edge); background: var(--ground-face); }
-.tabs { display: flex; gap: var(--composite-edge); padding: 0 var(--text-edge); border-bottom: var(--border) solid var(--line); }
-.tabs [role="tab"] { background: transparent; border: 0; border-radius: 0; padding: var(--text-edge) var(--text-edge) calc(var(--text-edge) - var(--composite-edge)); color: var(--muted); border-bottom: var(--composite-edge) solid transparent; display: inline-flex; gap: var(--inset); align-items: center; }
-.tabs [role="tab"]:hover { color: var(--ink); }
-.tabs [role="tab"][aria-selected="true"] { color: var(--ink); border-bottom-color: var(--solid-face); }
+/* Mirror the glyph rail inside the existing agent width so the canvas keeps its fit. */
+.right-pane { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--rail-w); grid-template-rows: minmax(0, 1fr); min-height: 0; border-left: var(--border) solid var(--ground-edge); background: var(--ground-face); }
+.right-pane > .tab-panel { grid-area: 1 / 1; min-inline-size: 0; }
+.tabs { grid-area: 1 / 2; display: flex; flex-direction: column; align-items: center; gap: var(--gap-hosted); padding: var(--inset); padding-right: calc(var(--inset) + var(--border)); border-left: var(--border) solid var(--ground-edge); overflow-y: auto; }
+.tabs [role="tab"] { position: relative; display: grid; place-items: center; flex: none; inline-size: calc(var(--control-h) + 2 * var(--inset)); aspect-ratio: 1; border: 0; border-radius: var(--radius); padding: 0; background: transparent; color: var(--muted); }
+.tabs .icon { inline-size: var(--icon-lg); block-size: var(--icon-lg); }
+.tabs [role="tab"]:hover { color: var(--ink); background: var(--row-hover-face); box-shadow: inset 0 0 0 var(--border) var(--row-hover-edge); }
+.tabs [role="tab"][aria-selected="true"] { color: var(--on-solid); background: var(--solid-face); box-shadow: none; }
+.tabs .badge { position: absolute; inset-block-start: calc(-1 * var(--inset)); inset-inline-end: calc(-1 * var(--inset)); pointer-events: none; }
+.tabs .badge.dot { inset-block-start: 0; inset-inline-end: 0; }
 .badge { min-width: var(--badge); padding: 0 var(--inset); border-radius: calc(var(--badge) / 2); background: var(--accent); color: var(--accent-ink); font-size: var(--text-ui); line-height: var(--badge); text-align: center; }
 .badge.dot { min-width: var(--badge-dot); width: var(--badge-dot); height: var(--badge-dot); padding: 0; }
 .badge[hidden] { display: none; }
@@ -397,9 +399,6 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .tab-panel[hidden] { display: none; }
 .tab-panel.chat { display: flex; flex-direction: column; padding-bottom: var(--text-edge); }
 .tab-panel.chat[hidden] { display: none; }
-/* Noise review tabs. Explanations and error messages keep the reading face. */
-:where(body:has(> #layout)) .tabs { flex-wrap: wrap; padding-inline: var(--inset); }
-:where(body:has(> #layout)) .tabs [role="tab"] { flex: 1 0 auto; justify-content: center; padding-inline: var(--composite-edge); text-transform: lowercase; }
 .proposal,
 :where(body:has(> #layout)) .tab-panel:not(.chat) {
   overflow-wrap: anywhere;
@@ -625,7 +624,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .open-chips:empty { display: none; }
 .chip { min-block-size: var(--control-h-inline); border-radius: calc(var(--control-h-inline) / 2); padding: 0 calc(var(--text-edge) - var(--border)); font-size: var(--text-ui); line-height: var(--line-ui); border-color: var(--accent); color: var(--accent-text); }
 /* The composer: one rounded box, the message on top and a row under it with the
-   model and effort pickers and Send at the bottom right. */
+   model and effort menu and Send at the bottom right. */
 /* The composer hosts controls in a d_c inset, so its corner is r + d_c, concentric with Send's. */
 .composer { margin-top: var(--inset); border: var(--border) solid var(--field-edge); border-radius: calc(var(--radius) + var(--frame-pad)); background: var(--field-face); padding: calc(var(--frame-pad) - var(--border)) calc(var(--frame-pad) - var(--border)) calc(var(--frame-pad) - var(--border)) calc(var(--text-edge) - var(--border)); }
 .composer:focus-within { border-color: var(--accent-text); }
@@ -648,25 +647,22 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .image-sent { display: inline-flex; flex-direction: column; align-items: center; gap: var(--composite-edge); }
 .image-trace { font-size: var(--text-ui); line-height: var(--line-ui); }
 .report-shots { display: grid; gap: var(--gap-hosted); }
+.composer-row > button { flex: none; }
 .composer-row { display: flex; gap: var(--gap-hosted); align-items: center; margin-top: var(--composite-edge); }
 .pickers { display: inline-flex; align-items: center; min-width: 0; }
 .pickers[hidden] { display: none; }
-.pickers select { min-block-size: var(--control-h); border: var(--border) solid transparent; background: transparent; border-radius: var(--radius); padding: 0 calc(var(--inset) - var(--border)); cursor: pointer; max-width: 9em; text-overflow: ellipsis; field-sizing: content; }
+.pickers select { min-block-size: var(--control-h); border: var(--border) solid transparent; background: transparent; border-radius: var(--radius); padding: 0 calc(var(--inset) - var(--border)); cursor: pointer; min-width: 0; max-width: 100%; text-overflow: ellipsis; field-sizing: content; }
 .pickers select:hover { border-color: var(--line); }
 .pickers select:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-o); }
 .pickers [data-chat-model] { color: var(--ink); }
-.pickers [data-chat-effort] { color: var(--muted); }
 .pickers option { color: var(--ink); background: var(--overlay-face); }
 /* Image is a ghost icon button: no face until hovered, the picture icon in the muted ink. */
 .ghost-btn { display: inline-grid; place-items: center; inline-size: var(--control-h); block-size: var(--control-h); padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
 .ghost-btn:hover { border-color: var(--row-hover-edge); background: var(--row-hover-face); color: var(--ink); }
 .ghost-btn:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-o); }
-/* Send and Stop are one button in one place: "Send" while the agent is idle, and while it
-   works a stop square inside a turning ring, the same width so nothing beside it moves. */
-/* The label and the mark share one grid cell and only swap visibility, so the button is as wide as the wider of
-   the two in both states and nothing beside it moves. */
-.send-stop { display: inline-grid; place-items: center; block-size: var(--control-h); }
-.send-stop > * { grid-area: 1 / 1; }
+/* The arrow and the stop ring share a square, keeping the target still during a turn. */
+.send-stop { display: inline-grid; place-items: center; flex: none; inline-size: var(--control-h); block-size: var(--control-h); padding: 0; }
+.send-stop > :is(.send-label, .stop-mark) { grid-area: 1 / 1; }
 .send-stop .stop-mark { inline-size: var(--icon-md); block-size: var(--icon-md); visibility: hidden; }
 #chat.busy .send-stop .send-label { visibility: hidden; }
 #chat.busy .send-stop .stop-mark { visibility: visible; }
@@ -803,7 +799,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .menu-items hr { border: 0; border-top: var(--border) solid var(--line); margin: var(--frame-pad) 0; width: 100%; }
 .menu-group { display: flex; flex-direction: column; gap: 0; }
 .menu-label { padding: 0 calc(var(--text-edge) - var(--frame-pad)); line-height: var(--segment-row); font-weight: 600; }
-.app-menu > summary.brand { border-color: transparent; font-weight: 700; padding-left: calc(var(--text-edge) - var(--border)); }
+.app-menu > summary.brand { display: flex; border-color: transparent; padding: 0 var(--inset); }
 .menu-items kbd { float: right; color: var(--muted); font: inherit; font-size: var(--text-ui); }
 .save-state { min-width: 8ch; display: inline-flex; align-items: center; gap: var(--inset); }
 .save-state:empty { display: none; }
@@ -1024,16 +1020,13 @@ svg.proof { display: block; margin: var(--text-edge) auto var(--page-inset); ove
 @media (max-width: 720px) { .shortcuts-groups { grid-template-columns: 1fr; } }
 
 /* Narrow windows: in the float fit (paneFit in src/ui/layout.js), when not even slim panes leave 400 px of canvas,
-   the panes float over the canvas instead of taking its width, and the right pane opens from the Agent button in
-   the header. The slim fit needs no rule here: layout.js sets the narrower widths. */
-.agent-toggle { display: none; }
-.agent-toggle[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.layout.narrow { grid-template-columns: var(--rail-w) 0 minmax(0, 1fr) 0; }
+   only the rails reserve space. The active panels float over the canvas. The slim fit needs no rule here: layout.js sets the narrower widths. */
+.layout.narrow { grid-template-columns: var(--rail-w) 0 minmax(0, 1fr) var(--rail-w); }
 .layout.narrow > .left-pane, .layout.narrow > .right-pane { grid-column: auto; } /* an absolute grid item placed in a column would size to that 0 px column */
-.layout.narrow > .left-pane { position: absolute; top: 0; bottom: 0; left: var(--rail-w); z-index: var(--z-pane); background: var(--overlay-face); border-color: var(--overlay-edge); box-shadow: var(--overlay-shadow-floating); }
+.layout.narrow > .left-pane { position: absolute; top: 0; bottom: 0; left: var(--rail-w); max-width: calc(100% - 2 * var(--rail-w)); z-index: var(--z-pane); background: var(--overlay-face); border-color: var(--overlay-edge); box-shadow: var(--overlay-shadow-floating); }
 .layout.narrow > .right-pane { position: absolute; top: 0; bottom: 0; right: 0; width: min(var(--right-pane), calc(100% - var(--rail-w))); z-index: var(--z-pane); background: var(--overlay-face); border-color: var(--overlay-edge); box-shadow: var(--overlay-shadow-floating); }
-.layout.narrow:not(.agent-open) > .right-pane { display: none; }
-body:has(.layout.narrow) .agent-toggle { display: inline-flex; gap: var(--inset); align-items: center; }
+.layout.narrow:not(.agent-open) > .right-pane { width: var(--rail-w); border: 0; box-shadow: none; }
+.layout.narrow:not(.agent-open) > .right-pane > .tab-panel { display: none; }
 body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-label { display: none; }
 @media (max-width: 860px) { .scenes button { padding-inline: var(--inset); font-size: var(--text-ui); } .bar { gap: var(--inset); } }
 }
@@ -1163,7 +1156,7 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
    pointer takes an outline, which survives (a pane row through its pick button). The components pass (#380) styles each control's remaining states. */
 @media (forced-colors: active) {
   .scene-table tr[aria-selected="true"] th { background: Highlight; color: HighlightText; }
-  .segmented button[aria-pressed="true"], .split-toggle[aria-pressed="true"], .agent-toggle[aria-expanded="true"], button.primary,
+  .segmented button[aria-pressed="true"], .split-toggle[aria-pressed="true"], button.primary,
   .cmdk-list li[aria-selected="true"], .scene-table tr[aria-selected="true"], .rail button[aria-expanded="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
   :is(.glyph-cell, .grid-cell):hover { outline: calc(2 * var(--border)) solid ButtonText; outline-offset: calc(-2 * var(--border)); }
   /* The selected cell is a Highlight fill, so it differs from the focus ring (a Highlight outline), which the arrows now
@@ -1181,9 +1174,9 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
   .menu-items button:hover, .rail button:hover, .ghost-btn:hover { outline: var(--border) solid ButtonText; outline-offset: calc(-1 * var(--border)); }
   /* A disabled solid is not chosen: it drops Highlight for the system's disabled text. */
   button.primary:disabled { forced-color-adjust: auto; background: ButtonFace; color: GrayText; border-color: GrayText; }
-  /* The chosen tab is Highlight with its underline; the others CanvasText on Canvas, their underline unseen. */
-  .tabs [role="tab"] { forced-color-adjust: none; color: CanvasText; background: Canvas; border-bottom-color: Canvas; }
-  .tabs [role="tab"][aria-selected="true"] { color: Highlight; border-bottom-color: Highlight; }
+  /* The selected icon and its outline use Highlight in forced colours. */
+  .tabs [role="tab"] { forced-color-adjust: none; color: CanvasText; background: Canvas; border: var(--border) solid Canvas; }
+  .tabs [role="tab"][aria-selected="true"] { color: Highlight; border-color: Highlight; }
   /* The sorted column's header: weight alone is little to go by once its colour is gone. */
   .kern-list th[aria-sort] button { text-decoration: underline; }
   /* A pane row in view, selected or picked (the layer in view, a selected shape, a picked cut) and a pressed header
@@ -1215,6 +1208,7 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 }
 @layer icons {
 .icon-align-top { --icon: url(vendor/phosphor/align-top.svg); }
+.icon-arrow-up { --icon: url(vendor/phosphor/arrow-up.svg); }
 .icon-arrow-u-up-left { --icon: url(vendor/phosphor/arrow-u-up-left.svg); }
 .icon-arrow-u-up-right { --icon: url(vendor/phosphor/arrow-u-up-right.svg); }
 .icon-arrows-in-line-horizontal { --icon: url(vendor/phosphor/arrows-in-line-horizontal.svg); }
@@ -1223,6 +1217,9 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .icon-bell { --icon: url(vendor/phosphor/bell.svg); }
 .icon-bezier-curve { --icon: url(vendor/phosphor/bezier-curve.svg); }
 .icon-caret-down { --icon: url(vendor/phosphor/caret-down.svg); }
+.icon-chat-circle { --icon: url(vendor/phosphor/chat-circle.svg); }
+.icon-check-square { --icon: url(vendor/phosphor/check-square.svg); }
+.icon-git-diff { --icon: url(vendor/phosphor/git-diff.svg); }
 .icon-flask { --icon: url(vendor/phosphor/flask.svg); }
 .icon-image { --icon: url(vendor/phosphor/image.svg); }
 .icon-magnifying-glass { --icon: url(vendor/phosphor/magnifying-glass.svg); }

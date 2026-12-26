@@ -22,7 +22,6 @@
     <button id="split-toggle" type="button" class="split-toggle" aria-pressed="false" aria-controls="split-half" title="Split: a second half beside the canvas, a proof at first. Click a half, then a scene button, to change that half; Letter, Line and Masters edit in either half">Split</button>
     <span class="spacer"></span>
     <button id="cmdk-open" data-keys type="button" class="cmdk-open" aria-haspopup="dialog" aria-controls="cmdk" title="Go to a glyph or scene, run a command, or ask the agent (Cmd-K)"><kbd>⌘K</kbd><span class="cmdk-open-label">Go, do or ask</span></button>
-    <button id="agent-toggle" type="button" class="agent-toggle" aria-controls="right-pane" aria-expanded="false" title="Show the agent's chat, decisions, changes and problems">Agent <span class="badge dot" data-badge="agent" hidden></span></button>
     <button id="problems-bell" type="button" class="icon-btn bell" title="Problems: errors from the page, the workers, the chat and the canvas" aria-label="Problems" aria-controls="panel-problems">
       <span class="icon icon-bell" aria-hidden="true"></span>
       <span class="badge alert" hidden></span>
@@ -116,11 +115,11 @@
     </div>
     <aside class="right-pane" id="right-pane" aria-label="Agent">
       <div class="resizer" data-resize="right" role="separator" tabindex="0" aria-label="Resize the right pane" aria-orientation="vertical" title="Drag to resize; double-click for the automatic width" aria-description="Arrow keys resize the pane; Delete gives it the automatic width"></div>
-      <div class="tabs" role="tablist" aria-label="Agent">
-        <button type="button" role="tab" id="tab-chat" data-tab="chat" aria-controls="panel-chat" aria-selected="true">Chat <span class="badge dot" data-badge="chat" hidden></span></button>
-        <button type="button" role="tab" id="tab-decisions" data-tab="decisions" aria-controls="panel-decisions" aria-selected="false" tabindex="-1">Decisions <span class="badge" data-badge="decisions" hidden></span></button>
-        <button type="button" role="tab" id="tab-changes" data-tab="changes" aria-controls="panel-changes" aria-selected="false" tabindex="-1">Changes</button>
-        <button type="button" role="tab" id="tab-problems" data-tab="problems" aria-controls="panel-problems" aria-selected="false" tabindex="-1">Problems <span class="badge alert" data-badge="problems" hidden></span></button>
+      <div class="tabs" role="tablist" aria-orientation="vertical" aria-label="Agent">
+        <button type="button" role="tab" id="tab-chat" data-tab="chat" aria-controls="panel-chat" aria-selected="true" title="Chat"><span class="icon icon-chat-circle" aria-hidden="true"></span><span class="visually-hidden">Chat</span> <span class="badge dot" data-badge="chat" hidden></span></button>
+        <button type="button" role="tab" id="tab-decisions" data-tab="decisions" aria-controls="panel-decisions" aria-selected="false" tabindex="-1" title="Decisions"><span class="icon icon-check-square" aria-hidden="true"></span><span class="visually-hidden">Decisions</span> <span class="badge" data-badge="decisions" hidden></span></button>
+        <button type="button" role="tab" id="tab-changes" data-tab="changes" aria-controls="panel-changes" aria-selected="false" tabindex="-1" title="Changes"><span class="icon icon-git-diff" aria-hidden="true"></span><span class="visually-hidden">Changes</span></button>
+        <button type="button" role="tab" id="tab-problems" data-tab="problems" aria-controls="panel-problems" aria-selected="false" tabindex="-1" title="Problems"><span class="icon icon-warning" aria-hidden="true"></span><span class="visually-hidden">Problems</span> <span class="badge alert" data-badge="problems" hidden></span></button>
       </div>
       <section class="tab-panel chat" id="panel-chat" role="tabpanel" aria-labelledby="tab-chat">
         <div id="chat" class="chat-card">
@@ -143,11 +142,10 @@
               <button type="button" class="ghost-btn" data-chat-image aria-label="Add an image" title="Add an image to the message (or paste or drop one)"><span class="icon icon-image" aria-hidden="true"></span></button>
               <span class="spacer"></span>
               <span class="pickers" data-chat-pickers hidden>
-                <select data-chat-model aria-label="Model"></select>
-                <select data-chat-effort aria-label="Effort"></select>
+                <select data-chat-model aria-label="Model and effort"></select>
               </span>
               <span class="visually-hidden" role="status" data-chat-busy-status></span>
-              <button class="primary send-stop" type="button" data-chat-send title="Send (Enter)"><span class="send-label">Send</span><svg class="stop-mark" viewBox="0 0 20 20" aria-hidden="true"><circle class="stop-track" cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><circle class="stop-ring" cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" pathLength="100" stroke-dasharray="28 72"/><rect x="7" y="7" width="6" height="6" rx="1" fill="currentColor"/></svg></button>
+              <button class="primary send-stop" type="button" data-chat-send title="Send (Enter)"><span class="send-label icon icon-arrow-up" aria-hidden="true"></span><span class="visually-hidden">Send</span><svg class="stop-mark" viewBox="0 0 20 20" aria-hidden="true"><circle class="stop-track" cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><circle class="stop-ring" cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" pathLength="100" stroke-dasharray="28 72"/><rect x="7" y="7" width="6" height="6" rx="1" fill="currentColor"/></svg></button>
             </div>
           </form>
         </div>

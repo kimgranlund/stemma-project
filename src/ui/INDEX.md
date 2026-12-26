@@ -16,7 +16,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `controls.js` | The behaviour of the chrome's controls (docs/design/ui-components.md), as light-DOM custom elements: their children stay the app's own native buttons and details, styled by the … |
 | `decisionCards.js` | Decision cards in the chat log: a full card when a decision arrives, a one-line link once the talk moves on, and "Decided … Undo" once answered. |
 | `decisions.js` | Decision cards: the state behind the chat's cards that shrink (docs/design/screen-layout.md, "A decision's states in the chat"). |
-| `fileMenu.js` | File controls in the top bar: one menu under the Stemma name (Kim's pick in the round 3 screens exploration) holding Save, Open and Export, and the save state beside it. |
+| `fileMenu.js` | File controls in the top bar: one menu under the Stemma icon (Kim's pick in the round 3 screens exploration) holding Save, Open and Export, and the save state beside it. |
 | `findMatches.js` | The Find pane's matches (docs/design/screen-layout.md, 2026-12-19): a row per glyph with its count; a row opens the glyph and selects its matches in the master in view. |
 | `glyphCells.js` | The glyph cells of the left pane's Glyphs list and of the Grid scene, drawn only where they can be seen (docs/design/ui-components.md, "Glyph cells", decision of 16 December 2026). |
 | `gridPrepare.js` | The Grid's glyph-set bar (#78): add the glyphs of a character set to the open family, with a preview of what would be created, what is already there and what clashes, before … |
@@ -40,6 +40,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `sceneViews.js` | The scene buttons in the header and the three scenes that are views of the font rather than the editing stage: Proof, Grid and Table (docs/design/screen-layout.md). |
 | `shortcuts.js` | The keyboard shortcuts sheet (docs/design/screen-layout.md, 2026-12-19): every canvas shortcut in one dialog, opened with Cmd-/ (Ctrl-/) or the ⌘/ button in the Selection pane's … |
 | `skillProposal.js` | The body of a skill proposal, shared by the chat's decision card and the Decisions tab: what the person approves, shown before they click. |
+| `stemma.svg` |  |
 | `theme.js` | The theme the person chose in the File menu: System, Light or Dark (docs/design/ui-colors.md, decision of 21 December 2026; Kim's option A on card 4 of … |
 | `uiColors.js` | The colours of Stemma's chrome and canvas (docs/design/ui-colors.md). |
 | `uiGeometry.js` | The lengths of Stemma's chrome (docs/design/ui-geometry.md): every padding, height, radius, gap, icon and type size outside the glyph canvas, as a line a·n + b in the root font … |
