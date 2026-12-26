@@ -27,7 +27,7 @@
  * CI run cannot save, so no saved file holds one, and a bump would only have made every other caller's
  * file unreadable to a format 3 reader (docs/design/cli-ideas.md, the decision of 15 December 2026). Format 4 is a
  * file that holds HELD_MARK, which a format 3 reader would read as a comment and apply the act; Format 5 is a
- * file that holds a "# seq" line, for the same reason; every other file is still written as format 3, so an older Stemma reads it.
+ * file that holds a "# seq" line and format 6 one that holds KEEP_MARK, for the same reason; every other file is still written as format 3, so an older Stemma reads it.
  * Format 1 was written while every caller was judged as the agent is now, so replayScript runs each of
  * its acts under the agent's row.
  */
@@ -36,8 +36,20 @@ export const SCRIPT_FORMAT = 3;
 /** The format it writes for a file that holds HELD_MARK. */
 export const HELD_FORMAT = 4;
 
-/** The newest format this module reads, and the one it writes for a file that holds a "# seq" line (#1034): an older reader would take the line for a comment and give other ids. */
-export const NEWEST_FORMAT = 5;
+/** The format it writes for a file that holds a "# seq" line (#1034): an older reader would take the line for a comment and give other ids. */
+export const SEQ_FORMAT = 5;
+
+/** The newest format this module reads, and the one it writes for a file that holds KEEP_MARK: an older reader would draw over the corrections. */
+export const NEWEST_FORMAT = 6;
+
+/**
+ * The line before an act whose system redraw was given the name of a letter edited by hand, and kept its corrections or was refused for
+ * them. Saved scripts from before that have no such line, and there naming the letter drew over them, so a replayed act without it does too.
+ */
+export const KEEP_MARK = '# redraw keeps corrections';
+
+/** Whether a line of a script is KEEP_MARK, as a replay reads it. @param {string} line */
+export const isKeepMark = (line) => /^#\s*redraw keeps corrections$/.test(line.trim());
 
 /** Whether a line of a script is a "# seq" line. @param {string} line */
 const isSeqLine = (line) => /^#\s*seq\s/.test(line.trim());
@@ -76,7 +88,7 @@ export function scriptHeader({ registry, used = [], project = null, from = null,
   const ops = Object.entries(registry.opVersions(used)).map(([n, v]) => ` ${n}=${v}`).join('');
   const one = (/** @type {string} */ x) => x.replace(/\s+/g, ' ').trim();
   return [
-    `# stemma-script ${lines.some(isSeqLine) ? NEWEST_FORMAT : lines.some(isHeldMark) ? HELD_FORMAT : SCRIPT_FORMAT}`,
+    `# stemma-script ${lines.some(isKeepMark) ? NEWEST_FORMAT : lines.some(isSeqLine) ? SEQ_FORMAT : lines.some(isHeldMark) ? HELD_FORMAT : SCRIPT_FORMAT}`,
     `# ops ${registry.version()}${ops}`,
     ...(project ? [`# font ${one(project)}`] : []),
     ...(from ? [`# from ${one(from)}`] : []),

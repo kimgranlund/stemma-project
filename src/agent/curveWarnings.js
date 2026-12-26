@@ -12,7 +12,7 @@ import { nameList } from './unseen.js';
 const MOVES = new Set(['moveNodes', 'nudgeNodes', 'moveHandle']);
 
 /** Each node of a layer with a line or a cubic on both sides, a cubic on one of them at least, by id. @param {any} layer @returns {Map<string, Joint>} */
-function jointsOf(layer) {
+export function jointsOf(layer) {
   /** @type {Map<string, Joint>} */
   const joints = new Map();
   for (const path of /** @type {Path[]} */ (layer?.paths ?? [])) {
@@ -32,7 +32,7 @@ function jointsOf(layer) {
 }
 
 /** The degrees a joint is bent by; 0 under one degree, or where the shorter handle's end is within a unit of the longer one's line, which rounding does. @param {Joint} j @param {number} unit */
-function bend({ a, b }, unit) {
+export function bend({ a, b }, unit) {
   const turn = Math.abs(signedTurn(a, b)), short = Math.min(Math.hypot(a.x, a.y), Math.hypot(b.x, b.y));
   return turn >= 1 && short * Math.sin(Math.min(turn, 90) * Math.PI / 180) > unit ? turn : 0;
 }

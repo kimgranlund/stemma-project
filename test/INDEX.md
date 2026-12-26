@@ -96,6 +96,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `glyphsAxisNumbers.test.js` | A number of a .glyphs file that goes into the designspace and is none (docs/design/stemma-project-folder.md, 22 December 2026, #910): each place one can be, with what an open … |
 | `glyphsfile.test.js` | .glyphs and .glyphspackage import and export (Glyphs 2 and 3), checked against glyphsLib 6.17.2's reading of the same files. |
 | `gradeRuns.test.js` | The independent grader for recorded agent runs (evals/grade-runs.mjs, rule X10): it replays a record's script and scores it, and a recorded verdict that the replay does not … |
+| `handKept.test.js` | system redraw n keeps what was changed by hand on n (src/agent/handKept.js, redrawInPlace.js; docs/design/glyph-creation.md, 26 December 2026). |
 | `hatch.test.js` | Fill with lines, the hatch pattern (GitHub #499): straight parallel lines at one angle, a step apart, each master hatched on its own (Kim, 18 December 2026). |
 | `headComponent.test.js` | Head components (src/treatments/headComponent.js): a _head glyph docked on an open path's end by its anchors. |
 | `helpers.js` |  |

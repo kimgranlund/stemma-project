@@ -92,7 +92,7 @@ PR B is done when:
 
 - `system set` produces a step byte-identical to the raw form;
 - set followed by redraw equals a fresh `draw --skeleton` with the same kept values and the new spec's values in their place, node for node;
-- a glyph edited by hand after drawing is skipped and named, not redrawn, unless it is named;
+- a glyph edited by hand after drawing is skipped and named, not redrawn, unless it is named, and then it keeps the edit (since 26 December 2026);
 - the eval passes: an H drawn with `--skeleton` whose width is `2*stem + counter` (the built-in H is a fixed 0.72 of the height and uses no counter) has, after `counter` goes from 161 to 180, an inner white of 180 in every master and an outer width 19 wider.
 
 Both stay out of the model's view until a keyed run (X10).
