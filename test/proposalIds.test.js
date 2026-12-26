@@ -14,7 +14,7 @@ import { createSession } from '../src/agent/session.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { registry } from '../src/kernel/index.js';
 import { committedLine } from '../src/agent/scriptCommitted.js';
-import { numbersIn } from '../src/core/compose.js';
+import { numbersIn, runStepsOnFont } from '../src/core/compose.js';
 import { replayScript, readScriptHeader, SCRIPT_FORMAT, NEWEST_FORMAT } from '../src/agent/scriptFile.js';
 
 /** @typedef {any} Any */
@@ -370,6 +370,53 @@ test('a plan writes no counters into the script, and a "# seq" line is spent by 
   }
 });
 
+/** The steps, and how often a run went through them. @param {Any[]} steps */
+const counted = (steps) => {
+  const out = { steps: [...steps], runs: 0 };
+  Object.defineProperty(out.steps, Symbol.iterator, { value: function* () { out.runs += 1; yield* steps; } });
+  return out;
+};
+
+test('an edit of many glyphs under an open proposal is run twice, not once for each glyph', () => {
+  const v = /** @type {Any} */ (createSampleFont().glyphs.v), names = Array.from({ length: 80 }, (_, i) => `g${i}`), font = createSampleFont();
+  const many = { ...font, glyphs: Object.fromEntries(names.map((name) => [name, { ...v, id: name, name }])) };
+  const floor = () => ({ 'm-light': 10, 'm-bold': 10 });
+  const at = (/** @type {Any} */ r, /** @type {string} */ name) => r.font.glyphs[name].layers['m-light'].paths[0].points.map((/** @type {Any} */ q) => q.id);
+  const plain = counted(names.map((glyph) => ({ ...ins(0.3), glyph })));
+  const r = runStepsOnFont(registry, many, 'm-light', plain.steps, { allMasters: true, floor });
+  assert.equal(plain.runs, 2);
+  for (const name of names) assert.ok(at(r, name).includes('n11'), name);
+  // Light rises alone to where Bold stands, and then with it, below Bold's floor: only a second run gives Light's first point the number the next step names.
+  const uneven = { ...many, glyphs: Object.fromEntries(Object.entries(many.glyphs).map(([n, g]) => [n, { ...g, layers: { ...g.layers, 'm-bold': { ...g.layers['m-bold'], seq: 9 } } }])) };
+  const named = counted(names.flatMap((glyph) => [{ ...ins(0.3, 's2', only('Light')), glyph }, { ...ins(0.5, 's5'), glyph }, { ...move('n10', only('Light')), glyph }]));
+  const q = runStepsOnFont(registry, uneven, 'm-light', named.steps, { floor: () => ({ 'm-bold': 10 }), allMasters: true });
+  assert.equal(named.runs, 2);
+  for (const name of names) assert.ok(['n10', 'n11'].every((id) => at(q, name).includes(id)), name);
+  // A step that cannot run is heard once, from the run that counts.
+  const failed = /** @type {Any[]} */ ([]), steps = [{ ...ins(0.3), glyph: 'g0' }, { ...move('n40'), glyph: 'g0' }];
+  runStepsOnFont(registry, many, 'm-light', steps, { floor, allMasters: true, onFail: (st) => { failed.push(st); } });
+  assert.deepEqual(failed, [steps[1]]);
+});
+
+test('a counter a restore set back goes on from where the layer started', () => {
+  const font = /** @type {Any} */ (createSampleFont()), old = { ...font.glyphs.v, id: 'gv' }, high = { ...old, layers: Object.fromEntries(BOTH.map((m) => [m, { ...old.layers[m], seq: 12 }])) };
+  const seen = /** @type {Any} */ ({});
+  const r = /** @type {Any} */ (runStepsOnFont(registry, { ...font, glyphs: { ...font.glyphs, v: high } }, 'm-light', [{ op: 'restoreGlyphs', args: { glyphs: { v: old } } }, ins(0.3)], { allMasters: true, floor: () => ({ 'm-light': 10, 'm-bold': 10 }), onLift: (_g, t, n) => { seen[t] = n; } }));
+  assert.deepEqual(seen, { 'm-light': 12, 'm-bold': 12 });
+  assert.ok(r.font.glyphs.v.layers['m-light'].paths[0].points.some((/** @type {Any} */ q) => q.id === 'n13'));
+});
+
+test('a restore and a new point in one edit settle, and the accept lands', async () => {
+  const s = /** @type {Any} */ (setup({}).session), v = s.font.glyphs.v;
+  const steps = [{ op: 'restoreGlyphs', args: { glyphs: { v } } }, ins(0.3)];
+  const id = propose(s, steps);
+  edit(s, [ins(0.7)]);
+  propose(s, [move('n9')]);
+  await runCommand(s, 'undo');
+  assert.equal(accept(s, id), 'landed');
+  assert.ok(ids(s, 'm-light').includes('n10') && !ids(s, 'm-light').includes('n9'));
+});
+
 test('the counters hold on an intermediate and a smart layer', async () => {
   const s = /** @type {Any} */ (setup({}).session);
   edit(s, [{ op: 'addIntermediate', args: { glyph: 'v', master: 'Light', location: { wght: 400 } } }]);
@@ -447,6 +494,21 @@ test('an accept refused for its ids is refused on replay, and the committed copy
   assert.match((await played(bare(f.text), { font })).failures.join(), /ran on replay/, 'the control');
   assert.doesNotMatch(f.committed, /# seq/);
   assert.equal(readScriptHeader(f.committed)?.format, SCRIPT_FORMAT, 'each copy names the format its own lines need');
+});
+
+test('an act that fails after a counter was held up fails on replay too', async () => {
+  const font = createSampleFont(), t = setup({ font });
+  await t.run(`edit ${JSON.stringify([ins(0.3)])} -- A`);
+  await t.run(`propose ${JSON.stringify([move('n9')])} -- B`);
+  await t.run('undo');
+  await assert.rejects(async () => t.run(`propose ${JSON.stringify([ins(0.7), move('n9')])} -- C`), /n9/);
+  await t.run('propose setWidth width=640 -- D');
+  await t.run('accept $p3');
+  const f = await t.session.scriptFile();
+  assert.match(f.text, /^# seq .*\n# failed \(person\): propose/m);
+  const { s, failures } = await played(f.text, { font });
+  assert.deepEqual([failures, points(s), s.font.glyphs.v.layers['m-light'].width], [[], points(t.session), t.session.font.glyphs.v.layers['m-light'].width]);
+  assert.match((await played(bare(f.text), { font })).failures.join(), /ran on replay/, 'the control');
 });
 
 const OLD = [`propose ${JSON.stringify([ins(0.3), move('n9')])} -- A`, `edit ${JSON.stringify([ins(0.7)])} -- B`, 'accept $p1'];
