@@ -17,7 +17,7 @@ import { createStageHalf, drawHalf, fitHalf, followOrigin, refitHalf, stillFitte
 import { sceneEntryAt } from './canvas/sceneContext.js';
 import { mountTensionControl } from './canvas/tensionControl.js';
 import { mountBoundsControl } from './canvas/boundsControl.js';
-import { IS_MAC } from './canvas/keymap.js';
+import { IS_MAC, underModal } from './canvas/keymap.js';
 import { masterById, layerInView, masterOfTarget, targetLabel, targetSpelling } from './core/model.js';
 import { componentsAt, standIns } from './core/interpolate.js';
 import { imageHash } from './core/backgroundImage.js';
@@ -160,7 +160,7 @@ $('tool-palette').innerHTML = TOOLS.map((t) => `<button type="button" data-tool=
 for (const b of $('tool-palette').querySelectorAll('button')) b.onclick = () => setTool(b.dataset.tool);
 window.addEventListener('keydown', (e) => {
   const el = /** @type {HTMLElement | null} */ (e.target instanceof HTMLElement ? e.target : null);
-  if (e.metaKey || e.ctrlKey || e.altKey || (el && (/INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable))) return;
+  if (underModal(document) || e.metaKey || e.ctrlKey || e.altKey || (el && (/INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable))) return;
   if (!workHalf().scene() || halves.main.pen.drawing || halves.split.pen.drawing) return;
   // A tool key with Shift picks the Shift tool when there is one (Shift-V, the Lasso), else the plain tool.
   const letter = e.key.toLowerCase();

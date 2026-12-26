@@ -8,6 +8,7 @@
 //   ALT_NAME               the Alt key's name here: Option on a Mac
 //   yieldsToControl(k, e)  whether a command leaves the key to a control reached by the keyboard
 //   onKeyboardControl(t)   whether a key's target is a chrome control focused by the keyboard
+//   underModal(doc, e)     whether a modal dialog covers the canvas, so a key is not for it
 //   inPageText(t)          whether a key is for the text of a pane, the chat or a scene view
 //
 // The letters follow Glyphs where its Handbook names them; the comparison,
@@ -117,6 +118,21 @@ export function yieldsToControl(k, e) {
   if (k.cmd === 'nodeType' || k.cmd === 'delete') return true;
   if (k.cmd === 'nudge') return !e.metaKey && !e.ctrlKey && !e.altKey;
   return false;
+}
+
+/**
+ * Whether a modal dialog covers the canvas (issue #1128): then no key is for the canvas, wherever the focus is. A click on
+ * the dialog's text or an undo in WebKit drops the focus to the page, and the key never passes the dialog. Keys that
+ * would leave the page or undo in a field behind the dialog are kept from the browser too.
+ * @param {any} doc the document @param {any} [e] the key event
+ */
+export function underModal(doc, e) {
+  if (!doc?.querySelector('dialog:modal')) return false;
+  if (e && !/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName ?? '')) {
+    const k = canvasKey(e, { inView: false });
+    if (k?.refused || k?.cmd === 'undo' || k?.cmd === 'redo') e.preventDefault();
+  }
+  return true;
 }
 
 /**

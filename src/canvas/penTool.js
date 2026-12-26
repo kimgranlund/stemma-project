@@ -10,7 +10,7 @@
 import { findPoint } from '../core/model.js';
 import { editingInView } from '../core/scenes.js';
 import { startDraft, addNode, dragNode, closeTarget, lastNode, toStep, previewRows } from './penDraft.js';
-import { cmdKey, onKeyboardControl } from './keymap.js';
+import { cmdKey, onKeyboardControl, underModal } from './keymap.js';
 import { onStepBack } from './editPlace.js';
 
 /** Open-path end nodes, for resuming: [{ id, x, y, other }]. */
@@ -125,12 +125,12 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
   }
 
   function onKeyDown(e) {
-    if (!isActive() || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return;
+    if (!isActive() || underModal(input.ownerDocument) || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return;
     if (stale()) cancel(DROPPED);
     if (!draft) return;
     // The Pen answers first: Enter and Escape mean something else to the Select tool.
-    // An open popover (the Proof bar's Samples) or modal dialog (the shortcuts sheet, ⌘K) takes this Escape for itself
-    // (src/ui/samplesPopover.js, src/ui/shortcuts.js); the draft stays.
+    // An open popover (the Proof bar's Samples) or a dialog beside the canvas takes this Escape for itself
+    // (src/ui/samplesPopover.js); the draft stays. Under a modal dialog no key gets here.
     if (e.key === 'Escape' && input.ownerDocument.querySelector(':popover-open, dialog[open]')) return;
     if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); cancel('Pen: draft cancelled'); }
     // Enter on a control reached by the keyboard presses the control (issue #396), and with no letter canvas in view it

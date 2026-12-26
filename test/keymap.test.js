@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canvasKey, IS_MAC, yieldsToControl, onKeyboardControl, inPageText } from '../src/canvas/keymap.js';
+import { canvasKey, IS_MAC, yieldsToControl, onKeyboardControl, inPageText, underModal } from '../src/canvas/keymap.js';
 import { nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from '../src/canvas/selectionActions.js';
 import { pointsInPolygon } from '../src/canvas/hittest.js';
 import { zoomBox } from '../src/canvas/navTool.js';
@@ -293,6 +293,25 @@ test('the Select tool and the Pen edit nothing there, keep the browser from the 
       while (s.state.undoStack.length > 1) s.tools.history('undo');
     }
   } finally { select.dispose(); ac.abort(); Object.assign(globalThis, kept); }
+});
+
+test('under a modal dialog no key is for the canvas, and what would leave the page is kept from the browser (issue #1128)', () => {
+  const doc = (/** @type {boolean} */ open) => ({ querySelector: (/** @type {string} */ q) => (open && q === 'dialog:modal' ? {} : null) });
+  /** What the guard says of a press, and whether it kept the key from the browser. */
+  const press = (/** @type {any} */ e, /** @type {string} */ tagName, open = true) => {
+    let kept = false;
+    const under = underModal(doc(open), { target: { tagName }, preventDefault() { kept = true; }, ...e });
+    return [under, kept];
+  };
+  const cmd = IS_MAC ? { metaKey: true } : { ctrlKey: true };
+  const leaves = [key('Backspace', 'Backspace'), key('ArrowLeft', 'ArrowLeft', cmd), key('z', 'KeyZ', cmd), key('z', 'KeyZ', { ...cmd, shiftKey: true }), key('r', 'KeyR', { ...cmd, shiftKey: true })];
+  for (const e of leaves) {
+    assert.deepEqual(press(e, 'BODY'), [true, true], e.code);
+    assert.deepEqual(press(e, 'INPUT'), [true, false], `${e.code} in a field of the dialog`);
+    assert.deepEqual(press(e, 'BODY', false), [false, false], `${e.code} with no dialog`);
+  }
+  for (const e of [key('Tab', 'Tab'), key('Enter', 'Enter'), key('Escape', 'Escape'), key(' ', 'Space'), key('c', 'KeyC', cmd)]) assert.deepEqual(press(e, 'BUTTON'), [true, false], `${e.code} is the dialog's`);
+  assert.equal(underModal(undefined), false);
 });
 
 test('a control reached by the keyboard keeps Enter, Delete and the bare arrows; modified keys stay the canvas’s (issue #396)', () => {

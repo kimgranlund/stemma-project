@@ -14,7 +14,7 @@ import { hitTest, pointsInRect, pointsInPolygon, hitTreatment, hitAnchor, hitCom
 import { runsAsSteps, stepsInto } from '../core/runs.js';
 import { editingInView } from '../core/scenes.js';
 import { selectedClosedPaths, cornerAction, nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from './selectionActions.js';
-import { canvasKey, yieldsToControl, inPageText, onKeyboardControl, ALT_NAME } from './keymap.js';
+import { canvasKey, yieldsToControl, inPageText, underModal, onKeyboardControl, ALT_NAME } from './keymap.js';
 
 /** How long a message over the canvas stays when it need not wait for the person, as the problem notice does. */
 const TOLD_MS = 6000;
@@ -352,6 +352,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   }
 
   function onKeyDown(e) {
+    if (underModal(input.ownerDocument, e)) return;
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
     // Space is tracked in both halves, so Space-drag pans whichever half the press lands in. On a control reached by
     // the keyboard (data-focus-by, set by src/ui/controls.js) it presses the control instead (WAI-ARIA APG: Space
