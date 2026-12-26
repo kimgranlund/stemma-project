@@ -2154,6 +2154,32 @@
    ]
   },
   {
+   "id": "edit-tilted-handle-warns",
+   "category": "handle",
+   "request": "Pull the handle at the top of the Bold o down by 30.",
+   "calls": [
+    "edit [{\"op\":\"moveHandle\",\"glyph\":\"o\",\"args\":{\"id\":\"h9\",\"dx\":0,\"dy\":-30}}] --master Bold --this-master"
+   ],
+   "expect": [
+    {
+     "warning": "extremeMoved: o \\(Bold\\): n8 was the top of its curve, which now reaches 4 units above it"
+    }
+   ]
+  },
+  {
+   "id": "edit-raise-round-bends-sides-warns",
+   "category": "node",
+   "request": "Raise the top of the Bold o by 30 and scale the handles beside it.",
+   "calls": [
+    "edit [{\"op\":\"moveNodes\",\"glyph\":\"o\",\"args\":{\"ids\":[\"n8\"],\"dx\":0,\"dy\":30,\"preserveCurvature\":true}}] --master Bold --this-master"
+   ],
+   "expect": [
+    {
+     "warning": "smoothNodeBent: o \\(Bold\\): the curve was smooth at n(5, n11|11, n5) and now has a corner there"
+    }
+   ]
+  },
+  {
    "id": "check-outside-zone",
    "category": "check",
    "request": "Give Light a 4-unit overshoot zone at the x-height, then check the n.",

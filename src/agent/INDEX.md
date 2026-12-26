@@ -20,6 +20,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `commitLater.js` | What changed in the kerning and the project fields while a proposal waited: commit runs the proposal again on the font as it is and lands its difference, never the font it was … |
 | `commitTools.js` | The session's tools that settle changes: commit (accept or reject a proposal, whole or by glyph) and history (undo, redo, list). |
 | `companion.js` | Guard the built-in companion study before chat can dispatch a drawing. |
+| `curveWarnings.js` | What an edit that moved points or handles did to the rounds beside them, where the result still looks valid: the top of a round slid off its node, or a smooth node became a corner. |
 | `designspacePreview.js` | The preview an edit to the designspace carries (#88): each axis's tag and name, each master's and named instance's place before and after (in user coordinates, as the Masters pane … |
 | `diffFormat.js` | One diff format for what an edit changes (docs/design/cli-ideas.md, section 3): per glyph and master, the nodes moved (dx, dy in font units, keyed by stable id), the points, … |
 | `editTools.js` | The session's tools that change the font: edit, apply and draw. |
