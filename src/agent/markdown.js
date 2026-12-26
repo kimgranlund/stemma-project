@@ -181,7 +181,7 @@ function list(lines, i, out) {
       if (!s.trim()) {
         // A blank line ends the item unless the next line is indented into it.
         const at = filled(lines, i), next = lines[at] ?? '', to = next.length - next.trimStart().length;
-        if (next && (to >= cut || nests(next, to))) { body.push(''); i = at; continue; }
+        if (next && (to >= cut || nests(next, to))) { for (; i < at; i++) body.push(''); continue; }
         break;
       }
       if (lead < cut && nests(s, lead)) cut = lead;

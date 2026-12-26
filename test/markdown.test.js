@@ -129,6 +129,7 @@ test('bullets two spaces in are nested under a numbered step, and blank lines ke
   assert.equal(md('1. Draw\n  - at 90\n    - or 95\n  - on the line\n2. Check'), '<ol><li>Draw<ul><li>at 90<ul><li>or 95</li></ul></li><li>on the line</li></ul></li><li>Check</li></ol>');
   assert.equal(md('1. Draw\n\n  - at 90\n\n\n2. Check'), '<ol><li>Draw<ul><li>at 90</li></ul></li><li>Check</li></ol>');
   assert.equal(md('- a\n\n\n\n  b'), '<ul><li>a<p>b</p></li></ul>');
+  assert.equal(md('- a\n  ```\n  x\n\n\n  y\n  ```'), '<ul><li>a<pre><code>x\n\n\ny</code></pre></li></ul>');
   assert.equal(md('- a\n - b\n- c'), '<ul><li>a</li><li>b</li><li>c</li></ul>');
   assert.equal(md('It was\n1984. Then'), '<p>It was<br/>1984. Then</p>');
 });
