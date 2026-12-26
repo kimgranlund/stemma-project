@@ -1,18 +1,21 @@
 #!/usr/bin/env node
-// Keys while a dialog covers the canvas (issue #1128; docs/design/bezier-editor-spec.md, "Keyboard shortcuts"): no key
+// Keys while a dialog covers the canvas (issue #1128; docs/design/bezier-editor-spec.md, 26 December 2026): no key
 // changes the font, the selection, the tool or a path the Pen is drawing. No unit test has a real modal dialog.
 // Needs a server in replay mode: npm start -- --replay gateway/replay
 //   node scripts/dialog-keys-smoke.cjs [url] [--webkit]
-// For each dialog, with a control in it focused and with the focus fallen to the page (as in WebKit after an undo in a
-// text field): every kind of canvas key, first with points selected, then with a Pen path begun. Then the dialog closes,
-// and the same keys work.
+// For each dialog, with the focus on a button in it, on its text (a real click) and on the page: every kind of canvas
+// key, with points selected and with a Pen path begun. The keys that would leave the page or undo behind the dialog must
+// be kept from the browser. The key that closes a dialog, held down, goes no further. With no dialog the keys work.
 
 const playwright = require('playwright');
 
 const args = process.argv.slice(2);
 const url = args.find((a) => /^https?:/.test(a)) ?? 'http://localhost:5173/';
-const KEYS = ['Delete', 'Backspace', 'ArrowLeft', 'Shift+ArrowUp', 'j', 'h', 'Meta+z', 'Control+z', 'Meta+a', 'Control+a', 'Meta+2', 'Control+2', 'Enter', 'Escape'];
-const DIALOGS = { 'the shortcuts': '[data-open-shortcuts]', '⌘K': '#cmdk-open', 'Report a problem': null };
+const cmd = process.platform === 'darwin' ? 'Meta' : 'Control';
+const KEPT = ['Backspace', `${cmd}+z`, `${cmd}+ArrowLeft`];
+const KEYS = { select: ['Delete', ...KEPT, 'ArrowUp', 'j', 'h', `${cmd}+a`, `${cmd}+2`, 'Enter', 'Escape'], pen: [`${cmd}+z`, `${cmd}+2`, 'Enter', 'Escape'] };
+/** Each dialog, and a line of its text to click. */
+const DIALOGS = { 'the shortcuts': ['dialog:has(dl)', 'h2, h3'], '⌘K': ['#cmdk', '.cmdk-foot'], 'Report a problem': ['#report-dialog', 'h2'], 'Save as': ['[data-act="copy-dialog"]', 'h2'] };
 
 (async () => {
   const browser = await playwright[args.includes('--webkit') ? 'webkit' : 'chromium'].launch();
@@ -22,48 +25,66 @@ const DIALOGS = { 'the shortcuts': '[data-open-shortcuts]', '⌘K': '#cmdk-open'
   page.on('pageerror', (e) => check(false, e.message));
   await page.goto(url);
   await page.waitForFunction(() => window.stemma?.session);
+  await page.evaluate(() => {
+    const s = stemma.session;
+    s.tools.edit([{ op: 'setWidth', glyph: 'n', args: { width: 640 } }], { why: 'a step to undo' });
+    s.canvas.setSelection(s.font.glyphs.n.layers[s.state.master].paths[0].points.slice(0, 3).map((p) => p.id));
+    window.addEventListener('keydown', (e) => { window.lastKey = e; }, { capture: true });
+  });
   /** What a key could change, once the canvas has drawn it. */
   const state = () => page.evaluate(async () => {
     await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
     const s = stemma.session;
     return JSON.stringify([s.font.glyphs.n, [...s.state.selection], s.state.master, s.state.cutMode, document.querySelector('#scene-area').dataset.tool, document.querySelector('.stage .pen-draft')?.outerHTML]);
   });
-  /** Open a dialog as a person does; the report's button is in a menu, so that one is opened by its own method. */
-  const show = async (opener) => {
-    await page.evaluate((q) => { if (q) /** @type {HTMLElement} */ (document.querySelector(q)).click(); else /** @type {HTMLDialogElement} */ (document.querySelector('#report-dialog')).showModal(); }, opener);
-    await page.waitForSelector('dialog:modal');
+  const show = (dialog) => page.evaluate((q) => /** @type {HTMLDialogElement} */ (document.querySelector(q)).showModal(), dialog);
+  const close = () => page.evaluate(() => { document.querySelector('[data-smoke]')?.remove(); /** @type {HTMLDialogElement | null} */ (document.querySelector('dialog:modal'))?.close(); });
+  /** Put the focus on a button added to the dialog, on the dialog by a click on its text, or on the page. */
+  const focus = async (at, [dialog, text]) => {
+    if (at === 'its text') await page.locator(dialog).locator(text).first().click();
+    else await page.evaluate(([where, q]) => {
+      if (where === 'the page') { /** @type {HTMLElement} */ (document.activeElement).blur(); return; }
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: 'x' });
+      b.dataset.smoke = '';
+      document.querySelector(q).append(b);
+      b.focus();
+    }, [at, dialog]);
+    return page.evaluate(() => document.activeElement?.tagName);
   };
-  const close = () => page.evaluate(() => { /** @type {HTMLDialogElement | null} */ (document.querySelector('dialog:modal'))?.close(); });
-  const point = (dx, dy) => page.evaluate(([x, y]) => { const r = document.querySelector('.stage').getBoundingClientRect(); return [r.left + r.width / 2 + x, r.top + r.height / 2 + y]; }, [dx, dy]);
-  await page.evaluate(() => { const s = stemma.session; s.canvas.setGlyph?.('n'); s.tools.edit([{ op: 'setWidth', glyph: 'n', args: { width: 640 } }], { why: 'a step to undo' }); s.canvas.setSelection(s.font.glyphs.n.layers[s.state.master].paths[0].points.slice(0, 3).map((p) => p.id)); });
+  const wants = { 'a button': 'BUTTON', 'its text': 'DIALOG', 'the page': 'BODY' };
 
-  for (const pen of [false, true]) {
-    if (pen) {
+  for (const pass of ['select', 'pen']) {
+    if (pass === 'pen') {
       await page.keyboard.press('p');
-      for (const [x, y] of [[-150, -90], [-60, -120], [20, -80]]) { const [px, py] = await point(x, y); await page.mouse.click(px, py); }
+      const r = await page.locator('.stage').first().boundingBox();
+      for (const [x, y] of [[-150, -90], [-60, -120], [20, -80]]) await page.mouse.click(r.x + r.width / 2 + x, r.y + r.height / 2 + y);
     }
-    const what = pen ? 'a Pen path begun' : 'points selected', before = await state();
-    if (pen) check(await page.locator('.stage .pen-draft').count() === 1, 'the Pen has a path begun');
-    for (const [name, opener] of Object.entries(DIALOGS)) {
-      for (const at of ['the page', 'a button']) {
-        for (const key of KEYS) {
-          await show(opener);
-          await page.evaluate((onPage) => {
-            const d = document.querySelector('dialog:modal');
-            const b = Object.assign(document.createElement('button'), { type: 'button', textContent: 'x' });
-            if (onPage) /** @type {HTMLElement} */ (document.activeElement).blur(); else { d.append(b); b.focus(); setTimeout(() => b.remove(), 0); }
-          }, at === 'the page');
-          await page.keyboard.press(key);
-          await close();
-          const after = await state();
-          if (after !== before) { check(false, `${name}, focus on ${at}, ${what}: ${key} changed the canvas`); await browser.close(); process.exit(1); }
-        }
+    const what = pass === 'pen' ? 'a Pen path begun' : 'points selected', before = await state();
+    if (pass === 'pen') check(await page.locator('.stage .pen-draft').count() === 1, 'the Pen has a path begun');
+    for (const [name, dialog] of Object.entries(DIALOGS)) {
+      const wrong = [];
+      for (const at of Object.keys(wants)) for (const key of KEYS[pass]) {
+        await show(dialog[0]);
+        const on = await focus(at, dialog);
+        if (on !== wants[at]) wrong.push(`the focus is on ${on}, not on ${at}`);
+        await page.keyboard.press(key);
+        const kept = await page.evaluate(() => window.lastKey.defaultPrevented);
+        await close();
+        if (KEPT.includes(key) && !kept) wrong.push(`${key} on ${at} is left to the browser`);
+        if (await state() !== before) { wrong.push(`${key} on ${at} changed the canvas`); break; }
       }
-      check(true, `${name}, ${what}: no key reaches the canvas`);
+      check(!wrong.length, `${name}, ${what}: no key reaches the canvas${wrong.length ? `, but ${wrong.join('; ')}` : ''}`);
+      if (wrong.length) { await browser.close(); process.exit(1); }
     }
+    // Escape held: the first press closes the sheet, the rest come to the page.
+    await show(DIALOGS['the shortcuts'][0]);
+    for (let i = 0; i < 3; i++) await page.keyboard.down('Escape');
+    await page.keyboard.up('Escape');
+    await close();
+    check(await state() === before, `Escape held on from the sheet goes no further (${what})`);
     await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).blur());
-    await page.keyboard.press(pen ? 'Enter' : 'ArrowLeft');
-    check(await state() !== before, `with the dialog closed the keys work again (${what})`);
+    await page.keyboard.press(pass === 'pen' ? 'Enter' : 'ArrowUp');
+    check(await state() !== before, `with no dialog the keys work (${what})`);
   }
   await browser.close();
   process.exit(failed ? 1 : 0);

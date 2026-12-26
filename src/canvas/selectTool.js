@@ -352,7 +352,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   }
 
   function onKeyDown(e) {
-    if (underModal(input.ownerDocument, e)) return;
+    if (underModal(input.ownerDocument)) return;
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
     // Space is tracked in both halves, so Space-drag pans whichever half the press lands in. On a control reached by
     // the keyboard (data-focus-by, set by src/ui/controls.js) it presses the control instead (WAI-ARIA APG: Space
@@ -371,6 +371,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       if (onControl ? t.dataset?.focusBy !== 'pointer' : document.documentElement.dataset.pointerIn !== 'canvas') return;
     }
     if (!hasKeys()) return;
+    // A key held down does these once: what closed a dialog would go on into the canvas (issue #1128).
+    if (e.repeat && ['Enter', 'Escape', 'j'].includes(e.key)) return;
     // The keys go to a half with a letter canvas where there is one (workHalf, src/app.js), so none shown here is none in view.
     const k = canvasKey(e, { inView: shown() });
     if (!k) return;

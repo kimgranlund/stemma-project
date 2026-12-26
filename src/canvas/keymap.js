@@ -8,7 +8,8 @@
 //   ALT_NAME               the Alt key's name here: Option on a Mac
 //   yieldsToControl(k, e)  whether a command leaves the key to a control reached by the keyboard
 //   onKeyboardControl(t)   whether a key's target is a chrome control focused by the keyboard
-//   underModal(doc, e)     whether a modal dialog covers the canvas, so a key is not for it
+//   underModal(doc)        whether a modal dialog covers the canvas, so a key is not for it
+//   harmsUnderModal(e)     whether the browser's own answer to a key there would lose work
 //   inPageText(t)          whether a key is for the text of a pane, the chat or a scene view
 //
 // The letters follow Glyphs where its Handbook names them; the comparison,
@@ -121,18 +122,21 @@ export function yieldsToControl(k, e) {
 }
 
 /**
- * Whether a modal dialog covers the canvas (issue #1128): then no key is for the canvas, wherever the focus is. A click on
- * the dialog's text or an undo in WebKit drops the focus to the page, and the key never passes the dialog. Keys that
- * would leave the page or undo in a field behind the dialog are kept from the browser too.
- * @param {any} doc the document @param {any} [e] the key event
+ * Whether a modal dialog covers the canvas (issue #1128). Then no key is for the canvas, wherever the focus is: on the
+ * dialog, on a control in it, or on the page, where WebKit drops it after an undo.
+ * @param {any} doc
  */
-export function underModal(doc, e) {
-  if (!doc?.querySelector('dialog:modal')) return false;
-  if (e && !/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName ?? '')) {
-    const k = canvasKey(e, { inView: false });
-    if (k?.refused || k?.cmd === 'undo' || k?.cmd === 'redo') e.preventDefault();
-  }
-  return true;
+export const underModal = (doc) => Boolean(doc?.querySelector('dialog:modal'));
+
+/**
+ * Whether the browser's own answer to a key under a modal dialog would lose work: leave or reload the page (Backspace
+ * and Cmd-Left in WebKit, Cmd-Shift-R), or undo in a field behind the dialog. In a text field the key is the field's.
+ * @param {any} e the key event
+ */
+export function harmsUnderModal(e) {
+  if (/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName ?? '')) return false;
+  const k = canvasKey(e, { inView: false });
+  return Boolean(k && (k.refused || k.cmd === 'undo' || k.cmd === 'redo'));
 }
 
 /**

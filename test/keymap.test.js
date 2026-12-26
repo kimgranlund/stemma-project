@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canvasKey, IS_MAC, yieldsToControl, onKeyboardControl, inPageText, underModal } from '../src/canvas/keymap.js';
+import { canvasKey, IS_MAC, yieldsToControl, onKeyboardControl, inPageText, underModal, harmsUnderModal } from '../src/canvas/keymap.js';
 import { nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from '../src/canvas/selectionActions.js';
 import { pointsInPolygon } from '../src/canvas/hittest.js';
 import { zoomBox } from '../src/canvas/navTool.js';
@@ -295,23 +295,14 @@ test('the Select tool and the Pen edit nothing there, keep the browser from the 
   } finally { select.dispose(); ac.abort(); Object.assign(globalThis, kept); }
 });
 
-test('under a modal dialog no key is for the canvas, and what would leave the page is kept from the browser (issue #1128)', () => {
-  const doc = (/** @type {boolean} */ open) => ({ querySelector: (/** @type {string} */ q) => (open && q === 'dialog:modal' ? {} : null) });
-  /** What the guard says of a press, and whether it kept the key from the browser. */
-  const press = (/** @type {any} */ e, /** @type {string} */ tagName, open = true) => {
-    let kept = false;
-    const under = underModal(doc(open), { target: { tagName }, preventDefault() { kept = true; }, ...e });
-    return [under, kept];
-  };
+test('under a modal dialog, what would leave the page or undo behind it harms, but not in a field (issue #1128)', () => {
+  assert.deepEqual([underModal({ querySelector: (/** @type {string} */ q) => (q === 'dialog:modal' ? {} : null) }), underModal({ querySelector: () => null }), underModal(undefined)], [true, false, false]);
   const cmd = IS_MAC ? { metaKey: true } : { ctrlKey: true };
-  const leaves = [key('Backspace', 'Backspace'), key('ArrowLeft', 'ArrowLeft', cmd), key('z', 'KeyZ', cmd), key('z', 'KeyZ', { ...cmd, shiftKey: true }), key('r', 'KeyR', { ...cmd, shiftKey: true })];
-  for (const e of leaves) {
-    assert.deepEqual(press(e, 'BODY'), [true, true], e.code);
-    assert.deepEqual(press(e, 'INPUT'), [true, false], `${e.code} in a field of the dialog`);
-    assert.deepEqual(press(e, 'BODY', false), [false, false], `${e.code} with no dialog`);
+  const harms = (/** @type {any} */ e, /** @type {string} */ tagName) => harmsUnderModal({ ...e, target: { tagName } });
+  for (const e of [key('Backspace', 'Backspace'), key('ArrowLeft', 'ArrowLeft', cmd), key('z', 'KeyZ', cmd), key('z', 'KeyZ', { ...cmd, shiftKey: true }), key('r', 'KeyR', { ...cmd, shiftKey: true })]) {
+    assert.deepEqual([harms(e, 'BODY'), harms(e, 'BUTTON'), harms(e, 'INPUT')], [true, true, false], e.code);
   }
-  for (const e of [key('Tab', 'Tab'), key('Enter', 'Enter'), key('Escape', 'Escape'), key(' ', 'Space'), key('c', 'KeyC', cmd)]) assert.deepEqual(press(e, 'BUTTON'), [true, false], `${e.code} is the dialog's`);
-  assert.equal(underModal(undefined), false);
+  for (const e of [key('Tab', 'Tab'), key('Enter', 'Enter'), key('Escape', 'Escape'), key(' ', 'Space'), key('ArrowDown', 'ArrowDown'), key('c', 'KeyC', cmd), key('a', 'KeyA', cmd)]) assert.equal(harms(e, 'BUTTON'), false, `${e.code} is the dialog's`);
 });
 
 test('a control reached by the keyboard keeps Enter, Delete and the bare arrows; modified keys stay the canvas’s (issue #396)', () => {
