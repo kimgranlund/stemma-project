@@ -3,7 +3,7 @@ name: inline-and-line-fills
 description: Cut an inline channel along a letter's strokes, or draw the letter as lines instead of solid ink - choose the pattern, the end and the widths, and explain a refusal.
 tags: [treatment:inline, treatment:fill-lines]
 triggers: ["inline", "engraved", "line fill", "fill with lines", "multiline", "op art", "hatching", "lines instead of solid"]
-tools: [context, find, measure, anatomy, apply, check, view]
+tools: [context, find, anatomy, apply, check, view]
 ---
 # Inline and line fills
 
@@ -23,8 +23,8 @@ Both are live treatments: they follow the letter while it is edited, and the sol
 
 1. Call `context`. The scope is the selection, the glyph in view, or the glyphs the designer named.
 2. Pick the treatment and pattern from the words above. If two fit, take the first and say which.
-3. For an inline, measure the thinnest stroke with `anatomy` or `measure`: it must be at least twice as wide as the
-   channel. Choose the end: `stop` (the default) keeps a bridge of ink at each end; `through` opens the ends, so the
+3. For an inline, read the stems with `anatomy`: the thinnest stroke must be at least twice as wide as the
+   channel. A curved stroke can be thinner than the stems, and then the result refuses the channel and says so. Choose the end: `stop` (the default) keeps a bridge of ink at each end; `through` opens the ends, so the
    letter can fall into pieces. Say that before you use `through`.
 4. `apply` with the treatment, the target and only the parameters the designer named.
 5. Read the result per master. A letter that is refused in one master says why: take the cure the reason names (a

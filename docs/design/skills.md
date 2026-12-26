@@ -88,9 +88,9 @@ tools directly and are not limited.
 | Skill | What it does | Tools |
 |---|---|---|
 | `ink-traps` | Finds sharp inside corners, applies live ink traps with the font's defaults, reports counts and skips, checks. | context, find, inspect, apply, check |
-| `letter-system` | Plans or judges a set of letters: what to draw first, and the widths, bar heights and arm lengths they share. | context, metrics, anatomy, draw, view, edit, check |
-| `inline-and-line-fills` | Cuts an inline along the strokes, or draws the letter as lines, live: which pattern, end and width, and what a refusal means. | context, find, measure, anatomy, apply, check, view |
-| `draw-letter` | Draws a whole letter from the font's measurements and reports what was measured or assumed. | context, draw, anatomy, check |
+| `letter-system` | Plans or judges a set of letters: what to draw first, and the widths, bar heights and arm lengths they share. | context, metrics, anatomy, measure, draw, view, edit, check |
+| `inline-and-line-fills` | Cuts an inline along the strokes, or draws the letter as lines, live: which pattern, end and width, and what a refusal means. | context, find, anatomy, apply, check, view |
+| `draw-letter` | Draws a whole letter from the font's measurements and reports what was measured or assumed. | context, draw, anatomy, check, edit |
 | `spacing-from-sides` | Sets sidebearings from straight and round control glyphs, one master at a time. | context, anatomy, inspect, measure, edit (setSidebearings, setWidth), check |
 | `outline-review` | A read-only review: direction, compatibility, open paths, handles, extremes. | context, check, find, inspect, measure |
 | `make-skill` | Writes, changes or deletes a project skill, from what was just done or from a description, as a proposal. | writeSkill, find, inspect |
@@ -99,10 +99,10 @@ tools directly and are not limited.
 | `change-contrast` | Thins horizontals or thickens stems with a one-direction offset, putting heights back with a y scale. | context, metrics, anatomy, edit, check, interpolate |
 | `fix-overshoots` | Sets overshoot zones if missing and moves rounds that stop on a line into their zone, per master. | context, metrics, find, inspect, edit, check |
 | `harmonize-curves` | Lines up kinked smooth nodes, harmonizes G1 nodes to G2 (`setNodeType g2`), balances uneven handles. | context, find, measure, inspect, edit, check |
-| `figure-sets` | Tabular figures as centred components (.tf), oldstyle placeholders (.osf) if asked, and tnum, pnum, onum, lnum from names. | context, metrics, edit, check |
-| `case-punctuation` | .case punctuation as components raised to the cap-height middle, and case from names. | context, metrics, edit, check |
+| `figure-sets` | Tabular figures as centred components (.tf), oldstyle placeholders (.osf) if asked, and tnum, pnum, onum, lnum from names. | context, metrics, kerning, edit, check |
+| `case-punctuation` | .case punctuation as components raised to the cap-height middle, and case from names. | context, metrics, kerning, edit, check |
 | `add-ligatures` | Ligatures from components (f_i.liga, f_l.liga), and liga and dlig from names. | context, metrics, edit, check |
-| `stylistic-set` | Renames alternates to .ssNN and turns that set on from names. | context, find, edit, check |
+| `stylistic-set` | Renames alternates to .ssNN and turns that set on from names. | context, find, kerning, edit, check |
 | `vertical-metrics` | Sets typo and hhea metrics to a 1.2 em line with gap 0, win metrics that clear every glyph, and Use Typo Metrics on (`setLineMetrics`). | context, metrics, edit |
 | `kern-audit` | Read-only: group conflicts, redundant exceptions, master gaps and missing classic pairs. | context, kerning |
 | `compare-masters` | Read-only: compatibility, landmarks on failures, and collapsing counters at every instance and axis end. | context, check, landmarks, interpolate |
@@ -179,10 +179,10 @@ For this skill each segment must have zero or two handles, including across the 
 
 ## Decisions
 
-- **2026-12-25. What we know about drawing letters goes into the guides (Kim's yes to the knowledge list, groups A, B and F).** Twelve guides say more, and two are new: `letter-system` and `inline-and-line-fills`. Each instruction was run on the sample font before it was written down.
+- **2026-12-25. What we know about drawing letters goes into the guides (Kim's yes to the knowledge list, groups A, B and F).** Thirteen guides say more, and two are new: `letter-system` and `inline-and-line-fills`. The tool calls they name were run on the sample font. What an app makes of a weight is from the [OpenType wght axis](https://learn.microsoft.com/en-us/typography/opentype/spec/dvaraxistag_wght): 1 to 1000, Regular at 400, compared with `usWeightClass` and CSS `font-weight` (checked 25 December 2026).
   - *Two lessons from a real chat.* The agent looks at every master before it says a letter is done, and it builds a letter from the ready-made parts (stem, bar, arch, bowl, leg, diagonal, round, arc) before it draws a curve of its own. `describe skeleton` lists those parts; nothing told the agent of them before.
   - *`draw` leaves the strokes overlapping.* Only when the designer asks for one outline does the agent join them, with `removeOverlap` as a second step.
-  - *"Rounder" is closer to a circle and "squarer" its opposite (Kim).* Rounder sets the handles to a tension of 0.55, squarer and fuller to 0.75, flatter to 0.45.
+  - *"Rounder" is closer to a circle and "squarer" its opposite (Kim).* Rounder sets the handles to a tension of 0.55, squarer and fuller to 0.75, flatter to 0.45. A circle is 0.55 only over a quarter turn; a shorter arc has another number. The words and their numbers are in [the lexicon](lexicon-taxonomy-ontology.md#decisions).
 - **2026-12-22.** Make companion drawing opt-in from an attached image. Keep its one-proposal limit, target, vocabulary and curve checks in chat even if another skill loads. The CLI replays the resulting proposal and the person's separate decision through existing operations.
 
 Made on 11 December 2026, open to Kim's review in the pull request.

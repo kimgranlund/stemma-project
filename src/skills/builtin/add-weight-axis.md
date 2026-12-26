@@ -46,7 +46,8 @@ lighter.
 
 ## Weights that are not 100 to 900
 
-A master may sit at the stem width it has, such as 17 or 220. Apps expect a user weight of 100 to 900, so map it:
+A master may sit at the stem width it has, such as 17 or 220. Apps read the user weight as CSS
+does, with Regular at 400 and Bold at 700, so map it:
 one `setAxis {axis: "wght", minimum: 300, default: 300, maximum: 700, map: [[300, 17], [700, 220]]}`, where each pair
 is [user, design]. The default is the user weight of the default master. Masters stay where they are.
 

@@ -3,7 +3,7 @@ name: case-punctuation
 description: Make case-sensitive punctuation (.case) - brackets, hyphens, dashes, guillemets raised to centre on the capitals - and turn on the case feature written from those names.
 tags: [glyph-category:punctuation-category, case:upper-case, model:open-type-feature]
 triggers: ["case sensitive", "case-sensitive forms", "brackets for caps", "raise the hyphen", "all caps punctuation", "case feature"]
-tools: [context, metrics, edit, check]
+tools: [context, metrics, kerning, edit, check]
 ops: [createGlyph, addComponent, setWidth, setFeaturesFromNames]
 ---
 # Case-sensitive punctuation
@@ -22,7 +22,7 @@ fonts carry raised copies named `.case` that the `case` feature switches in.
    {<master>: shift, ...}, useWidth: true}`. Fourteen glyphs or fewer is a direct edit.
 4. Glyphs that need more than a shift (the at sign, guillemets in some designs) are listed for drawing.
 5. `setFeaturesFromNames {tags: ["case"], add: true}`.
-   The raised copies have no kerning of their own. Where a default is kerned, say which pairs the copy lacks.
+   The raised copies have no kerning of their own. Read the pairs with `kerning`: where a default is kerned, say which the copy lacks.
 6. `check` the new glyphs. Report each shift per master and what needs drawing.
 
 ## Rules

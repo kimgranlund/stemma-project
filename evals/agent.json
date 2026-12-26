@@ -4633,18 +4633,31 @@
      "ink": "b/Bold",
      "y": 250,
      "runs": 2,
-     "widths": 115,
-     "tolerance": 12
+     "first": [
+      50,
+      160
+     ],
+     "tolerance": 4
     },
     {
      "ink": "b/Light",
      "y": 650,
-     "runs": 1
+     "runs": 1,
+     "first": [
+      80,
+      120
+     ],
+     "tolerance": 4
     },
     {
      "ink": "b/Bold",
      "y": 650,
-     "runs": 1
+     "runs": 1,
+     "first": [
+      50,
+      160
+     ],
+     "tolerance": 4
     },
     {
      "metrics": "b/Bold",

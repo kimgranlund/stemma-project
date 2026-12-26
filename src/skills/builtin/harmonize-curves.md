@@ -44,7 +44,8 @@ curvature on each side differs (G1). Harmonizing slides the node along its handl
 - **Flatter** is below a circle: `setTension` toward 0.45, so the curve runs closer to its chord.
 - A number in the request wins. Read the tension first: a curve that is already at the value needs no edit; say so.
 - Changing only the outer curve changes the stroke too: longer handles make it heavier at the shoulder, shorter ones
-  lighter. To keep the weight, set the inside curve as well. Measure the stroke before and after, and report both.
+  lighter. To keep the weight, set the inside curve as well. No tool measures the width of a curved stroke: report the
+  tension before and after, and say which way the weight went.
 
 ## Rules
 

@@ -37,9 +37,9 @@ is one outline, with one more for each counter.
 
 - n gives h, m, u and r. o gives c, e, d, b, p and q. H gives I, L, E, F and T. O gives C, G, Q and D.
 - s, g, a and k need shapes of their own. S takes its endings from C and its weight from O.
-- In b, d, p and q, put the bowl's outer edge on the far side of the stem, so bowl and stem overlap by the whole
-  stem. A bowl that only touches the stem makes the join too heavy. This holds while the stem is no wider than
-  the bowl's round stroke.
+- In b, d, p and q, take the `bowl` part and start it at the stem's centre line, so the two overlap. A bowl that only
+  touches the stem makes the join too heavy. A whole `round` over the stem is clean only while its round stroke is no
+  wider than the stem; in a Bold it is often wider and shows as a lump on the stem.
 
 ## Rules
 
