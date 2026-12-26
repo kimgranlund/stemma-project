@@ -64,7 +64,7 @@ function specimen(item, detail = false) {
   return svg;
 }
 
-/** @param {{session:any,layout:any,wrap:HTMLElement,root:HTMLElement}} options */
+/** @param {{session:any,canvasKey:(event:KeyboardEvent)=>unknown,layout:any,wrap:HTMLElement,root:HTMLElement}} options */
 export function mountReferenceComparison(options) {
   const { session, wrap, root } = options;
   const ac = new AbortController(), { signal } = ac;
@@ -299,7 +299,9 @@ export function mountReferenceComparison(options) {
     }
     if (el.closest('textarea,input,select,[contenteditable=true]') && !board.contains(el)) return;
     if (e.metaKey || e.ctrlKey || e.altKey) {
-      if (['a','z','y','x','v','d'].includes(e.key.toLowerCase())) e.preventDefault();
+      // Let global commands reach their owners. Only the hidden canvas is inactive.
+      if (!options.canvasKey(e)) return;
+      e.preventDefault();
       e.stopImmediatePropagation();
       return;
     }

@@ -18,7 +18,7 @@ import { createStageHalf, drawHalf, fitHalf, followOrigin, refitHalf, stillFitte
 import { sceneEntryAt } from './canvas/sceneContext.js';
 import { mountTensionControl } from './canvas/tensionControl.js';
 import { mountBoundsControl } from './canvas/boundsControl.js';
-import { IS_MAC } from './canvas/keymap.js';
+import { IS_MAC, canvasKey } from './canvas/keymap.js';
 import { masterById, layerInView, masterOfTarget, targetLabel, targetSpelling } from './core/model.js';
 import { componentsAt, standIns } from './core/interpolate.js';
 import { imageHash } from './core/backgroundImage.js';
@@ -93,7 +93,7 @@ let frameMs = 0, statusMsg = '', pointer = null;
 let shownInspectError = null;
 let layout = null; // the panes and tabs (src/ui/layout.js), mounted below
 // Capture comparison shortcuts before either half installs its Pen listener.
-const references = mountReferenceComparison({ session, get layout() { return layout; }, wrap: $('canvas-wrap'), root: $('chat') });
+const references = mountReferenceComparison({ session, canvasKey, get layout() { return layout; }, wrap: $('canvas-wrap'), root: $('chat') });
 let logPanel = null; // the Log and Changes tabs (src/ui/logPanel.js), mounted below; onTab may run first
 let scenes = null; // the scene buttons and the Proof, Grid and Table scenes (src/ui/sceneViews.js), mounted below
 /** @type {import('./canvas/stageHalf.js').StageHalf | null} */

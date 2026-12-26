@@ -8,9 +8,12 @@ await app.listen();
 try {
   for (const [engine,width,colorScheme] of [[chromium,1280,'dark'],[webkit,1280,'light'],[chromium,320,'light'],[webkit,390,'dark']]) {
     if (process.argv.includes('--chromium') && engine !== chromium) continue;
-    const browser = await engine.launch();
+    const options = {viewport:{width,height:760},colorScheme};
+    // WebKit needs disk storage for a real project save, as in webkit-save-smoke.cjs.
+    const disk = engine === webkit && width === 1280;
+    const browser = disk ? await engine.launchPersistentContext('', options) : await engine.launch();
     try {
-      const page = await browser.newPage({viewport:{width,height:760},colorScheme});
+      const page = await browser.newPage(disk ? undefined : options);
       const errors = [], posts = [];
       page.on('pageerror',e=>errors.push(e.message));
       let release;
@@ -106,6 +109,29 @@ try {
         assert.ok(await board.isVisible());
         assert.deepEqual(await paths(),full);
         assert.ok(await latest.locator('[data-more]').isDisabled());
+        // Save must reach Stemma from the default board focus and from the page.
+        for (const modifier of ['Meta','Control']) {
+          if (modifier === 'Control') {
+            await page.evaluate(()=>stemma.run('edit setWidth width=710 -- Another edit'));
+            await page.evaluate(()=>document.activeElement.blur());
+          } else await board.locator('[data-return]').focus();
+          assert.ok(await page.evaluate(()=>stemma.files.files.dirty()));
+          const edited = await font();
+          await page.keyboard.press('ControlOrMeta+z');
+          assert.equal(await font(),edited,'Undo cannot edit the hidden canvas');
+          const prevented = await page.evaluate(mod => !document.activeElement.dispatchEvent(
+            new KeyboardEvent('keydown',{key:'s',code:'KeyS',metaKey:mod==='Meta',ctrlKey:mod==='Control',bubbles:true,cancelable:true})
+          ),modifier);
+          assert.ok(prevented,modifier+'+S must suppress browser Save Page');
+          await page.waitForFunction(()=>!stemma.files.files.dirty());
+          for (const [key,id] of [['k','cmdk'],['/','shortcuts-sheet']]) {
+            await page.keyboard.press(modifier+'+'+key);
+            await page.locator('#'+id+'[open]').waitFor();
+            await page.keyboard.press('Escape');
+            await page.locator('#'+id).waitFor({state:'hidden'});
+            assert.ok(await board.isVisible());
+          }
+        }
         await page.keyboard.press('Escape');
       }
       await ask('What is this glyph?');
