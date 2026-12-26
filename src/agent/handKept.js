@@ -7,7 +7,7 @@
 //
 //   samePoints(was, hand)            whether the hand's points are the drawn ones, moved: null, or why not
 //   handCount(font, was, hand)       how many points the hand moved, by master name
-//   withHand(font, was, hand, next)  -> { glyph, small } | { cannot }
+//   withHand(font, was, hand, next)  -> { glyph, small, straight } | { cannot }
 //
 // A node goes where the new drawing has it, plus what the hand moved it by. A handle is kept as it stands to its node: turned and
 // scaled as the hand turned and scaled it, since a handle grows and shrinks with the drawing and a plain sum can carry it past its node.
@@ -193,8 +193,9 @@ function straighten(path, hand, unit) {
 /**
  * The new drawing with the hand's changes on it, in the hand's ids. Each layer keeps the new drawing's two sidebearings, so a letter made
  * wider by hand gets a wider advance. small: the handles whose change is less than the grid shows on the new drawing, by master name.
+ * straight: the smooth nodes the hand bent whose bend it does not show, so that the next redraw takes them for smooth.
  * @param {Font} font @param {Glyph} was @param {Glyph} hand @param {Glyph} next
- * @returns {{ glyph: Glyph, small: Record<string, string[]> } | { cannot: string }}
+ * @returns {{ glyph: Glyph, small: Record<string, string[]>, straight: Record<string, string[]> } | { cannot: string }}
  */
 export function withHand(font, was, hand, next) {
   const { rounding } = settingsOf(font).font, unit = rounding.enabled ? Math.max(1, rounding.grid) : 1;
@@ -202,7 +203,7 @@ export function withHand(font, was, hand, next) {
   /** @type {Record<string, Layer>} */
   const layers = {};
   /** @type {Record<string, string[]>} */
-  const small = {};
+  const small = {}, /** @type {Record<string, string[]>} */ straight = {};
   for (const m of font.masters) {
     const d = was.layers[m.id], c = hand.layers[m.id], g = next.layers[m.id];
     /** @type {Path[]} */
@@ -222,6 +223,9 @@ export function withHand(font, was, hand, next) {
       return apart(from(d.paths[i]), from(c.paths[i])) && !apart(from(p), from(g.paths[i]));
     }).map((n) => n.id));
     if (lost.length) small[m.name] = lost;
+    const [drawn, now] = [d, placed].map((l) => jointsOf(l)), names = new Map(d.paths.flatMap((p, i) => p.points.map((n, k) => [c.paths[i].points[k].id, n.id])));
+    const flat = [...jointsOf(c)].filter(([id, j]) => { const [a, b] = [drawn.get(names.get(id) ?? ''), now.get(id)]; return j.node.nodeType !== 'corner' && a && b && bend(j, unit) && !bend(a, unit) && !bend(b, unit); }).map(([id]) => id);
+    if (flat.length) straight[m.name] = flat;
   }
-  return { glyph: { ...hand, layers: { ...hand.layers, ...layers } }, small };
+  return { glyph: { ...hand, layers: { ...hand.layers, ...layers } }, small, straight };
 }

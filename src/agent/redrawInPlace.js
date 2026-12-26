@@ -2,7 +2,7 @@
 // treatments and what names them stay (docs/design/glyph-creation.md, decision of 25 December 2026).
 //
 //   redrawInPlace(font, g, sk, fresh)       -> { steps, warnings } | { lost } | null
-//   redrawKeepingHand(font, g, sk, fresh)   -> { steps, warnings, small } | { cannot, would }
+//   redrawKeepingHand(font, g, sk, fresh)   -> { steps, warnings, small, straight } | { cannot, would }
 //                                              the same for a letter edited by hand, its corrections kept on it (handKept.js)
 //     sk      the skeleton the letter would be drawn from now
 //     fresh   what drawSteps gives for it: the steps of today's redraw, and its compiled strokes
@@ -130,7 +130,7 @@ export function redrawInPlace(font, g, sk, fresh) {
  * would: the points a fresh drawing would lose by master name, where the drawing they are counted against could be made again.
  * The record kept with the letter is the new drawing's, so the letter still counts as edited and the next redraw finds the same changes.
  * @param {any} font @param {any} g @param {any} sk @param {{ steps: any[], compiled: { steps: any[] } }} fresh
- * @returns {{ steps: any[], warnings: any[], small: Record<string, string[]> } | { cannot: string, would?: Record<string, number> }}
+ * @returns {{ steps: any[], warnings: any[], small: Record<string, string[]>, straight: Record<string, string[]> } | { cannot: string, would?: Record<string, number> }}
  */
 export function redrawKeepingHand(font, g, sk, fresh) {
   const { drawn = {}, values = {} } = g.skeleton;
@@ -155,5 +155,5 @@ export function redrawKeepingHand(font, g, sk, fresh) {
   });
   const r = checked(font, g, [outlineStep(font, g, next), fresh.steps[fresh.steps.length - 1], outlineStep(font, g, kept.glyph), ...anchors]);
   if ('lost' in r) return { cannot: `the redraw would stop its live treatment ${r.lost} from drawing; bake or detach it first`, would };
-  return { ...r, warnings: r.steps.length ? warnings : [], small: r.steps.length ? kept.small : {} };
+  return { ...r, warnings: r.steps.length ? warnings : [], small: r.steps.length ? kept.small : {}, straight: r.steps.length ? kept.straight : {} };
 }

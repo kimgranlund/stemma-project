@@ -180,6 +180,20 @@ test('a correction too small to show on the new drawing is said to be gone', asy
   for (const u of [t, plain]) assert.ok(!/correctionTooSmall/.test(String((await run(u, 'system set stem=110 thin=110 roundStem=110 --case lower --master Light', 'system redraw n')).warnings)));
 });
 
+test('a bend made by hand that the new drawing does not show is named, and one it shows is not', async () => {
+  const bold = 'system set stem=150 thin=140 roundStem=150 --case lower --master Light';
+  const bent = async (/** @type {boolean} */ by) => {
+    const s = await nWith('stem=80 thin=40 roundStem=80', 'h30', 0, 0);
+    if (by) s.tools.edit([{ op: 'moveNodes', glyph: 'n', master: 'm-light', allMasters: false, args: { ids: ['h30'], dx: 0, dy: 15 } }], { why: 'By hand' });
+    else move(s, 'n', ['h30'], 0, 15);
+    return s;
+  };
+  const s = await bent(true);
+  assert.match(String((await run(s, bold, 'system redraw n')).warnings), /bendTooSmall: the bend made by hand at n n31 in Light does not show/);
+  assert.doesNotMatch(String((await run(await bent(false), bold, 'system redraw n')).warnings), /bendTooSmall/, 'both handles turned: no bend');
+  assert.doesNotMatch(String((await run(await bent(true), 'system set stem=70 thin=40 roundStem=70 --case lower --master Light', 'system redraw n')).warnings), /bendTooSmall/, 'the bend is there still');
+});
+
 test('a curve that was smooth by hand is smooth on the new drawing; a corner stays one, and so does a type set by hand', async () => {
   let kept = 0;
   for (const g of ['n', 'h', 'O', 'u']) {
