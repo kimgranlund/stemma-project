@@ -198,7 +198,7 @@
    "altLabel": [
     "round cap"
    ],
-   "definition": "A round stroke end without a swell.",
+   "definition": "A round stroke end without a swell: it keeps the stroke's width.",
    "broader": [
     "specimen:terminal-shape"
    ]
@@ -208,6 +208,7 @@
    "code": "ballTerminal",
    "prefLabel": "ball terminal",
    "definition": "An attached round bulb wider than its stroke.",
+   "scopeNote": "It swells at once, most clearly from a narrow neck. Judge its size against the stroke just before the swelling. A loose dot is not one.",
    "broader": [
     "specimen:terminal-shape"
    ]
@@ -217,6 +218,7 @@
    "code": "teardropTerminal",
    "prefLabel": "teardrop terminal",
    "definition": "A drop with a round tip tapering into the stroke.",
+   "scopeNote": "It widens slowly, where a ball swells at once.",
    "broader": [
     "specimen:terminal-shape"
    ]
@@ -319,6 +321,7 @@
     "inline"
    ],
    "definition": "A visible channel inset in a solid stroke.",
+   "scopeNote": "A letter drawn as its outline alone has no channel.",
    "excludes": "outline or shadow alone",
    "related": [
     "specimen:fill-and-lining",
