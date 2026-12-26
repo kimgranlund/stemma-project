@@ -2907,3 +2907,24 @@ test('#521: a treatment whose lengths are given per master bakes to what it drew
     });
   }
 });
+
+test('flow strands that would leave the letter are refused, and the hatch pattern draws it', () => {
+  const layer = (/** @type {number[][][]} */ paths) => ({ id: 'm', width: 500, anchors: [], components: [], guidelines: [], paths: paths.map((pts, i) => ({ id: `p${i}`, closed: true, points: pts.map(([x, y], n) => ({ id: `${i}n${n}`, x, y, kind: 'node', nodeType: 'corner' })) })) });
+  const stem = (/** @type {number[][]} */ arm, w = 200, h = 580) => [[0, 0], [w, 0], ...arm, [w, h], [0, h]];
+  const plan = (/** @type {number[][][]} */ paths, /** @type {any} */ params) => fillLines.plan(/** @type {any} */ (layer(paths)), 'shape:*', params, { unitsPerEm: 1000 });
+  for (const [what, count, reason, paths] of /** @type {[string, number, RegExp, number[][][]][]} */ ([
+    ['across the white below a slanted arm', 3, /^strand 2 of 3 would run 57 units outside the glyph; use the hatch pattern$/, [stem([[200, 90], [520, -90], [510, -30], [200, 150]])]],
+    ['between two points of the strand, which are both near the letter', 3, /^strand 2 of 3 would run 19 units outside/, [[[0, 0], [160, 0], [160, 70], [340, -170], [370, 10], [160, 240], [160, 540], [0, 570]]]],
+    ['into the counter', 2, /^strand 2 of 2 would run 23 units outside/, [[[-40, 0], [390, 10], [310, 580], [20, 650]], [[60, 60], [110, 480], [250, 590], [290, 60]]]],
+  ])) {
+    const r = plan(paths, { pattern: 'flow', count });
+    assert.equal(r.ok, false, what);
+    assert.match(r.reason, reason, what);
+    assert.equal(plan(paths, { pattern: 'hatch' }).ok, true, what);
+  }
+  // A single stroke, by a line too heavy for its bend.
+  assert.match(plan([[[104, 7], [109, 424], [-125, 188], [-104, -7]]], { pattern: 'flow', count: 1, weight: '0.61stem' }).reason, /^strand 1 of 1 would run 65 units outside the glyph; use a lighter weight or the hatch pattern$/);
+  // An outline that lies over itself, as the arms of this V do at the top, is ink there.
+  for (const count of [1, 2, 3, 4]) assert.equal(plan([[[150, 0], [290, 0], [440, 700], [190, 700], [220, 250], [250, 700], [0, 700]]], { pattern: 'flow', count }).ok, true, `${count}`);
+  assert.equal(plan([stem([[200, 220], [500, 220], [500, 340], [200, 340]])], { pattern: 'flow', count: 3 }).ok, true, 'a straight arm draws');
+});
