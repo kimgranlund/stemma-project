@@ -64,7 +64,7 @@ function specimen(item, detail = false) {
   return svg;
 }
 
-/** @param {{session:any,canvasKey:(event:KeyboardEvent)=>unknown,layout:any,wrap:HTMLElement,root:HTMLElement}} options */
+/** @param {{session:any,canvasKey:(event:KeyboardEvent)=>{cmd?:string}|null,layout:any,wrap:HTMLElement,root:HTMLElement}} options */
 export function mountReferenceComparison(options) {
   const { session, wrap, root } = options;
   const ac = new AbortController(), { signal } = ac;
@@ -283,6 +283,19 @@ export function mountReferenceComparison(options) {
   document.addEventListener('pointerdown', e => {
     if (active && e.target instanceof Element && e.target.closest('#scenes,#split-toggle,#split-half,.rail,.app-menu,.left-pane,#tool-palette')) close();
   }, { signal, capture:true });
+  // Let controls track keyboard focus and the browser move it. The canvas listens
+  // on window in the bubble phase and would otherwise step points after a click.
+  document.addEventListener('keydown', e => {
+    if (!active || e.key !== 'Tab' || document.querySelector('dialog[open], :popover-open')) return;
+    e.stopPropagation();
+    // In WebKit, reverse traversal can land back on the clicked segment.
+    // Back to editor is the preceding stop for the entire view selector.
+    if (!e.defaultPrevented && !e.isComposing && e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && e.target instanceof Element &&
+        board.contains(e.target) && e.target.closest('ui-segmented')) {
+      e.preventDefault();
+      /** @type {HTMLButtonElement} */ (board.querySelector('[data-return]')).focus();
+    }
+  }, { signal });
   window.addEventListener('keydown', e => {
     if (!active || e.isComposing || !(e.target instanceof Element)) return;
     const el = e.target;
@@ -298,11 +311,14 @@ export function mountReferenceComparison(options) {
       return;
     }
     if (el.closest('textarea,input,select,[contenteditable=true]') && !board.contains(el)) return;
+    if (e.key === 'Tab') return;
     if (e.metaKey || e.ctrlKey || e.altKey) {
       // Let global commands reach their owners. Only the hidden canvas is inactive.
-      if (!options.canvasKey(e)) return;
-      e.preventDefault();
+      const command = options.canvasKey(e);
+      if (!command) return;
       e.stopImmediatePropagation();
+      // The browser still owns page text and page zoom while the outline is covered.
+      if (command.cmd !== 'copy' && command.cmd !== 'zoom') e.preventDefault();
       return;
     }
     if (e.key === 'Enter' || e.key === ' ') {
@@ -315,14 +331,13 @@ export function mountReferenceComparison(options) {
       if (el instanceof HTMLElement) el.dataset.focusBy = 'keyboard';
       return;
     }
-    if (el.closest('.right-pane,.bar,.left-pane,.menu') && e.key === 'Tab') return;
     if (['ArrowRight','ArrowLeft'].includes(e.key)) {
       e.preventDefault(); e.stopImmediatePropagation();
       const n = active.items.length;
       active.index = (active.index + (e.key === 'ArrowRight' ? 1 : n - 1)) % n;
       open(active);
       /** @type {HTMLButtonElement} */ (sheet.querySelector('[aria-pressed=true]'))?.focus({preventScroll:true});
-    } else if (e.key !== 'Tab') e.stopImmediatePropagation();
+    } else e.stopImmediatePropagation();
   }, { signal, capture:true });
   return { show, close, dispose() { ac.abort(); close(); board.remove(); } };
 }

@@ -28,7 +28,7 @@ try {
       const board = page.locator('.ref-compare-board');
       const latest = page.locator('.ref-compare-chat').last();
       async function chat() {
-        if (!(await input.isVisible())) await page.click('#agent-toggle');
+        if (!(await input.isVisible())) await page.locator('#agent-toggle:visible, #tab-chat:visible').first().click();
       }
       async function ask(text) {
         await chat();
@@ -75,6 +75,7 @@ try {
       await page.click('[data-return]');
       assert.equal(await font(),before);
       assert.equal(posts.length,0);
+      let expectedNote, saved;
       if (width===1280) {
         await page.keyboard.press('p');
         const stage = await page.locator('#stage').boundingBox();
@@ -83,6 +84,12 @@ try {
         assert.ok(await drawing());
         await ask('Find a 2 with a ball terminal curling inward');
         await board.waitFor();
+        // The click gives the board pointer focus. Alt-Enter must not commit the draft underneath.
+        await board.locator('.ref-compare-column').first().click();
+        await page.keyboard.press('Alt+Enter');
+        assert.ok(await drawing());
+        assert.ok(await board.isVisible());
+        assert.equal(await font(),before);
         await board.locator('button[data-mode="detail"]').click();
         await page.keyboard.press('Escape');
         await board.waitFor({state:'hidden'});
@@ -128,11 +135,73 @@ try {
             await page.keyboard.press(modifier+'+'+key);
             await page.locator('#'+id+'[open]').waitFor();
             await page.keyboard.press('Escape');
-            await page.locator('#'+id).waitFor({state:'hidden'});
+            await page.waitForFunction(id=>!document.getElementById(id).open && !document.activeElement.closest('dialog'),id);
             assert.ok(await board.isVisible());
           }
         }
-        await page.keyboard.press('Escape');
+        await page.click('[data-return]');
+        await page.click('#tool-palette [data-tool="select"]');
+        await latest.locator('[data-compare]').click();
+        saved = await page.evaluate(()=> {
+          const {glyph,master}=stemma.session.state;
+          return {id:stemma.files.files.projectId,glyph,master};
+        });
+        assert.ok(saved.id);
+        // Observe a real browser copy event without writing to the system clipboard.
+        const caption = await board.locator('[data-caption]').evaluate(node=>{
+          const selection = window.getSelection();
+          selection.selectAllChildren(node);
+          document.addEventListener('copy',e=>{
+            e.preventDefault();
+            node.dataset.copied = String(selection);
+          },{once:true});
+          return node.textContent;
+        });
+        assert.ok(caption);
+        await page.keyboard.press('ControlOrMeta+c');
+        assert.equal(await board.locator('[data-caption]').getAttribute('data-copied'),caption,'Copy selected page text');
+        await page.evaluate(()=>window.getSelection().removeAllRanges());
+        const scale = ()=>page.evaluate(()=>stemma.view.toScreen(100,100));
+        const originalScale = await scale();
+        // Browser zoom remains available, but the covered drawing must not zoom.
+        for (const [key,code] of [['=','Equal'],['-','Minus'],['0','Digit0']]) {
+          const allowed=await page.evaluate(({key,code})=>{
+            const mac=/Mac/.test(navigator.platform);
+            return document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{
+              key,code,metaKey:mac,ctrlKey:!mac,bubbles:true,cancelable:true,
+            }));
+          },{key,code});
+          assert.ok(allowed,'browser zoom '+key);
+          assert.deepEqual(await scale(),originalScale);
+        }
+        const snapshot = ()=>page.evaluate(()=>{
+          const {glyph,master,selection}=stemma.session.state;
+          return {glyph,master,selection:[...selection],origin:stemma.view.toScreen(0,0),note:stemma.session.selectionContext()?.note};
+        });
+        await page.evaluate(()=>{
+          const s=stemma.session;
+          const layer=s.font.glyphs[s.state.glyph].layers[s.state.master];
+          s.canvas.setSelection(layer.paths.flatMap(path=>path.points.map(p=>p.id)));
+        });
+        const original=await snapshot(), unchanged=await font();
+        assert.ok(original.selection.length>1 && original.note);
+        expectedNote=original.note;
+        const targets = [
+          board.locator('.ref-compare-column').first(), compare,
+          latest.locator('[data-compare]'), latest.locator('.ref-compare-strip button').first(),
+        ];
+        for (const target of targets) {
+          for (const key of ['Tab','Shift+Tab']) {
+            await target.click();
+            const start=await page.evaluateHandle(()=>document.activeElement);
+            await page.keyboard.press(key);
+            assert.deepEqual(await snapshot(),original,key+' changed hidden selection');
+            assert.ok(await page.evaluate(el=>document.activeElement!==el,start),key+' must move focus');
+            await start.dispose();
+            assert.equal(await font(),unchanged);
+            assert.ok(await board.isVisible());
+          }
+        }
       }
       await ask('What is this glyph?');
       await page.waitForSelector('#chat.busy',{state:'attached'});
@@ -144,6 +213,17 @@ try {
       await page.waitForEvent('requestfailed',{predicate:r=>r.url().endsWith('/api/messages'),timeout:1200}).catch(()=>{ /* The route may already have aborted the request. */ });
       assert.equal(posts.length,1);
       assert.ok(!posts[0].includes('Ribeye') && !posts[0].includes('curling inward'));
+      if (saved) {
+        assert.ok(posts[0].includes(JSON.stringify(expectedNote).slice(1,-1)),'next request carries the original selection');
+        // A fresh page must read back the edit from this disposable profile.
+        await page.reload();
+        await page.waitForFunction(()=>window.stemma?.chat);
+        const reopenedWidth = await page.evaluate(async ({id,glyph,master})=>{
+          await stemma.run('open '+id+' --discard');
+          return stemma.session.font.glyphs[glyph].layers[master].width;
+        },saved);
+        assert.equal(reopenedWidth,710);
+      }
       assert.deepEqual(errors,[]);
       console.log(engine.name(),width,colorScheme,'passed');
     } finally {await browser.close();}
