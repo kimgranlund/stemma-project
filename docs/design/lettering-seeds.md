@@ -73,7 +73,7 @@ Kim chose this on 14 December 2026, after a Fable review. Before it, `draw` comp
 
 **PR A, the shared contract (rule X9). Landed as #348.**
 
-- A glyph-namespace op, `setSkeleton` (L0, font scope so it writes every master at once, `agent: 'line'`), stores or clears `{ skeleton, values, drawn }`: the skeleton, the values draw used per master, and an outline hash per master. It is saved in the glyph lib under `com.stemma.skeleton`, like the other `com.stemma.*` glyph keys (`src/store/glif.js`), and read back from UFO (glyph-creation.md, "The stored skeleton").
+- A glyph-namespace op, `setSkeleton` (L0, font scope so it writes every master at once, `agent: 'line'`), stores or clears `{ skeleton, values, drawn, system }`: the skeleton, the values draw used per master, an outline hash per master, and the curve and terminal used. `addMaster` adds `copied`, the masters whose values and hash came from another. It is saved in the glyph lib under `com.stemma.skeleton`, like the other `com.stemma.*` glyph keys (`src/store/glif.js`), and read back from UFO (glyph-creation.md, "The stored skeleton").
 - `draw` adds the `setSkeleton` step to its own edit, so drawing and storing are one undo step.
 
 PR A is done when:
@@ -92,7 +92,7 @@ PR B is done when:
 
 - `system set` produces a step byte-identical to the raw form;
 - set followed by redraw equals a fresh `draw --skeleton` with the same kept values and the new spec's values in their place, node for node;
-- a glyph edited by hand after drawing is skipped and named, not redrawn, unless it is named;
+- a glyph edited by hand after drawing is skipped and named, not redrawn, unless it is named, and then it keeps the edit (since 26 December 2026);
 - the eval passes: an H drawn with `--skeleton` whose width is `2*stem + counter` (the built-in H is a fixed 0.72 of the height and uses no counter) has, after `counter` goes from 161 to 180, an inner white of 180 in every master and an outer width 19 wider.
 
 Both stay out of the model's view until a keyed run (X10).

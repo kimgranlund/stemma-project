@@ -97,10 +97,10 @@ test('system redraw keeps the values a glyph was drawn with: order does not matt
   assert.deepEqual(['n', 'o', 'O', 'H'].map((g) => outline(s, g)), once, 'redrawing again and again does not drift');
 });
 
-test('system redraw: a master added since drawing counts as edited; respacing does not, with rounding on or off', async () => {
+test('system redraw: an empty master added since drawing counts as edited; respacing does not, with rounding on or off', async () => {
   const s = fresh();
   await runCommand(s, 'draw I');
-  s.tools.edit([{ op: 'addMaster', args: { name: 'Black', location: { wght: 900 }, from: 'Bold' } }], { why: 'Black' });
+  s.tools.edit([{ op: 'addMaster', args: { name: 'Black', location: { wght: 900 }, copy: 'empty' } }], { why: 'Black' });
   const r = /** @type {any} */ (await runCommand(s, 'system redraw'));
   assert.deepEqual(r.skipped, [{ glyph: 'I', masters: ['Black'], reason: 'edited since drawn' }]);
 
@@ -189,7 +189,7 @@ test('system redraw keeps live treatments where the points stay, and skips a gly
   const r = /** @type {any} */ (await runCommand(s, 'system redraw'));
   assert.deepEqual(r.redrawn, []);
   assert.deepEqual(r.skipped.map((/** @type {any} */ x) => [x.glyph, x.reason]), [['H', 'live treatments']]);
-  await assert.rejects(runCommand(s, 'system redraw H'), /live treatments .*bake or detach/);
+  await assert.rejects(runCommand(s, 'system redraw H --fresh'), /live treatments .*bake or detach/);
   await assert.rejects(runCommand(s, 'system redraw --propose'), /no --propose/);
   // One that a smart or intermediate layer alone has counts as well.
   for (const [layer, ...steps] of [['Light~i1', { op: 'addIntermediate', args: { glyph: 'H', master: 'Light', location: { wght: 500 }, copy: 'master' } }],
@@ -201,7 +201,7 @@ test('system redraw keeps live treatments where the points stay, and skips a gly
   }
 });
 
-test('system redraw skips a glyph edited by hand and names it, unless the command names it', async () => {
+test('system redraw skips a glyph edited by hand and names it; by name it keeps the edit, and --fresh draws over it', async () => {
   const s = fresh();
   await runCommand(s, `draw H --skeleton '${JSON.stringify(H)}'`);
   await runCommand(s, 'draw I');
@@ -217,7 +217,10 @@ test('system redraw skips a glyph edited by hand and names it, unless the comman
   assert.match(r.note, /I \(edited since drawn in Bold\)/);
   assert.equal(outline(s, 'I'), edited, 'the hand edit is kept');
   const named = /** @type {any} */ (await runCommand(s, 'system redraw I'));
-  assert.deepEqual(named.redrawn, ['I']);
+  assert.deepEqual([named.redrawn, named.corrected], [['I'], ['I']]);
+  const y = () => s.font.glyphs.I.layers['m-bold'].paths[0].points.find((/** @type {any} */ p) => p.id === node.id).y;
+  assert.equal(y(), -20, 'the hand edit is on the new drawing');
+  assert.deepEqual((await runCommand(s, 'system redraw I --fresh')).drawnOver, ['I']);
   assert.notEqual(outline(s, 'I'), edited);
   await assert.rejects(runCommand(s, 'system redraw n'), /n has no stored skeleton/);
   await assert.rejects(runCommand(s, 'system redraw Q'), /no glyph Q/);

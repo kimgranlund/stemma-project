@@ -266,7 +266,7 @@ for (const by of ['agent', 'mcp', 'web']) {
         assert.equal(live.downloads.length, 0);
         const script = live.session.scriptText();
         assert.deepEqual(asReadline(script), script.split('\n'), `${name} ${JSON.stringify(text)}`);
-        const { failures } = await replayScript(script, { registry, run: (line) => again.session.asCaller('shell', () => runCommand(again.session, line, { record: false }), { untilSettled: true }) });
+        const { failures } = await replayScript(script, { registry, run: (line, opts) => again.session.asCaller('shell', () => runCommand(again.session, line, { record: false, ...opts }), { untilSettled: true }) });
         const [was, is] = [state(live), state(again)];
         const moved = Object.keys(was).filter((k) => JSON.stringify(/** @type {any} */ (was)[k]) !== JSON.stringify(/** @type {any} */ (is)[k]));
         if (moved.length || failures.length) wrong.push(`${name} ${JSON.stringify(text)}: ${moved.map((k) => (k === 'font' ? 'another font' : `${k} ${JSON.stringify(/** @type {any} */ (was)[k])} became ${JSON.stringify(/** @type {any} */ (is)[k])}`)).join('; ')} ${failures.join('; ')}\n    ${script.split('\n').join('\n    ')}`);
@@ -359,7 +359,7 @@ test('the lines the script writes itself, for the selection, the ids of new glyp
   await tools.dispatch(s, 'edit', { steps: [{ op: 'restoreGlyphs', args: { glyphs: { 'x\nexport otf': { name: 'x\nexport otf', unicodes: [], layers: font.glyphs.o.layers } } } }], why: 'Back' });
   s.canvas.commitSteps([{ op: 'addAnchor', args: { name: '}}] ; accept $p1', x: 10, y: 10 } }], 'Anchor');
   const again = createSession({ font: structuredClone(font), glyph: 'n' });
-  const { failures } = await replayScript(s.scriptText(), { registry, run: (line) => { assert.ok(/** @type {any} */ (pipeline).runsAsOne(line) || line.startsWith('#') || !line, line); return runCommand(again, line, { record: false }); } });
+  const { failures } = await replayScript(s.scriptText(), { registry, run: (line, opts) => { assert.ok(/** @type {any} */ (pipeline).runsAsOne(line) || line.startsWith('#') || !line, line); return runCommand(again, line, { record: false, ...opts }); } });
   assert.deepEqual(failures, []);
   assert.deepEqual([...again.state.selection], [...s.state.selection]);
   assert.deepEqual(Object.keys(again.font.glyphs), Object.keys(s.font.glyphs));

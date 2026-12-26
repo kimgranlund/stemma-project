@@ -266,15 +266,17 @@ if (mcp) {
   else if (unsaved) tell('stemma mcp: unsaved changes were dropped; an MCP client saves with project action save.');
 } else {
   let failed = false;
-  /** Run one line and print what it returned. @param {string} line */
-  const one = async (line) => {
+  /** Run one line and print what it returned. @param {string} line @param {{ replay?: boolean }} [opts] */
+  const one = async (line, opts = {}) => {
     if (!line.trim()) return;
-    try { show(line, await host.run(line), null); } catch (err) { failed = true; show(line, null, String(/** @type {any} */ (err)?.message ?? err)); }
+    try { show(line, await host.run(line, opts), null); } catch (err) { failed = true; show(line, null, String(/** @type {any} */ (err)?.message ?? err)); }
   };
   /** Run a script's line. Format 1 was written while every caller was judged as the agent is now, so each act runs under that row, as in replayScript. @param {string} line @param {number | null} format */
   const scripted = async (line, format) => {
-    if (format === 1 && line.trim() && !line.trim().startsWith('#')) await host.run('# by agent');
-    await one(line);
+    // A text whose header names a format is a saved script, and its lines are a replay's (runCommand); without one they are live.
+    const replay = format !== null;
+    if (format === 1 && line.trim() && !line.trim().startsWith('#')) await host.run('# by agent', { replay });
+    await one(line, { replay });
   };
   const given = values.eval ?? [];
   if (given.length || scriptLines.length) {

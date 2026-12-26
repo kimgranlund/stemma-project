@@ -8,9 +8,9 @@ import { render } from '../vendor/solid/web/web.js';
 import { For, Show, createMemo } from '../vendor/solid/solid-js/solid.js';
 import { tpl } from './panels/solid.js';
 import { skillProposalHtml, skillButtonLabel } from './skillProposal.js';
+import { renderInline } from '../agent/markdown.js';
 import { fieldLines } from '../core/projectFields.js';
 import { designspaceLines } from '../agent/designspacePreview.js';
-
 
 const EMPTY = 'None open. Edits apply directly with undo; edits over 20 glyphs, operations that always ask (overlap removal, export), or edits with --propose wait here for Accept.';
 
@@ -32,13 +32,13 @@ export function mountProposals({ ui, session, root, accept, acceptExport, reject
     function ExportCard(p) {
       if (p.kind === 'skill') {
         return tpl`<div class="proposal" data-proposal=${p.id}>
-          <div class="why">${p.why}</div>
+          <div class="why" ref=${(el) => renderInline(el, p.why)}></div>
           <div class="skill-proposal" innerHTML=${skillProposalHtml(p)}></div>
           <div class="actions"><button class="primary" data-accept-export=${p.id} onClick=${(e) => acceptExport(p.id)}>${skillButtonLabel(p)}</button><button data-reject=${p.id} onClick=${(e) => reject(p.id)}>Reject</button></div>
         </div>`;
       }
       return tpl`<div class="proposal" data-proposal=${p.id}>
-        <div class="why">${p.why}</div>
+        <div class="why" ref=${(el) => renderInline(el, p.why)}></div>
         <div class="muted small">${`${p.id} · ${p.summary.contents} · ${p.summary.glyphs} glyphs, ${p.summary.masters.length} master(s)`}</div>
         ${p.summary.notes.map((n) => tpl`<div class="warn small">${n}</div>`)}
         <div class="actions"><button class="primary" data-accept-export=${p.id} onClick=${(e) => acceptExport(p.id)}>Accept and download</button><button data-reject=${p.id} onClick=${(e) => reject(p.id)}>Reject</button></div>
@@ -46,7 +46,7 @@ export function mountProposals({ ui, session, root, accept, acceptExport, reject
     }
     function EditCard(p) {
       return tpl`<div class="proposal" data-proposal=${p.id}>
-        <div class="why">${p.why}</div>
+        <div class="why" ref=${(el) => renderInline(el, p.why)}></div>
         <div class="muted small">${`${p.id} · ${Object.keys(p.after).join(', ') || 'no outlines'} · ${p.steps.length} step(s)`}</div>
         ${fieldLines(session.font, p.fields).map((f) => tpl`<div class="small" data-field>${f}</div>`)}
         ${designspaceLines(p.designspace).map((f) => tpl`<div class="small" data-designspace>${f}</div>`)}

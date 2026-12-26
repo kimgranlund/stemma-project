@@ -49,6 +49,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `cornerComponent.test.js` | Corner components (#84): one designer-drawn open profile fitted live to corners of several glyphs. |
 | `correlate.test.js` | Comparing rings from every start at once (src/core/correlate.js) against trying each start in turn (#525). |
 | `correspondence.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/kernel/index.js`. |
+| `curveWarnings.test.js` | What an edit says when it slides the top of a round off its node, or bends a smooth node (src/agent/curveWarnings.js). |
 | `cutSave.test.js` | A save stopped at any of its steps, and the project opened again (src/store/project.js, loadProject and recoverJournal, #879): the open works from the folder as the recovery left … |
 | `cuts.test.js` | Live cuts on the canvas (#83): pick a treatment target, change one param, see every master. |
 | `decisions.test.js` | The decision cards' state (src/ui/decisions.js) and the layout helpers (src/ui/layout.js), against a real session: no DOM. |
@@ -96,6 +97,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `glyphsAxisNumbers.test.js` | A number of a .glyphs file that goes into the designspace and is none (docs/design/stemma-project-folder.md, 22 December 2026, #910): each place one can be, with what an open … |
 | `glyphsfile.test.js` | .glyphs and .glyphspackage import and export (Glyphs 2 and 3), checked against glyphsLib 6.17.2's reading of the same files. |
 | `gradeRuns.test.js` | The independent grader for recorded agent runs (evals/grade-runs.mjs, rule X10): it replays a record's script and scores it, and a recorded verdict that the replay does not … |
+| `handKept.test.js` | system redraw n keeps what was changed by hand on n (src/agent/handKept.js, redrawInPlace.js; docs/design/glyph-creation.md, 26 December 2026). |
 | `hatch.test.js` | Fill with lines, the hatch pattern (GitHub #499): straight parallel lines at one angle, a step apart, each master hatched on its own (Kim, 18 December 2026). |
 | `headComponent.test.js` | Head components (src/treatments/headComponent.js): a _head glyph docked on an open path's end by its anchors. |
 | `helpers.js` |  |
@@ -164,6 +166,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `preview.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/preview.js`. |
 | `problemIds.test.js` | The id of a problem's place: its maker, the form a person sees, and its parser (docs/design/triage.md, step 1 of #872). |
 | `problemPlaces.test.js` | The places of what an open found (docs/design/triage.md, step 1 of #872): every maker of a problem gives them, they hold ids and not names, their ids are the same at every open, … |
+| `proposalIds.test.js` | An accept does not move a point because its id was given again (#1034, src/agent/seqFloor.js): a layer's counter does not fall below where an open proposal started, and an accept … |
 | `proposedOn.test.js` | A saved proposal is opened on the font it was made on (#975, src/core/proposedOn.js): accepting it gives what it gives in one session. |
 | `quality.test.js` | Type quality of an outline (src/measure/quality.js, #339): every built-in letter passes every row, and each row fails the flaw it names, on a drawing made to have only that flaw. |
 | `questions.test.js` | Questions with choices and canvas threads (tools.ask / tools.answer), against a real session: no DOM. |
@@ -171,6 +174,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `recipes.test.js` | Anchored composites: recipes classified before building, and marks bound to anchors that follow a moved anchor live (src/agent/recipes.js, src/core/bindings.js). |
 | `redraw.test.js` | Tests `src/ui/redraw.js`. |
 | `redrawInPlace.test.js` | system redraw moves the points of a letter nobody edited (src/agent/redrawInPlace.js; docs/design/glyph-creation.md, 25 December 2026): the outline is the one a fresh drawing … |
+| `redrawRecord.test.js` | What is kept with a drawn letter so a redraw can keep hand work after a master is added or the curve is set twice, and what a script saved before that still does … |
 | `reference.test.js` | Reference images (src/reference/, docs/design/reference-images.md, issue #270): PNG read and write, the ink and its threshold, calibration, tracing to polygons and cubics, compare … |
 | `referenceContracts.test.js` | Wire contracts (#818). |
 | `referenceDiagonals.test.js` | Diagonals in reference letter (src/reference/diagonals.js, docs/design/reference-images.md item 10): N, V, W and Z read their diagonals' lean, width and travel, an O, C, G or S … |

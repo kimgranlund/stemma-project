@@ -26,15 +26,60 @@
  * and apply the act directly, refuses the file instead. A CI run's "# by ci" marks made no format 4: a
  * CI run cannot save, so no saved file holds one, and a bump would only have made every other caller's
  * file unreadable to a format 3 reader (docs/design/cli-ideas.md, the decision of 15 December 2026). Format 4 is a
- * file that holds HELD_MARK, which a format 3 reader would read as a comment and apply the act; every other file is
- * still written as format 3, so an older Stemma reads it.
+ * file that holds HELD_MARK, which a format 3 reader would read as a comment and apply the act; Format 5 is a
+ * file that holds a "# seq" line, format 6 one that holds KEEP_MARK and format 7 one that holds WHOLE_MARK, for the same reason; every other file is still written as format 3, so an older Stemma reads it.
  * Format 1 was written while every caller was judged as the agent is now, so replayScript runs each of
  * its acts under the agent's row.
  */
 export const SCRIPT_FORMAT = 3;
 
-/** The newest format this module reads, and the one it writes for a file that holds HELD_MARK. */
-export const NEWEST_FORMAT = 4;
+/** The format it writes for a file that holds HELD_MARK. */
+export const HELD_FORMAT = 4;
+
+/** The format it writes for a file that holds a "# seq" line (#1034): an older reader would take the line for a comment and give other ids. */
+export const SEQ_FORMAT = 5;
+
+/** The format it writes for a file that holds KEEP_MARK: an older reader would draw over the corrections. */
+export const KEEP_FORMAT = 6;
+
+/** The newest format this module reads, and the one it writes for a file that holds WHOLE_MARK: an older reader would skip, refuse or draw over other letters. */
+export const NEWEST_FORMAT = 7;
+
+/**
+ * The line before an act whose system redraw was given the name of a letter edited by hand, and kept its corrections or was refused for
+ * them. Saved scripts from before that have no such line, and there naming the letter drew over them, so a replayed act without it does too.
+ */
+export const KEEP_MARK = '# redraw keeps corrections';
+
+/** Whether a line of a script is KEEP_MARK, as a replay reads it. @param {string} line */
+export const isKeepMark = (line) => /^#\s*redraw keeps corrections$/.test(line.trim());
+
+/**
+ * The line before an act whose system redraw met a letter it reads otherwise than it did before 26 December 2026: one with a master added
+ * as a copy, a kept curve or terminal the font no longer has, or an intermediate or smart layer. A replayed act without it reads the
+ * letter's record as it was read then (olderRecord), so a script saved before still gives the outlines it gave.
+ */
+export const WHOLE_MARK = '# redraw reads the whole record';
+
+/** Whether a line of a script is WHOLE_MARK, as a replay reads it. @param {string} line */
+export const isWholeMark = (line) => /^#\s*redraw reads the whole record$/.test(line.trim());
+
+/** Whether a line of a script is a "# seq" line. @param {string} line */
+const isSeqLine = (line) => /^#\s*seq\s/.test(line.trim());
+
+/**
+ * What the text after "# seq" says: the counter each layer starts the next act from, by glyph name and layer, as JSON, since a
+ * name can hold any sign. A start font's glyph may get its id only when a session opens it, so an id would not be the replay's.
+ * @param {string} text @returns {Record<string, Record<string, number>>}
+ */
+export function readSeqLine(text) {
+  const bad = () => new Error(`"# seq" cannot be read: it gives counters by glyph name and layer, such as {"v":{"m1":9}}; got ${text.trim().slice(0, 80)}`);
+  let v;
+  try { v = JSON.parse(text); } catch { throw bad(); }
+  const isObject = (/** @type {any} */ x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+  if (!isObject(v) || !Object.values(v).every((l) => isObject(l) && Object.values(l).every((n) => Number.isInteger(n) && /** @type {number} */ (n) >= 0))) throw bad();
+  return v;
+}
 
 /**
  * The line before an act of the chat's agent that was held, or refused, for what its request had changed before it. A
@@ -56,7 +101,7 @@ export function scriptHeader({ registry, used = [], project = null, from = null,
   const ops = Object.entries(registry.opVersions(used)).map(([n, v]) => ` ${n}=${v}`).join('');
   const one = (/** @type {string} */ x) => x.replace(/\s+/g, ' ').trim();
   return [
-    `# stemma-script ${lines.some(isHeldMark) ? NEWEST_FORMAT : SCRIPT_FORMAT}`,
+    `# stemma-script ${lines.some(isWholeMark) ? NEWEST_FORMAT : lines.some(isKeepMark) ? KEEP_FORMAT : lines.some(isSeqLine) ? SEQ_FORMAT : lines.some(isHeldMark) ? HELD_FORMAT : SCRIPT_FORMAT}`,
     `# ops ${registry.version()}${ops}`,
     ...(project ? [`# font ${one(project)}`] : []),
     ...(from ? [`# from ${one(from)}`] : []),
@@ -140,12 +185,15 @@ export function opsDrift(header, registry) {
  * the next act its ids, and a "# failed" line must fail again. Stops at the first line that fails
  * when it ran live. Returns the drift warning (opsDrift) and what did not replay.
  * @param {string} text
- * @param {{ registry: Parameters<typeof opsDrift>[1], run: (line: string) => Promise<unknown> }} opts
+ * @param {{ registry: Parameters<typeof opsDrift>[1], run: (line: string, opts: { replay: boolean }) => Promise<unknown> }} opts run passes its second argument on to runCommand
  * @returns {Promise<{ warning: string | null, failures: string[] }>}
  */
 export async function replayScript(text, { registry, run }) {
   const header = readScriptHeader(text);
   const { warning } = opsDrift(header, registry);
+  // A text whose header names a format is a saved script, and each of its lines goes as a replay's (runCommand): only then does a "# seq" line
+  // count, and an act without one has no floor (#1034). Lines with no header run live, as they do in the binary.
+  const replay = header !== null;
   /** @type {string[]} */
   const failures = [];
   for (const raw of text.split('\n')) {
@@ -154,8 +202,8 @@ export async function replayScript(text, { registry, run }) {
     /** @type {any} */
     let err = null;
     // Format 1: every act ran under what is now the agent's row, so each replays under it (SCRIPT_FORMAT).
-    if (header?.format === 1 && line.trim() && !line.trim().startsWith('#')) await run('# by agent');
-    try { await run(line); } catch (x) { err = x; }
+    if (header?.format === 1 && line.trim() && !line.trim().startsWith('#')) await run('# by agent', { replay });
+    try { await run(line, { replay }); } catch (x) { err = x; }
     if (err && !failed) { failures.push(`${line} failed on replay: ${err?.message ?? err}`); break; }
     if (!err && failed) failures.push(`${line} failed when it was saved but ran on replay`);
   }

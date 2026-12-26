@@ -149,7 +149,7 @@ test('a "# by" mark never loosens: a CI run that reads "# by shell" (or person, 
   assert.deepEqual(rows.map((x) => [x.line, /CI may not/.test(x.error ?? '')]), [['edit setWidth width=640 -- w', true], ['undo', true], ['checkpoint lifted', true], ['save', true]]);
   const old = await openHost({ folder, caller: 'ci', out: join(repo, 'dist') });
   const before = JSON.stringify(old.session.font);
-  const replayed = await replayScript('# stemma-script 1\nedit setWidth width=640 -- w\nsave\n', { registry, run: (line) => old.run(line) });
+  const replayed = await replayScript('# stemma-script 1\nedit setWidth width=640 -- w\nsave\n', { registry, run: (line, opts) => old.run(line, opts) });
   assert.match(replayed.failures[0], /CI may not edit the font/);
   assert.equal(JSON.stringify(old.session.font), before);
   assert.deepEqual(await snapshot(folder), files);
@@ -250,7 +250,7 @@ test('a CI run reads, checks and exports into a folder, and its script marks eve
   // A replay, which runs as the person, refuses what CI was refused: the mark puts the act under CI's row again.
   const replay = createSession({ font: createSampleFont(), glyph: 'n' });
   const before = JSON.stringify(replay.font);
-  const r = await replayScript(text, { registry, run: (line) => runCommand(replay, line, { record: false }) });
+  const r = await replayScript(text, { registry, run: (line, opts) => runCommand(replay, line, { record: false, ...opts }) });
   assert.deepEqual(r.failures, []);
   assert.equal(JSON.stringify(replay.font), before);
 });

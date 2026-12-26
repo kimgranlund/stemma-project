@@ -32,6 +32,7 @@ export function createState(opts) {
     referencesSavedRev: 0, // the revision last written to references/ or read from it
     sets: null, // named result sets ($c1), held by glyph and master id; see resultSets.js
     proposals: new Map(),
+    keptNumbers: new Map(), // the counters that the checkpoints made in this session hold, by glyph id and layer (seqFloor.js)
     tickets: new Map(), // $dN: tickets drafted for the person to review and file (see tools.ticket); kept across fonts
     questions: new Map(), // $qN: questions the agent asked the person, with choices (see tools.ask)
     exports: new Map(), // export proposals ($p ids too): files the person accepts; see src/store/files.js
@@ -44,6 +45,7 @@ export function createState(opts) {
     turnRunning: false, // true from the chat's beginTurn() to its endTurn(): the presence marks hold while the answer runs (src/ui/presence.js)
     actorTurn: null, // the number of the chat request the running call answers, or null for any other call
     actorHold: false, // true while a replayed act runs that was held for what its request had changed (cli.js, HELD_MARK)
+    actorReplay: false, // true while a line of a saved script that is being replayed runs: its "# seq" line counts, and it has no floor without one (cli.js, seqFloor.js)
     turnUndid: [], // steps from before an answer that the agent undid in it: { turn, entry }
     turnRedid: [], // undone steps, not its own, that the agent redid in an answer: { turn, entry }
     turnMoved: [], // every undo and redo the answers made of a step not their own, in order, whoever moves it later: { turn, entry, action } (turnSteps.js)

@@ -32,10 +32,12 @@ the Regular's width and the horizontals stay as they were.
    the font has none only if this step warns that there is none to scale.
    Scale a composite (an accented letter) in the same edit as the glyphs it uses: its offsets and anchors scale
    with the transform, and its ink comes from them.
-   A font with more than 20 glyphs comes back as a proposal: say so and let the designer accept it.
+   A request that changes more than 20 glyphs in all comes back as a proposal: say so and let the designer accept it.
 5. `check` all glyphs for compatibility and `interpolate` n and o at wdth halfway, to see that rounds do not wobble.
 6. Report k, the location, h, the stem before and after and the kerning pairs scaled, and list what needs the eye:
    rounds (o, e, c, s) whose curves flatten, diagonals (v, w, k, x) whose angles change, and joins that thickened.
+   A round must stay wider than its two round strokes, or its counter closes. In a heavy master that is the limit on
+   k: where a tool refuses, or a counter gets very narrow, say so and offer a larger k or a lighter stroke.
 
 ## Rules
 

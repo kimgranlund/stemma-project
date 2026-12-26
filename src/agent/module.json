@@ -33,6 +33,7 @@
     "designspacePreview.js",
     "glyphThumbs.js",
     "images.js",
+    "markdown.js",
     "recipes.js",
     "session.js",
     "turnSteps.js"

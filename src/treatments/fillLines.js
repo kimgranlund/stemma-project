@@ -22,7 +22,7 @@
 
 import { newId, unitsPerEmOf, flattenPath, masterOfTarget } from '../core/model.js';
 import { PAIRING_MARGIN, pairingMismatch } from '../core/checks.js';
-import { polygonArea, pointInPolygon, polygonsCross, reversedPoints, segmentsCross, round2 as round, sideOf } from '../core/geometry.js';
+import { lineNearest, polygonArea, pointInPolygon, polygonsCross, reversedPoints, segmentsCross, round2 as round, sideOf } from '../core/geometry.js';
 import { inkOutline } from '../pathops/index.js';
 import { resolveLength } from './inkTrap.js';
 import { strokeOf, capsOf, endsStay, strokeStem, flowStrands, strandOutline, crossesOut, branchStrands, trimmed } from './flowLines.js';
@@ -38,6 +38,8 @@ const STEPS = 12; // line pieces per curve when measuring distances
 const SAMPLES = 9; // exact distance samples along each spoke
 const LOOP_REACH = 12; // edges ahead each edge of a line is checked against for a small loop
 const MOST_CELLS = 2 ** 18; // about, in the grid that answers how far a point is from the outline: along a side, and in all (three times this and one at the very most)
+const BANDS = 48; // heights a part's edges are sorted by, to ask whether a point is inside it
+const STRAY = 1 / 64; // of an em a strand may run outside its part: what flat pieces and blunt ends come to is under 12 units in 1000
 const SKELETON_SPACING = 125; // a skeleton samples the outline every em / this many units
 
 export const fillLines = {
@@ -201,6 +203,32 @@ function planHatch(parts, params, env, where, paths) {
 }
 
 /**
+ * How far a point lies outside a part, 0 where it is inside or no farther out than the limit. Inside is by nonzero winding, as
+ * the app fills: a path may lie over itself, as a loop does. The edges are put in bands by height, so a point inside meets the few
+ * near its own: strands are drawn again on every frame of a drag. Only one outside is measured against
+ * the others, until one is near enough.
+ * @param {Vec[][]} polys the part's outline and its counters @param {number} limit @returns {(p: Vec) => number}
+ */
+function outsideOf(polys, limit) {
+  /** @type {[Vec, Vec][]} */
+  const edges = polys.flatMap((poly) => poly.map((a, i) => /** @type {[Vec, Vec]} */ ([a, poly[(i + 1) % poly.length]])));
+  let low = Infinity, high = -Infinity;
+  for (const [a] of edges) { low = Math.min(low, a.y); high = Math.max(high, a.y); }
+  const size = (high - low) / BANDS || 1, band = (/** @type {number} */ y) => Math.min(BANDS - 1, Math.max(0, Math.floor((y - low) / size)));
+  /** @type {[Vec, Vec][][]} */
+  const bands = Array.from({ length: BANDS }, () => []);
+  for (const e of edges) for (let i = band(Math.min(e[0].y, e[1].y)); i <= band(Math.max(e[0].y, e[1].y)); i++) bands[i].push(e);
+  return (p) => {
+    let turns = 0;
+    for (const [a, b] of bands[band(p.y)]) if ((a.y > p.y) !== (b.y > p.y) && p.x < a.x + ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y)) turns += b.y > a.y ? 1 : -1;
+    if (turns) return 0;
+    let far = Infinity;
+    for (const [a, b] of edges) if ((far = Math.min(far, lineNearest(a, b, p).distance)) <= limit) return 0;
+    return far;
+  };
+}
+
+/**
  * The flow pattern: count strands along each stroke. A part that is one stroke with two ends
  * runs its strands between its walls (flowLines.js); any other part (a junction, a bowl, a
  * counter, a bend that turns a corner) is read as a skeleton and its strands run along each
@@ -254,7 +282,7 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
       const stroke = strokeOf(own[0]);
       const stem = strokeStem(stroke, one.caps);
       if ('reason' in stem) return { ok: false, reason: unlike(own[0], ref[0], one.caps, stroke, `${stem.reason} in ${where}`) };
-      pieces.push({ stroke, caps: one.caps, stem: stem.stem, sign: part.sign, own: own[0], ref: ref[0] });
+      pieces.push({ stroke, caps: one.caps, stem: stem.stem, sign: part.sign, own: own[0], ref: ref[0], polys: [part.outer] });
       continue;
     }
     if (!sk) continue;
@@ -269,7 +297,7 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
     // A branch is as wide as its widest line across; the default weight scales with the widest.
     let stem = 0;
     for (const b of sk.branches) for (let i = 0; i < b.a.length; i++) stem = Math.max(stem, Math.hypot(b.b[i].x - b.a[i].x, b.b[i].y - b.a[i].y));
-    pieces.push({ branches: sk.branches, stem, sign: part.sign });
+    pieces.push({ branches: sk.branches, stem, sign: part.sign, polys: [part.outer, ...part.counters] });
   }
   const stem = Math.max(...pieces.map((x) => x.stem));
   const lengths = resolveWeightInset(params, { stem, unitsPerEm: upm, master: env.master });
@@ -277,14 +305,27 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
   const { w, gap } = lengths;
   /** @type {Vec[][][]} */
   const lines = [];
+  // A skeleton that reads a letter wrongly, or a heavy line in a single stroke, can run into the white, which no other check here sees (#683).
+  const strays = (/** @type {number} */ k, /** @type {Vec[][]} */ edges, /** @type {(p: Vec) => number} */ outside, cure = 'use the hatch pattern') => {
+    let far = 0;
+    for (const edge of edges) for (const [i, p] of edge.entries()) {
+      far = Math.max(far, outside(p));
+      const q = edge[(i + 1) % edge.length];
+      if (Math.hypot(q.x - p.x, q.y - p.y) > upm * STRAY) far = Math.max(far, outside({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }));
+    }
+    return far ? { ok: false, reason: `strand ${k + 1} of ${count} would run ${Math.round(far)} units outside ${where}; ${cure}` } : null;
+  };
   const tight = (/** @type {number} */ k) => ({ ok: false, reason: `strand ${k + 1} of ${count} is too tight for a weight of ${round(w)} in ${where} (its edges would cross); use a lighter weight or fewer strands` });
   for (const piece of pieces) {
+    const outside = outsideOf(piece.polys, upm * STRAY);
     if (!piece.branches) {
       const r = flowStrands(piece.stroke, piece.caps, { count, inset: gap, weight: w });
       if ('reason' in r) return { ok: false, reason: unlike(piece.own, piece.ref, piece.caps, piece.stroke, `${r.reason} in ${where}`) };
       for (const [k, strand] of r.strands.entries()) {
         const edge = strandOutline(strand, w / 2, piece.sign, r.ends);
         if (!edge || selfCrosses(edge)) return { ok: false, reason: unlike(piece.own, piece.ref, piece.caps, piece.stroke, tight(k).reason) };
+        const stray = strays(k, [edge], outside, 'use a lighter weight or the hatch pattern');
+        if (stray) return stray;
         lines.push([edge]);
       }
       continue;
@@ -296,6 +337,8 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
         // A ring is drawn as concentric lines are: two edges, the outer one the glyph's way.
         const edges = r.closed ? ribbon(strand, w / 2, piece.sign) : [strandOutline(strand, w / 2, piece.sign, r.ends)];
         if (!edges || edges.some((e) => !e || selfCrosses(e))) return tight(k);
+        const stray = strays(k, /** @type {Vec[][]} */ (edges), outside);
+        if (stray) return stray;
         lines.push(/** @type {Vec[][]} */ (edges));
       }
     }

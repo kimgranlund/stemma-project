@@ -25,9 +25,11 @@ little past each line, often around 2% of the x-height or cap height. Each maste
    `corner[convex]` with the same y range.
 3. `inspect` the set to read each node's y. The move is dy = line + zone - y for tops and dy = zone - y for bottoms,
    rounded; never past the zone.
+   Moving only the outside also makes the stroke thicker, by dy at the extreme and less at the shoulder. To keep the
+   stroke, move the counter's extreme by the same dy. Say which you did.
 4. One `edit` per master: `moveNodes {ids, dx: 0, dy}` per glyph, handles following, `master` set. Smaller rounds
    (c, s) often sit a little inside the o's overshoot on purpose: leave nodes that are already inside the zone.
-   More than 20 glyphs comes back as a proposal: say so.
+   A request that changes more than 20 glyphs in all comes back as a proposal: say so.
 5. `check` the glyphs: it flags any node past an overshoot zone of its master.
 6. Report, per master, each glyph and how far it moved, and what was left because it was already in the zone.
 
@@ -35,3 +37,5 @@ little past each line, often around 2% of the x-height or cap height. Each maste
 
 - Each master is edited on its own; zones are per master.
 - Never move flat tops and bottoms (x, H, the ends of stems and serifs) into the zone: only round extremes and points.
+- D, P, R and B are flat where their bowls run into the stem: those straight runs sit on the line. Only a curve's
+  own extreme overshoots.
