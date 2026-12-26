@@ -97,10 +97,10 @@ test('system redraw keeps the values a glyph was drawn with: order does not matt
   assert.deepEqual(['n', 'o', 'O', 'H'].map((g) => outline(s, g)), once, 'redrawing again and again does not drift');
 });
 
-test('system redraw: a master added since drawing counts as edited; respacing does not, with rounding on or off', async () => {
+test('system redraw: an empty master added since drawing counts as edited; respacing does not, with rounding on or off', async () => {
   const s = fresh();
   await runCommand(s, 'draw I');
-  s.tools.edit([{ op: 'addMaster', args: { name: 'Black', location: { wght: 900 }, from: 'Bold' } }], { why: 'Black' });
+  s.tools.edit([{ op: 'addMaster', args: { name: 'Black', location: { wght: 900 }, copy: 'empty' } }], { why: 'Black' });
   const r = /** @type {any} */ (await runCommand(s, 'system redraw'));
   assert.deepEqual(r.skipped, [{ glyph: 'I', masters: ['Black'], reason: 'edited since drawn' }]);
 

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand, runToolLine } from '../src/agent/cli.js';
-import { replayScript, readScriptHeader, KEEP_MARK, NEWEST_FORMAT, SEQ_FORMAT } from '../src/agent/scriptFile.js';
+import { replayScript, readScriptHeader, KEEP_MARK, KEEP_FORMAT, SEQ_FORMAT } from '../src/agent/scriptFile.js';
 import { registry } from '../src/kernel/index.js';
 import { SKELETONS } from '../src/draw/skeletons.js';
 import { liveLayer, treatmentEnv } from '../src/treatments/index.js';
@@ -273,10 +273,9 @@ test('what cannot be followed is refused with its reason and leaves the letter a
     ['a path put back in its place', 'H', (s) => s.tools.edit([{ op: 'deletePath', glyph: 'H', args: { path: layer(s, 'H').paths.at(-1).id } }, { op: 'addPath', glyph: 'H', args: { points: [[200, 100], [500, 100], [500, 140], [200, 140]], closed: true } }], { why: 'x' }), /added, taken out/],
     ['two stems exchanged', 'H', (s) => { const [a, b, ...rest] = layer(s, 'H').paths.map((/** @type {any} */ p) => p.id); s.tools.edit([{ op: 'setPathOrder', glyph: 'H', args: { order: [b, a, ...rest] } }], { why: 'x' }); }, /another order/],
     ['a point added', 'H', (s) => { const p = layer(s, 'H').paths[0]; s.tools.edit([{ op: 'insertNode', glyph: 'H', args: { segment: p.points[0].id.replace('n', 's') } }], { why: 'x' }); }, /added, taken out/],
-    ['a master added', 'H', async (s) => { move(s, 'H', [aNode(s, 'H')], 0, 9); s.tools.edit([{ op: 'addMaster', args: { name: 'Black', location: { wght: 900 }, from: 'Bold' } }], { why: 'x' }); }, /Black was added after it was drawn/],
+    ['an empty master added', 'H', async (s) => { move(s, 'H', [aNode(s, 'H')], 0, 9); s.tools.edit([{ op: 'addMaster', args: { name: 'Black', location: { wght: 900 }, copy: 'empty' } }], { why: 'x' }); }, /Black was added after it was drawn/],
     ['an intermediate layer', 'H', (s) => { move(s, 'H', [aNode(s, 'H')], 0, 9); s.tools.edit([{ op: 'addIntermediate', args: { glyph: 'H', master: 'Light', location: { wght: 500 }, copy: 'master' } }], { why: 'x' }); }, /intermediate or smart/],
     ['another grid', 'n', (s) => { move(s, 'n', [aNode(s, 'n')], 0, 9); return createSession({ font: { ...s.font, settings: { ...s.font.settings, font: { ...s.font.settings.font, rounding: { enabled: true, grid: 5 } } } }, glyph: 'n' }); }, /cannot be made again/],
-    ['a curve set twice', 'O', async (s) => { move(s, 'O', [aNode(s, 'O')], 0, 9); await run(s, 'system set curve=0.6', 'system redraw O', 'system set curve=0.64'); }, /cannot be made again/],
     ['another terminal', 'L', async (s) => { move(s, 'L', [aNode(s, 'L')], 0, 9); await run(s, 'system set terminal=round'); }, /other points|cannot be made again/],
   ];
   for (const [name, g, edit, why] of cases) {
@@ -369,7 +368,7 @@ test('a script replays a redraw as it ran: with the line before it the correctio
     await run(s, edit(s, 'I'), spec);
     await act(s);
     const file = await s.scriptFile();
-    assert.equal(readScriptHeader(file.text)?.format, NEWEST_FORMAT, way);
+    assert.equal(readScriptHeader(file.text)?.format, KEEP_FORMAT, way);
     assert.ok(file.text.includes(`${KEEP_MARK}\n`), way);
     const t = await replay(file.text);
     for (const g of ['I', 'H']) assert.equal(outline(t, g), outline(s, g), `${way}: ${g}`);
@@ -378,7 +377,7 @@ test('a script replays a redraw as it ran: with the line before it the correctio
     const kept = await replay(file.committed);
     for (const g of ['I', 'H']) assert.equal(outline(kept, g), outline(s, g), `${way}: ${g}, from the committed copy`);
     // The committed copy never runs a refused act again, so its line goes too.
-    if (way === 'refused' || way === 'refused as a plan') assert.ok(!file.committed.includes(KEEP_MARK) && readScriptHeader(file.committed)?.format !== NEWEST_FORMAT);
+    if (way === 'refused' || way === 'refused as a plan') assert.ok(!file.committed.includes(KEEP_MARK) && readScriptHeader(file.committed)?.format !== KEEP_FORMAT);
   }
 
   // Saved before corrections were kept: the act has no such line, and it drew over them.

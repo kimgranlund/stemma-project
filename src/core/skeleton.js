@@ -1,7 +1,7 @@
 // A glyph's stored skeleton: the skeleton `draw` built it from, kept so a change to the system spec
 // can draw it again (docs/design/glyph-creation.md, decision of 15 December 2026).
 //
-//   glyph.skeleton = { skeleton, values, drawn }   glif lib com.stemma.skeleton, in the default master's glif
+//   glyph.skeleton = { skeleton, values, drawn, system, copied }   glif lib com.stemma.skeleton, in the default master's glif
 //     skeleton   the skeleton as draw took it (src/draw/skeletons.js): { case, width, sides, strokes }
 //     values     per master id, the case's values draw used ({ stem: 40, factor: 1.2, ... }), so a redraw
 //                draws with them and only the system spec changes them: it never measures letters that
@@ -9,11 +9,15 @@
 //     drawn      per master id, a short hash of the outline the skeleton gave, so a later reader can
 //                tell a glyph that is still as drawn from one edited by hand since; empty when the skeleton
 //                was given without drawing the glyph from it (setSkeleton), which counts as edited
+//     system     the font-wide values of the system spec the outline was drawn with, { curve, terminal }, each only where the spec
+//                set it: {} is the defaults; none is a record from before 26 December 2026
+//     copied     the ids of the masters added since as a copy of another: their values and hash are that master's, which are
+//                true of the copy too. draw and a redraw write a record without it
 //
 // The hash reads paths (point kinds, node types and coordinates) and components (base and transform). Coordinates
 // go on the font's rounding grid first, as a commit puts them, and x is read from the outline's left
 // edge, so spacing the glyph again does not count as an edit of its drawing. A master that has a layer
-// but no hash (one added since the glyph was drawn) counts as edited: nobody can say it is as drawn.
+// but no hash (one added since the glyph was drawn, blended or empty) counts as edited: nobody can say it is as drawn.
 
 import { textHash } from './digest.js';
 import { settingsOf, roundLayer } from './model.js';
@@ -100,6 +104,48 @@ export function heldValuesProblem(values) {
     for (const [k, x] of Object.entries(v)) if (!Number.isFinite(x)) return `values.${mid}.${k} is a number in font units; got ${JSON.stringify(x)}`;
   }
   return null;
+}
+
+/**
+ * Why a value cannot be stored as the font-wide values a glyph was drawn with, or null.
+ * @param {any} system
+ * @returns {string | null}
+ */
+export function drawnSystemProblem(system) {
+  if (!system || typeof system !== 'object' || Array.isArray(system)) return 'system is an object: { "curve": 0.6, "terminal": "round" }, or {} for the defaults';
+  if (system.curve !== undefined && !Number.isFinite(system.curve)) return `system.curve is a number; got ${JSON.stringify(system.curve)}`;
+  if (system.terminal !== undefined && typeof system.terminal !== 'string') return `system.terminal is a word; got ${JSON.stringify(system.terminal)}`;
+  return null;
+}
+
+/** The masters of a record that are copies. @param {any} rec @returns {string[]} */
+export const copiedMasters = (rec) => (Array.isArray(rec?.copied) ? rec.copied : []);
+
+/**
+ * A record without what it holds of one master.
+ * @param {any} rec @param {string} id
+ */
+export function recordWithout(rec, id) {
+  if (!rec.values?.[id] && !rec.drawn?.[id] && !copiedMasters(rec).includes(id)) return rec;
+  const { copied: _c, ...rest } = rec, copied = copiedMasters(rec).filter((m) => m !== id);
+  const cut = (/** @type {any} */ by) => { const { [id]: _gone, ...kept } = by ?? {}; return kept; };
+  return { ...rest, ...(rec.values ? { values: cut(rec.values) } : {}), drawn: cut(rec.drawn), ...(copied.length ? { copied } : {}) };
+}
+
+/**
+ * A record for a font with a master added as a copy of another's layers: what it holds of the donor is true of the copy.
+ * @param {any} rec @param {string} from the donor's id @param {string} id the new master's
+ */
+export function recordWithCopy(rec, from, id) {
+  const without = recordWithout(rec, id), values = rec.values?.[from], drawn = rec.drawn?.[from];
+  if (!values || !drawn) return without;
+  return { ...without, values: { ...without.values, [id]: structuredClone(values) }, drawn: { ...without.drawn, [id]: drawn }, copied: [...copiedMasters(without), id] };
+}
+
+/** A record as it was written before 26 December 2026, for a script saved before then: nothing of a copy, and no system. @param {any} rec */
+export function olderRecord(rec) {
+  const { system: _s, ...cut } = copiedMasters(rec).reduce(recordWithout, rec);
+  return cut;
 }
 
 /**

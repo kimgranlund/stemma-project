@@ -32,17 +32,18 @@ const shapeOf = (layer) => JSON.stringify([layer.paths.map((/** @type {any} */ p
 
 /**
  * The letter as it was drawn: drawn once more from what draws it now with the values it was drawn with, and the cuts of its strokes. Null
- * where that is not the letter the stored hashes say. The case's values come out of the system spec for it. Curve and terminal are the font's
- * and are not kept with a letter, so each is tried as it is by default and as the spec has it now.
+ * where that is not the letter the stored hashes say. The case's values come out of the system spec for it. Curve and terminal are the font's:
+ * those kept with the letter are tried first, then each as it is by default and as the spec has it now, for a letter that keeps none.
  * @param {any} font @param {any} g @param {any} sk @returns {{ glyph: any, cuts: string } | null}
  */
 function asDrawn(font, g, sk) {
-  const { drawn = {}, values } = g.skeleton;
+  const { drawn = {}, values, system: kept } = g.skeleton;
   const { masters: _values, curve, terminal, ...system } = settingsOf(font).font.system ?? {};
   const curves = curve === undefined ? [{}] : [{}, { curve }], ends = terminal === undefined ? [{}] : [{}, { terminal }];
-  for (const c of curves) for (const t of ends) {
+  const tries = [...(kept ? [kept] : []), ...curves.flatMap((c) => ends.map((t) => ({ ...c, ...t })))];
+  for (const pair of tries) {
     // Cut to the one glyph: every value the strokes need is kept with the letter.
-    const alone = { ...font, glyphs: {}, settings: { ...font.settings, font: { ...font.settings?.font, system: { ...system, ...c, ...t } } } };
+    const alone = { ...font, glyphs: {}, settings: { ...font.settings, font: { ...font.settings?.font, system: { ...system, ...pair } } } };
     let steps, again;
     try {
       ({ steps } = compileSkeleton(alone, sk, { glyph: g.name, held: values }));
@@ -88,11 +89,14 @@ function outlineStep(font, g, next) {
   return { op: 'setDrawnOutline', args: { glyph: g.name, layers } };
 }
 
+/** A letter's record without what says no more than how it came by its values: an unmoved letter is unchanged whatever they are. @param {any} rec */
+const withoutLabels = ({ system: _s, copied: _c, ...rec }) => rec;
+
 /** What the steps would leave of a letter: nothing to do where it is already so, or the treatments that would stop drawing. @param {any} font @param {any} g @param {any[]} steps @returns {{ steps: any[] } | { lost: string }} */
 function checked(font, g, steps) {
   const { masters } = font;
   const moved = landed(font, g, runStepsOnFont(registry, font, masters[0].id, steps, { defaultGlyph: g.name }).font.glyphs[g.name]);
-  const plain = (/** @type {any} */ x) => [masters.map((/** @type {any} */ m) => [x.layers[m.id].width, x.layers[m.id].paths, x.layers[m.id].anchors]), x.skeleton];
+  const plain = (/** @type {any} */ x) => [masters.map((/** @type {any} */ m) => [x.layers[m.id].width, x.layers[m.id].paths, x.layers[m.id].anchors]), withoutLabels(x.skeleton)];
   if (same(plain(moved), plain(g))) return { steps: [] };
   const before = notDrawn(font, g);
   const lost = [...notDrawn(font, moved)].filter(([k]) => !before.has(k)).map(([, t]) => `${t.id} in ${t.master} (${t.reason})`);
@@ -105,7 +109,10 @@ function newDrawing(font, g, fresh) {
   return { next: landed(font, g, run.font.glyphs[g.name]), warnings: run.warnings.filter((w) => w.code !== 'incompatible') };
 }
 
-/** Whether a letter has other layers than its masters', or lacks one: such a layer holds a drawing of its own, which the record does not cover. @param {any} font @param {any} g */
+/** Whether a letter has an intermediate or a smart layer: it holds a drawing of its own, which the record does not cover. @param {any} g */
+export const layersOfItsOwn = (g) => everyLayer(g).length > Object.keys(g.layers).length;
+export const LAYERS_OF_ITS_OWN = 'it has intermediate or smart layers, which hold drawings of their own';
+/** Whether a letter has other layers than its masters', or lacks one. @param {any} font @param {any} g */
 const otherLayers = (font, g) => font.masters.some((/** @type {any} */ m) => !g.layers[m.id]) || everyLayer(g).length !== font.masters.length;
 /** Whether two drawings of a letter are made of the same points in every master. @param {any} font @param {any} a @param {any} b */
 const alike = (font, a, b) => font.masters.every((/** @type {any} */ m) => shapeOf(a.layers[m.id]) === shapeOf(b.layers[m.id]));
@@ -133,13 +140,13 @@ export function redrawInPlace(font, g, sk, fresh) {
  * @returns {{ steps: any[], warnings: any[], small: Record<string, string[]>, straight: Record<string, string[]> } | { cannot: string, would?: Record<string, number> }}
  */
 export function redrawKeepingHand(font, g, sk, fresh) {
-  const { drawn = {}, values = {} } = g.skeleton;
+  const { drawn = {}, values = {}, system } = g.skeleton;
   if (!Object.keys(drawn).length) return { cannot: 'its outline was never drawn from its skeleton, so there is no drawing to tell hand work from' };
   const added = font.masters.filter((/** @type {any} */ m) => !drawn[m.id] || !values[m.id]).map((/** @type {any} */ m) => m.name);
   if (added.length) return { cannot: `${added.join(', ')} ${added.length === 1 ? 'was' : 'were'} added after it was drawn` };
-  if (otherLayers(font, g)) return { cannot: 'it has intermediate or smart layers, which hold drawings of their own' };
+  if (otherLayers(font, g)) return { cannot: LAYERS_OF_ITS_OWN };
   const was = asDrawn(font, g, sk);
-  if (!was) return { cannot: 'the drawing it was corrected from cannot be made again: its recipe, a part, a named value, a height, the curve or terminal, the rounding grid or the version of Stemma has changed since' };
+  if (!was) return { cannot: `the drawing it was corrected from cannot be made again: its recipe, a part, a named value, a height, ${system ? '' : 'the curve or terminal, '}the rounding grid or the version of Stemma has changed since` };
   const other = samePoints(was.glyph, g);
   if (other) return { cannot: other };
   const would = handCount(font, was.glyph, g);

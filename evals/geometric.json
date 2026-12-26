@@ -4879,6 +4879,46 @@
    ]
   },
   {
+   "id": "draw-redraw-keeps-hand-in-a-master-added",
+   "category": "draw",
+   "request": "Draw H, make its bar 12 heavier by hand, add a Black master from Bold with stems of 150 and redraw H. The bar keeps the correction in Black too.",
+   "calls": [
+    "draw H",
+    "edit moveNodes ids=n14,n15 dx=0 dy=12 --glyph H --every-master -- A heavier bar",
+    "edit [{\"op\":\"addMaster\",\"args\":{\"name\":\"Black\",\"location\":{\"wght\":900},\"from\":\"Bold\"}}] -- A Black master",
+    "system set stem=150 --case upper --master Black -- Heavier stems",
+    "system redraw H"
+   ],
+   "expect": [
+    {
+     "ink": "H/Black",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      150,
+      150
+     ],
+     "tolerance": 1
+    },
+    {
+     "point": "H/Black/n14",
+     "y": 430
+    },
+    {
+     "point": "H/Black/n12",
+     "y": 311
+    },
+    {
+     "point": "H/Bold/n2",
+     "x": 160,
+     "y": 0
+    },
+    {
+     "undoDepth": 5
+    }
+   ]
+  },
+  {
    "id": "draw-redraw-keeps-hand",
    "category": "draw",
    "request": "Draw H, make its bar 12 heavier by hand, then make the capitals' stems 60 and redraw H. The bar keeps the correction.",

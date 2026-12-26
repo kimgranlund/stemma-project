@@ -40,7 +40,8 @@ async function redraw(s, letter, flag = '') {
   const r = await runCommand(s, `system redraw ${letter}${flag}`);
   const now = s.font.glyphs[letter];
   assert.deepEqual(drawing(s, now), drawing(s, want), `${letter}: the outline, width and anchors a fresh drawing gives`);
-  assert.deepEqual(now.skeleton, want.skeleton, `${letter}: the record of a fresh drawing`);
+  // An unchanged letter keeps the curve and terminal it was drawn with, which its hash proves are still its own.
+  assert.deepEqual(now.skeleton, r.unchanged ? { ...want.skeleton, system: rec.system } : want.skeleton, `${letter}: the record of a fresh drawing`);
   assert.deepEqual(editedSinceDrawn(now, s.font), [], `${letter} counts as drawn`);
   return r.unchanged ? 'unchanged' : ids(s, letter) === was ? 'in place' : 'fresh';
 }
@@ -221,7 +222,8 @@ test('a hand edit is still a hand edit: another start node, direction or path or
   await runCommand(s, 'system set stem=60 --case upper');
   const points = Object.fromEntries(s.font.masters.map((/** @type {any} */ m) => [m.id, { width: 100, points: {} }]));
   assert.throws(() => runStepsOnFont(registry, s.font, 'm-light', [{ op: 'setDrawnOutline', args: { glyph: 'H', layers: points } }]), /intermediate or smart layers/);
-  assert.equal(await redraw(s, 'H'), 'fresh');
+  await assert.rejects(runCommand(s, 'system redraw H'), /intermediate or smart layers/);
+  assert.equal(await redraw(s, 'H', ' --fresh'), 'fresh');
 });
 
 test('what a fresh drawing warns of is still said', async () => {
@@ -233,11 +235,10 @@ test('what a fresh drawing warns of is still said', async () => {
   assert.deepEqual((await runCommand(t, 'system redraw')).warnings, ['negativeWidth: the advance width is now -140', 'negativeWidth: the advance width is now -70']);
 });
 
-test('a master taken out and put back has no hash, and its letters are drawn afresh with --fresh', async () => {
+test('a master added as a blend has no hash, and its letters are drawn afresh with --fresh', async () => {
   const s = fresh();
   await draw(s, 'H');
-  s.tools.edit([{ op: 'deleteMaster', args: { master: 'Bold' } }], { why: 'x' });
-  s.tools.edit([{ op: 'addMaster', args: { name: 'Bold', location: { wght: 700 }, from: 'Light' } }], { why: 'x' });
+  s.tools.edit([{ op: 'addMaster', args: { name: 'Semi', location: { wght: 600 }, copy: 'interpolate' } }], { why: 'x' });
   assert.deepEqual((await runCommand(s, 'system redraw')).skipped.map((/** @type {any} */ x) => x.reason), ['edited since drawn']);
   assert.equal(await redraw(s, 'H', ' --fresh'), 'fresh');
 });

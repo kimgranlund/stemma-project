@@ -25,11 +25,11 @@
 
 import { registry } from '../kernel/index.js';
 import { decide } from '../core/policy.js';
-import { settingsOf, glyphNamed, everyLayer, targetSpelling } from '../core/model.js';
+import { settingsOf, glyphNamed, everyLayer, masterById, targetSpelling } from '../core/model.js';
 import { measureFont } from '../draw/measure.js';
-import { editedSinceDrawn } from '../core/skeleton.js';
+import { editedSinceDrawn, copiedMasters, olderRecord } from '../core/skeleton.js';
 import { drawSteps } from './editTools.js';
-import { redrawInPlace, redrawKeepingHand } from './redrawInPlace.js';
+import { redrawInPlace, redrawKeepingHand, layersOfItsOwn, LAYERS_OF_ITS_OWN } from './redrawInPlace.js';
 import { landsChanges, refuseDesignersStep } from './commitTools.js';
 import { BUILTIN_PARTS, skeletonPartsOf, partsUsedBy, namesUsedBy, namesProblem } from '../core/parts.js';
 import { namedValuesIn } from '../draw/index.js';
@@ -268,12 +268,30 @@ export function systemTools(shared) {
    * @param {string[]} named
    * @param {{ why?: string, plan?: boolean, over?: boolean, kase?: string }} opts over: draw over what was changed by hand (--fresh)
    */
-  function redraw(named, { why, plan, over = false, kase }) {
+  function redraw(named, opts) {
+    const { kase } = opts;
     for (const n of named) {
       if (!glyphNamed(s.font, n)) throw new Error(`system redraw: no glyph ${n}`);
       if (!s.font.glyphs[n].skeleton?.skeleton) throw new Error(`system redraw: ${n} has no stored skeleton; draw it first (draw ${n})`);
     }
     const candidates = named.length ? named.filter((n) => !kase || s.font.glyphs[n].skeleton.skeleton.case === kase) : Object.values(s.font.glyphs).filter((/** @type {any} */ g) => g.skeleton?.skeleton && (!kase || g.skeleton.skeleton.case === kase)).map((/** @type {any} */ g) => g.name);
+    // A saved script from before a letter's record held this much read less of it, and says nothing (WHOLE_MARK).
+    const older = Boolean(shared.whoNow().replay) && !shared.script.readsWhole();
+    const wants = !older && candidates.some((n) => readsMore(s.font, s.font.glyphs[n]));
+    if (wants && !opts.plan) shared.script.noteWhole();
+    try { return redrawEach(named, candidates, older, opts); } catch (err) {
+      if (wants && opts.plan) shared.script.noteWhole(); // a plan's line is replayed only to be refused again
+      throw err;
+    }
+  }
+
+  /**
+   * redraw, once the letters are known.
+   * @param {string[]} named @param {string[]} candidates
+   * @param {boolean} older read a letter's record as it was read before 26 December 2026
+   * @param {{ why?: string, plan?: boolean, over?: boolean, kase?: string }} opts
+   */
+  function redrawEach(named, candidates, older, { why, plan, over = false, kase }) {
     /** @type {{ glyph: string, masters: string[], reason: string }[]} */
     const skipped = [];
     const redrawn = [], unchanged = [], corrected = [], drawnOver = [];
@@ -281,6 +299,8 @@ export function systemTools(shared) {
     const cannot = [], small = [], straight = [];
     // A saved script from before corrections were kept drew over them, and says nothing (KEEP_MARK).
     const draws = over || (shared.whoNow().replay && !shared.script.keeps());
+    /** Masters added as a copy, whose letters get the spec's sidebearings again. @type {Set<string>} */
+    const respaced = new Set();
     const steps = [];
     // What the letters moved in place would run if they were drawn afresh: a font that asks for review of such an
     // operation asks for it here too. And what drawing them had to say.
@@ -290,7 +310,7 @@ export function systemTools(shared) {
     /** @type {string[]} */
     const refused = [];
     for (const name of Object.keys(s.font.glyphs).filter((n) => candidates.includes(n))) {
-      const g = glyphNamed(s.font, name);
+      const now = glyphNamed(s.font, name), g = older ? { ...now, skeleton: olderRecord(now.skeleton) } : now;
       const rec = /** @type {any} */ (g.skeleton);
       // Live treatments target this outline's nodes and junctions, which stay only where the letter's points move in place.
       const treated = everyLayer(g).filter(([, l]) => l.treatments?.length).map(([target]) => targetSpelling(s.font, target));
@@ -303,6 +323,15 @@ export function systemTools(shared) {
       if (edited.length && treated.length && !keeps) { loses('which a redraw would leave without their targets'); continue; }
       // A glyph edited by hand keeps the edit unless the person names it.
       if (edited.length && !named.includes(name)) { skipped.push({ glyph: name, masters: edited, reason: 'edited since drawn' }); continue; }
+      // A fresh drawing clears every layer, and what a hand did in one that is no master's shows in no hash.
+      if (!older && !over && layersOfItsOwn(g)) {
+        if (treated.length && !keeps) { loses('which a redraw would leave without their targets'); continue; }
+        if (named.includes(name)) { if (keeps && !plan) shared.script.noteKeep(); cannot.push(`${name}: ${LAYERS_OF_ITS_OWN}. ${wouldGo()}`); } else {
+          const own = everyLayer(g).filter(([target]) => !(target in g.layers)).map(([target]) => targetSpelling(s.font, target));
+          skipped.push({ glyph: name, masters: own, reason: 'layers of its own, which only --fresh draws over' });
+        }
+        continue;
+      }
       // The values it was drawn with are kept; only what the spec sets now replaces them. So the order
       // glyphs are redrawn in does not matter, and a redraw with no spec change changes nothing.
       // A letter drawn from a recipe is compiled from the recipe as it is now, so a change to the letter
@@ -335,11 +364,13 @@ export function systemTools(shared) {
       if (edited.length) (keeps ? corrected : drawnOver).push(name);
       steps.push(...(inPlace ? inPlace.steps : fresh.steps));
       redrawn.push(name);
+      for (const id of copiedMasters(rec)) respaced.add(masterById(s.font, id)?.name ?? id);
     }
     if (refused.length) throw new Error(`system redraw: ${refused.length === 1 ? 'a letter does' : `${refused.length} letters do`} not draw, so nothing was redrawn. ${refused.join(' | ')}`);
     if (cannot.length && plan) shared.script.noteKeep(); // a plan leaves no mark unless it is refused: its line is then replayed to be refused again
     if (cannot.length) throw new Error(`system redraw: the corrections made by hand cannot be kept on ${cannot.length === 1 ? 'a letter' : `${cannot.length} letters`}, so nothing was redrawn. ${cannot.join(' | ')} Leave ${cannot.length === 1 ? 'it' : 'them'} out, or draw over the corrections with --fresh.`);
-    const note = skipped.length ? `skipped: ${skipped.map((x) => `${x.glyph} (${x.reason} in ${x.masters.join(', ')})`).join(', ')}; name a glyph edited since drawn to redraw it with its corrections kept` : null;
+    const skippedNote = skipped.length ? `skipped: ${skipped.map((x) => `${x.glyph} (${x.reason} in ${x.masters.join(', ')})`).join(', ')}; name a glyph edited since drawn to redraw it with its corrections kept` : null;
+    const note = [skippedNote, respaced.size ? `the sidebearings in ${[...respaced].join(', ')} are the spec's again` : null].filter(Boolean).join('; ') || null;
     const none = kase && !candidates.length ? `no ${kase === 'upper' ? 'capital' : 'lowercase'} glyph${named.length ? ' named' : ''} has a stored skeleton` : 'no glyph has a stored skeleton; draw letters first';
     const same = { ...(unchanged.length ? { unchanged } : {}), ...(corrected.length ? { corrected } : {}), ...(drawnOver.length ? { drawnOver } : {}) };
     if (small.length) said.push(`correctionTooSmall: the correction of ${small.join('; ')} is smaller than the grid on the new drawing, so it is gone`);
@@ -371,6 +402,13 @@ export function systemTools(shared) {
     s.log.push({ tool: 'system', action: 'redraw', glyphs: redrawn });
     return { ...r, redrawn, ...same, skipped, ...(note ? { note } : {}) };
   }
+}
+
+/** Whether a redraw reads this letter otherwise than one did before 26 December 2026 (WHOLE_MARK). @param {any} font @param {any} g */
+function readsMore(font, g) {
+  const { curve, terminal } = g.skeleton.system ?? {}, now = settingsOf(font).font.system ?? {};
+  return copiedMasters(g.skeleton).length > 0 || layersOfItsOwn(g)
+    || (curve !== undefined && curve !== now.curve) || (terminal !== undefined && terminal !== now.terminal);
 }
 
 /** What drawing over a letter's corrections would lose. @param {Record<string, number>} [would] points by master name, where they could be counted */

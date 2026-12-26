@@ -11,7 +11,7 @@ import { applyFields } from '../core/projectFields.js';
 import { firstNames, intermediatesChanged } from '../core/intermediateList.js';
 import { NOTE_CONTROL, TAG_CONTROL } from '../core/glyphProperties.js';
 import { renameInKerning, deleteFromKerning } from '../core/kerning.js';
-import { skeletonShapeProblem, heldValuesProblem, drawnOutlines } from '../core/skeleton.js';
+import { skeletonShapeProblem, heldValuesProblem, drawnSystemProblem, drawnOutlines } from '../core/skeleton.js';
 /** @import { Registry } from '../core/registry.js' */
 
 /** Apply a change to every master's kerning groups and pairs, replacing only the masters it changes. */
@@ -470,6 +470,7 @@ export function register(registry) {
         glyph: glyphName,
         skeleton: { type: ['object', 'null'], description: 'The skeleton as draw takes it: { case, width, sides, strokes }; null forgets it' },
         values: { type: 'object', description: 'By master id, the values draw used ({ "m-light": { "stem": 40, "factor": 1.2 } }), so a redraw keeps them unless the system spec sets them' },
+        system: { type: 'object', description: 'The font-wide values draw used, { "curve": 0.6, "terminal": "round" }, each only where the spec sets it; only draw and system redraw give it' },
         drawn: { type: 'boolean', description: 'Only draw and system redraw say true: the outline was just drawn from the skeleton. Otherwise the glyph counts as edited, so a redraw leaves its outline alone unless it is named' },
       },
       required: ['glyph', 'skeleton'],
@@ -478,7 +479,7 @@ export function register(registry) {
     effects: { idempotent: true },
     masters: 'all',
     example: { glyph: 'I', skeleton: { case: 'upper', width: 'stem', sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem', cap: 'horizontal' }] } },
-    run(font, { glyph: name, skeleton, values, drawn: fresh = false }, ctx) {
+    run(font, { glyph: name, skeleton, values, system, drawn: fresh = false }, ctx) {
       const g = mustGlyph(font, name, ctx);
       if (skeleton === null) {
         const { skeleton: _gone, ...rest } = g;
@@ -489,9 +490,11 @@ export function register(registry) {
       if (problem) return ctx.fail(`${problem}. Example: ${JSON.stringify({ case: 'upper', width: 'stem', sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem' }] })}`);
       const bad = values === undefined ? null : heldValuesProblem(values);
       if (bad) return ctx.fail(bad);
+      const odd = system === undefined ? null : drawnSystemProblem(system);
+      if (odd) return ctx.fail(odd);
       // Without a hash the outline counts as edited: nobody has said that the skeleton gave it.
       const drawn = fresh ? drawnOutlines(g, font) : {};
-      font.glyphs[name] = { ...g, skeleton: { skeleton: structuredClone(skeleton), ...(values ? { values: structuredClone(values) } : {}), drawn } };
+      font.glyphs[name] = { ...g, skeleton: { skeleton: structuredClone(skeleton), ...(values ? { values: structuredClone(values) } : {}), drawn, ...(system ? { system: structuredClone(system) } : {}) } };
       return { drawn };
     },
   });
