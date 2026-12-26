@@ -9,6 +9,7 @@
 // The chat card and the canvas pin share one draft per question, so they always agree.
 
 import { escapeHtml as esc } from '../core/html.js';
+import { plainText, renderInline } from '../agent/markdown.js';
 import { layerToD } from '../core/svgpath.js';
 import { layerInView, masterOfTarget } from '../core/model.js';
 import { standIns } from '../core/interpolate.js';
@@ -151,7 +152,7 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
       el.className = 'decision question link answered';
       cardSignal(el); // its last drawing's listeners go with that markup
       const said = q.answer.choice ? `${q.answer.choice}. ${q.choices[q.answer.choice - 1]}` : `“${q.answer.comment}”`;
-      el.innerHTML = `<span class="decision-line">${esc(q.id)} answered: ${esc(said)}</span>`;
+      el.innerHTML = `<span class="decision-line">${esc(q.id)} answered: ${esc(q.answer.choice ? plainText(said) : said)}</span>`;
       return;
     }
     const hadFocus = el.contains(document.activeElement) ? document.activeElement.getAttribute('data-act') ?? document.activeElement.getAttribute('data-variant') ?? document.activeElement.getAttribute('data-choice') : null;
@@ -161,13 +162,13 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
     // A plain question's choices are buttons: a click (or Enter) answers at once, with any comment typed first.
     const choices = plain(q)
       ? `<div class="choices" role="group" aria-label="Choices">${q.choices.map((c, i) => `
-        <button type="button" class="choice choice-btn" data-choice="${i}" title="Answer with this choice">${num(i)}${esc(c)}</button>`).join('')}</div>`
+        <button type="button" class="choice choice-btn" data-choice="${i}" title="Answer with this choice">${num(i)}<span data-choice-text="${i}"></span></button>`).join('')}</div>`
       : `<div class="choices" role="radiogroup" aria-label="Choices">${q.choices.map((c, i) => `
         <label class="choice"><input type="radio" name="${esc(id)}-choice" value="${i}" ${d.choice === i ? 'checked' : ''}>
-          <span>${num(i)}${esc(c)}</span></label>`).join('')}</div>`;
+          <span>${num(i)}<span data-choice-text="${i}"></span></span></label>`).join('')}</div>`;
     el.innerHTML = `
       <div class="decision-kicker muted small">Question · ${esc(q.id)}${q.variants.length ? ' · on the canvas' : ''}</div>
-      <div class="why">${esc(q.question)}</div>
+      <div class="why"></div>
       ${strip(q, d)}
       ${choices}
       ${Object.keys(q.fields).length ? `<div class="fields">${Object.entries(d.fields).map(([k, v]) => `
@@ -192,7 +193,7 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
     pin.dataset.question = q.id;
     pin.innerHTML = `
       <div class="decision-kicker muted small">${esc(q.id)}</div>
-      <div class="why small">${esc(q.question)}</div>
+      <div class="why small"></div>
       ${strip(q, d)}
       <textarea class="comment small" data-comment rows="1" aria-label="Comment" placeholder="Comment">${esc(d.comment)}</textarea>
       <div class="actions">
@@ -203,7 +204,10 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
   }
 
   function wire(root, id) {
-    const signal = cardSignal(root);
+    const signal = cardSignal(root), asked = session.state.questions.get(id);
+    renderInline(root.querySelector('.why'), asked.question);
+    // A choice is inside a button or a label, where a link would be a second thing to click.
+    for (const c of root.querySelectorAll('[data-choice-text]')) renderInline(c, asked.choices[Number(c.getAttribute('data-choice-text'))], { links: false });
     const d = drafts.get(id);
     for (const b of root.querySelectorAll('[data-variant]')) b.addEventListener('click', () => choose(id, Number(b.getAttribute('data-variant'))), { signal });
     for (const b of root.querySelectorAll('[data-choice]')) b.addEventListener('click', () => answer(id, Number(b.getAttribute('data-choice'))), { signal });

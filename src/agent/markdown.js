@@ -1,24 +1,35 @@
 // A small, safe reader for the Markdown the model writes in chat replies: the
 // GitHub-flavoured subset a reply uses. Blocks: paragraphs, headings, fenced
 // code, block quotes, bullet and numbered lists (nested by indent), tables
-// (with column alignment) and rules. Inline: **bold**, *italic*, ~~struck~~,
-// `code`, [links](https://…), <https://…> and bare https:// addresses, and
-// backslash escapes. A single line break inside a paragraph stays a line break.
+// (with column alignment), task items, GitHub's alerts and rules. Inline:
+// **bold**, *italic*, ~~struck~~, `code`, [links](https://…), <https://…> and
+// bare https:// addresses, character references (&amp;), <br>, <kbd>, <sub> and
+// <sup>, and backslash escapes. A single line break inside a paragraph stays a
+// line break. An image shows as a link with its words, so a reply makes the page
+// ask no other site for anything. Where a reply and the GFM spec differ, what a
+// model means wins: a bullet two spaces in is nested under "1.", a star after a
+// letter or digit is a star (3*4*5), and --- under a line is a rule.
 //
 // Nothing is ever parsed as HTML: the parser builds a plain tree of
 // { tag, children } and { text } nodes, and renderInto turns it into DOM nodes
-// through createElement and textContent, from a fixed list of tags. Raw HTML in
-// a reply shows as text. A link becomes an anchor only for http, https and
+// through createElement and textContent, from a fixed list of tags. Any other
+// HTML in a reply, and one with an attribute, shows as text. A link becomes an anchor only for http, https and
 // mailto addresses; any other scheme (javascript:, data:, a relative path)
 // leaves its text as plain text.
 //
 // Replies stream in pieces and are parsed again on each piece, so an opening
 // ** or ` with no closing one yet shows as plain text until its partner
-// arrives, and a code fence with no closing fence yet runs to the end.
+// arrives, and a code fence with no closing fence yet runs to the end. Blocks
+// that did not change keep their nodes, so a selection and a table scrolled
+// sideways above the new text stay.
+//
+//   renderInto(el, text)         a reply's blocks
+//   renderInline(el, text, opts) one line of agent text on a card; links: false inside a button
+//   plainText(text)              the same line with the marks taken off
 
 /**
  * @typedef {{ text: string }} MdText
- * @typedef {{ tag: string, children?: MdNode[], href?: string, start?: number, align?: string, lang?: string }} MdElement
+ * @typedef {{ tag: string, children?: MdNode[], href?: string, start?: number, align?: string, lang?: string, checked?: boolean }} MdElement
  * @typedef {MdText | MdElement} MdNode
  */
 
@@ -28,6 +39,11 @@ const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const QUOTE = /^ {0,3}> ?/;
 const ITEM = /^( {0,12})([-*+]|\d{1,9}[.)])([ \t]+|$)(.*)$/;
 const DELIMITER_CELL = /^:?-+:?$/;
+/** A year, or any long number, that a sentence's line happens to start with. */
+const YEAR = /^ {0,3}\d{3,}[.)]/;
+const UNDERLINE = /^ {0,3}={3,}[ \t]*$/;
+const ALERT = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*$/i;
+const TASK = /^\[([ xX])\][ \t]+(?=\S)/;
 
 /** Parse a reply into block nodes. */
 export function parseMarkdown(text) {
@@ -37,7 +53,7 @@ export function parseMarkdown(text) {
 /** True if a line starts a block that ends a paragraph. */
 function startsBlock(lines, i) {
   const s = lines[i];
-  return FENCE.test(s) || HEADING.test(s) || RULE.test(s) || QUOTE.test(s) || ITEM.test(s) || isTableStart(lines, i);
+  return FENCE.test(s) || HEADING.test(s) || RULE.test(s) || QUOTE.test(s) || (ITEM.test(s) && !YEAR.test(s)) || isTableStart(lines, i);
 }
 
 /** The cells of a table row, split on pipes outside code spans and escapes. */
@@ -49,7 +65,7 @@ function cells(line) {
   let cur = '', tick = 0;
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
-    if (c === '\\' && s[i + 1] === '|') { cur += tick ? '\\|' : '|'; i++; continue; }
+    if (c === '\\' && s[i + 1] === '|') { cur += '|'; i++; continue; }
     if (c === '`') {
       let n = 1;
       while (s[i + n] === '`') n++;
@@ -98,11 +114,16 @@ function blocks(lines) {
     if (QUOTE.test(line)) {
       const body = [];
       while (i < lines.length && lines[i].trim() && (QUOTE.test(lines[i]) || !startsBlock(lines, i))) body.push(lines[i++].replace(QUOTE, ''));
-      out.push({ tag: 'blockquote', children: blocks(body) });
+      const alert = ALERT.exec(body[0]);
+      if (alert) body.splice(0, 1);
+      /** @type {MdNode[]} */
+      const label = alert ? [{ tag: 'p', children: [{ tag: 'strong', children: [{ text: alert[1][0].toUpperCase() + alert[1].slice(1).toLowerCase() }] }] }] : [];
+      out.push({ tag: 'blockquote', children: [...label, ...blocks(body)] });
       continue;
     }
     if (isTableStart(lines, i)) { i = table(lines, i, out); continue; }
     if (ITEM.test(line)) { i = list(lines, i, out); continue; }
+    if (UNDERLINE.test(lines[i + 1] ?? '')) { out.push({ tag: 'h1', children: parseInline(line.trim()) }); i += 2; continue; }
     const para = [line.trim()];
     i++;
     while (i < lines.length && lines[i].trim() && !startsBlock(lines, i)) para.push(lines[i++].trim());
@@ -134,6 +155,9 @@ function table(lines, i, out) {
   return i;
 }
 
+/** The index of the first line at or after i that is not blank. @param {string[]} lines @param {number} i */
+const filled = (lines, i) => { while (i < lines.length && !lines[i].trim()) i++; return i; };
+
 /** A list from its first item at lines[i]; returns the index after it. */
 function list(lines, i, out) {
   const first = ITEM.exec(lines[i]);
@@ -142,21 +166,26 @@ function list(lines, i, out) {
   const items = [];
   while (i < lines.length) {
     const m = ITEM.exec(lines[i]);
-    if (!m || m[1].length !== indent || /\d/.test(m[2]) !== ordered || RULE.test(lines[i])) break;
+    if (!m || m[1].length < indent || m[1].length > indent + 1 || /\d/.test(m[2]) !== ordered || RULE.test(lines[i])) break;
     // Continuation lines belong to the item when indented past its marker.
     const width = indent + m[2].length + Math.min(m[3].length || 1, 4);
-    const body = [m[4]];
+    // An item two spaces in is nested, also under a marker that is wider ("1. "); the item's lines then start there.
+    let cut = width;
+    const nests = (/** @type {string} */ s, /** @type {number} */ lead) => lead >= indent + 2 && ITEM.test(s);
+    const task = TASK.exec(m[4]);
+    const body = [task ? m[4].slice(task[0].length) : m[4]];
     i++;
     while (i < lines.length) {
       const s = lines[i];
       const lead = s.length - s.trimStart().length;
       if (!s.trim()) {
         // A blank line ends the item unless the next line is indented into it.
-        const next = lines[i + 1];
-        if (next !== undefined && next.trim() && next.length - next.trimStart().length >= width) { body.push(''); i++; continue; }
+        const next = lines[filled(lines, i)] ?? '', to = next.length - next.trimStart().length;
+        if (next && (to >= cut || nests(next, to))) { body.push(''); i++; continue; }
         break;
       }
-      if (lead >= width) { body.push(s.slice(width)); i++; continue; }
+      if (lead < cut && nests(s, lead)) cut = lead;
+      if (lead >= cut) { body.push(s.slice(cut)); i++; continue; }
       // A lazy line continues the item's paragraph, unless it starts a block.
       if (lead > indent || !startsBlock(lines, i)) {
         if (ITEM.test(s)) break;
@@ -167,9 +196,11 @@ function list(lines, i, out) {
     let kids = blocks(body);
     // A tight item holds its text directly, not in a paragraph.
     if (kids[0] && 'tag' in kids[0] && kids[0].tag === 'p') kids = [...(kids[0].children ?? []), ...kids.slice(1)];
+    if (task) kids.unshift({ tag: 'input', checked: task[1] !== ' ' }, { text: ' ' });
     items.push({ tag: 'li', children: kids });
-    // A blank line between items keeps the list going.
-    if (!lines[i]?.trim() && ITEM.exec(lines[i + 1] ?? '')?.[1].length === indent) i++;
+    // Blank lines between items keep the list going.
+    const on = filled(lines, i);
+    if (ITEM.exec(lines[on] ?? '')?.[1].length === indent) i = on;
   }
   /** @type {MdElement} */
   const node = { tag: ordered ? 'ol' : 'ul', children: items };
@@ -180,7 +211,25 @@ function list(lines, i, out) {
 }
 
 const PUNCT = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/;
-const BARE_URL = /^https?:\/\/[^\s<>]*[^\s<>.,:;"'!?)\]]/;
+const BARE_URL = /^https?:\/\/[^\s<>]+/;
+/** The character references a reply uses; any other name stays as written. */
+const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', copy: '©', reg: '®', trade: '™', deg: '°', plusmn: '±', times: '\u00d7', minus: '−', middot: '·', bull: '•', hellip: '…', ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', larr: '←', rarr: '→', uarr: '↑', darr: '↓', le: '≤', ge: '≥', ne: '≠' };
+
+/** The text of a character reference, or null. @param {string} body what is between & and ; */
+function reference(body) {
+  if (body[0] !== '#') return Object.hasOwn(NAMED, body) ? NAMED[/** @type {keyof typeof NAMED} */ (body)] : null;
+  const n = /^#x/i.test(body) ? parseInt(body.slice(2), 16) : Number(body.slice(1));
+  return n > 31 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : null;
+}
+
+/** A bare address without the punctuation that ends its sentence; a closing bracket stays if it opens in the address. @param {string} url */
+function trimmedUrl(url) {
+  for (;;) {
+    const last = url.at(-1) ?? '';
+    if (/[.,:;"'!?\]*_~]/.test(last) || (last === ')' && url.split(')').length > url.split('(').length)) url = url.slice(0, -1);
+    else return url;
+  }
+}
 
 /** Parse inline text into nodes. */
 export function parseInline(text) {
@@ -195,9 +244,11 @@ export function parseInline(text) {
   while (i < text.length) {
     const c = text[i];
     const rest = text.slice(i);
-    let m;
+    let m, ref;
     if (c === '\\' && PUNCT.test(text[i + 1] ?? '')) { push(text[i + 1]); i += 2; continue; }
+    if (c === '\\' && text[i + 1] === '\n') { i++; continue; }
     if (c === '\n') { out.push({ tag: 'br' }); i++; continue; }
+    if (c === '&' && (m = /^&(#\d{1,7}|#[xX][\da-fA-F]{1,6}|[a-z]{2,8});/.exec(rest)) && (ref = reference(m[1])) !== null) { push(ref); i += m[0].length; continue; }
     if (c === '`') {
       const run = /^`+/.exec(rest)[0];
       const close = new RegExp(`(?<!\`)${run}(?!\`)`).exec(rest.slice(run.length));
@@ -210,6 +261,13 @@ export function parseInline(text) {
       }
       push(run); i += run.length; continue;
     }
+    if (c === '!' && text[i + 1] === '[' && (m = link(text.slice(i + 1)))) {
+      const words = m.label.trim() ? parseInline(m.label) : [{ text: 'image' }];
+      if (m.href) out.push({ tag: 'a', href: m.href, children: words }); else out.push(...words);
+      i += m.length + 1; continue;
+    }
+    if (c === '<' && (m = /^<br[ \t]*\/?>/i.exec(rest))) { out.push({ tag: 'br' }); i += m[0].length; continue; }
+    if (c === '<' && (m = /^<(kbd|sub|sup)>([^<\n]+)<\/\1>/.exec(rest))) { out.push({ tag: m[1], children: parseInline(m[2]) }); i += m[0].length; continue; }
     if (c === '[' && (m = link(rest))) {
       if (m.href) out.push({ tag: 'a', href: m.href, children: parseInline(m.label) });
       else out.push(...parseInline(m.label));
@@ -219,19 +277,20 @@ export function parseInline(text) {
       out.push({ tag: 'a', href: m[1], children: [{ text: m[1].replace(/^mailto:/, '') }] }); i += m[0].length; continue;
     }
     if (c === 'h' && !/\w/.test(text[i - 1] ?? '') && (m = BARE_URL.exec(rest))) {
-      out.push({ tag: 'a', href: m[0], children: [{ text: m[0] }] }); i += m[0].length; continue;
+      const url = trimmedUrl(m[0]);
+      if (/^https?:\/\/./.test(url)) { out.push({ tag: 'a', href: url, children: [{ text: url }] }); i += url.length; continue; }
     }
     if ((m = /^\*\*\*(?=\S)([\s\S]*?\S)\*\*\*/.exec(rest))) { out.push({ tag: 'strong', children: [{ tag: 'em', children: parseInline(m[1]) }] }); i += m[0].length; continue; }
     if ((m = /^\*\*(?=\S)([\s\S]*?\S)\*\*/.exec(rest))) { out.push({ tag: 'strong', children: parseInline(m[1]) }); i += m[0].length; continue; }
     if (!/\w/.test(text[i - 1] ?? '') && (m = /^__(?=\S)([\s\S]*?\S)__(?!\w)/.exec(rest))) { out.push({ tag: 'strong', children: parseInline(m[1]) }); i += m[0].length; continue; }
     if ((m = /^~~(?=\S)([\s\S]*?\S)~~/.exec(rest))) { out.push({ tag: 'del', children: parseInline(m[1]) }); i += m[0].length; continue; }
     // *italic* needs a non-space after the opening star and before the closing
-    // one, so "2 * 3 * 4" stays text; _italic_ also needs word edges, so
-    // m_light and n_alt stay text.
-    if ((m = /^\*(?=[^\s*])((?:\*\*[^*]+\*\*|[^*])*?[^\s*])\*(?!\*)/.exec(rest))) { out.push({ tag: 'em', children: parseInline(m[1]) }); i += m[0].length; continue; }
+    // one, so "2 * 3 * 4" stays text, and no letter or digit before it, so 3*4*5 does;
+    // _italic_ also needs a word edge after it, so m_light and n_alt stay text.
+    if (!/\w/.test(text[i - 1] ?? '') && (m = /^\*(?=[^\s*])((?:\*\*[^*]+\*\*|[^*])*?[^\s*])\*(?!\*)/.exec(rest))) { out.push({ tag: 'em', children: parseInline(m[1]) }); i += m[0].length; continue; }
     if (!/\w/.test(text[i - 1] ?? '') && (m = /^_(?=[^\s_])([^_]*?[^\s_])_(?!\w)/.exec(rest))) { out.push({ tag: 'em', children: parseInline(m[1]) }); i += m[0].length; continue; }
     // Plain text up to the next character that could open a token.
-    m = /^[\s\S][^\\\n`[<h*_~]*/.exec(rest);
+    m = /^[\s\S][^\\\n`[<h*_~&!]*/.exec(rest);
     push(m[0]);
     i += m[0].length;
   }
@@ -259,7 +318,7 @@ export function safeLinkHref(url) {
 }
 
 const TAGS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'code', 'blockquote', 'ul', 'ol', 'li',
-  'table', 'thead', 'tbody', 'tr', 'th', 'td', 'hr', 'br', 'strong', 'em', 'del', 'a']);
+  'table', 'thead', 'tbody', 'tr', 'th', 'td', 'hr', 'br', 'strong', 'em', 'del', 'a', 'kbd', 'sub', 'sup', 'input']);
 
 /** Build DOM nodes for parsed nodes. */
 function build(nodes, doc) {
@@ -275,12 +334,48 @@ function build(nodes, doc) {
     if (n.start !== undefined) el.setAttribute('start', String(n.start));
     if (n.align) el.className = `md-${n.align}`;
     if (n.lang) el.setAttribute('data-lang', n.lang);
+    // A task's box shows its state and takes no click: the reply is the agent's.
+    if (n.tag === 'input') {
+      el.setAttribute('type', 'checkbox');
+      el.setAttribute('disabled', '');
+      el.setAttribute('aria-label', n.checked ? 'Done' : 'To do');
+      if (n.checked) el.setAttribute('checked', '');
+    }
     if (n.children?.length) el.append(...build(n.children, doc));
-    return el;
+    if (n.tag !== 'table') return el;
+    // A wide table scrolls in a box of its own, so the table stays a table to a screen reader.
+    const box = doc.createElement('div');
+    box.className = 'md-table';
+    box.append(el);
+    return box;
   });
 }
 
-/** Replace an element's content with the rendered text. `doc` is the document to build nodes in. */
+/** What each element shows, block by block, so the next piece replaces only what changed. @type {WeakMap<object, string[]>} */
+const shown = new WeakMap();
+
+/** Show a reply in an element. `doc` is the document to build nodes in. */
 export function renderInto(el, text, doc = el.ownerDocument) {
-  el.replaceChildren(...build(parseMarkdown(text), doc));
+  const tree = parseMarkdown(text), keys = tree.map((n) => JSON.stringify(n)), had = shown.get(el) ?? [];
+  let same = 0;
+  if (el.childNodes?.length === had.length) while (same < had.length && had[same] === keys[same]) same++;
+  shown.set(el, keys);
+  if (!same) { el.replaceChildren(...build(tree, doc)); return; }
+  while (el.childNodes.length > same) el.lastChild.remove();
+  el.append(...build(tree.slice(same), doc));
+}
+
+/** The nodes with each link as its words, for text inside a button. @param {MdNode[]} nodes @returns {MdNode[]} */
+const withoutLinks = (nodes) => nodes.flatMap((n) => (!('tag' in n) ? [n] : n.tag === 'a' ? withoutLinks(n.children ?? []) : [{ ...n, ...(n.children && { children: withoutLinks(n.children) }) }]));
+
+/** Show one line of agent text in an element: its bold, code and links, no blocks. @param {any} el @param {string} text @param {{ links?: boolean }} [opts] @param {any} [doc] */
+export function renderInline(el, text, { links = true } = {}, doc = el.ownerDocument) {
+  const nodes = parseInline(String(text));
+  el.replaceChildren(...build(links ? nodes : withoutLinks(nodes), doc));
+}
+
+/** One line of agent text with its marks taken off, where only text can show. @param {string} text @returns {string} */
+export function plainText(text) {
+  const read = (/** @type {MdNode[]} */ nodes) => nodes.map((n) => (!('tag' in n) ? n.text : n.tag === 'br' ? ' ' : read(n.children ?? []))).join('');
+  return read(parseInline(String(text)));
 }

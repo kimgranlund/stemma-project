@@ -24,13 +24,18 @@ export const LENGTHS = [
   // Unit: the text sizes and their line heights. The line height is a length, never a ratio, so a line of text is
   // always a whole number of px and a control's height is a decision, not a side effect of 1.45 × 13.
   // One size in the chrome, Figma's (Decisions, 18 December 2026): every word in the rail, bars, panes, menus and
-  // controls is --text-ui; weight, not size, carries rank. The chat reads one step up, at --text-read. The
+  // controls is --text-ui; weight, not size, carries rank. The chat reads one step up, at --text-read,
+  // and a reply's headings step up from there a pixel at a time (Decisions, 26 December 2026). The
   // geometry still comes from n = 13: --n and --line-body are the root the lengths below are lines in.
   ['--n', 1, 0, 'F', 'the root of the geometry (13 px); no text is set in it'],
   ['--line-body', 2, -8, 'body-md line', 'the slot S; the chat\'s line'],
   ['--text-ui', 1, -2, 'ui', 'every word in the chrome: rail, bars, panes, menus, controls'],
   ['--line-ui', 2, -10, 'ui line', 'the chrome\'s line height'],
   ['--text-read', 1, -1, 'read', 'the chat: the agent\'s replies, your messages, cards'],
+  ['--text-head-lg', 1, 2, 'read + 3', 'a first heading in a reply'],
+  ['--text-head-md', 1, 1, 'read + 2', 'a second heading in a reply'],
+  ['--text-head-sm', 1, 0, 'read + 1', 'a third heading in a reply; the ranks under it are --text-read and --text-ui'],
+  ['--line-head', 2, -6, 'head line', 'the line of a first or second heading'],
   ['--text-code', 1, -2, 'code', 'monospace: the command line, tool lines, traces'],
   ['--line-code', 2, -10, 'code line', 'monospace line height'],
   ['--border', 0, 1, 'b', 'every border and rule'],

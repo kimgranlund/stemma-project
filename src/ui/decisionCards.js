@@ -8,6 +8,7 @@ import { createDecisionTracker } from './decisions.js';
 export { acceptStatus, agentProposal, decisionReply, hearsLater } from './decisions.js';
 import { skillProposalHtml, skillButtonLabel } from './skillProposal.js';
 import { escapeHtml } from '../core/html.js';
+import { plainText, renderInline } from '../agent/markdown.js';
 import { beforeAfterHtml, changedDrawings } from '../agent/glyphThumbs.js';
 
 /**
@@ -58,7 +59,7 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
     if (v.size === 'full' && v.kind === 'skill') {
       el.innerHTML = `
         <div class="decision-kicker muted small">Decision</div>
-        <div class="why">${escapeHtml(v.why)}</div>
+        <div class="why"></div>
         ${skillProposalHtml(v.skill)}
         <div class="actions">
           <button type="button" class="primary" data-act="accept">${skillButtonLabel(v.skill)}</button>
@@ -71,7 +72,7 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
         : `${id} · ${escapeHtml(v.glyphs.join(', ') || 'no outlines')} · ${v.steps} step${v.steps === 1 ? '' : 's'}`;
       el.innerHTML = `
         <div class="decision-kicker muted small">Decision</div>
-        <div class="why">${escapeHtml(v.why)}</div>
+        <div class="why"></div>
         <div class="muted small">${meta}</div>
         ${v.kind === 'export' ? '' : proposalGlyphs(id)}
         ${(v.fields ?? []).map((f) => `<div class="small">${escapeHtml(f)}</div>`).join('')}
@@ -86,8 +87,10 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
         ? '<button type="button" class="link-btn" data-act="open">Open</button>'
         : v.canUndo ? '<button type="button" class="link-btn" data-act="undo">Undo</button>'
           : v.undoNote ? `<span class="muted small" title="${escapeHtml(v.undoNote)}">Undo: later edits first</span>` : '';
-      el.innerHTML = `<span class="decision-line">${escapeHtml(v.text)}</span>${action}`;
+      el.innerHTML = `<span class="decision-line">${escapeHtml(plainText(v.text))}</span>${action}`;
     }
+    const why = el.querySelector('.why');
+    if (why) renderInline(why, v.why);
     const on = (act, fn) => { const b = el.querySelector(`[data-act="${act}"]`); if (b) b.onclick = fn; };
     on('accept', () => accept(id));
     on('reject', () => reject(id));

@@ -514,7 +514,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 @keyframes working-dot { 0%, 60%, 100% { opacity: 0.3; } 30% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .working-dots i { animation: none; } }
 .msg { white-space: pre-wrap; word-break: break-word; border-radius: var(--radius); padding: var(--inset) var(--text-edge); }
-.msg code { font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
+:is(.msg, .decision, .proposal) code { font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
 /* The person's own lines: a rule and a "You" label, no bubble, so the chat reads as one column. */
 .msg.user { color: var(--ink); border-left: var(--composite-edge) solid var(--line-strong); border-radius: 0; padding: 0 0 0 calc(var(--text-edge) - var(--composite-edge)); }
 .msg.user::before { content: "You"; display: block; color: var(--muted); font-size: var(--text-ui); line-height: var(--line-ui); }
@@ -552,25 +552,40 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .msg.failed, .msg.error { color: var(--warn); }
 /* Agent replies rendered from Markdown (src/agent/markdown.js): blocks carry the spacing, so white space folds. */
 .msg.assistant { white-space: normal; }
-.msg.assistant > :first-child { margin-top: 0; }
-.msg.assistant > :last-child { margin-bottom: 0; }
-.msg.assistant :is(p, ul, ol, pre, blockquote, table) { margin: 0 0 calc(var(--line-body) / 2); }
-/* Headings keep the reading size: weight gives them their rank, and a heading sits on the block it names. */
-.msg.assistant :is(h1, h2, h3, h4, h5, h6) { font-size: inherit; line-height: inherit; font-weight: 600; margin: calc(var(--line-body) / 2) 0 0; }
+.msg.assistant :is(p, ul, ol, pre, blockquote, .md-table) { margin: 0 0 calc(var(--line-body) / 2); }
+/* A heading is a step from the reading size, with more room over it than under it, so it sits on the block it names. */
+.msg.assistant :is(h1, h2, h3, h4, h5, h6) { font-size: inherit; line-height: inherit; font-weight: 600; margin: var(--gap-blocks) 0 0; }
+.msg.assistant :is(h1, h2) { line-height: var(--line-head); margin: var(--slot) 0 var(--composite-edge); }
+.msg.assistant h1 { font-size: var(--text-head-lg); }
+.msg.assistant h2 { font-size: var(--text-head-md); }
+.msg.assistant h3 { font-size: var(--text-head-sm); }
+.msg.assistant :is(h5, h6) { color: var(--muted); }
+.msg.assistant h6 { font-size: var(--text-ui); line-height: var(--line-ui); }
+.msg.assistant :is(h1, h2, h3, h4, h5, h6) + :is(h1, h2, h3, h4, h5, h6) { margin-top: var(--composite-edge); }
+.msg.assistant :is(h1, h2, h3, h4, h5, h6) :is(strong, code) { font-weight: inherit; }
+.msg.assistant :is(h1, h2, h3, h4, h5, h6) code { font-size: 0.92em; line-height: inherit; color: inherit; }
 .msg.assistant :is(ul, ol) { padding-left: var(--slot); }
 .msg.assistant li > :is(ul, ol, pre, p) { margin: var(--composite-edge) 0; }
 .msg.assistant li + li { margin-top: var(--composite-edge); }
+.msg.assistant li:has(> input) { list-style: none; }
+.msg.assistant li > input { margin: 0 var(--composite-edge) 0 calc(-1 * var(--slot)); vertical-align: middle; }
+.msg.assistant kbd { font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 var(--inset); border: var(--border) solid var(--line-strong); border-radius: var(--radius-inner); }
+.msg.assistant :is(sub, sup) { line-height: 0; }
 .msg.assistant pre { white-space: pre; overflow-x: auto; padding: var(--inset) var(--text-edge); background: var(--recessed-face); border: var(--border) solid var(--recessed-edge); border-radius: var(--radius); }
 .msg.assistant pre code { background: none; padding: 0; color: inherit; }
 .msg.assistant blockquote { padding-left: var(--text-edge); border-left: var(--composite-edge) solid var(--line); color: var(--muted); }
 .msg.assistant hr { border: 0; border-top: var(--border) solid var(--line); margin: var(--text-edge) 0; }
 .msg.assistant a { color: var(--accent-text); }
-/* A wide table scrolls on its own rather than widening the pane. */
-.msg.assistant table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-variant-numeric: tabular-nums lining-nums; }
+/* A wide table scrolls in its own box rather than widening the pane, and its words and figures stay whole. */
+.md-table { max-width: 100%; overflow-x: auto; word-break: normal; overflow-wrap: normal; }
+.msg.assistant table { border-collapse: collapse; font-variant-numeric: tabular-nums lining-nums; }
 .msg.assistant :is(th, td) { border: 0; border-top: var(--border) solid var(--line); padding: var(--composite-edge) var(--text-edge) var(--composite-edge) 0; text-align: left; vertical-align: top; }
 .msg.assistant th { font-weight: 600; border-top: 0; }
 .msg.assistant .md-center { text-align: center; }
 .msg.assistant .md-right { text-align: right; }
+/* The first and last block of a reply, a quote or a list item have no space outside them. Last here, to win over the margins above. */
+.msg.assistant > :first-child, .msg.assistant blockquote > :first-child { margin-top: 0; }
+.msg.assistant > :last-child, .msg.assistant blockquote > :last-child { margin-bottom: 0; }
 
 /* Decision cards in the chat (src/ui/decisionCards.js): full when they arrive, a one-line link once the talk moves on. */
 .decision { border-radius: var(--radius-card); }
