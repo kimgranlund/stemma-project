@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseMarkdown, parseInline, safeLinkHref, renderInto } from '../src/agent/markdown.js';
+import { parseMarkdown, parseInline, safeLinkHref, renderInto, renderInline, plainText } from '../src/agent/markdown.js';
 
 // A compact HTML-like spelling of the tree, so expectations read at a glance.
 // Text is printed as is: a "<" in the output that is not a tag of ours came from text.
 const show = (nodes) => nodes.map((n) => {
   if (!('tag' in n)) return n.text;
-  const attrs = [n.href && ` href=${n.href}`, n.start && ` start=${n.start}`, n.align && ` align=${n.align}`, n.lang && ` lang=${n.lang}`].filter(Boolean).join('');
+  const attrs = [n.href && ` href=${n.href}`, n.start && ` start=${n.start}`, n.align && ` align=${n.align}`, n.lang && ` lang=${n.lang}`, n.checked !== undefined && ` checked=${n.checked}`].filter(Boolean).join('');
   return n.children ? `<${n.tag}${attrs}>${show(n.children)}</${n.tag}>` : `<${n.tag}${attrs}/>`;
 }).join('');
 const md = (s) => show(parseMarkdown(s));
@@ -97,9 +97,13 @@ test('HTML in a reply is text, never markup', () => {
 
 /** A fake document that records every element made and every attribute set. */
 function fakeDoc() {
-  const made = [];
+  const made = [], parents = new WeakMap();
   const node = (tag) => {
-    const n = { tag, attrs: {}, className: '', kids: [], append(...k) { this.kids.push(...k); }, setAttribute(k, v) { this.attrs[k] = v; } };
+    const n = {
+      tag, attrs: {}, className: '', kids: [], append(...k) { for (const x of k) parents.set(x, this); this.kids.push(...k); }, setAttribute(k, v) { this.attrs[k] = v; },
+      replaceChildren(...k) { this.kids = []; this.append(...k); }, remove() { const { kids } = parents.get(this); kids.splice(kids.indexOf(this), 1); },
+      get childNodes() { return this.kids; }, get lastChild() { return this.kids.at(-1); },
+    };
     made.push(n);
     return n;
   };
@@ -111,7 +115,7 @@ test('renderInto builds elements from a fixed list, with text as text nodes', ()
   let children = null;
   const el = { replaceChildren: (...n) => { children = n; } };
   renderInto(el, 'a **<i>b</i>** [c](https://x.y)\n\n| h |\n|:-:|\n| d |', doc);
-  assert.deepEqual(made.map((n) => n.tag), ['p', 'strong', 'a', 'table', 'thead', 'tr', 'th', 'tbody', 'tr', 'td']);
+  assert.deepEqual(made.map((n) => n.tag), ['p', 'strong', 'a', 'table', 'thead', 'tr', 'th', 'tbody', 'tr', 'td', 'div']);
   assert.equal(children.length, 2);
   assert.deepEqual(made[1].kids, [{ text: '<i>b</i>' }]);
   assert.deepEqual(made[2].attrs, { href: 'https://x.y', target: '_blank', rel: 'noopener noreferrer' });
@@ -119,6 +123,90 @@ test('renderInto builds elements from a fixed list, with text as text nodes', ()
   // Only these attributes are ever set, whatever the reply says.
   const keys = new Set(made.flatMap((n) => Object.keys(n.attrs)));
   for (const k of keys) assert.ok(['href', 'target', 'rel', 'start', 'data-lang'].includes(k), k);
+});
+
+test('bullets two spaces in are nested under a numbered step, and blank lines keep a list whole', () => {
+  assert.equal(md('1. Draw\n  - at 90\n    - or 95\n  - on the line\n2. Check'), '<ol><li>Draw<ul><li>at 90<ul><li>or 95</li></ul></li><li>on the line</li></ul></li><li>Check</li></ol>');
+  assert.equal(md('1. Draw\n\n  - at 90\n\n\n2. Check'), '<ol><li>Draw<ul><li>at 90</li></ul></li><li>Check</li></ol>');
+  assert.equal(md('- a\n\n\n\n  b'), '<ul><li>a<p>b</p></li></ul>');
+  assert.equal(md('- a\n  ```\n  x\n\n\n  y\n  ```'), '<ul><li>a<pre><code>x\n\n\ny</code></pre></li></ul>');
+  assert.equal(md('- a\n - b\n- c'), '<ul><li>a</li><li>b</li><li>c</li></ul>');
+  assert.equal(md('It was\n1984. Then'), '<p>It was<br/>1984. Then</p>');
+});
+
+test('tasks, a title over a line of =, GitHub\'s alerts', () => {
+  assert.equal(md('- [ ] draw\n- [x] **space**\n- [x](https://x.y)'), '<ul><li><input checked=false/> draw</li><li><input checked=true/> <strong>space</strong></li><li><a href=https://x.y>x</a></li></ul>');
+  assert.equal(md('Title\n=====\ntext'), '<h1>Title</h1><p>text</p>');
+  assert.equal(md('text\n---\nmore'), '<p>text</p><hr/><p>more</p>', 'a rule, where GFM reads a heading');
+  assert.equal(md('> [!WARNING]\n> Open.'), '<blockquote><p><strong>Warning</strong></p><p>Open.</p></blockquote>');
+  assert.equal(md('> [!OTHER]'), '<blockquote><p>[!OTHER]</p></blockquote>');
+});
+
+test('a pipe escaped in a table\'s code is a pipe, and a task\'s box says its state and takes no click', () => {
+  assert.equal(md('| a |\n|---|\n| `x\\|y` |'), '<table><thead><tr><th>a</th></tr></thead><tbody><tr><td><code>x|y</code></td></tr></tbody></table>');
+  const { made, doc } = fakeDoc();
+  renderInto(doc.createElement('div'), '- [ ] a\n- [x] b', doc);
+  assert.deepEqual(made.filter((n) => n.tag === 'input').map((n) => n.attrs), [
+    { type: 'checkbox', disabled: '', 'aria-label': 'To do' }, { type: 'checkbox', disabled: '', 'aria-label': 'Done', checked: '' }]);
+});
+
+test('line breaks, keys, small figures and character references; other HTML stays text', () => {
+  assert.equal(md('| a |\n|---|\n| x<br>y |'), '<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>x<br/>y</td></tr></tbody></table>');
+  assert.equal(il('<kbd>S</kbd> x<sup>2</sup> H<sub>2</sub> <kbd onclick=x>S</kbd> <u>u</u>'), '<kbd>S</kbd> x<sup>2</sup> H<sub>2</sub> <kbd onclick=x>S</kbd> <u>u</u>');
+  assert.deepEqual(parseInline('<kbd onclick=x>S</kbd> <u>u</u>'), [{ text: '<kbd onclick=x>S</kbd> <u>u</u>' }]);
+  assert.deepEqual(parseInline('AT&amp;T &lt;b&gt; &#8212;&#x2014; &nope; &#0; &#xD800; `&amp;` &'), [{ text: 'AT&T <b> —— &nope; &#0; &#xD800; ' }, { tag: 'code', children: [{ text: '&amp;' }] }, { text: ' &' }]);
+  assert.equal(il('[x](javascript&#58;alert(1))'), 'x');
+  assert.equal(il('one\\\ntwo'), 'one<br/>two');
+});
+
+test('stars in sums stay, an address keeps its own brackets, and an image is a link', () => {
+  assert.equal(il('n/*/p* and *this*'), 'n/*/p* and <em>this</em>');
+  assert.equal(il('![ and ![a [b](https://x.y)'), '![ and ![a <a href=https://x.y>b</a>');
+  assert.equal(il('3*4*5 and n*0.5*m, but *this*'), '3*4*5 and n*0.5*m, but <em>this</em>');
+  assert.equal(il('(https://x.y/A_(b)), https://x.y/c).'), '(<a href=https://x.y/A_(b)>https://x.y/A_(b)</a>), <a href=https://x.y/c>https://x.y/c</a>).');
+  assert.equal(il('![The n](https://x.y/n.png) ![](https://x.y/o.png) ![x](data:image/png,A) wait!'), '<a href=https://x.y/n.png>The n</a> <a href=https://x.y/o.png>image</a> x wait!');
+});
+
+test('the next piece of a reply keeps the blocks that did not change', () => {
+  const { doc } = fakeDoc(), el = doc.createElement('div');
+  renderInto(el, '| h |\n|---|\n| d |\n\nOne', doc);
+  const [box, p] = el.kids;
+  renderInto(el, '| h |\n|---|\n| d |\n\nOne **two**\n\nThree', doc);
+  assert.equal(el.kids[0], box);
+  assert.notEqual(el.kids[1], p);
+  assert.deepEqual(el.kids.map((k) => k.tag), ['div', 'p', 'p']);
+  renderInto(el, 'New', doc);
+  assert.deepEqual(el.kids.map((k) => k.tag), ['p']);
+  el.kids = []; // emptied by someone else
+  renderInto(el, 'New', doc);
+  assert.equal(el.kids.length, 1);
+});
+
+test('streamed piece by piece, a reply ends as it does in one go', () => {
+  const text = '# A\n\n1. x\n  - y\n\n| a | b |\n|---|--:|\n| 1 | 2 |\n\n> [!NOTE]\n> q\n\n```js\nz\n```\n- [x] done';
+  const { doc } = fakeDoc(), el = doc.createElement('div'), once = doc.createElement('div');
+  for (let i = 1; i <= text.length; i++) renderInto(el, text.slice(0, i), doc);
+  renderInto(once, text, doc);
+  const plain = (k) => (k.tag ? [k.tag, k.attrs, k.className, k.kids.map(plain)] : k.text);
+  assert.deepEqual(plain(el), plain(once));
+});
+
+test('a line on a card: its marks are drawn, a link in a button is its words, and plain text has no marks', () => {
+  const { doc } = fakeDoc(), el = doc.createElement('div');
+  renderInline(el, '**Wider** `n`, see [docs](https://x.y)', {}, doc);
+  assert.deepEqual(el.kids.map((k) => k.tag ?? k.text), ['strong', ' ', 'code', ', see ', 'a']);
+  renderInline(el, 'see [the **docs**](https://x.y)', { links: false }, doc);
+  assert.deepEqual(el.kids.map((k) => k.tag ?? k.text), ['see ', 'the ', 'strong']);
+  assert.equal(plainText('**Wider** `n`<br>see [docs](https://x.y) &amp; n_alt'), 'Wider n see docs & n_alt');
+});
+
+test('text that never closes its marks parses quickly', () => {
+  const n = 16000;
+  for (const [name, text] of [['closing brackets', `https://x.y/${')'.repeat(n)}`], ['blank lines in an item', `- a${'\n'.repeat(n)}  b`]]) {
+    const t0 = performance.now();
+    parseMarkdown(text);
+    assert.ok(performance.now() - t0 < 50, `${n} ${name} should take under 50 ms`);
+  }
 });
 
 test('a long reply parses quickly enough to run again on every streamed piece', () => {

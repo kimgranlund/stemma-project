@@ -7,6 +7,10 @@
   --text-ui:          11px; /* ui: n − 2. every word in the chrome: rail, bars, panes, menus, controls */
   --line-ui:          16px; /* ui line: 2n − 10. the chrome's line height */
   --text-read:        12px; /* read: n − 1. the chat: the agent's replies, your messages, cards */
+  --text-head-lg:     15px; /* read + 3: n + 2. a first heading in a reply */
+  --text-head-md:     14px; /* read + 2: n + 1. a second heading in a reply */
+  --text-head-sm:     13px; /* read + 1: n. a third heading in a reply; the ranks under it are --text-read and --text-ui */
+  --line-head:        20px; /* head line: 2n − 6. the line of a first or second heading */
   --text-code:        11px; /* code: n − 2. monospace: the command line, tool lines, traces */
   --line-code:        16px; /* code line: 2n − 10. monospace line height */
   --border:           1px; /* b: fixed. every border and rule */
