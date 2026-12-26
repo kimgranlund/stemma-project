@@ -28,8 +28,8 @@ const ids = (s, g) => JSON.stringify(Object.values(s.font.glyphs[g].layers).map(
 /** What a glyph draws in every master, without its ids. @param {any} s @param {any} g */
 const drawing = (s, g) => s.font.masters.map((/** @type {any} */ m) => { const l = g.layers[m.id]; return [l.width, l.paths.map((/** @type {any} */ p) => [p.closed, p.points.map((/** @type {any} */ n) => [n.kind, n.nodeType, n.x, n.y])]), (l.anchors ?? []).map((/** @type {any} */ a) => [a.x, a.y])]; });
 
-/** Redraw one letter and compare it with today's fresh drawing: how it went. @param {any} s @param {string} letter */
-async function redraw(s, letter) {
+/** Redraw one letter and compare it with a fresh drawing: how it went. @param {any} s @param {string} letter @param {string} [flag] */
+async function redraw(s, letter, flag = '') {
   const font = s.font, g = font.glyphs[letter], was = ids(s, letter), rec = g.skeleton;
   const from = rec.skeleton.recipe, recipes = recipesOf(font);
   const sk = from ? compileRecipe(from, recipes, font.settings?.font?.system?.names ?? {}) : rec.skeleton;
@@ -37,7 +37,7 @@ async function redraw(s, letter) {
   let want = runStepsOnFont(registry, font, font.masters[0].id, steps, { defaultGlyph: letter }).font.glyphs[letter];
   const { rounding } = font.settings.font;
   if (rounding.enabled) want = roundChangedLayers(g, want, rounding.grid);
-  const r = await runCommand(s, `system redraw ${letter}`);
+  const r = await runCommand(s, `system redraw ${letter}${flag}`);
   const now = s.font.glyphs[letter];
   assert.deepEqual(drawing(s, now), drawing(s, want), `${letter}: the outline, width and anchors a fresh drawing gives`);
   assert.deepEqual(now.skeleton, want.skeleton, `${letter}: the record of a fresh drawing`);
@@ -194,7 +194,7 @@ test('curve and terminal are tried as they were and as they are, in every combin
   assert.equal(await redraw(u, 'H'), 'in place', 'terminal default, though one is set now');
 });
 
-test('a hand edit is still a hand edit: another start node, direction or path order is drawn afresh when it is named', async () => {
+test('a hand edit is still a hand edit: another start node, direction or path order is drawn afresh with --fresh', async () => {
   for (const edit of [
     (/** @type {any} */ l) => ({ op: 'setStartNode', args: { id: l.paths[0].points[1].id } }),
     (/** @type {any} */ l) => ({ op: 'reversePath', args: { path: l.paths[0].id } }),
@@ -206,7 +206,7 @@ test('a hand edit is still a hand edit: another start node, direction or path or
     assert.notEqual(ids(s, 'H') === was && editedSinceDrawn(s.font.glyphs.H, s.font)?.length === 0, true);
     await runCommand(s, 'system set stem=60 --case upper');
     assert.deepEqual((await runCommand(s, 'system redraw')).skipped.map((/** @type {any} */ x) => x.reason), ['edited since drawn']);
-    assert.equal(await redraw(s, 'H'), 'fresh');
+    assert.equal(await redraw(s, 'H', ' --fresh'), 'fresh');
   }
   // A bowl with room for its straight runs has more points than one without.
   const o = fresh();
@@ -233,13 +233,13 @@ test('what a fresh drawing warns of is still said', async () => {
   assert.deepEqual((await runCommand(t, 'system redraw')).warnings, ['negativeWidth: the advance width is now -140', 'negativeWidth: the advance width is now -70']);
 });
 
-test('a master taken out and put back has no hash, and its letters are drawn afresh', async () => {
+test('a master taken out and put back has no hash, and its letters are drawn afresh with --fresh', async () => {
   const s = fresh();
   await draw(s, 'H');
   s.tools.edit([{ op: 'deleteMaster', args: { master: 'Bold' } }], { why: 'x' });
   s.tools.edit([{ op: 'addMaster', args: { name: 'Bold', location: { wght: 700 }, from: 'Light' } }], { why: 'x' });
   assert.deepEqual((await runCommand(s, 'system redraw')).skipped.map((/** @type {any} */ x) => x.reason), ['edited since drawn']);
-  assert.equal(await redraw(s, 'H'), 'fresh');
+  assert.equal(await redraw(s, 'H', ' --fresh'), 'fresh');
 });
 
 test('live treatments stay and still draw; a letter that would lose one is skipped and says which', async () => {

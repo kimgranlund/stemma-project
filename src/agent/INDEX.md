@@ -29,6 +29,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `explain.js` | explain: an op, a treatment or a selector shown on a copy of a glyph, before and after, with the diff --plan prints (docs/design/cli-ideas.md, section 7). |
 | `fieldsBack.js` | What the designer changed since in the system spec, the axes, the instances and the intermediate layers that an accept would take back (#1043, docs/design/undo-authors.md). |
 | `glyphThumbs.js` | Glyphs drawn small in the chat: the agent trace's before and after for each step that changed a glyph, and a proposal card's glyphs (docs/design/screen-layout.md, Decisions of 18 … |
+| `handKept.js` | What a hand changed on a letter that draw drew, put on its new drawing (docs/design/glyph-creation.md, decision of 26 December 2026). |
 | `hatchWarnings.js` | What an edit says of a hatch in a font with more than one master: it is drawn per master and does not blend. |
 | `history.js` | Keeping the chat's history valid for the thinking blocks in it. |
 | `images.js` | Images in the chat: a picture pasted, dropped or picked in the composer goes with the next message as a Messages API image block (docs/design/chat-images.md). |

@@ -72,7 +72,7 @@ import { LOOKUP_SUMMARY, namesLookup } from '../tools/lookupSchema.js';
 import { commandSpec, unknownFlags, unknownFlagError, takeFlags } from './commandSpecs.js';
 import { commandParts, splitTop, runPipeline, expandSetAlgebra, splitWhy } from './pipeline.js';
 import { explainLine } from './explain.js';
-import { isHeldMark } from './scriptFile.js';
+import { isHeldMark, isKeepMark } from './scriptFile.js';
 import { VIEW_FLAGS, readList, readParam } from '../tools/modelTools.js';
 import { SurfaceRefusal } from '../core/registry.js';
 import { CALLER_KINDS, noLooser } from '../core/policy.js';
@@ -559,6 +559,7 @@ export const COMMAND_TABLE = {
         opts[toks[i].slice(2)] = v;
         i++;
       } else if (toks[i] === '--propose') opts.propose = true;
+      else if (toks[i] === '--fresh') opts.fresh = true;
       else if (toks[i] === '--piece') {
         if (toks[i + 1] === undefined) throw new Error('system score: --piece needs the piece as JSON, such as --piece \'{"image":"sha256:…","letters":{"E":[[10,5,70,95]]}}\'');
         opts.piece = toks[++i];
@@ -948,6 +949,8 @@ export async function runCommand(session, line, { record = true, inner = false, 
   // sent by a tool, it is a comment like any other.
   const seq = running.replay ? text.match(/^#\s*seq\s+(.*)$/) : null;
   if (seq) { session.queueSeq?.(seq[1]); return null; }
+  // The next act's redraw kept the corrections of the letters it names; without the line a replayed one draws over them, as it did when it was saved.
+  if (running.replay && isKeepMark(text)) { session.queueKeep?.(); return null; }
   // "# by agent" (or mcp, web): the next act was that caller's and the caller policy held it live, so it
   // runs under that caller's row and is held again; the person's own line would apply directly (src/core/policy.js).
   // "# by ci" marks every act of a CI run, so what it was refused is refused again.
@@ -957,7 +960,7 @@ export async function runCommand(session, line, { record = true, inner = false, 
   if (isHeldMark(text)) { session.queueHeld?.('agent', true); return null; }
   if (!text) return null;
   // Any other comment stands between the mark and an act (a project file step written as a comment), so it ends the mark.
-  if (text.startsWith('#')) { session.takeHeld?.(); if (running.replay) session.dropSeq?.(); return null; }
+  if (text.startsWith('#')) { session.takeHeld?.(); if (running.replay) session.dropMarks?.(); return null; }
   // The mark can only tighten: it counts when the marked caller's row is at least as strict in every column
   // as the row of the caller running now, and is dropped otherwise, so the act stays the running caller's.
   // A CI run, an MCP client or a web page that reads "# by shell" is no shell; the designer's and the

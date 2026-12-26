@@ -220,10 +220,12 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
       for (const [name, layers] of Object.entries(script.seqLine() ?? {})) {
         const g = glyphNamed(s.font, name), has = g ? new Set(everyLayer(g).map(([t]) => t)) : null;
         const odd = Object.keys(layers).find((t) => !has?.has(t));
-        if (!g || odd) { script.dropSeq(); throw new Error(`# seq: ${g ? `${name} has no layer ${odd}` : `there is no glyph ${name}`}, so the next act cannot start from the counters it had`); }
+        if (!g || odd) { script.dropMarks(); throw new Error(`# seq: ${g ? `${name} has no layer ${odd}` : `there is no glyph ${name}`}, so the next act cannot start from the counters it had`); }
       }
     },
-    dropSeq: () => script.dropSeq(),
+    /** A replayed KEEP_MARK: the next act's redraw keeps the corrections of the letters it names (runCommand). */
+    queueKeep: () => script.queueKeep(),
+    dropMarks: () => script.dropMarks(),
     /** A replayed "# by <caller>" line: the next act runs under that caller's row (runCommand); hold: it was held for its request's total, and is again. @param {import('../core/policy.js').CallerKind} [caller] @param {boolean} [hold] */
     queueHeld: (caller, hold) => script.queueHeld(caller, hold),
     /** What the mark before the act about to run says ({ by, hold }), or null; asking spends it (runCommand). */

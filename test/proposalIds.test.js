@@ -15,7 +15,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { registry } from '../src/kernel/index.js';
 import { committedLine } from '../src/agent/scriptCommitted.js';
 import { numbersIn, runStepsOnFont } from '../src/core/compose.js';
-import { replayScript, readScriptHeader, SCRIPT_FORMAT, NEWEST_FORMAT } from '../src/agent/scriptFile.js';
+import { replayScript, readScriptHeader, SCRIPT_FORMAT, SEQ_FORMAT } from '../src/agent/scriptFile.js';
 
 /** @typedef {any} Any */
 const BOTH = ['m-light', 'm-bold'];
@@ -600,7 +600,7 @@ test('a session in which a counter was held up replays to the same font, and not
   assert.deepEqual(has(t.session, 'n10'), [true, true]);
   const f = await t.session.scriptFile();
   for (const text of [f.text, f.committed]) {
-    assert.equal(readScriptHeader(text)?.format, NEWEST_FORMAT);
+    assert.equal(readScriptHeader(text)?.format, SEQ_FORMAT);
     assert.match(text, /^# seq \{"v":\{"m-light":9,"m-bold":9\}\}$/m);
     const { s, failures } = await played(text, { font });
     assert.deepEqual([failures, points(s)], [[], points(t.session)]);
@@ -689,7 +689,7 @@ test('an accept refused for its ids is refused on replay, and the committed copy
   await assert.rejects(async () => t.run('accept $p1'), /still open/);
   const f = await t.session.scriptFile();
   assert.match(f.text, /^# seq .*\n# failed \(person\): accept \$p1$/m);
-  assert.equal(readScriptHeader(f.text)?.format, NEWEST_FORMAT);
+  assert.equal(readScriptHeader(f.text)?.format, SEQ_FORMAT);
   const { s, failures } = await played(f.text, { font });
   assert.deepEqual([failures, points(s)], [[], points(t.session)]);
   assert.match((await played(bare(f.text), { font })).failures.join(), /ran on replay/, 'the control');

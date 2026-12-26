@@ -4863,6 +4863,45 @@
    ]
   },
   {
+   "id": "draw-redraw-keeps-hand",
+   "category": "draw",
+   "request": "Draw H, make its bar 12 heavier by hand, then make the capitals' stems 60 and redraw H. The bar keeps the correction.",
+   "calls": [
+    "draw H",
+    "edit moveNodes ids=n14,n15 dx=0 dy=12 --glyph H -- A heavier bar",
+    "system set stem=60 --case upper --master Light -- Heavier stems",
+    "system redraw H"
+   ],
+   "expect": [
+    {
+     "ink": "H/Light",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      60,
+      60
+     ],
+     "tolerance": 1
+    },
+    {
+     "point": "H/Light/n14",
+     "y": 396
+    },
+    {
+     "point": "H/Light/n12",
+     "y": 344
+    },
+    {
+     "point": "H/Light/n2",
+     "x": 140,
+     "y": 0
+    },
+    {
+     "undoDepth": 4
+    }
+   ]
+  },
+  {
    "id": "draw-system-redraw-counter",
    "category": "draw",
    "request": "Draw H with its counter as a system value of 161, then widen the counter to 180 and redraw what was drawn from the system.",

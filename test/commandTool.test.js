@@ -146,8 +146,9 @@ test('a skeleton given for an outline it did not draw counts as edited, so a red
     assert.deepEqual(r.value.redrawn, ['I']);
     assert.deepEqual(r.value.skipped, [{ glyph: 'n', masters: ['Light', 'Bold'], reason: 'edited since drawn' }]);
     assert.equal(s.font.glyphs.n.layers, was);
-    // Named, it is drawn from the skeleton, and then it is as drawn.
-    assert.deepEqual((await send(s, 'system redraw n -- From it')).value.redrawn, ['n']);
+    // Named, it is refused, since there is no drawing to tell its hand work from; with --fresh it is drawn from the skeleton, and then it is as drawn.
+    assert.match(String((await send(s, 'system redraw n -- From it')).content), /never drawn from its skeleton/);
+    assert.deepEqual((await send(s, 'system redraw n --fresh -- From it')).value.redrawn, ['n']);
     assert.deepEqual((await send(s, 'system redraw -- All')).value.skipped, []);
     for (const by of /** @type {const} */ (['agent', 'person'])) await assert.rejects(async () => runCommand(s, `edit setSkeleton glyph=n skeleton=${SK} drawn=true -- Said so`, { by }), /drawn is for draw and system redraw to say/);
   }
@@ -182,6 +183,7 @@ test('the lines a command\'s page shows run as they are written', async () => {
     for (const name of ['H', 'O', 'A', 'V']) font.glyphs[name] = { ...structuredClone(font.glyphs.o), name, unicodes: [name.charCodeAt(0)] };
     const s = createSession({ font, glyph: 'n' });
     if (cmd === 'gap') await send(s, 'scene proof non');
+    if (cmd === 'system') await send(s, 'draw n --replace -- One to redraw');
     for (const line of forms ?? []) { const r = await send(s, line); assert.equal(r.isError, false, `${line}: ${r.content}`); }
   }
 });
