@@ -518,12 +518,18 @@ test('a nudge of an anchor lands inside its limit with the accents bound to it (
   assert.ok(times < 5, `100 accents cost ${times.toFixed(1)} times what none do`);
 });
 
-test('a point put in from the canvas under 20 open proposals (#1034) lands inside the budget', (t) => {
-  const s = createSession({ font: createSampleFont(), glyph: 'v' });
-  for (let i = 0; i < 20; i++) s.tools.edit([{ op: 'moveNodes', args: { ids: ['n3'], dx: i + 1, dy: 0 } }], { why: 'Wait', propose: true });
+// An act on one glyph costs nothing for the glyphs it does not touch: not for those of the font, nor for those of the open proposals. Looking
+// through the 20 proposals' glyphs made this 5 to 6 times the act with none open (2026-12-25, 3,000 glyphs); now it is 1.0 to 1.1 times.
+test('a point put in from the canvas costs the same under 20 proposals on 2,000 other glyphs (#1034)', (t) => {
+  const s = createSession({ font: createSampleFont(), glyph: 'v' }), names = Array.from({ length: 2000 }, (_, i) => `g${i}`);
+  s.tools.edit(names.map((glyph) => ({ op: 'createGlyph', args: { glyph } })), { why: 'Many' });
+  s.state.glyph = 'v';
+  const insert = () => medianFrame(() => [{ op: 'insertNode', args: { segment: 's2', at: { t: 0.5 } } }], (steps) => s.canvas.commitSteps(steps, 'Insert'));
+  const alone = insert();
+  for (let k = 0; k < 20; k++) s.tools.edit(names.map((glyph) => ({ op: 'setWidth', glyph, args: { width: 600 + k } })), { why: 'Wait', propose: true });
   assert.equal(s.state.proposals.size, 20);
-  const seq = s.layer.seq;
-  const ms = medianFrame(() => [{ op: 'insertNode', args: { segment: 's2', at: { t: 0.5 } } }], (steps) => s.canvas.commitSteps(steps, 'Insert'));
+  const seq = s.layer.seq, under = insert();
   assert.ok(s.layer.seq > seq);
-  inside(t, 'an insert under 20 open proposals', ms);
+  inside(t, 'an insert under 20 open proposals on 2,000 glyphs', under, 60);
+  assert.ok(under / alone < 3, `20 proposals cost ${(under / alone).toFixed(1)} times what none do`);
 });

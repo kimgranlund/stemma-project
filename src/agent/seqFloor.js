@@ -11,6 +11,9 @@ import { everyLayer } from '../core/model.js';
 import { glyphNameOf } from '../core/ids.js';
 import { idsIn, numbersIn, pointsOf } from '../core/compose.js';
 
+/** The glyph with that id among a proposal's, or null. @param {Record<string, any>} glyphs p.before or p.after @param {string} gid @returns {any} */
+const glyphIn = (glyphs, gid) => { const name = glyphNameOf({ glyphs }, gid); return name == null ? null : glyphs[name]; };
+
 /** @param {any} p a proposal @param {any} glyph the glyph of p.before @returns {Record<string, number>} by layer target */
 function startsOf(p, glyph) {
   const own = p.starts?.[glyph.id] ?? {};
@@ -42,43 +45,35 @@ function floorsOf(shown, glyph) {
 export function seqFloorOf(s, script, replay, { own, into, quiet = false } = {}) {
   const line = replay ? script.seqLine() : null;
   const lineOf = (/** @type {string} */ gid) => { const name = line ? glyphNameOf(s.font, gid) : null; return (name != null && Object.hasOwn(line, name) ? line[name] : null) ?? {}; };
-  /** The open proposals that show each glyph, by its id, from one walk when the act first asks: an act may ask for every glyph of the font. @type {Map<string, { p: any, g: any }[]> | null} */
-  let shown = null;
-  const showing = (/** @type {string} */ gid) => {
-    if (!shown) {
-      shown = new Map();
-      for (const p of s.proposals.values()) for (const g of /** @type {any[]} */ (Object.values(p.before))) if (g?.id) shown.set(g.id, [...(shown.get(g.id) ?? []), { p, g }]);
-    }
-    return shown.get(gid) ?? [];
-  };
-  /** What an accept asks of its own proposal for each glyph, from one walk too. @type {{ before: Map<string, any>, after: Map<string, any>, steps: Map<string | null | undefined, number[]> } | null} */
+  /** The open proposals that show a glyph. The index of a proposal's glyphs is kept with them (ids.js), so an act on one glyph walks no list. */
+  const showing = (/** @type {string} */ gid) => [...s.proposals.values()].flatMap((p) => { const g = glyphIn(p.before, gid); return g ? [{ p, g }] : []; });
+  /** The numbers of an accept's own steps by the id of the glyph each ran on, from one walk: it asks for every glyph the proposal shows. @type {Map<string | null | undefined, number[]> | null} */
   let mine = null;
-  const ofOwn = () => {
+  const ownSteps = () => {
     if (mine) return mine;
-    const byId = (/** @type {Record<string, any>} */ glyphs) => new Map(Object.values(glyphs).flatMap((g) => (g?.id ? [[g.id, g]] : [])));
-    mine = { before: byId(own.before), after: byId(own.after), steps: new Map() };
-    for (const [i, { id }] of own.ranOn.entries()) if (!['restoreGlyphs', 'restoreProject'].includes(own.steps[i].op)) { const at = mine.steps.get(id); if (at) at.push(i); else mine.steps.set(id, [i]); }
+    mine = new Map();
+    for (const [i, { id }] of own.ranOn.entries()) if (!['restoreGlyphs', 'restoreProject'].includes(own.steps[i].op)) { const at = mine.get(id); if (at) at.push(i); else mine.set(id, [i]); }
     return mine;
   };
   return {
     /** The glyph as the accept's own proposal shows it. @param {string} gid */
-    shown: (gid) => ofOwn().after.get(gid) ?? null,
+    shown: (gid) => glyphIn(own.after, gid),
     /**
      * The steps that ran on a glyph when the proposal was made, each with the layers it ran on, as the runner gave them (runStepsOnFont
      * ranOn). By the glyph's id, so a step after a rename counts under either name. A font operation counts for the glyph its arguments
      * name, or for every glyph where they name none. Restores do not: their records are whole glyphs, not references.
      * @param {any} was the glyph in own.before @returns {{ st: any, on: string[] }[]}
      */
-    stepsOn: (was) => [...(ofOwn().steps.get(was.id) ?? []), ...(ofOwn().steps.get(null) ?? [])].sort((a, b) => a - b)
+    stepsOn: (was) => [...(ownSteps().get(was.id) ?? []), ...(ownSteps().get(null) ?? [])].sort((a, b) => a - b)
       .map((i) => ({ st: own.steps[i], on: own.ranOn[i].on ?? everyLayer(was).map(([t]) => t) })),
     floor: (/** @type {string} */ gid) => {
       if (replay) return lineOf(gid);
-      const at = showing(gid), name = at.length ? glyphNameOf(s.font, gid) : null;
+      const at = showing(gid), name = at.length ? glyphNameOf(s.font, gid, at[0].g.name) : null;
       return name == null ? {} : floorsOf(at, s.font.glyphs[name]);
     },
     seeds: (/** @type {string} */ gid) => {
       if (replay) return lineOf(gid);
-      const was = own && ofOwn().before.get(gid);
+      const was = own && glyphIn(own.before, gid);
       return was ? startsOf(own, was) : {};
     },
     onLift: (/** @type {string} */ gid, /** @type {string} */ t, /** @type {number} */ n) => {

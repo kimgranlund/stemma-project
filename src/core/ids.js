@@ -75,7 +75,7 @@ function index(font) {
   let m = byId.get(font.glyphs);
   if (!m) {
     m = new Map();
-    for (const [name, g] of Object.entries(font.glyphs)) if (g.id) m.set(g.id, name);
+    for (const [name, g] of Object.entries(font.glyphs)) if (g?.id) m.set(g.id, name);
     byId.set(font.glyphs, m);
   }
   return m;
@@ -95,9 +95,11 @@ export function glyphIdOf(font, name) {
  * The current name of the glyph with this id, or null when no glyph has it.
  * @param {{ glyphs: Font['glyphs'] }} font
  * @param {string | null | undefined} id
+ * @param {string} [likely] the name it probably has: where it does, the list of glyphs is not walked for its index
  * @returns {string | null}
  */
-export function glyphNameOf(font, id) {
+export function glyphNameOf(font, id, likely) {
   if (id == null) return null;
+  if (likely != null && Object.hasOwn(font.glyphs, likely) && font.glyphs[likely]?.id === id) return likely;
   return index(font).get(id) ?? null;
 }

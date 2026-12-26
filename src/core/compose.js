@@ -9,6 +9,7 @@
 
 import { checkCompatibility } from './checks.js';
 import { localId, parseAddress, masterById, resolveTarget, splitTarget, masterOfTarget, layerInView as targetLayer, withLayerInView as withTargetLayer, glyphNamed, everyLayer } from './model.js';
+import { glyphNameOf } from './ids.js';
 import { resolveBindings, liveGlyphs } from './bindings.js';
 import { SurfaceRefusal } from './registry.js';
 /** @import { Layer, Glyph, Font } from './types.js' */
@@ -77,17 +78,16 @@ const MOST_RUNS = 50;
  * that rose in the same step, which rise with it, so that layers edited in step keep ids that match (model.js newId). A counter that a
  * step set back below its start (a restore) goes on from the start. A layer the run itself makes has no start, and is left as it comes.
  * A run that fails gives its starts too: a script writes them before the failed act.
- * @template T @param {SeqFloor} opts @param {any[]} glyphs the glyphs as they were before the run
+ * @template T @param {SeqFloor} opts @param {(gid: string, name: string) => any} first the glyph with that id as it was before the run, or null; name: the one it has now
  * @param {(starts: Record<string, Record<string, number>>, watch: Watch) => T} run @returns {T}
  */
-function fromStarts({ floor, seeds, onLift }, glyphs, run) {
-  const first = new Map(glyphs.map((g) => [g.id, g]));
+function fromStarts({ floor, seeds, onLift }, first, run) {
   /** @type {Record<string, Record<string, number>>} */
   const starts = {};
   let stale = false;
   const rose = (/** @type {string} */ gid, /** @type {any} */ before, /** @type {any} */ after) => {
     const was = new Map(everyLayer(before)), up = everyLayer(after).filter(([t, l]) => was.has(t) && (l.seq ?? 0) > (was.get(t)?.seq ?? 0)).map(([t]) => t);
-    const origin = up.length ? first.get(gid) : null;
+    const origin = up.length ? first(gid, before.name) : null;
     if (!origin) return null;
     const old = Object.fromEntries(everyLayer(origin).map(([t, l]) => [t, starts[gid]?.[t] ?? l.seq ?? 0])), ours = up.filter((t) => Object.hasOwn(old, t));
     const seed = seeds?.(gid) ?? {}, least = /** @type {(gid: string) => Record<string, number>} */ (floor)(gid);
@@ -401,7 +401,7 @@ export function runStepsOnGlyph(registry, glyph, masterId, steps, opts = {}) {
     return { glyph: current, undo: { op: 'pipe', args: { steps }, before: glyph }, warnings };
   };
   if (!opts.floor || !gid) return runAll(glyph);
-  return fromStarts(opts, [glyph], (starts, watch) => runAll(starts[gid] ? atCounters(glyph, starts[gid]) : glyph, watch));
+  return fromStarts(opts, () => glyph, (starts, watch) => runAll(starts[gid] ? atCounters(glyph, starts[gid]) : glyph, watch));
 }
 
 /**
@@ -422,9 +422,17 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
   if (!opts.floor) return runFontSteps(registry, font, masterId, steps, opts);
   /** The steps the last run could not do: only that run lands. @type {Step[]} */
   let failed = [];
-  const out = fromStarts(opts, Object.values(font.glyphs), (starts, watch) => {
+  /** The names of the glyphs that rose, by id, as they were before the run. @type {Map<string, string>} */
+  const names = new Map();
+  const first = (/** @type {string} */ gid, /** @type {string} */ likely) => {
+    const name = names.get(gid) ?? glyphNameOf(font, gid, likely);
+    if (name == null) return null;
+    names.set(gid, name);
+    return font.glyphs[name];
+  };
+  const out = fromStarts(opts, first, (starts, watch) => {
     failed = [];
-    const up = Object.entries(font.glyphs).filter(([, g]) => starts[/** @type {any} */ (g).id]).map(([n, g]) => [n, atCounters(g, starts[/** @type {any} */ (g).id])]);
+    const up = Object.entries(starts).map(([gid, at]) => { const n = /** @type {string} */ (names.get(gid)); return [n, atCounters(font.glyphs[n], at)]; });
     return runFontSteps(registry, up.length ? { ...font, glyphs: { ...font.glyphs, ...Object.fromEntries(up) } } : font, masterId, steps, opts.onFail ? { ...opts, onFail: (step) => { failed.push(step); } } : opts, watch);
   });
   failed.forEach((step) => opts.onFail?.(step));

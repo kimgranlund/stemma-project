@@ -767,7 +767,7 @@ export function commitTools(shared) {
         try {
           const { steps, relied, left } = ran ?? followSteps(p, s.font, renamedSince, gone, wanted);
           const r = ran?.r ?? runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, viewDefault: p.viewDefault, ...fl });
-          for (const name of Object.keys(p.before)) if (!cannot.has(name)) { const at = glyphNameOf(r.font, p.before[name]?.id), got = at == null ? null : r.font.glyphs[at]; if (got) forIds(name, got); }
+          for (const name of Object.keys(p.before)) if (!cannot.has(name)) { const at = glyphNameOf(r.font, p.before[name]?.id, name), got = at == null ? null : r.font.glyphs[at]; if (got) forIds(name, got); }
           said = [...r.warnings, ...hatchWarnings(r, steps, r.font.glyphs, p.defaultGlyph)];
           // A pair takes the names the edit gives its glyphs, stays under a name drawn over, and goes with either of its glyphs.
           const moves = namingOf(r), whole = steps.some((st) => st.op === 'restoreProject');

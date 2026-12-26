@@ -451,14 +451,25 @@ test('an accept that runs again reads its own proposal once, however many glyphs
   }
 });
 
-test('an edit reads the open proposals once, however many glyphs it is on', () => {
+test('an edit goes through the glyphs of an open proposal once, however many it is on, and the next edit not at all', () => {
   const s = /** @type {Any} */ (setup({}).session), names = Array.from({ length: 40 }, (_, i) => `g${i}`);
   edit(s, names.map((glyph) => ({ op: 'createGlyph', args: { glyph } })));
   const p = s.state.proposals.get(propose(s, names.map((glyph) => ({ op: 'setWidth', glyph, args: { width: 700 } })))), before = p.before;
-  let read = 0;
-  Object.defineProperty(p, 'before', { get: () => { read += 1; return before; } });
-  edit(s, names.map((glyph) => ({ op: 'addAnchor', glyph, args: { name: 'top', x: 9, y: 9 } })));
-  assert.ok(read > 0 && read < 10, `${read} reads`);
+  let walks = 0;
+  p.before = new Proxy(before, { ownKeys: (t) => { walks += 1; return Reflect.ownKeys(t); } });
+  for (const name of ['top', 'bottom']) {
+    edit(s, names.map((glyph) => ({ op: 'addAnchor', glyph, args: { name, x: 9, y: 9 } })));
+    assert.equal(walks, 1, name);
+  }
+});
+
+test('two glyphs that swap names in the edit each start from their own counters', () => {
+  const font = /** @type {Any} */ (createSampleFont()), v = font.glyphs.v, at = (/** @type {string} */ id, /** @type {number} */ seq) => ({ ...v, id, name: id, layers: Object.fromEntries(BOTH.map((m) => [m, { ...v.layers[m], seq }])) });
+  const rename = (/** @type {string} */ glyph, /** @type {string} */ to) => ({ op: 'renameGlyph', args: { glyph, to } }), seen = /** @type {Any} */ ({});
+  const r = /** @type {Any} */ (runStepsOnFont(registry, { ...font, glyphs: { a1: at('a1', 8), b1: at('b1', 20) } }, 'm-light', [rename('a1', 'mid'), rename('b1', 'a1'), rename('mid', 'b1'), { ...ins(0.3), glyph: 'b1' }], { allMasters: true, floor: () => ({ 'm-light': 10, 'm-bold': 10 }), onLift: (gid, t, n) => { seen[`${gid} ${t}`] = n; } }));
+  assert.deepEqual(seen, { 'a1 m-light': 10, 'a1 m-bold': 10 });
+  assert.ok(r.font.glyphs.b1.layers['m-light'].paths[0].points.some((/** @type {Any} */ q) => q.id === 'n11'));
+  assert.equal(r.font.glyphs.a1.layers['m-light'].seq, 20);
 });
 
 test('only layers that stood level before the step rise together, whichever comes first', () => {
