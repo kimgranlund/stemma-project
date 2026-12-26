@@ -268,14 +268,26 @@ test('the parts of g, e and Q have names, and close words say how to tell them a
   assert.deepEqual(s.words.toJSON().words, []);
 });
 
-test('style words, italics, small caps and caption sizes say what to change, and select nothing', async () => {
+test('style words, italics, small caps and caption sizes say what Kim approved, word for word, and select nothing', async () => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
-  const says = { warmer: ['warm', /Softer corners/], crisp: ['crisp', /open apertures come first/], elegant: ['elegant', /smaller x-height/], friendlier: ['friendly', /single-storey a and g/], newspaper: ['newspaper', /Ink traps, lower contrast/], italics: ['italic', /square to their direction/], 'small caps': ['smallCapsCase', /same height as the x-height/], 'small sizes': ['captionSize', /pacing first, then thin strokes/] };
-  for (const [word, [id, text]] of Object.entries(says)) {
-    const page = /** @type {any} */ (await s.tools.describe(word));
-    assert.equal(page.id, id, word);
-    assert.match(page.definition, /** @type {RegExp} */ (text), word);
-    assert.ok(page.scopeNote && !page.default, `${word}: a direction, with no amount to apply`);
+  /** Each concept: its spellings, and the texts approved on 26 December 2026. @type {Record<string, [string[], string[]]>} */
+  const approved = {
+    warm: [["warm", "warmer"], ["Softer corners and stroke endings, a slight swell towards the ends of stems, and low to medium contrast. Keep the skeleton as it is."]],
+    crisp: [["crisp", "crisper"], ["Clear counters and open apertures come first, so that letters separate cleanly; then sharpen the endings."]],
+    elegant: [["elegant", "more elegant"], ["Thinner thin strokes against the same stems, longer ascenders and descenders, and a smaller x-height."]],
+    friendly: [["friendly", "friendlier"], ["Simple, open forms, such as a single-storey a and g, with even stroke weight and generous spacing."]],
+    newspaper: [["newspaper", "newspaper face", "newspapery"], ["Ink traps, lower contrast and wider apertures, plus a larger x-height, sturdy serifs and slightly narrower letters."]],
+    italic: [["italic", "italics"], ["Measure strokes square to their direction before and after. Any stroke that differs from the upright by more than a few units is corrected, starting with o, n and v.", "a becomes single-storey, e gets a rounder form, f gains a descender, and v, w, k and z may take cursive forms. Endings turn into entry and exit strokes."]],
+    smallCapsCase: [["small caps", "smallcaps"], ["The same height as the x-height, overshoot included, for an even line of text.", "Stems match the lowercase stems, not scaled-down capitals. Letters are proportionally wider than the capitals, with looser spacing."]],
+    captionSize: [["caption size", "caption", "small size", "small sizes", "small text"], ["Spacing first, then thin strokes, then x-height and apertures. Stop when the text reads evenly at the real size.", "The skeleton of each letter, the type of ending or serif, and the relation between wide and narrow letters."]],
+  };
+  for (const [id, [words, texts]] of Object.entries(approved)) {
+    for (const word of words) assert.equal(/** @type {any} */ (await s.tools.describe(word)).id, id, word);
+    const page = /** @type {any} */ (await s.tools.describe(words[0]));
+    const said = [page.definition.replace(' (Kim, 26 December 2026)', ''), page.scopeNote];
+    for (const [i, text] of texts.entries()) assert.ok(said[i].includes(text), `${id}: ${text}`);
+    assert.equal(page.default, undefined, `${id}: a direction, with no amount to apply`);
+    if (texts.length === 1) assert.match(page.scopeNote, /propose changes from this list.*the person picks/, id);
   }
   await assert.rejects(async () => s.tools.find('n / all >> warm'), /not something a selector can enumerate/);
   assert.deepEqual(s.words.toJSON().words, []);

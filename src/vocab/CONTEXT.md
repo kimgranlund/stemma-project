@@ -10,6 +10,6 @@
 
 **Settled decisions** ([docs/INDEX.md](../../docs/INDEX.md)): SD6.
 
-**Design decisions that name this folder** (each doc's Decisions section, by date): [code-rubric.md](../../docs/design/code-rubric.md) 2026-12-12, 2026-12-16; [lexicon-taxonomy-ontology.md](../../docs/design/lexicon-taxonomy-ontology.md) 2026-12-15.
+**Design decisions that name this folder** (each doc's Decisions section, by date): [code-rubric.md](../../docs/design/code-rubric.md) 2026-12-12, 2026-12-16; [lexicon-taxonomy-ontology.md](../../docs/design/lexicon-taxonomy-ontology.md) 2026-12-15, 2026-12-26.
 
 <!-- end of generated part -->

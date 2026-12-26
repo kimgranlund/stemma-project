@@ -357,7 +357,6 @@ The vocabulary should live in the repo as one JSON file per scheme, with a valid
 
 ### Decisions
 
-- **2026-12-26. Style words, italics, small caps and caption sizes say what to change (Kim, worksheet).** Kim approved a reading of warm, crisp, elegant, friendly and newspaper, of the corrections and letter forms of an italic, of the height and weight of small caps, and of what changes and what stays at 6 to 9 points. They are concepts in `src/vocab/schemes/vague.json` and `case.json`, read with `define`. Each names a direction and no amount, so it has no `default` and the agent proposes from it. The drafts were general practice with no source opened; Kim's approval is what they rest on. The letter forms are for a serif face; for a sans Kim gave none, so the agent asks. *Check:* `test/vocab.test.js`.
 Kim Granlund decided these on 11 December 2026.
 
 - **Corner angles:** the convention above is confirmed. When no number is given, "sharp" means a turn of 85° or more.
@@ -408,6 +407,11 @@ These are visual judgements on Regular samples from [Google Fonts](https://githu
 
 ## Decisions
 
+- **2026-12-26. Style words, italics, small caps and caption sizes say what to change (Kim, in a worksheet).** Kim approved a reading of warm, crisp, elegant, friendly and newspaper; of what to correct in an italic and which letters change form; of the height and weight of small caps; and of what changes and what stays at about 6 to 9 points. They are concepts in `src/vocab/schemes/vague.json` and `case.json`, read with `define`. The drafts were general practice with no source opened, so Kim's approval is what they rest on; the spellings, links and the words that introduce each text are the lead's.
+  - *A style word names a direction and no amount,* so it has no `default`, and its note tells the agent to propose from it and let the person pick. Nothing but that note holds the agent to it.
+  - *An italic's letter forms are for a serif face.* For a sans Kim settled none, so a plain slant stays a plain slant.
+  - *Seen elsewhere.* In the numeral lookup a known word that is no trait of a figure is refused where an unknown one was asked about, so "a 2 with an elegant ball terminal" is now refused, as "sharp ball terminal" was.
+  - *Check:* `test/vocab.test.js` holds each approved text word for word.
 - **2026-12-14. The decisions this doc shaped are recorded where they are enforced.** The vocabulary's shape and governance ("Files, governance and next steps" above) is decided in code and checks: `npm run validate` runs `scripts/validate-vocab.mjs`, and unknown words are queued, never guessed. New decisions about the vocabulary go here, dated.
 - **2026-12-14. A `specimen` scheme for ingesting type specimens.** Panel kinds, detached parts and their shapes, terminal shapes, line-fill and the rubric's categories; its words take fuller names where a bare word already means something in Stemma (panel, card, position, detail, setting, mark). Reasons and the rest of the design are in `specimen-ingestion.md`.
 - **2026-12-15. The code's own words get a glossary, outside the runtime vocabulary (issue #416).** The context review found surface, layer and part each used in several senses in code and docs, and door, caller, font job and intent defined nowhere. `docs/glossary.md` holds them, one meaning each; it is a doc and not a scheme in `src/vocab/schemes/`, because every scheme there is loaded at run time and the agent's resolver would read engineering words as design terms. Second senses were renamed in prose: a module's rank is a tier, `src/tools/` is the tool table, a painted area of the chrome is a chrome part, base and overlay are material layers. Code keys that would cost a migration (`layer` in `module.json` and `PARTS`) stay as aliases. The `terms` lint check (rule N9) holds one row per term, a designer word homed at its scheme, and no retired phrase anywhere an agent reads.
