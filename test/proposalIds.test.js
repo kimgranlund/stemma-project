@@ -409,6 +409,48 @@ test('a counter a restore set back goes on from where the layer started', () => 
   assert.equal(c.font.glyphs.v.layers['m-light'].components[0].id, 'c13');
 });
 
+test('every step that names an id the proposal makes counts: not the last, or on the font', () => {
+  const rect = (/** @type {number} */ x) => ({ op: 'addRectangle', glyph: 'v', args: { x, y: 0, width: 40, height: 90 } });
+  const probe = /** @type {Any} */ (setup({}).session);
+  edit(probe, [rect(10)]);
+  const made = probe.font.glyphs.v.layers['m-light'].paths.at(-1).id;
+  for (const last of [{ op: 'setWidth', glyph: 'v', args: { width: 640 } }, { op: 'convertPathsToComponent', args: { glyph: 'v', paths: [made], name: '_part.bar' } }]) {
+    const s = /** @type {Any} */ (setup({}).session), moves = last.op === 'setWidth' ? [{ op: 'reversePath', glyph: 'v', args: { path: made } }] : [];
+    const id = propose(s, [rect(10), ...moves, last]);
+    edit(s, [rect(300)]);
+    refused(s, id);
+  }
+});
+
+test('every open proposal that shows a glyph counts, not only the last', async () => {
+  for (const nameFirst of [true, false]) {
+    const s = /** @type {Any} */ (setup({}).session), width = () => propose(s, [{ op: 'setWidth', glyph: 'v', args: { width: 640 } }]);
+    edit(s, [ins(0.3)]);
+    if (!nameFirst) await runCommand(s, 'undo');
+    if (!nameFirst) width();
+    if (!nameFirst) await runCommand(s, 'redo');
+    propose(s, [move('n9')]);
+    await runCommand(s, 'undo');
+    if (nameFirst) width();
+    edit(s, [ins(0.7)]);
+    assert.deepEqual([has(s, 'n9'), has(s, 'n10')], [[false, false], [true, true]], `named first: ${nameFirst}`);
+  }
+});
+
+test('an accept that runs again reads its own proposal once, however many glyphs it is on', () => {
+  const names = Array.from({ length: 40 }, (_, i) => `g${i}`), anchors = names.map((glyph) => ({ op: 'addAnchor', glyph, args: { name: 'top', x: 9, y: 9 } }));
+  for (const font of [false, true]) {
+    const s = /** @type {Any} */ (setup({}).session);
+    edit(s, names.map((glyph) => ({ op: 'createGlyph', args: { glyph } })));
+    const id = propose(s, [...(font ? [{ op: 'setFamilyName', args: { familyName: 'Q' } }] : []), ...anchors]), p = s.state.proposals.get(id);
+    edit(s, names.map((glyph) => ({ op: 'setWidth', glyph, args: { width: 700 } })));
+    let walks = 0;
+    p.ranOn = new Proxy(p.ranOn, { get: (t, k) => { if (k === 'entries') walks += 1; if (k === 'flatMap' || k === Symbol.iterator) walks += 100; const v = Reflect.get(t, k); return typeof v === 'function' ? v.bind(t) : v; } });
+    assert.equal(accept(s, id), 'landed');
+    assert.equal(walks, 1, `with a font step: ${font}`);
+  }
+});
+
 test('an edit reads the open proposals once, however many glyphs it is on', () => {
   const s = /** @type {Any} */ (setup({}).session), names = Array.from({ length: 40 }, (_, i) => `g${i}`);
   edit(s, names.map((glyph) => ({ op: 'createGlyph', args: { glyph } })));
