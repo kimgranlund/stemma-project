@@ -42,15 +42,15 @@ export function keepsOtherSystem(font, g) {
 /**
  * The letter as it was drawn: drawn once more from what draws it now with the values it was drawn with, and the cuts of its strokes. Null
  * where that is not the letter the stored hashes say. The case's values come out of the system spec for it. Curve and terminal are the font's:
- * each is tried as it is by default and as the spec has it now. Those kept with the letter are tried before that, only where they are neither
- * (keepsOtherSystem): where they are, a saved script without WHOLE_MARK has to find the same drawing, by the same order.
+ * each is tried as it is by default and as the spec has it now. Those kept with the letter are tried last, only where they are neither
+ * (keepsOtherSystem): a drawing found without them is the one found before they were kept, cuts and all, and the one a saved script without WHOLE_MARK finds.
  * @param {any} font @param {any} g @param {any} sk @returns {{ glyph: any, cuts: string } | null}
  */
 function asDrawn(font, g, sk) {
   const { drawn = {}, values } = g.skeleton;
   const { masters: _values, curve, terminal, ...system } = settingsOf(font).font.system ?? {};
   const curves = curve === undefined ? [{}] : [{}, { curve }], ends = terminal === undefined ? [{}] : [{}, { terminal }];
-  const tries = [...(keepsOtherSystem(font, g) ? [g.skeleton.system] : []), ...curves.flatMap((c) => ends.map((t) => ({ ...c, ...t })))];
+  const tries = [...curves.flatMap((c) => ends.map((t) => ({ ...c, ...t }))), ...(keepsOtherSystem(font, g) ? [g.skeleton.system] : [])];
   for (const pair of tries) {
     // Cut to the one glyph: every value the strokes need is kept with the letter.
     const alone = { ...font, glyphs: {}, settings: { ...font.settings, font: { ...font.settings?.font, system: { ...system, ...pair } } } };

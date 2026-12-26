@@ -167,6 +167,18 @@ test('a script saved before replays to the font it gave, the full copy and the c
   }
 });
 
+test('a plain redraw saved before the curve was kept draws the letter afresh in the replay too, with the ids it gave', async () => {
+  const s = fresh();
+  await run(s, 'system set curve=0.6', 'draw O');
+  const ids = points(s, 'O', 'Light').map((p) => p.id);
+  delete s.font.glyphs.O.skeleton.system; // as it was then: draw kept no curve
+  await run(s, 'system set curve=0.64', 'system redraw');
+  assert.notDeepEqual(points(s, 'O', 'Light').map((p) => p.id), ids, 'drawn afresh');
+  const file = await s.scriptFile();
+  assert.ok(!file.text.includes(WHOLE_MARK));
+  for (const text of Object.values(file)) assert.equal(outlines(await replay(text)), outlines(s));
+});
+
 test('a script saved now replays as it ran, whatever made the redraw read more, and says so with format 7', async () => {
   const layer = 'edit [{"op":"addIntermediate","args":{"glyph":"H","master":"Light","location":{"wght":500},"copy":"master"}}] -- Between';
   const lighter = 'system set stem=60 --case upper --master Light';
@@ -220,6 +232,20 @@ test('a script saved now replays as it ran, whatever made the redraw read more, 
     const file = await q.scriptFile();
     assert.ok(!file.text.includes(WHOLE_MARK));
     for (const text of Object.values(file)) assert.equal(outlines(await replay(text)), outlines(q));
+  }
+  // The terminal taken back again: the kept one is neither the default nor today's, and the default draws the letter too, with the cuts
+  // the new drawing has. That one is found, so the points stay and a correction is kept.
+  for (const hand of [true, false]) {
+    const q = fresh();
+    await run(q, 'system set terminal=butt', `draw Q --skeleton '${Q}'`);
+    const ids = points(q, 'Q', 'Light').map((p) => p.id);
+    if (hand) await nudge(q, 'Q', 'Light', 7);
+    await run(q, 'system set terminal=null');
+    if (hand) await run(q, 'system set thin=30 --case upper --master Light');
+    const r = await run(q, hand ? 'system redraw Q' : 'system redraw');
+    assert.deepEqual([r.corrected, r.unchanged], hand ? [['Q'], undefined] : [undefined, ['Q']]);
+    assert.deepEqual(points(q, 'Q', 'Light').map((p) => p.id), ids);
+    for (const text of Object.values(await q.scriptFile())) assert.equal(outlines(await replay(text)), outlines(q));
   }
   // Another comment between the line and an act ends it.
   const c = fresh();
