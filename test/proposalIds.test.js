@@ -191,7 +191,6 @@ test('a point made after a checkpoint gets no number the checkpoint holds, so a 
   assert.deepEqual([has(s, 'n9'), has(s, 'n10')], [[false, false], [true, true]], 'on the same segment, both layers in step');
   const id = propose(s, [move('n10')]);
   await t.run('restore c1');
-  for (const p of [...s.state.proposals.values()]) if (p.id !== id) s.tools.commit(p.id, { byPerson: true });
   const was = points(s);
   assert.ok('m-light/n9' in was, 'the first point is back');
   assert.notEqual(accept(s, id), 'landed');
@@ -622,6 +621,37 @@ test('a number held for a checkpoint is in the script, so it replays without the
   assert.deepEqual(has(s, 'n10'), [true, true]);
   assert.deepEqual(points(s), points(t.session));
   assert.deepEqual(has((await played(bare(text), { font })).s, 'n9'), [true, true], 'the control');
+});
+
+test('a restore writes no "# seq" line, so a script with one replays past it', async () => {
+  const font = createSampleFont(), t = /** @type {Any} */ (setup({ font }));
+  for (const line of ['save', 'checkpoint c0', `edit ${JSON.stringify([ins(0.3)])} -- A`, 'checkpoint c1', 'edit deleteGlyph glyph=v -- D', 'restore c0', 'restore c1', 'edit setWidth width=701 --glyph n -- W']) await t.run(line);
+  const f = await t.session.scriptFile();
+  for (const text of [f.text, f.committed]) {
+    assert.doesNotMatch(text, /# seq/);
+    assert.equal(readScriptHeader(text)?.format, SCRIPT_FORMAT);
+    const { s, failures } = await played(text, { font });
+    assert.deepEqual([failures, s.font.glyphs.n.layers['m-light'].width], [[], 701]);
+  }
+});
+
+test('the higher of what a proposal and a checkpoint hold counts, and a refusal names the checkpoint', async () => {
+  const t = /** @type {Any} */ (setup({})), s = t.session;
+  await t.run('save');
+  edit(s, [ins(0.3)]);
+  propose(s, [move('n9')]);
+  await t.run('undo');
+  await t.run('checkpoint low');
+  edit(s, [ins(0.7)]);
+  assert.deepEqual([has(s, 'n9'), has(s, 'n10')], [[false, false], [true, true]]);
+  const u = /** @type {Any} */ (setup({})), x = u.session;
+  await u.run('save');
+  const id = propose(x, [ins(0.3), move('n9')]);
+  edit(x, [ins(0.7)]);
+  await u.run('checkpoint c1');
+  await u.run('undo');
+  refused(x, id);
+  assert.throws(() => x.tools.commit(id), /a checkpoint holds the numbers it would give them/);
 });
 
 test('an accept refused for its ids is refused on replay, and the committed copy leaves its line out with it', async () => {

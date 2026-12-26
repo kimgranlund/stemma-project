@@ -10,7 +10,7 @@
 
 import { everyLayer } from '../core/model.js';
 import { glyphNameOf } from '../core/ids.js';
-import { idsIn, numbersIn, pointsOf } from '../core/compose.js';
+import { idsIn, numbersIn, pointsOf, RESTORES } from '../core/compose.js';
 
 /** The glyph with that id among a proposal's, or null. @param {Record<string, any>} glyphs p.before or p.after @param {string} gid @returns {any} */
 const glyphIn = (glyphs, gid) => { const name = glyphNameOf({ glyphs }, gid); return name == null ? null : glyphs[name]; };
@@ -62,7 +62,7 @@ export function seqFloorOf(s, script, replay, { own, into, quiet = false } = {})
   const ownSteps = () => {
     if (mine) return mine;
     mine = new Map();
-    for (const [i, { id }] of own.ranOn.entries()) if (!['restoreGlyphs', 'restoreProject'].includes(own.steps[i].op)) { const at = mine.get(id); if (at) at.push(i); else mine.set(id, [i]); }
+    for (const [i, { id }] of own.ranOn.entries()) if (!RESTORES.includes(own.steps[i].op)) { const at = mine.get(id); if (at) at.push(i); else mine.set(id, [i]); }
     return mine;
   };
   return {
@@ -189,6 +189,7 @@ export function refusedForIds(p, name, now, fl, script, s, after) {
     if ((here.get(off)?.seq ?? 0) > start[off]) return `${makes}, and points were made in ${now.name} since it was proposed, so its ids would name other points. Undo that, or reject it and make the edit again.`;
     const holder = [...s.proposals.values()].find((/** @type {any} */ o) => o !== p && Object.values(o.before).some((/** @type {any} */ g) => g?.id === was.id && (startsOf(o, g)[off] ?? 0) > start[off]));
     if (holder) return `${makes}, and ${holder.id} holds the numbers it would give them. Accept or reject ${holder.id} first, or reject it and make the edit again.`;
+    if ((s.keptNumbers.get(was.id)?.[off] ?? 0) > start[off]) return `${makes}, and a checkpoint holds the numbers it would give them. Reject it and make the edit again.`;
     return `${makes}, and it would not give them the numbers its preview did. Reject it and make the edit again.`;
   }
   const shown = fl.shown(was.id);
