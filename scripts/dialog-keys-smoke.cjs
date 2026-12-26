@@ -40,7 +40,7 @@ const DIALOGS = { 'the shortcuts': ['dialog:has(dl)', 'h2, h3'], '⌘K': ['#cmdk
   const state = () => page.evaluate(async () => {
     await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
     const s = stemma.session;
-    return JSON.stringify([s.font.glyphs.n, [...s.state.selection], s.state.master, s.state.cutMode, document.querySelector('#scene-area').dataset.tool, document.querySelector('.stage .pen-draft')?.outerHTML]);
+    return JSON.stringify([s.font.glyphs.n, [...s.state.selection], s.state.master, !!s.state.cutMode, document.querySelector('#scene-area').dataset.tool, document.querySelector('.stage .pen-draft')?.outerHTML]);
   });
   const show = (dialog) => page.evaluate((q) => /** @type {HTMLDialogElement} */ (document.querySelector(q)).showModal(), dialog);
   const close = () => page.evaluate(() => { document.querySelector('[data-smoke]')?.remove(); /** @type {HTMLDialogElement | null} */ (document.querySelector('dialog:modal'))?.close(); });
@@ -102,6 +102,10 @@ const DIALOGS = { 'the shortcuts': ['dialog:has(dl)', 'h2, h3'], '⌘K': ['#cmdk
     await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).blur());
     await page.keyboard.press(pass === 'pen' ? 'Enter' : 'ArrowUp');
     check(await state() !== before, `with no dialog the keys work (${what})`);
+    if (pass === 'select') {
+      await page.keyboard.press(`${cmd}+z`);
+      check(await state() === before, 'and undo takes the nudge back');
+    }
   }
   await browser.close();
   process.exit(failed ? 1 : 0);
