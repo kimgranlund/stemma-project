@@ -8,6 +8,8 @@
 //   ALT_NAME               the Alt key's name here: Option on a Mac
 //   yieldsToControl(k, e)  whether a command leaves the key to a control reached by the keyboard
 //   onKeyboardControl(t)   whether a key's target is a chrome control focused by the keyboard
+//   underModal(doc)        whether a modal dialog covers the canvas, so a key is not for it
+//   harmsUnderModal(e)     whether the browser's own answer to a key there would lose work
 //   inPageText(t)          whether a key is for the text of a pane, the chat or a scene view
 //
 // The letters follow Glyphs where its Handbook names them; the comparison,
@@ -117,6 +119,29 @@ export function yieldsToControl(k, e) {
   if (k.cmd === 'nodeType' || k.cmd === 'delete') return true;
   if (k.cmd === 'nudge') return !e.metaKey && !e.ctrlKey && !e.altKey;
   return false;
+}
+
+/**
+ * Whether a modal dialog covers the canvas (issue #1128). Then no key is for the canvas, wherever the focus is: on the
+ * dialog, on a control in it, or on the page, where WebKit drops it after an undo.
+ * @param {any} doc
+ */
+export const underModal = (doc) => Boolean(doc?.querySelector('dialog:modal'));
+
+/** The kinds of input that take no text. */
+const NO_TEXT = new Set(['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit']);
+
+/**
+ * Whether the browser's own answer to a key under a modal dialog would lose work: leave or reload the page (Backspace and
+ * Cmd-Left in WebKit, Alt-Left elsewhere, Cmd-Shift-R), or undo in a field behind the dialog. In a text field the key is the field's.
+ * @param {any} e the key event
+ */
+export function harmsUnderModal(e) {
+  const t = e.target ?? {};
+  if (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !NO_TEXT.has(t.type))) return false;
+  const k = canvasKey(e);
+  if (k?.cmd === 'nudge') return k.dx !== 0 && Boolean(e.metaKey || e.ctrlKey || e.altKey);
+  return e.key === 'Backspace' || ['undo', 'redo', 'correctDirection'].includes(k?.cmd);
 }
 
 /**
