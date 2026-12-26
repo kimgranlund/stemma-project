@@ -25,7 +25,7 @@ test('the tool list comes from the session tools and the registry', () => {
   const edit = defs.find((d) => d.name === 'edit');
   // An op marked agent: 'line' stays out of the model's list; its agent runs it in a command line.
   const hidden = registry.names().filter((n) => registry.get(n)?.agent);
-  assert.deepEqual([...hidden].sort(), ['setSkeleton', 'setSystem']);
+  assert.deepEqual([...hidden].sort(), ['setDrawnOutline', 'setSkeleton', 'setSystem']);
   assert.deepEqual(edit.input_schema.properties.steps.items.properties.op.enum, registry.names().filter((n) => !hidden.includes(n)));
   // A fixed order and fixed text keep the prompt-cache prefix stable.
   assert.equal(JSON.stringify(tools.definitions()), JSON.stringify(defs));

@@ -5,7 +5,7 @@
 
 import { registry } from '../kernel/index.js';
 import { runStepsOnFont, checkStep } from '../core/compose.js';
-import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerInView, glyphNamed, everyLayer } from '../core/model.js';
+import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerBounds, layerInView, roundLayer, glyphNamed, everyLayer } from '../core/model.js';
 import { inkTargetsInPool, dryRunInPool } from '../workers/jobs.js';
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync, scopeGlyphs, refuseComponents } from '../select/selector.js';
@@ -27,11 +27,35 @@ import { namedWarnings, warningKeys } from './acceptWarnings.js';
 import { callerLabel, decide } from '../core/policy.js';
 import { designspacePreview } from './designspacePreview.js';
 import { editDiff, diffText } from './diffFormat.js';
+import { requestShare, HELD_FOR_REQUEST } from './turnSteps.js';
+
+/** What an edit held for its request's total asks for, so the designer is not shown a card for every glyph after it. */
+const ONE_EDIT = 'Put what is left of this request in one edit, so the designer reviews it once.';
+
+/**
+ * The steps that put a letter's anchors back after it is drawn again. The strokes are drawn at the origin and
+ * setSidebearings then moves everything, the anchors too, which were on the letter as it stood. Each goes where it
+ * was, moved only as far as the letter's left edge moved. Where the edge lands is read from the drawing, rounded as a
+ * commit rounds it: on a coarse grid that is not where the sidebearing asked.
+ * @param {any} font @param {any} g the glyph before @param {any[]} drawn the steps that draw it
+ */
+function anchorsBack(font, g, drawn) {
+  const held = font.masters.filter((/** @type {any} */ m) => g.layers[m.id]?.anchors?.length);
+  if (!held.length) return [];
+  const now = runStepsOnFont(registry, font, held[0].id, drawn, { defaultGlyph: g.name }).font.glyphs[g.name];
+  const { rounding } = settingsOf(font).font;
+  return held.flatMap((/** @type {any} */ m) => {
+    const layer = g.layers[m.id], was = layerBounds(layer, font);
+    const is = layerBounds(rounding.enabled ? roundLayer(now.layers[m.id], rounding.grid) : now.layers[m.id]);
+    const moved = was && is ? is.xMin - was.xMin : 0; // an empty letter has no edge to follow
+    return layer.anchors.map((/** @type {any} */ a) => ({ op: 'setAnchor', glyph: g.name, master: m.id, allMasters: false, args: { id: a.id, x: a.x + moved } }));
+  });
+}
 
 /**
  * The steps that draw a glyph from a skeleton in every master, as draw and system redraw make them:
  * createGlyph when it is missing, else clearGlyph's steps, then the
- * compiled strokes and sidebearings, then setSkeleton, which keeps the skeleton with the glyph in the
+ * compiled strokes and sidebearings, the anchors put back, then setSkeleton, which keeps the skeleton with the glyph in the
  * same edit, so undo takes both back and a change to the system spec can draw it again.
  * The font is measured without the glyph, so a redrawn H does not measure its old self.
  * @param {any} font
@@ -50,7 +74,9 @@ export function drawSteps(font, name, sk, { codePoint = null, held } = {}) {
   } else steps.push(...clearGlyph(g));
   const { [name]: _self, ...others } = font.glyphs;
   const compiled = compileSkeleton({ ...font, glyphs: others }, sk, { glyph: name, held });
-  steps.push(...compiled.steps, { op: 'setSkeleton', args: { glyph: name, skeleton: withoutNulls(sk), values: compiled.used, drawn: true } });
+  steps.push(...compiled.steps);
+  if (g) steps.push(...anchorsBack(font, g, steps));
+  steps.push({ op: 'setSkeleton', args: { glyph: name, skeleton: withoutNulls(sk), values: compiled.used, drawn: true } });
   return { steps, compiled };
 }
 
@@ -280,18 +306,21 @@ export function editTools(shared) {
      * toolSteps: a tool made the steps (draw, system, a reopened proposal), so they may hold the operations that a
      * caller other than the designer is not offered by name (agent: 'line' in the registry). line: the steps come from a
      * command line, where the chat's agent may give them too.
+     * refuseHeld: an edit that would open a proposal opens none and takes no $p number; it returns { refused: the reason, forRequest }.
      * on: for a saved proposal opened again, the font it was made on, which the steps run on (their masters are ids already), and whether it named no master.
-     * @param {{ why?: string, toolSteps?: boolean, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[], line?: boolean, on?: { font: any, viewDefault?: boolean }, caller?: import('../core/policy.js').CallerKind, turn?: number | null }} [opts]
+     * @param {{ why?: string, toolSteps?: boolean, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[], line?: boolean, refuseHeld?: boolean, on?: { font: any, viewDefault?: boolean }, caller?: import('../core/policy.js').CallerKind, turn?: number | null, hold?: boolean }} [opts]
      */
-    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped, toolSteps = false, line = false, on, caller: given, turn: givenTurn = null } = {}) {
+    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped, toolSteps = false, line = false, refuseHeld = false, on, caller: given, turn: givenTurn = null, hold: givenHold = false } = {}) {
       // Who asks: the caller a tool passes (one that waits on workers takes it before it waits), else the
-      // caller whose call is running now (asCaller), else the person. turn, the chat request answered, goes with it.
-      const { caller, turn } = given ? { caller: given, turn: givenTurn } : shared.whoNow();
+      // caller whose call is running now (asCaller), else the person. turn, the chat request answered, goes with it, and hold, a replayed act that was held for that request's total.
+      const { caller, turn, hold } = given ? { caller: given, turn: givenTurn, hold: givenHold } : shared.whoNow();
       if (on && !propose) throw new Error('edit: on is for a proposal opened again');
       const font = on?.font ?? s.font;
       if (!Array.isArray(steps)) steps = [steps];
       for (const st of steps) checkStep(st); // one envelope (A2), before anything reads a step
       for (const st of steps) registry.get(st.op); // an unknown operation fails before anything runs
+      // It moves every point of a letter to where a redraw worked out, and only system redraw knows that the ids still name those places.
+      if (!toolSteps && steps.some((st) => st.op === 'setDrawnOutline')) throw new Error('setDrawnOutline: only system redraw runs it. Run system redraw H to draw a letter again from its skeleton, or moveNodes to move points.');
       const kept = !toolSteps && asksDesigner(caller) && !(line && landsChanges(caller)) ? steps.find((st) => registry.get(st.op).agent === 'line') : null;
       if (kept) throw new Error(`edit: ${callerLabel(caller)} may not run ${kept.op} as a step of its own. ${landsChanges(caller) ? `Give it to command as a line, such as edit ${kept.op} … -- why.` : kept.op === 'setSystem' ? "It is the designer's step: name the line, and ask the designer to run it." : 'draw keeps the skeleton of the letter it draws.'} describe() lists the operations edit takes.`);
       // Only draw knows that an outline came from a skeleton; a step that says so would let a redraw take a hand drawing away.
@@ -351,9 +380,12 @@ export function editTools(shared) {
       // Who may make this edit directly is the caller policy's to say (decide judges the whole edit: its
       // glyph and pair counts and its ops by their current names). The reasons below are about the edit
       // itself and hold for every caller.
-      const policy = decide(caller, { glyphs: glyphCount, pairs: pairCount, ops: [...normalized.map((st) => st.op), ...impliedOps] }, agent);
-      if (policy.verdict === 'refuse') throw new Error(`edit: ${policy.reason}`);
-      const held = policy.verdict === 'propose' ? policy.reason : null;
+      // An edit that answers a chat request is judged with what the request changed already (turnSteps.js).
+      const request = requestShare(s, turn, { glyphs: Object.fromEntries(Object.keys(after).map((n) => [n, { before: before[n], after: after[n] }])), masters: pairCount ? proposal.masters : null });
+      const policy = decide(caller, { glyphs: glyphCount, pairs: pairCount, ops: [...normalized.map((st) => st.op), ...impliedOps], request }, agent);
+      // Refused, it leaves its number for the next: a replay in the shell does not run a line that failed. A plan took none.
+      if (policy.verdict === 'refuse') { if (!plan) shared.dropId('$p'); throw new Error(`edit: ${policy.reason}`); }
+      const held = policy.verdict === 'propose' ? policy.reason : hold ? HELD_FOR_REQUEST : null;
       // An op that asks for review (a calt pairing whose names do not match) becomes a proposal.
       const review = r.warnings.find((w) => w.code === 'needsReview');
       if (review && !propose) { propose = true; proposeReason ??= `review: ${review.message}`; }
@@ -402,6 +434,10 @@ export function editTools(shared) {
         const head = `Plan (nothing changed): ${proposal.why}. ${direct ? 'Run without --plan, it applies as one undo step.' : `Run without --plan, it becomes a proposal: ${reason}.`}`;
         return { planned: true, why: proposal.why, ...(direct ? { wouldApply: true } : { wouldPropose: reason }), diff, text: `${head}\n${diffText(diff)}`, ...extra, masters, steps: steps.length, warnings: warningText };
       }
+      if (refuseHeld && (propose || held)) {
+        shared.dropId('$p');
+        return { refused: reason, forRequest: !!policy.forRequest };
+      }
       if (!propose && !held) {
         s.proposals.set(id, proposal);
         s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, direct: true, by: caller });
@@ -420,11 +456,15 @@ export function editTools(shared) {
       if (turn != null) proposal.proposedIn = turn;
       // Who made it: a caller that may not accept may still reject its own (commitTools).
       /** @type {any} */ (proposal).by = caller;
+      // The script marks an act held for its request's total, so a replay holds it again (cli.js, modelTools.js).
+      if (hold || policy.forRequest) /** @type {any} */ (proposal).heldFor = 'request';
       s.proposals.set(id, proposal);
       s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, by: caller });
       emit('proposal');
       return {
         proposal: id, reason, why: proposal.why, glyphs: Object.keys(after), ...extra, masters, steps: steps.length, warnings: warningText,
+        // A tool that draws one glyph at a time says its own next step.
+        ...(policy.forRequest && !toolSteps && !given ? { next: ONE_EDIT } : {}),
         ...(tags ? { accept: `Only the designer can confirm it: the Confirm button, or accept ${id}. Ask them to check the tagged endings.` } : {}),
       };
     },
@@ -443,7 +483,7 @@ export function editTools(shared) {
      */
     async apply(treatment, target, params = {}, { masters = 'all', mode = 'live', why, propose = false, plan = false } = {}) {
       // Taken before the first wait: by the time the edit runs, another caller's line may be running.
-      const { caller, turn } = shared.whoNow();
+      const { caller, turn, hold } = shared.whoNow();
       const type = vocab.resolve(treatment) ?? treatment;
       const T = Object.hasOwn(treatments, type) ? treatments[type] : undefined;
       if (!T) {
@@ -557,12 +597,13 @@ export function editTools(shared) {
         propose,
         // Baking at a junction removes overlap, so the caller policy judges it as removeOverlap too.
         ...(bakeJunctions ? { impliedOps: ['removeOverlap'] } : {}),
-        plan, skipped, caller, turn,
+        plan, skipped, caller, turn, hold,
       });
       // Re-applying to a corner that already has a trap replaces its params; say so once.
       const replaced = r.warnings.filter((w) => w.startsWith('treatmentReplaced')).length;
       const folded = { ...summary, ...r, replaced, warnings: r.warnings.filter((w) => !w.startsWith('treatmentReplaced')) };
       if (plan) return folded;
+      if (turn != null && s.proposals.get(r.proposal)?.heldFor) folded.next = ONE_EDIT;
       s.log.push({ tool: 'apply', treatment: type, selector: typeof selector === 'string' ? selector : (typeof target === 'string' ? target : undefined), params: effective, placed: count, mode, result: r.proposal ?? 'applied' });
       return folded;
     },

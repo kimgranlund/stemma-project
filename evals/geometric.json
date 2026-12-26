@@ -2246,7 +2246,7 @@
     },
     {
      "result": "params.depth",
-     "equals": "0.6stem"
+     "equals": "0.6thinstem"
     },
     {
      "result": "fromFontDefaults",
@@ -2409,6 +2409,43 @@
    ]
   },
   {
+   "id": "treat-ink-traps-same-size-every-weight",
+   "category": "treatment",
+   "request": "Put ink traps in the H where the bar meets the stems, the same size in Light and Bold.",
+   "calls": [
+    "draw H",
+    "apply inkTrap 'H / all >> corner[concave]'",
+    {
+     "tool": "tune",
+     "input": {
+      "glyph": "H",
+      "targets": [
+       "t1"
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "placements.0.perMaster.Light.depth",
+     "equals": 24
+    },
+    {
+     "result": "placements.0.perMaster.Bold.depth",
+     "equals": 24
+    },
+    {
+     "result": "placements.0.perMaster.Bold.aperture",
+     "equals": 14
+    },
+    {
+     "treatment": "H/Bold",
+     "type": "inkTrap",
+     "count": 4
+    }
+   ]
+  },
+  {
    "id": "treat-tune-inspect",
    "category": "treatment",
    "request": "What depth is the ink trap on the n's shoulder at in each master? Don't change it.",
@@ -2431,7 +2468,7 @@
     },
     {
      "result": "placements.0.perMaster.Bold.depth",
-     "equals": 60.49
+     "equals": 22.89
     },
     {
      "treatment": "n/Bold",
@@ -14258,6 +14295,48 @@
     },
     {
      "undoDepth": 3
+    }
+   ]
+  },
+  {
+   "id": "draw-redraw-in-place-keeps-traps",
+   "category": "draw",
+   "request": "Draw an H with ink traps where the bar meets the stems, make the capitals' stems 48 in Light, and redraw. The corners keep their ids and the traps stay on them.",
+   "calls": [
+    "draw H",
+    "apply inkTrap 'H / all >> corner[concave]' --depth 20",
+    "system set stem=48 --case upper --master Light",
+    "system redraw"
+   ],
+   "expect": [
+    {
+     "result": "redrawn",
+     "equals": [
+      "H"
+     ]
+    },
+    {
+     "point": "H/Light/n7",
+     "x": 584,
+     "y": 0
+    },
+    {
+     "treatment": "H/Light",
+     "type": "inkTrap",
+     "count": 4
+    },
+    {
+     "ink": "H/Light",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      48,
+      48
+     ],
+     "tolerance": 1
+    },
+    {
+     "undoDepth": 4
     }
    ]
   }

@@ -101,7 +101,12 @@ test('independent pins reject changed metadata and plausible but incorrect answe
 
 // Concepts whose meaning has changed on purpose since edition 1 while its keys still hold: { id: digest }, each
 // with its date and reason in a comment. The digest is the one the test below prints, so a later change fails again.
-const accepted = {};
+const accepted = {
+  // 25 December 2026: a scope note was added to each (how to tell it from its neighbours); every answer still holds.
+  'specimen:ball-terminal': 'sha256:c55ef5947b4e6a32f0442cefa10e81fe84ab39a73208df6c5ed8e7595752c920',
+  'specimen:observed-inline': 'sha256:84501a3c0a44c80f0d88e0e8dc8338dc851610589d1076a890544d94d20dd565',
+  'treatment:inline': 'sha256:d323f1b3608b53fe8d4eee489268f58dcf9c29c46fea6633669eaef34fa9d71b',
+};
 
 test('the concepts edition 1 names still mean the same in the vocabulary of today', () => {
   const named = JSON.stringify([frozen.keys, frozen.observations]);

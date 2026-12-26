@@ -13,7 +13,7 @@
     "heaviness"
    ],
    "definition": "The overall thickness of a typeface's strokes, from very light to very heavy.",
-   "scopeNote": "Measured from an image as ink share: the share of the window that is ink.",
+   "scopeNote": "Measured from an image as ink share: the share of the window that is ink. \"Weight\" can also mean a place on the wght axis, which names a style (400, 700) and says nothing of how thick its strokes are.",
    "kb": [
     "quality:weight"
    ]

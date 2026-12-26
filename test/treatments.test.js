@@ -225,7 +225,7 @@ test('CLI: apply with flags, key=value params and a quoted selector', async () =
   const r = await runCommand(s, "apply 'ink traps' --depth 12 --aperture 10");
   assert.equal(r.traps, 1);
   const d = await runCommand(s, 'help inkTrap');
-  assert.deepEqual(d.defaults, { depth: '0.6stem', aperture: '0.35stem', shape: 'notch' });
+  assert.deepEqual(d.defaults, { depth: '0.6thinstem', aperture: '0.35thinstem', shape: 'notch' });
   await assert.rejects(() => runCommand(s, 'apply offset'), /offset \(offset\) is not built yet/);
   await assert.rejects(() => s.tools.apply('inkTrap', ['n6'], { depht: 3 }), /depht/);
 });

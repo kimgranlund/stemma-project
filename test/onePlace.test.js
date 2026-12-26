@@ -210,7 +210,8 @@ test('#934: metrics, the Spacing pane, the Grid and before and after draw the ba
     says(note, text, what);
     says(cellHtml({ name: 'nn', glyph: g, svg, as: 'grid', note }), `role="img" aria-label="${escapeHtml(note)}" title="${escapeHtml(note)}"`, what);
     assert.equal(cellNote(s, g, AT, false), '', 'a cell not in view shows its master, which is sound');
-    const html = beforeAfterHtml({ before: font, after: font, target: AT, names: ['nn'], escape: escapeHtml, live: (l, t, f) => s.live(l, t, f) });
+    const html = beforeAfterHtml({ before: font, after: font, changes: { glyphs: [{ name: 'nn', targets: [AT, AT] }], more: 0 }, escape: escapeHtml, live: (l, t, f) => s.live(l, t, f) });
+    assert.equal(html.split('glyph-strip-note').length, 2, 'said once for both drawings');
     says(html.split('glyph-strip-note')[1] ?? '', `nn: ${escapeHtml(text)}`, what);
     says(html.match(/aria-label="([^"]*)"/)?.[1] ?? '', escapeHtml(text), what);
   }

@@ -13,7 +13,7 @@ test('the vocabulary validates', () => {
 });
 
 test('a treatment param\'s default fits its unit, and only a length may leave it out (#520)', () => {
-  for (const ok of [{ unit: 'fontUnit' }, { unit: 'fontUnit', default: 0 }, { unit: 'fontUnit', default: '0.6stem' }, { unit: 'fontUnit', default: '2%em' },
+  for (const ok of [{ unit: 'fontUnit' }, { unit: 'fontUnit', default: 0 }, { unit: 'fontUnit', default: '0.6stem' }, { unit: 'fontUnit', default: '0.6thinstem' }, { unit: 'fontUnit', default: '2%em' },
     { unit: 'count', default: 8 }, { unit: 'boolean', default: false }, { enum: ['stop', 'through'], default: 'stop' }]) assert.equal(defaultProblem(ok), null, JSON.stringify(ok));
   for (const [bad, why] of /** @type {[any, RegExp][]} */ ([
     [{ unit: 'fontUnit', default: 'wide' }, /neither a number nor a stem- or em-relative length/],
@@ -155,7 +155,7 @@ test('spacing and metrics terms resolve', () => {
 test('describe returns the fields an agent plans with', () => {
   const d = vocab.describe('inkTrap');
   assert.deepEqual(d.appliesTo, ['concaveCorner']);
-  assert.equal(d.params.depth.default, '0.6stem');
+  assert.equal(d.params.depth.default, '0.6thinstem');
   assert.equal(vocab.describe('sharp').test, 'turnAngle>=85');
   assert.ok(vocab.glossary().includes('applies to concaveCorner'));
 });
@@ -163,7 +163,7 @@ test('describe returns the fields an agent plans with', () => {
 test('the glossary is compact enough to load every session', () => {
   const g = vocab.glossary();
   assert.ok(g.includes('inkTrap: ink trap'));
-  assert.ok(g.length < 54000, `glossary is ${g.length} characters`); // 53000 until deleteHatchMark, 19 December 2026 (#520); 52000 until the Glyphs parity slices (head components, rounded endings, glyph properties, extrude, kerning tidy), 16 December 2026 (Kim); 40000 until offsetPaths and the design-quality and classification schemes (reference images), 46000 until the specimen scheme (specimen ingestion), 50000 until setLineMetrics and setFeaturesFromNames (chat commands), all 14 December 2026
+  assert.ok(g.length < 56000, `glossary is ${g.length} characters`); // 54500 until the letter parts and their notes, 25 December 2026; 54000 until setDrawnOutline, 25 December 2026; 53000 until deleteHatchMark, 19 December 2026 (#520); 52000 until the Glyphs parity slices (head components, rounded endings, glyph properties, extrude, kerning tidy), 16 December 2026 (Kim); 40000 until offsetPaths and the design-quality and classification schemes (reference images), 46000 until the specimen scheme (specimen ingestion), 50000 until setLineMetrics and setFeaturesFromNames (chat commands), all 14 December 2026
 });
 
 test('a length the treatment derives has no default, and the glossary lists it bare', () => {
@@ -241,4 +241,29 @@ test('a style asked about by its plain name is found, and a word with several me
   assert.notEqual(/** @type {any} */ (await s.tools.describe('slab serif')).id, vocab.describe('genreSlabSerif').id);
   assert.equal(vocab.resolve('display', { log: false }), null);
   assert.deepEqual(vocab.scan('display the script').terms, []);
+});
+
+test('oldstyle is a kind of figure and a class of typeface, and the figures have names of their own', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  for (const word of ['oldstyle', 'old-style', 'Old Style']) {
+    const page = /** @type {any} */ (await s.tools.describe(word));
+    assert.deepEqual(page.senses.map((/** @type {any} */ x) => x.id).sort(), ['historicalHumanist', 'oldstyleFigures'], word);
+  }
+  for (const word of ['oldstyle figures', 'old-style figures', 'text figure', 'oldstyle numerals', 'old-style numerals', 'oldstyle numbers']) assert.equal(vocab.resolve(word), 'oldstyleFigures', word);
+  assert.equal(vocab.resolve('oldstyle', { expect: 'classification' }), 'historicalHumanist', 'judging a typeface reads it as before');
+  assert.deepEqual(s.words.toJSON().words, []);
+});
+
+test('the parts of g, e and Q have names, and close words say how to tell them apart', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  for (const word of ['tail', 'ear', 'link', 'loop', 'eye', 'finial']) {
+    assert.equal(/** @type {any} */ (await s.tools.describe(word)).uid, `anatomy:${word}`);
+    assert.equal((await s.tools.find(`n / Light >> ${word}`)).count, 0, 'a part nobody has tagged is found nowhere, and is no unknown word');
+  }
+  assert.ok(vocab.isA('finial', 'terminal') && vocab.isA('eye', 'counter'));
+  for (const [word, says] of Object.entries({ weight: /wght axis/, inline: /twice as wide as the channel/, 'ball terminal': /swells at once/, 'teardrop terminal': /widens slowly/, component: /same everywhere/ })) {
+    assert.match(/** @type {any} */ (await s.tools.describe(word)).scopeNote, says, word);
+  }
+  assert.match(/** @type {any} */ (await s.tools.describe('stem width')).definition, /square to its stroke/);
+  assert.deepEqual(s.words.toJSON().words, []);
 });

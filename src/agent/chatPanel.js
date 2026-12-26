@@ -12,8 +12,7 @@ import { renderInto } from './markdown.js';
 import { imageInfo } from './images.js';
 import { backgroundImageHashes } from '../core/backgroundImage.js';
 import { escapeHtml } from '../core/html.js';
-import { changedView, beforeAfterHtml } from './glyphThumbs.js';
-import { masterOfTarget } from '../core/model.js';
+import { changedDrawings, beforeAfterHtml } from './glyphThumbs.js';
 import { createCarried } from './carried.js';
 import { turnLine, turnState } from './turnSteps.js';
 import { createWorkingRow } from './workingRow.js';
@@ -92,10 +91,10 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   function toolLine(ev) {
     const t = traceBlock();
     // A step that changed the font in any way (another master, kerning, font data) counts as an edit; the
-    // drawing shows the layer in view, or the master the step changed when it left the one in view alone.
+    // drawings show the layer in view and another master it changed, or that one alone (glyphThumbs.js).
     const changed = !ev.isError && t.font !== session.font;
     const kind = ev.isError ? 'failed' : changed ? 'edit' : 'read';
-    const drawn = changed ? changedView(t.font, session.font, session.state.master) : null;
+    const changes = changed ? changedDrawings(t.font, session.font, session.state.master) : null;
     const cli = `> ${ev.cli ?? ev.name}`;
     const short = cli.length > TOOL_LINE_CHARS ? `${cli.slice(0, TOOL_LINE_CHARS)}…` : cli;
     const tail = ev.isError ? `\n${ev.result}` : '';
@@ -117,12 +116,8 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     status.className = 'visually-hidden';
     status.textContent = `\n${STEP_STATUS[kind]}`;
     el.append(status);
-    if (drawn) {
-      // The master is always named in a font with more than one, so the log reads the same after a switch.
-      const masters = session.font.masters;
-      const masterLabel = masters.length > 1 ? masters.find((m) => m.id === masterOfTarget(drawn.target))?.name : undefined;
-      el.insertAdjacentHTML('beforeend', beforeAfterHtml({ before: t.font, after: session.font, target: drawn.target, names: drawn.names, escape: escapeHtml, live: liveLayer, masterLabel }));
-    }
+    // The layer is always named in a font with more than one master, so the log reads the same after a switch.
+    if (changes?.glyphs.length) el.insertAdjacentHTML('beforeend', beforeAfterHtml({ before: t.font, after: session.font, changes, escape: escapeHtml, live: liveLayer }));
     t.font = session.font;
     t.counts[kind]++;
     t.summary.textContent = traceSummary(t.counts);

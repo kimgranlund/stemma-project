@@ -25,24 +25,38 @@
  * proposes ("# by mcp", "# by web"), so a format 2 reader, which would read that line as a plain comment
  * and apply the act directly, refuses the file instead. A CI run's "# by ci" marks made no format 4: a
  * CI run cannot save, so no saved file holds one, and a bump would only have made every other caller's
- * file unreadable to a format 3 reader (docs/design/cli-ideas.md, the decision of 15 December 2026).
+ * file unreadable to a format 3 reader (docs/design/cli-ideas.md, the decision of 15 December 2026). Format 4 is a
+ * file that holds HELD_MARK, which a format 3 reader would read as a comment and apply the act; every other file is
+ * still written as format 3, so an older Stemma reads it.
  * Format 1 was written while every caller was judged as the agent is now, so replayScript runs each of
  * its acts under the agent's row.
  */
 export const SCRIPT_FORMAT = 3;
 
+/** The newest format this module reads, and the one it writes for a file that holds HELD_MARK. */
+export const NEWEST_FORMAT = 4;
+
+/**
+ * The line before an act of the chat's agent that was held, or refused, for what its request had changed before it. A
+ * replay has no requests to count, so the act is held again because the line says so, under the agent's row.
+ */
+export const HELD_MARK = '# held for its request';
+
+/** Whether a line of a script is HELD_MARK, as a replay reads it. @param {string} line */
+export const isHeldMark = (line) => /^#\s*held for its request$/.test(line.trim());
+
 /**
  * The header lines of a saved script. A newline in project or from is taken out, so neither can add
  * a line of its own.
- * @param {{ registry: { version: () => string, opVersions: (names?: string[]) => Record<string, string> }, used?: string[], project?: string | null, from?: string | null }} opts
- *   used: the ops the script ran; project: the project's id; from: modelDigest of the font the script starts from
+ * @param {{ registry: { version: () => string, opVersions: (names?: string[]) => Record<string, string> }, used?: string[], project?: string | null, from?: string | null, lines?: readonly string[] }} opts
+ *   used: the ops the script ran; project: the project's id; from: modelDigest of the font the script starts from; lines: the script's own, which say its format
  * @returns {string}
  */
-export function scriptHeader({ registry, used = [], project = null, from = null }) {
+export function scriptHeader({ registry, used = [], project = null, from = null, lines = [] }) {
   const ops = Object.entries(registry.opVersions(used)).map(([n, v]) => ` ${n}=${v}`).join('');
   const one = (/** @type {string} */ x) => x.replace(/\s+/g, ' ').trim();
   return [
-    `# stemma-script ${SCRIPT_FORMAT}`,
+    `# stemma-script ${lines.some(isHeldMark) ? NEWEST_FORMAT : SCRIPT_FORMAT}`,
     `# ops ${registry.version()}${ops}`,
     ...(project ? [`# font ${one(project)}`] : []),
     ...(from ? [`# from ${one(from)}`] : []),
@@ -65,7 +79,7 @@ export function readScriptHeader(text) {
   const given = first[1].trim();
   if (!/^\d+$/.test(given) || Number(given) < 1) throw new Error(`"# stemma-script ${given}" names no format: the first line of a saved script is "# stemma-script ${SCRIPT_FORMAT}"`);
   const format = Number(given);
-  if (format > SCRIPT_FORMAT) throw new Error(`This script is format ${format}; this Stemma reads format ${SCRIPT_FORMAT} and older. Update Stemma to replay it.`);
+  if (format > NEWEST_FORMAT) throw new Error(`This script is format ${format}; this Stemma reads format ${NEWEST_FORMAT} and older. Update Stemma to replay it.`);
   /** @type {ScriptHeader} */
   const header = { format, ops: null, font: null, from: null };
   for (const line of lines.slice(1)) {

@@ -15,8 +15,10 @@
 //
 // set is a thin spelling of the setSystem op; redraw makes the steps draw makes (drawSteps) from each
 // glyph's stored skeleton and the values it was drawn with, the spec's values taking their place, and
-// runs them all through edit as one step. A glyph whose outline was edited since it was drawn is
-// skipped and named, unless the command names it; one with live treatments is always skipped. redraw has
+// runs them all through edit as one step. A glyph still as drawn keeps its points, which move to their new places with
+// their ids and live treatments (redrawInPlace.js); where what draws it changed too, it is drawn afresh. A glyph whose
+// outline was edited since it was drawn is skipped and named, unless the command names it; so is one with live
+// treatments that cannot keep them. redraw has
 // no --propose: a proposal accepted later would redraw over a hand edit made meanwhile. The chat's
 // agent reaches it through a command line (docs/design/chat-commands.md, "The system through a line").
 
@@ -26,12 +28,14 @@ import { settingsOf, glyphNamed, everyLayer, targetSpelling } from '../core/mode
 import { measureFont } from '../draw/measure.js';
 import { editedSinceDrawn } from '../core/skeleton.js';
 import { drawSteps } from './editTools.js';
+import { redrawInPlace } from './redrawInPlace.js';
 import { landsChanges, refuseDesignersStep } from './commitTools.js';
 import { BUILTIN_PARTS, skeletonPartsOf, partsUsedBy, namesUsedBy, namesProblem } from '../core/parts.js';
 import { namedValuesIn } from '../draw/index.js';
 import { compileRecipe, recipesOf, recipeMatrix } from '../core/letterRecipes.js';
 import { poolLetter, median } from '../reference/index.js';
 import { pieceOf, piecePen, fitSystem } from './systemFit.js';
+import { requestShare, RequestLimit, HELD_FOR_REQUEST } from './turnSteps.js';
 /** @import { Piece } from './systemFit.js' */
 
 const CASES = ['upper', 'lower'];
@@ -269,8 +273,11 @@ export function systemTools(shared) {
     const candidates = named.length ? named.filter((n) => !kase || s.font.glyphs[n].skeleton.skeleton.case === kase) : Object.values(s.font.glyphs).filter((/** @type {any} */ g) => g.skeleton?.skeleton && (!kase || g.skeleton.skeleton.case === kase)).map((/** @type {any} */ g) => g.name);
     /** @type {{ glyph: string, masters: string[], reason: string }[]} */
     const skipped = [];
-    const redrawn = [];
+    const redrawn = [], unchanged = [];
     const steps = [];
+    // What the letters moved in place would run if they were drawn afresh: a font that asks for review of such an
+    // operation asks for it here too. And what drawing them had to say.
+    const impliedOps = new Set(), said = [];
     // Every letter whose draw fails, for any reason, so one refusal names them all (a heavier spec value can break a part's limits in many).
     // A recipe that does not compile still refuses at its letter, before this.
     /** @type {string[]} */
@@ -278,15 +285,14 @@ export function systemTools(shared) {
     for (const name of Object.keys(s.font.glyphs).filter((n) => candidates.includes(n))) {
       const g = glyphNamed(s.font, name);
       const rec = /** @type {any} */ (g.skeleton);
-      // Live treatments target this outline's nodes and junctions, which a redraw replaces; bake or
-      // detach them first.
+      // Live treatments target this outline's nodes and junctions, which stay only where the letter's points move in place.
       const treated = everyLayer(g).filter(([, l]) => l.treatments?.length).map(([target]) => targetSpelling(s.font, target));
-      if (treated.length) {
-        if (named.includes(name)) throw new Error(`system redraw: ${name} has live treatments in ${treated.join(', ')}, which a redraw would leave without their targets; bake or detach them first`);
-        skipped.push({ glyph: name, masters: treated, reason: 'live treatments' });
-        continue;
-      }
+      const loses = (/** @type {string} */ why, reason = 'live treatments') => {
+        if (named.includes(name)) throw new Error(`system redraw: ${name} has live treatments in ${treated.join(', ')}, ${why}; bake or detach them first`);
+        skipped.push({ glyph: name, masters: treated, reason });
+      };
       const edited = editedSinceDrawn(g, s.font) ?? [];
+      if (edited.length && treated.length) { loses('which a redraw would leave without their targets'); continue; }
       // A glyph edited by hand keeps the edit unless the person names it.
       if (edited.length && !named.includes(name)) { skipped.push({ glyph: name, masters: edited, reason: 'edited since drawn' }); continue; }
       // The values it was drawn with are kept; only what the spec sets now replaces them. So the order
@@ -299,33 +305,51 @@ export function systemTools(shared) {
       if (from && recipes[from]) {
         try { sk = compileRecipe(from, recipes, s.font.settings?.font?.system?.names ?? {}); } catch (err) { throw new Error(`system redraw: ${name}: ${/** @type {Error} */ (err).message}`); }
       }
-      try { steps.push(...drawSteps(s.font, name, sk, { held: rec.values }).steps); } catch (err) { refused.push(`${name}: ${/** @type {Error} */ (err).message}`); continue; }
+      let fresh, inPlace;
+      try {
+        fresh = drawSteps(s.font, name, sk, { held: rec.values });
+        inPlace = edited.length ? null : redrawInPlace(s.font, g, sk, fresh);
+      } catch (err) { refused.push(`${name}: ${/** @type {Error} */ (err).message}`); continue; }
+      if (inPlace && 'lost' in inPlace) { loses(`of which the redraw would stop ${inPlace.lost} from drawing`, `the redraw would stop ${inPlace.lost} from drawing`); continue; }
+      if (!inPlace && treated.length) { loses('which a redraw would leave without their targets'); continue; }
+      if (inPlace && !inPlace.steps.length) { unchanged.push(name); continue; }
+      if (inPlace) {
+        for (const st of fresh.steps) if (st.op !== 'detachTreatment') impliedOps.add(st.op);
+        said.push(...inPlace.warnings.map((/** @type {any} */ w) => `${w.code}: ${w.message}`));
+      }
+      steps.push(...(inPlace ? inPlace.steps : fresh.steps));
       redrawn.push(name);
     }
     if (refused.length) throw new Error(`system redraw: ${refused.length === 1 ? 'a letter does' : `${refused.length} letters do`} not draw, so nothing was redrawn. ${refused.join(' | ')}`);
     const note = skipped.length ? `skipped: ${skipped.map((x) => `${x.glyph} (${x.reason} in ${x.masters.join(', ')})`).join(', ')}; name a glyph edited since drawn to redraw it anyway` : null;
     const none = kase && !candidates.length ? `no ${kase === 'upper' ? 'capital' : 'lowercase'} glyph${named.length ? ' named' : ''} has a stored skeleton` : 'no glyph has a stored skeleton; draw letters first';
-    if (!steps.length) return { redrawn, skipped, note: note ?? none };
+    const same = unchanged.length ? { unchanged } : {};
+    if (!steps.length) return { redrawn, ...same, skipped, note: note ?? (unchanged.length ? 'every letter is already as the spec draws it' : none) };
     // A redraw held as a proposal would be accepted against the font as it is then, drawing over a hand
     // edit made meanwhile, so one the caller policy would hold is refused instead (src/core/policy.js).
     // A plan changes nothing, so any caller may see one.
-    const policy = decide(shared.callerNow(), { glyphs: redrawn.length, pairs: 0, ops: [...new Set(steps.map((st) => st.op))] }, settingsOf(s.font).agent);
+    const { caller, turn, hold } = shared.whoNow();
+    const request = requestShare(s, turn, { glyphs: Object.fromEntries(redrawn.map((n) => [n, { before: glyphNamed(s.font, n) }])) });
+    const ops = [...new Set([...steps.map((st) => st.op), ...impliedOps])];
+    const policy = decide(caller, { glyphs: redrawn.length, pairs: 0, ops, request }, settingsOf(s.font).agent);
+    // Refused before edit takes a proposal number, so a replay, which is refused here too, numbers the later ones alike.
+    if (!plan && (policy.forRequest || (hold && policy.verdict === 'direct'))) {
+      throw new RequestLimit(`system redraw: ${policy.reason ?? HELD_FOR_REQUEST}, so it would be held as a proposal, which could draw over a hand edit made before it is accepted. The designer can run it.`);
+    }
     if (!plan && policy.verdict !== 'direct') {
       // Fewer glyphs help only a caller whose small edits run directly.
-      const small = decide(shared.callerNow(), { glyphs: 1, pairs: 0, ops: [...new Set(steps.map((st) => st.op))] }, settingsOf(s.font).agent);
+      const small = decide(caller, { glyphs: 1, pairs: 0, ops }, settingsOf(s.font).agent);
       const held = small.verdict === 'direct' ? ' Name fewer glyphs, or limit it with --case.' : ' The designer can run it.';
       throw new Error(`system redraw: ${policy.reason}, so it would be ${policy.verdict === 'refuse' ? 'refused' : 'held as a proposal, which could draw over a hand edit made before it is accepted'}.${held}`);
     }
     const label = why ?? `Redraw ${redrawn.join(' ')} from the system spec`;
-    const r = shared.tools.edit(steps, { toolSteps: true, why: label, glyph: redrawn[0], plan });
-    if (plan) return { ...r, redrawn, skipped, ...(note ? { note } : {}) };
-    if (!r.applied) {
-      // Held for any other reason: take it back rather than leave a redraw open.
-      if (r.proposal) shared.tools.commit(r.proposal, { reject: true });
-      throw new Error(`system redraw: the edit was held for review (${r.reason ?? 'see the warnings'}), so nothing was redrawn`);
-    }
+    const r = shared.tools.edit(steps, { toolSteps: true, why: label, glyph: redrawn[0], plan, impliedOps: [...impliedOps], refuseHeld: true });
+    // It judges every glyph the redraw reaches, such as an accent bound to a letter's anchor, where the check above counts the letters.
+    if (r.refused) throw new (r.forRequest ? RequestLimit : Error)(`system redraw: ${r.refused}, so it would be held as a proposal, which could draw over a hand edit made before it is accepted. Name fewer glyphs, or ask the designer to run it.`);
+    if (said.length) r.warnings = [...new Set([...said, ...(r.warnings ?? [])])];
+    if (plan) return { ...r, redrawn, ...same, skipped, ...(note ? { note } : {}) };
     s.log.push({ tool: 'system', action: 'redraw', glyphs: redrawn });
-    return { ...r, redrawn, skipped, ...(note ? { note } : {}) };
+    return { ...r, redrawn, ...same, skipped, ...(note ? { note } : {}) };
   }
 }
 

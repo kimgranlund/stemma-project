@@ -77,6 +77,7 @@
 /** @typedef {{ id: string, values: Record<string, any> }} SetComponentValuesArgs */
 /** @typedef {{ master: string }} SetDefaultMasterArgs */
 /** @typedef {{ target: string, recipe: { enabled?: boolean, angle: number, overlap?: "remove" | "keep", styleName?: string, styleMapStyleName?: "italic" | "bold italic", postscriptFontName?: string, swaps?: Array<Array<string>> } | null }} SetDerivedStyleArgs */
+/** @typedef {{ glyph: string, layers: Record<string, any> }} SetDrawnOutlineArgs */
 /** @typedef {{ familyName: string }} SetFamilyNameArgs */
 /** @typedef {{ tags: Array<string> | null, add?: boolean }} SetFeaturesFromNamesArgs */
 /** @typedef {{ glyph: string, name: string, rename?: string, min?: number, max?: number }} SetGlyphAxisArgs */
@@ -189,6 +190,7 @@
  *   | { op: "setComponentValues", args: SetComponentValuesArgs }
  *   | { op: "setDefaultMaster", args: SetDefaultMasterArgs }
  *   | { op: "setDerivedStyle", args: SetDerivedStyleArgs }
+ *   | { op: "setDrawnOutline", args: SetDrawnOutlineArgs }
  *   | { op: "setFamilyName", args: SetFamilyNameArgs }
  *   | { op: "setFeaturesFromNames", args: SetFeaturesFromNamesArgs }
  *   | { op: "setGlyphAxis", args: SetGlyphAxisArgs }

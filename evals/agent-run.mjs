@@ -29,6 +29,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { createChat, httpTransport } from '../src/agent/chat.js';
 import { runCommand, commandEcho } from '../src/agent/cli.js';
+import { isHeldMark } from '../src/agent/scriptFile.js';
 import { masterById } from '../src/core/model.js';
 import { assertOne, runCall } from './run.mjs';
 import { modelView } from './modelView.mjs';
@@ -328,8 +329,9 @@ export async function replayRecord(c, r) {
     }
     const failed = raw.match(/^(?:✗ |# failed \([^)]*\): )(.*)$/);
     // Comments run nothing, except the request brackets, which set the word queue's request, and
-    // "# ids" lines, which give the next act the glyph ids the live run minted.
-    if (!failed && raw.startsWith('#') && !/^#\s*(request:|end of request|ids\s)/.test(raw)) continue;
+    // "# ids" lines, which give the next act the glyph ids the live run minted, and the mark of an act held for
+    // what its request had changed: a live run's calls carry their request's number, a replay's do not.
+    if (!failed && raw.startsWith('#') && !/^#\s*(request:|end of request|ids\s)/.test(raw) && !isHeldMark(raw)) continue;
     const line = failed ? failed[1] : raw;
     let err = null;
     // Every act in a recorded run is the agent's, so each line replays under the agent's row of the

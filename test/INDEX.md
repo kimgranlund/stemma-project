@@ -32,6 +32,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `chatSettings.test.js` | Tests `src/agent/chatSettings.js`, `src/agent/chat.js`. |
 | `checkpointLayers.test.js` | A checkpoint holds the intermediate and smart layers of a glyph, and a restore puts them back (#1032). |
 | `ci.test.js` | The ci caller (docs/design/cli-ideas.md, section 5): a font repo's CI run reads, checks and exports into a folder, and is refused whatever would change the font or its folder. |
+| `closedCounter.test.js` | A counter that runs the wrong way in one master: closed by a heavy stroke, or really reversed (src/core/checks.js). |
 | `cmdk.test.js` | ⌘K's choices (src/ui/cmdk.js): no DOM. |
 | `collapse.test.js` | Export guard for contours that collapse between masters (fixture G3, #58): the masters start a contour at different points, so it blends to nothing; static and variable export … |
 | `collection.test.js` | Numeral collections (#790): build from a synthetic specimen and a compiled test face, verify independent pins, then attack the byte budgets, approvals and computed counts. |
@@ -169,6 +170,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `real-fonts-round2.test.js` | What the second hands-on test with real families found (13 December 2026: Fraunces, Plus Jakarta Sans, Rubik, Atkinson Hyperlegible Next and Figtree, each built by Stemma and by … |
 | `recipes.test.js` | Anchored composites: recipes classified before building, and marks bound to anchors that follow a moved anchor live (src/agent/recipes.js, src/core/bindings.js). |
 | `redraw.test.js` | Tests `src/ui/redraw.js`. |
+| `redrawInPlace.test.js` | system redraw moves the points of a letter nobody edited (src/agent/redrawInPlace.js; docs/design/glyph-creation.md, 25 December 2026): the outline is the one a fresh drawing … |
 | `reference.test.js` | Reference images (src/reference/, docs/design/reference-images.md, issue #270): PNG read and write, the ink and its threshold, calibration, tracing to polygons and cubics, compare … |
 | `referenceContracts.test.js` | Wire contracts (#818). |
 | `referenceDiagonals.test.js` | Diagonals in reference letter (src/reference/diagonals.js, docs/design/reference-images.md item 10): N, V, W and Z read their diagonals' lean, width and travel, an O, C, G or S … |
@@ -182,6 +184,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `renderStudy.test.js` | Paired sketch experiment on public character specimens. |
 | `reopenCache.test.js` | The reopen cache (src/store/reopenCache.js): a cache opens only as exactly the files its token stands for, whatever stopped part way, and an edit rewrites few parts. |
 | `replayAll.test.js` | Every model tool replays from its CLI line (docs/design/agent-tool-api.md, "Every tool has a CLI spelling"). |
+| `requestLimit.test.js` | The review threshold counts what a chat request changed, not one edit (docs/design/agent-tool-api.md, 25 December 2026): what counts, what is held, and that a saved script holds … |
 | `restoreAfterSave.test.js` | A restore after a save and an open: what those write of themselves is no difference to it (#1037). |
 | `roundEnding.test.js` | Tests `src/core/model.js`, `src/treatments/index.js`, `src/treatments/roundEnding.js`. |
 | `roundTrip.test.js` | S3: every file format has a reader and a writer with mirror names, and survives a round trip. |
@@ -228,6 +231,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `theme.test.js` | The theme chosen in the File menu (src/ui/theme.js; docs/design/ui-colors.md, decision of 21 December 2026). |
 | `tickets.test.js` | Tickets the agent drafts (tools.ticket) and the ticket kinds they follow (src/diag/ticketKinds.json): a draft is checked against its kind, kept in the session, offered to the page … |
 | `toolFamilies.test.js` | The session's tools come from one file per family (src/agent/*Tools.js), and every tool has a CLI spelling, so a chat transcript replays as a script. |
+| `trapSize.test.js` | An ink trap with no size of its own is the same size in every weight: a share of the thinnest stem its corner has in any master (src/treatments/inkTrap.js; … |
 | `treatments.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/core/checks.js`. |
 | `triage.test.js` | stemma triage FONT (bin/triage.mjs, docs/design/triage.md step 4): every file that keeps a font from opening is named in one run, putting exactly those back opens the font, what … |
 | `trimHolds.test.js` | The tests a trimmed stroke plan must pass (src/core/trimHolds.js). |
