@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand, runToolLine } from '../src/agent/cli.js';
-import { replayScript } from '../src/agent/scriptFile.js';
+import { replayScript, HELD_MARK } from '../src/agent/scriptFile.js';
 import { COMMAND_SPECS } from '../src/agent/commandSpecs.js';
 import { registry } from '../src/kernel/index.js';
 import { asksDesigner } from '../src/agent/commitTools.js';
@@ -443,4 +443,21 @@ test('a tool\'s line is one command or one pipeline, and not a command whose ans
   // Only the tool's line: a recorded reference line replays as the agent, as it did.
   assert.doesNotMatch(String(await errorOf(() => s.asAgent(() => runCommand(s, 'reference {"action":"clear"}', { record: false })))), /does not run in this tool/);
   assert.match(String(await errorOf(() => runToolLine(s, 'nonsense', { by: 'agent' }))), /Unknown command "nonsense"/);
+});
+
+test('two marked lines that overlap leave the session as it was (#1113)', async () => {
+  for (const mark of ['# by agent', HELD_MARK]) {
+    const s = fresh();
+    await runCommand(s, mark);
+    const first = runCommand(s, TRAPS);
+    assert.equal(s.whoNow().caller, 'person', 'the caller goes with the line, not with the session');
+    await runCommand(s, '# by agent');
+    const second = runCommand(s, TRAPS.replace("'n /", "'v /"));
+    const [a, b] = await Promise.all([first, second]);
+    assert.equal(!!a.proposal, mark === HELD_MARK, 'the first is held again when its mark says so');
+    assert.ok(b);
+    assert.deepEqual(s.whoNow(), { caller: 'person', turn: null, hold: false });
+    assert.ok(s.tools.edit([{ op: 'setWidth', args: { width: 640 } }], { why: 'Mine' }).applied);
+    assert.equal(s.state.log.at(-1).by ?? 'person', 'person');
+  }
 });

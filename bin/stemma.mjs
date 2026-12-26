@@ -26,6 +26,7 @@ import { parseArgs } from 'node:util';
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { commandEcho } from '../src/agent/cli.js';
+import { readScriptHeader } from '../src/agent/scriptFile.js';
 import { openHost } from './host.mjs';
 import { oneLine, printable, printableJson, problemLines, problemsForClient } from './terminal.mjs';
 import { initCi, runProjectEvals, proofAgainst, WORKFLOW_PATH } from './ci.mjs';
@@ -196,10 +197,14 @@ function show(line, r, error) {
 }
 
 // The script is read before the folder is opened, so a missing one is a usage error that touches nothing.
+// So is a script of a format newer than this Stemma reads: its marks would be taken for comments, and an act held for review applied.
 /** @type {string[]} */
 let scriptLines = [];
+/** The format a script's header gives, or null without one. @type {number | null} */
+let scriptFormat = null;
 if (values.script && !mcp) {
   try { scriptLines = (await readFile(values.script, 'utf8')).split('\n'); } catch (err) { await usageError(`--script ${values.script}: ${/** @type {any} */ (err).code === 'ENOENT' ? 'no such file' : /** @type {Error} */ (err).message}`); }
+  try { scriptFormat = readScriptHeader(scriptLines.join('\n'))?.format ?? null; } catch (err) { await usageError(`--script ${values.script}: ${/** @type {Error} */ (err).message}`); }
 }
 
 // What an open found that the MCP client has not been told yet: the folder's first open, and each time a save reads it again.
@@ -266,9 +271,16 @@ if (mcp) {
     if (!line.trim()) return;
     try { show(line, await host.run(line), null); } catch (err) { failed = true; show(line, null, String(/** @type {any} */ (err)?.message ?? err)); }
   };
-  const lines = [...(values.eval ?? [])];
-  lines.push(...scriptLines);
-  if (lines.length) for (const l of lines) await one(l);
+  /** Run a script's line. Format 1 was written while every caller was judged as the agent is now, so each act runs under that row, as in replayScript. @param {string} line @param {number | null} format */
+  const scripted = async (line, format) => {
+    if (format === 1 && line.trim() && !line.trim().startsWith('#')) await host.run('# by agent');
+    await one(line);
+  };
+  const given = values.eval ?? [];
+  if (given.length || scriptLines.length) {
+    for (const l of given) await one(l);
+    for (const l of scriptLines) await scripted(l, scriptFormat);
+  }
   else if (process.stdin.isTTY) {
     await written; // the prompt writes to the terminal itself; waited for first, since a line typed before the loop below reads would be lost
     const rl = createInterface({ input: process.stdin, output: process.stdout, prompt: 'stemma> ' });
@@ -277,7 +289,15 @@ if (mcp) {
     for await (const l of rl) { if (/^(exit|quit)$/.test(l.trim())) break; await one(l); failed = false; await written; rl.prompt(); }
     rl.close();
   } else {
-    for await (const l of linesOf(process.stdin)) await one(l);
+    // A script can be piped in too: its first line that is not blank says its format.
+    /** @type {number | null | undefined} */
+    let format;
+    for await (const l of linesOf(process.stdin)) {
+      if (format === undefined && l.trim()) {
+        try { format = readScriptHeader(l)?.format ?? null; } catch (err) { tell(`stemma: ${/** @type {Error} */ (err).message}`); await finish(2); }
+      }
+      await scripted(l, format ?? null);
+    }
   }
   const skipped = values.save && !values['save-anyway'] && failed;
   if (values['save-anyway'] || (values.save && !failed)) await one('save');

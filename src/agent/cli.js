@@ -957,10 +957,9 @@ export async function runCommand(session, line, { record = true, inner = false, 
   const running = by !== undefined ? { by, turn, hold } : callerOf(session);
   const held = mark && noLooser(mark.by, running.by) ? { by: mark.by, turn: running.turn, hold: mark.hold || running.hold } : null;
   try {
-    // A replayed held act runs under its caller's row until it settles; nothing else runs during a replay. A tool's line
-    // is given its caller and hands it on itself: set until it settles, it would put the tool's caller back after the call
-    // had ended, and the designer's next edits would be the agent's.
-    return await (held && by === undefined ? session.asCaller(held.by, () => runAct(session, text, record, held), { ...held, untilSettled: true }) : runAct(session, text, record, held ?? running));
+    // The line hands its caller on to what it starts. Set on the session until the line settles, two that overlap would
+    // put it back in the wrong order, and the designer's next edits would be the agent's (#1113).
+    return await runAct(session, text, record, held ?? running);
   } finally {
     if (!inner) session.spendIds?.();
   }

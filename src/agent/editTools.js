@@ -306,10 +306,11 @@ export function editTools(shared) {
      * toolSteps: a tool made the steps (draw, system, a reopened proposal), so they may hold the operations that a
      * caller other than the designer is not offered by name (agent: 'line' in the registry). line: the steps come from a
      * command line, where the chat's agent may give them too.
+     * refuseHeld: an edit that would open a proposal opens none and takes no $p number; it returns { refused: the reason, forRequest }.
      * on: for a saved proposal opened again, the font it was made on, which the steps run on (their masters are ids already), and whether it named no master.
-     * @param {{ why?: string, toolSteps?: boolean, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[], line?: boolean, on?: { font: any, viewDefault?: boolean }, caller?: import('../core/policy.js').CallerKind, turn?: number | null, hold?: boolean }} [opts]
+     * @param {{ why?: string, toolSteps?: boolean, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[], line?: boolean, refuseHeld?: boolean, on?: { font: any, viewDefault?: boolean }, caller?: import('../core/policy.js').CallerKind, turn?: number | null, hold?: boolean }} [opts]
      */
-    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped, toolSteps = false, line = false, on, caller: given, turn: givenTurn = null, hold: givenHold = false } = {}) {
+    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped, toolSteps = false, line = false, refuseHeld = false, on, caller: given, turn: givenTurn = null, hold: givenHold = false } = {}) {
       // Who asks: the caller a tool passes (one that waits on workers takes it before it waits), else the
       // caller whose call is running now (asCaller), else the person. turn, the chat request answered, goes with it, and hold, a replayed act that was held for that request's total.
       const { caller, turn, hold } = given ? { caller: given, turn: givenTurn, hold: givenHold } : shared.whoNow();
@@ -431,6 +432,10 @@ export function editTools(shared) {
         const direct = !propose && !held;
         const head = `Plan (nothing changed): ${proposal.why}. ${direct ? 'Run without --plan, it applies as one undo step.' : `Run without --plan, it becomes a proposal: ${reason}.`}`;
         return { planned: true, why: proposal.why, ...(direct ? { wouldApply: true } : { wouldPropose: reason }), diff, text: `${head}\n${diffText(diff)}`, ...extra, masters, steps: steps.length, warnings: warningText };
+      }
+      if (refuseHeld && (propose || held)) {
+        shared.dropId('$p');
+        return { refused: reason, forRequest: hold || !!policy.forRequest };
       }
       if (!propose && !held) {
         s.proposals.set(id, proposal);
