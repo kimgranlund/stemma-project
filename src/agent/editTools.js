@@ -22,6 +22,7 @@ import { EXAMPLES, fmtLength, kerningSummary, describeSteps, noGlyph } from './t
 import { pathOps } from '../pathops/index.js';
 import { asksDesigner, landsChanges, idEpochsOf, argGlyphIdsOf, namingOf } from './commitTools.js';
 import { UnseenChange } from './unseen.js';
+import { curveWarnings } from './curveWarnings.js';
 import { hatchWarnings } from './hatchWarnings.js';
 import { namedWarnings, warningKeys } from './acceptWarnings.js';
 import { callerLabel, decide } from '../core/policy.js';
@@ -122,7 +123,7 @@ function unionPreview(steps, before, after, defaultGlyph, nameOf = (mid) => mid,
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function editTools(shared) {
-  const { s, whileCurrent, emit, parseQueued, masterName, normalizeSteps, diffGlyphs, kerningPreview, notingMasters, stepMasters, metaDiff, summarizeWarnings, inferredEndings, fieldRecord } = shared;
+  const { s, whileCurrent, emit, finish, parseQueued, masterName, normalizeSteps, diffGlyphs, kerningPreview, notingMasters, stepMasters, metaDiff, summarizeWarnings, inferredEndings, fieldRecord } = shared;
 
   /**
    * The glyph a corner component draws from, by name or id: one open path in every master,
@@ -345,6 +346,7 @@ export function editTools(shared) {
       const warnings = [...renames, ...r.warnings.filter((w) => w.code !== 'incompatible').map((w) => ({ ...w, glyph: w.glyph ?? null }))];
       for (const [name, g] of Object.entries(after)) if (g) warnings.push(...checkGlyph(g).filter((w) => w.code === 'incompatible').map((w) => ({ ...w, glyph: name })));
       warnings.push(...hatchWarnings(r, normalized, after, defaultGlyph));
+      warnings.push(...curveWarnings(r.font, normalized, before, after, defaultGlyph, finish));
       // A plan takes no $p number, so the handles a later line makes keep their numbers on replay.
       const id = plan ? '$plan' : shared.nextId('$p');
       const hasFontOps = normalized.some((st) => registry.get(st.op).scope === 'font');
