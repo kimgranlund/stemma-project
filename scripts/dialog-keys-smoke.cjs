@@ -107,6 +107,30 @@ const DIALOGS = { 'the shortcuts': ['dialog:has(dl)', 'h2, h3'], '⌘K': ['#cmdk
       check(await state() === before, 'and undo takes the nudge back');
     }
   }
+  // Undo and redo in a field change that field alone: a message not sent yet stays in the chat box, behind a dialog and beside another field (issue #1132).
+  await page.reload(); // the keys above left text in the fields' histories
+  await page.waitForFunction(() => window.stemma?.session);
+  const text = 'not sent yet', chat = page.getByLabel('Message the agent'), inFocus = (q) => page.evaluate((s) => { const el = /** @type {any} */ (document.activeElement); return [el.matches(s), el.value]; }, q);
+  for (const [where, field, open] of [['⌘K', '#cmdk-input', () => show('#cmdk')], ['Report a problem', '#report-dialog [name="details"]', () => show('#report-dialog')], ['a field beside it', '#smoke-field', () => chat.evaluate((el) => el.before(Object.assign(document.createElement('input'), { id: 'smoke-field' })))]]) {
+    await chat.fill('');
+    await chat.click();
+    await page.keyboard.type(text);
+    await open();
+    await page.locator(field).click();
+    const seen = [];
+    for (const key of ['z', 'z', 'Shift+z']) { await page.keyboard.press(`${cmd}+${key}`); seen.push([await chat.inputValue(), ...await inFocus(field)]); }
+    check(seen.every(([kept, at, own]) => kept === text && at && own === ''), `undo and redo in ${where} leave the chat box alone${seen.map((s) => `; ${s.join(' | ')}`).join('')}`);
+    await page.keyboard.type('ab');
+    await page.keyboard.press(`${cmd}+z`);
+    const [, own] = await inFocus(field);
+    check(own.length < 2 && await chat.inputValue() === text, `and undo works in ${where} itself`);
+    await close();
+    await page.evaluate(() => document.querySelector('#smoke-field')?.remove());
+    await chat.click();
+    await page.keyboard.type('!');
+    await page.keyboard.press(`${cmd}+z`);
+    check((await chat.inputValue()).length < text.length + 1, `then undo works in the chat box (${where})`);
+  }
   await browser.close();
   process.exit(failed ? 1 : 0);
 })();

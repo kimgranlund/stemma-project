@@ -10,6 +10,7 @@
 //   onKeyboardControl(t)   whether a key's target is a chrome control focused by the keyboard
 //   underModal(doc)        whether a modal dialog covers the canvas, so a key is not for it
 //   harmsUnderModal(e)     whether the browser's own answer to a key there would lose work
+//   undoesElsewhere(e)     whether an undo or redo is about to change a field that does not have the focus
 //   inPageText(t)          whether a key is for the text of a pane, the chat or a scene view
 //
 // The letters follow Glyphs where its Handbook names them; the comparison,
@@ -143,6 +144,13 @@ export function harmsUnderModal(e) {
   if (k?.cmd === 'nudge') return k.dx !== 0 && Boolean(e.metaKey || e.ctrlKey || e.altKey);
   return e.key === 'Backspace' || ['undo', 'redo', 'correctDirection'].includes(k?.cmd);
 }
+
+/**
+ * Whether a beforeinput event is an undo or a redo of a field that does not have the focus (#1132). WebKit keeps one undo history
+ * for all the fields of a page, so an undo in an empty field emptied the chat box, the message not sent yet with it.
+ * @param {any} e
+ */
+export const undoesElsewhere = (e) => /^history/.test(e.inputType ?? '') && e.target !== e.target?.ownerDocument?.activeElement;
 
 /**
  * Whether Select all is for the text of a pane, the chat or a scene view, and not for the canvas: on a control there
