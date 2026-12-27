@@ -8,6 +8,7 @@ import { runCommand, findLine, commandEcho } from './agent/cli.js';
 import { registerWebMcp } from './doors/webmcp.js';
 import { createModelTools } from './tools/modelTools.js';
 import { registry } from './kernel/index.js';
+import { mountReferenceComparison } from './ui/referenceComparison.js';
 import { mountChat } from './agent/chatPanel.js';
 import { createImageDraft, createImageShelf } from './agent/images.js';
 import { mountChatImages } from './ui/chatImages.js';
@@ -17,7 +18,7 @@ import { createStageHalf, drawHalf, fitHalf, followOrigin, refitHalf, stillFitte
 import { sceneEntryAt } from './canvas/sceneContext.js';
 import { mountTensionControl } from './canvas/tensionControl.js';
 import { mountBoundsControl } from './canvas/boundsControl.js';
-import { IS_MAC, harmsUnderModal, underModal } from './canvas/keymap.js';
+import { IS_MAC, canvasKey, harmsUnderModal, underModal } from './canvas/keymap.js';
 import { masterById, layerInView, masterOfTarget, targetLabel, targetSpelling } from './core/model.js';
 import { componentsAt, standIns } from './core/interpolate.js';
 import { imageHash } from './core/backgroundImage.js';
@@ -91,6 +92,8 @@ const frames = []; // { ms, writes, halves } of recent frames, for the benchmark
 let frameMs = 0, statusMsg = '', pointer = null;
 let shownInspectError = null;
 let layout = null; // the panes and tabs (src/ui/layout.js), mounted below
+// Capture comparison shortcuts before either half installs its Pen listener.
+const references = mountReferenceComparison({ session, canvasKey, get layout() { return layout; }, wrap: $('canvas-wrap'), root: $('chat') });
 let logPanel = null; // the Log and Changes tabs (src/ui/logPanel.js), mounted below; onTab may run first
 let scenes = null; // the scene buttons and the Proof, Grid and Table scenes (src/ui/sceneViews.js), mounted below
 /** @type {import('./canvas/stageHalf.js').StageHalf | null} */
@@ -751,7 +754,7 @@ requestAnimationFrame(() => fitAll());
 
 // Expose the agent tools for the console and for tests: stemma.tools.find(...), stemma.run('find ...').
 const chatOptions = await previewChat();
-const chat = mountChat({ session, root: $('chat'), onSubmit: () => decisions.userSent(), diagnostics, images: chatImages, ...chatOptions });
+const chat = mountChat({ session, references, root: $('chat'), onSubmit: () => decisions.userSent(), diagnostics, images: chatImages, ...chatOptions });
 mountChatImages({
   session, draft: chatImages.draft, row: $('chat').querySelector('[data-chat-images]'), input: $('chat').querySelector('textarea'),
   form: $('chat').querySelector('form'), pick: $('chat').querySelector('[data-chat-image]'),

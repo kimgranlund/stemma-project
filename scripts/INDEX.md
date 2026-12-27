@@ -18,6 +18,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `browser-smoke.cjs` | Browser smoke test and frame-budget check. |
 | `build-about.mjs` | Draws the plates of about.html from Stemma itself: the sample font's outlines, letters its `draw` command makes, the caller policy, the module manifests, a real edit and a real … |
 | `build-cff-strings.mjs` | Writes src/export/cffStrings.js: the 391 standard strings of CFF 1 (string ids 0-390), taken from the vendored opentype.js 2.0.1 (src/vendor/opentype, MIT), which carries them as … |
+| `build-chat-specimens.mjs` | Rebuild the editor's offline specimens from the reviewed public ledger. |
 | `build-colors.mjs` | Brings the colour system into the repo and checks it (docs/design/ui-colors.md). |
 | `build-feature-fonts.mjs` | Writes the feature-compiler fixture (test/support/features.js) to a folder for scripts/make-features-fixture.py: Stemma's OTF and TTF of each font, its UFO sources under … |
 | `build-indexes.mjs` | Builds the file lists in the folders' INDEX.md entry files, and checks every entry file's routes. |
@@ -31,6 +32,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `chat-composer-smoke.cjs` | The chat composer's buttons, in the browser (docs/design/screen-layout.md, "The composer"). |
 | `chat-images-smoke.cjs` | Images in the chat, in the browser (docs/design/chat-images.md). |
 | `chat-prose-smoke.cjs` | An agent's reply in the browser (docs/design/screen-layout.md, "Every kind of formatting"): what no unit test sees. |
+| `chat-references-smoke.mjs` | Chat to canvas against the normal editor entry point. |
 | `chat-run.mjs` | Run chat requests headlessly through the real gateway and the real chat loop, against the sample font, and print what happened: the model's progress notes, every tool call with … |
 | `check-fonts.py` | Check exported fonts with the tools browsers and font builders use: - OTS (opentype-sanitizer), the sanitiser Chrome and Firefox run on every web font; - fontTools: every table … |
 | `check-marks.mjs` | Shapes a base and combining marks with HarfBuzz (harfbuzzjs, test/support/harfbuzz.js) and prints where each mark lands relative to the base, to check the mark and mkmk features … |

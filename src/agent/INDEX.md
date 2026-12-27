@@ -12,6 +12,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `changes.js` | What an edit changes, for the session: steps normalized to full addresses, the glyph and kerning diffs a proposal shows, the changes applied as one undo entry, components an edit … |
 | `chat.js` | The chat agent's loop, in the page. |
 | `chatPanel.js` | The chat card: a message log and an input wired to createChat. |
+| `chatReferences.js` | Read-only reference requests in Chat. |
 | `chatSettings.js` | The chat's model and effort pickers. |
 | `clearGlyph.js` | The steps that empty a glyph before it is drawn again: draw, a recipe and a trace with replace, and system redraw. |
 | `cli.js` | The CLI: the chat box with a prefix, parsed by the same registry the agent uses. |
@@ -38,10 +39,11 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `lookupEvidence.js` | External evidence has no edit addresses. |
 | `lookupTools.js` | Structured, read-only search and inspection (#796). |
 | `markdown.js` | A small, safe reader for the Markdown the model writes in chat replies: the GitHub-flavoured subset a reply uses. |
-| `module.json` | The folder's manifest: tier L4, may import core, measure, select, treatments, kernel, draw, workers, store, vocab, skills, pathops, diag, tools, reference, surfaces; runs in page, node; touches the DOM. |
+| `module.json` | The folder's manifest: tier L4, may import core, measure, select, treatments, kernel, draw, workers, store, vocab, skills, pathops, diag, tools, reference, surfaces, vendor; runs in page, node; touches the DOM. |
 | `numeralMapper.js` | One pending English clarification per project session (#820). |
 | `numeralPhrase.js` | Bounded English for numeral-request/1 (#820). |
 | `numeralRegistry.js` | Session access to pinned numeral collections (#794). |
+| `numeralSamples.json` |  |
 | `outlineTools.js` | The session's read-only tools about one glyph's outline across its masters: anatomy (its stems, endings and sides; the tag option goes through edit), cuts (what a cut through it … |
 | `pipeline.js` | Pipes, sequences and set algebra on the command line (docs/design/cli-ideas.md, section 2). |
 | `projectTools.js` | The session's project and skill tools: project, derive, skill and writeSkill. |

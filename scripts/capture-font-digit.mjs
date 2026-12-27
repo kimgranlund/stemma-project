@@ -82,7 +82,7 @@ function pathsOf(commands) {
 
 // Align the raster to the font origin, with one sample of padding on all sides.
 // Keep rows in ascending y so the probe and returned coordinates are both y-up.
-async function render(font, glyphId, ppem, upem) {
+export async function renderDigitMask(font, glyphId, ppem, upem) {
   const ext = font.glyphExtents(glyphId);
   if (!ext || ext.width <= 0 || ext.height >= 0) throw new Error(`glyph ${glyphId} needs a visible outline`);
   const { xBearing: left, yBearing: top } = ext;
@@ -163,7 +163,7 @@ export async function captureFontDigit(request, readBytes) {
   const font = new hb.Font(face);
   font.setVariations(Object.entries(instance.axes).map(([tag, value]) => new hb.Variation(tag, value)));
   const glyphId = select(font, digit, instance.features, expectedGlyphId);
-  const raster = await render(font, glyphId, ppem, face.upem);
+  const raster = await renderDigitMask(font, glyphId, ppem, face.upem);
   const locator = { kind: 'font', fileDigest, faceIndex, glyphId, box: raster.box,
     render: { engine: 'HarfBuzz + Stemma', version, ppem, hinting: false } };
   const pin = { sourceId, release, instance, locator, glyphCount };

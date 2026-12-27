@@ -40,6 +40,7 @@ const SMOKES = [
   ['scripts/presence-smoke.cjs', url],
   ['scripts/layout-smoke.cjs', url],
   ['scripts/glyphs-find-smoke.cjs', url],
+  ['scripts/chat-references-smoke.mjs', '--chromium'],
   ['scripts/chat-prose-smoke.cjs', url],
   ['scripts/dialog-keys-smoke.cjs', url],
 ];

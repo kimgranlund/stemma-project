@@ -28,6 +28,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `changedLayers.test.js` | An open says that a glyph's intermediate or smart layers changed since a saved proposal was made (#1038), as it does of its masters' layers. |
 | `characterSets.test.js` | Full character inventory (#834). |
 | `chat.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |
+| `chatReferences.test.js` | Offline Chat routing and the reviewed specimen identities. |
 | `chatSettings.test.js` | Tests `src/agent/chatSettings.js`, `src/agent/chat.js`. |
 | `checkpointLayers.test.js` | A checkpoint holds the intermediate and smart layers of a glyph, and a restore puts them back (#1032). |
 | `ci.test.js` | The ci caller (docs/design/cli-ideas.md, section 5): a font repo's CI run reads, checks and exports into a folder, and is refused whatever would change the font or its folder. |
