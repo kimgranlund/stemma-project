@@ -34,7 +34,7 @@
 // either half, Select all, Copy and Paste work on the outline with any tool, Copy takes what was selected last, Select all is the browser's after a
 // press on the text of a pane or the chat and all three stay with the outline after one in a scene view beside it; and Components' Back brings a zoomed view back as it was left, in its own half and
 // scene, and fits where that is gone.
-// The one-row tool bar check prints "skipped" where the interface font is too wide for it to prove anything.
+// The tool and master groups scroll independently. Check the whole focus ring in both hosts.
 
 const { chromium } = require('playwright');
 const fs = require('node:fs');
@@ -108,7 +108,7 @@ async function run(browser, scheme) {
       const box = button.getBoundingClientRect();
       const icon = button.querySelector('.icon').getBoundingClientRect();
       return box.left + box.right === track.left + track.right && icon.left + icon.right === box.left + box.right
-        && icon.top + icon.bottom === box.top + box.bottom && box.width === box.height && box.width >= 26 && parseFloat(getComputedStyle(button).borderRadius) === 0;
+        && icon.top + icon.bottom === box.top + box.bottom && box.width === box.height && box.width >= 26 && parseFloat(getComputedStyle(button).borderRadius) === parseFloat(getComputedStyle(button).getPropertyValue('--radius'));
     });
     const last = buttons.at(-1).getBoundingClientRect();
     return square && brand.top + brand.bottom === bar.top + bar.bottom && track.bottom - last.bottom <= 8;
@@ -218,8 +218,7 @@ async function run(browser, scheme) {
   else if (byDrag.fit === 'float' || byDrag.now !== '232') fail(`${scheme}: a long drag at 1000 px: ${JSON.stringify(byDrag)}`);
   else if (right6.fit === 'float' || right6.now !== '336' || !right6.focus || right6.canvas !== 400) fail(`${scheme}: six steps wider on the right edge at 1000 px: ${JSON.stringify(right6)}`);
   else console.log(`ok ${scheme}: at 1000 px End and a long drag stop at 232 px and the right pane at 336, each beside a 400 px canvas, and the edge keeps focus`);
-  // The tool bar is one row between the panes at their start widths in a 1280 px window, while its parts fit there on one
-  // (a machine whose interface font is as wide as Verdana needs two). A page with no saved layout has those widths.
+  // Measure the unscrolled content at the default pane widths.
   await page.evaluate(() => localStorage.removeItem('stemma.layout.v1'));
   await page.reload();
   await page.waitForFunction(() => window.stemma?.chat);
@@ -228,16 +227,17 @@ async function run(browser, scheme) {
     const el = document.querySelector('#canvas-wrap > .axis-bar'), css = getComputedStyle(el);
     // The View menu's element is display: contents, so its button is the part.
     const parts = [...el.children].flatMap((e) => (getComputedStyle(e).display === 'contents' ? [...e.children] : [e])).filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect());
+    const extra = [...el.querySelectorAll('.segmented')].reduce((n, g) => n + g.scrollWidth - g.clientWidth, 0);
     const px = (name) => parseFloat(css.getPropertyValue(name)) || 0;
     return {
       rows: new Set(parts.map((r) => Math.round((r.top + r.bottom) / 20))).size,
-      needs: Math.ceil(parts.reduce((sum, r) => sum + r.width, 0) + (parts.length - 1) * px('column-gap') + 2 * (px('padding-left') + px('border-left-width'))),
+      needs: Math.ceil(extra + parts.reduce((sum, r) => sum + r.width, 0) + (parts.length - 1) * px('column-gap') + 2 * (px('padding-left') + px('border-left-width'))),
       room: Math.floor(el.parentElement.clientWidth - 2 * px('--inset')),
     };
   });
   const { verdict, says } = barVerdict(bar);
   if (verdict === 'fail') fail(`${scheme} 1280 px: ${says}`);
-  else console.log(`${verdict === 'skip' ? 'skipped' : 'ok'} ${scheme} 1280 px: ${says}`);
+  else console.log(`ok ${scheme} 1280 px: ${says}`);
 
   // Narrow windows: the panes float, and the right pane opens from the Agent button and closes with Escape.
   await page.setViewportSize({ width: 720, height: 800 });
@@ -448,19 +448,68 @@ async function menus(browser, name, options) {
   const moved = await page.evaluate(() => ({ open: document.querySelector('[data-menu="view"]').open, half: document.querySelector('.axis-bar').parentElement.id }));
   const cutBy = await coveredBy(page, 'view');
   if (!moved.open || moved.half !== 'split-half' || cutBy.length) bad.push(`the View menu, open as the tool bar moved to the split half, is behind or cut by ${cutBy.join(', ')} (${JSON.stringify(moved)})`);
-  // No group of the bar runs past its sides where the half is narrower than the tools.
   await only('');
-  for (const width of [1280, 1048]) {
-    await size(width, 800, 'full');
-    const past = await page.evaluate(() => {
-      const bar = document.querySelector('.axis-bar'), b = bar.getBoundingClientRect();
-      const parts = [...bar.querySelectorAll('button, summary, .segmented, label')].filter((e) => e.getClientRects().length && !e.closest('.menu-items'));
-      return { half: bar.parentElement.id, count: parts.length, px: Math.round(Math.max(...parts.map((e) => { const r = e.getBoundingClientRect(); return Math.max(b.left - r.left, r.right - b.right); }))) };
-    });
-    // And the bar keeps its margin inside the half (--inset, 4 px), as it does inside the canvas.
-    const margin = await page.evaluate(() => { const b = document.querySelector('.axis-bar'), r = b.getBoundingClientRect(), h = b.parentElement.getBoundingClientRect(); return Math.min(r.left - h.left, h.right - r.right); });
-    if (margin < 3.5) bad.push(`${width} px, the tool bar should stand 4 px inside the split half, not ${margin}`);
-    if (past.half !== 'split-half' || !past.count || past.px > 0) bad.push(`${width} px, a part of the tool bar runs ${past.px} px past its side in ${past.half}`);
+  for (const split of [true, false]) {
+    if (!split) await page.evaluate(() => { stemma.run('scene split off'); stemma.run('scene letter'); });
+    for (const width of [1280, 1048, 480, 320]) {
+      await size(width, 800, width >= 1048 ? 'full' : 'float');
+      // The menu overlap check above left Glyphs open. Test the canvas with floating panes dismissed.
+      const glyphs = page.locator('[data-rail="glyphs"]');
+      if ((await glyphs.getAttribute('aria-expanded') === 'true') !== (width >= 1048)) {
+        await glyphs.click();
+        await settle();
+      }
+      const where = width + ' px ' + (split ? 'split' : 'main');
+      await page.keyboard.press('Shift'); // focus the group as a keyboard user after clicking the rail
+      const errors = await page.evaluate(() => {
+        const bar = document.querySelector('.axis-bar'), box = bar.getBoundingClientRect();
+        const host = bar.parentElement.getBoundingClientRect(), issues = [];
+        if (!box.width || Math.min(box.left - host.left, host.right - box.right) < 3.5) issues.push('bar outside host');
+        for (const el of bar.querySelectorAll('.segmented, .toggle, summary, #fit')) {
+          const r = el.getBoundingClientRect();
+          if (!r.width || r.left < box.left || r.right > box.right || Math.abs(r.top + r.bottom - box.top - box.bottom) > 2) issues.push(el.id + ' outside row');
+          if (!el.matches('.segmented')) continue;
+          const css = getComputedStyle(el);
+          if (css.overflowX !== 'auto' || css.flexWrap !== 'nowrap') issues.push(el.id + ' cannot scroll in one row');
+          for (const button of el.querySelectorAll('button')) {
+            button.focus();
+            const rect = button.getBoundingClientRect();
+            if (rect.left < r.left + 2 || rect.right > r.right - 2 || rect.top < r.top + 2 || rect.bottom > r.bottom - 2 || button.scrollWidth > button.clientWidth + 1) issues.push(button.textContent + ' or its focus ring clipped');
+          }
+        }
+        return issues;
+      });
+      for (const error of errors) bad.push(where + ' ' + error);
+      await page.focus('#tool-palette [aria-pressed="true"]');
+      await page.keyboard.press('End');
+      await page.keyboard.press('ArrowLeft');
+      const clear = await page.evaluate(() => {
+        const el = document.activeElement, r = el.getBoundingClientRect(), g = el.parentElement.getBoundingClientRect();
+        return el.dataset.tool === 'hand' && r.left >= g.left + 2 && r.right <= g.right - 2;
+      });
+      if (!clear) bad.push(where + ' keyboard focus on Hand is clipped or lost');
+      await page.focus('#master-axis [aria-pressed="true"]');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Enter');
+      await page.focus('#all-masters');
+      await page.keyboard.press('Space');
+      await page.focus('#fit');
+      for (const key of ['z', 'v']) {
+        await page.keyboard.press(key);
+        await settle();
+        const visible = await page.evaluate((key) => {
+          const tool = document.querySelector('#tool-palette [aria-pressed="true"]');
+          if (tool?.dataset.tool !== (key === 'z' ? 'zoom' : 'select')) return false;
+          const scope = document.querySelector('#all-masters'), box = scope.getBoundingClientRect();
+          return scope.checked && box.width && box.right <= innerWidth && [...document.querySelectorAll('.axis-bar [aria-pressed="true"]')].every(el => {
+            const r = el.getBoundingClientRect(), parent = el.parentElement.getBoundingClientRect();
+            return r.left >= parent.left && r.right <= parent.right;
+          });
+        }, key);
+        if (!visible) bad.push(where + ' active controls hidden after ' + key);
+      }
+      await page.uncheck('#all-masters');
+    }
   }
   if (bad.length) fail(`${name}: ${bad.join('; ')}`);
   else console.log(`ok ${name}: the File and View menus stand in front of the floating panes, the notice and the canvas's edge, the File menu scrolls to its last row at 420 px high, an open View menu follows its canvas, and no part runs past the tool bar in a narrow half`);

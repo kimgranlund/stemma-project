@@ -97,14 +97,14 @@
         <span data-text></span><button type="button" data-act="dismiss" aria-label="Dismiss" class="icon-btn"><span class="icon icon-x" aria-hidden="true"></span></button>
       </div></div>
       <div class="canvas-controls"><div id="tension-control" class="tension-control" role="group" aria-label="Curve tension" hidden></div><div id="bounds-control" class="tension-control bounds-control" role="group" aria-label="Selection size" hidden></div></div>
-      <div class="axis-bar" role="group" aria-label="Tools and masters">
+      <div id="axis-bar" class="axis-bar" role="group" aria-label="Tools and masters">
         <ui-segmented id="tool-palette" class="segmented" role="group" aria-label="Tool"></ui-segmented>
         <ui-segmented id="master-axis" class="segmented" role="group" aria-label="Master"></ui-segmented>
+        <label class="toggle" title="Opt-in: drags, nudges and node edits apply to every master at once"><input id="all-masters" type="checkbox" aria-label="All masters"> All<span>masters</span></label>
         <ui-menu-button><details class="menu view-menu" data-menu="view">
           <summary title="What the canvas shows: nodes and handles, metrics, anchors, the background image, the fill">View</summary>
           <div class="menu-items" role="menu" aria-label="Show on the canvas" id="view-parts"></div>
         </details></ui-menu-button>
-        <label class="toggle" title="Opt-in: drags, nudges and node edits apply to every master at once"><input id="all-masters" type="checkbox"> All masters</label>
         <button id="fit" type="button" title="Fit the glyph in the window">Fit</button>
       </div>
     </section>

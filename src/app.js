@@ -138,6 +138,11 @@ const TOOL_HINTS = {
   zoom: 'Zoom: click to zoom in, Option-click to zoom out, drag a rectangle to fill the view',
 };
 function setTool(id) {
+  // A shortcut while navigating the palette must not leave focus on a different, now hidden tool.
+  const tools = $('tool-palette');
+  if (tools.contains(document.activeElement)) {
+    for (const button of tools.querySelectorAll('button')) if (button.dataset.tool === id) button.focus();
+  }
   if (id === activeTool) return;
   for (const h of [halves.main, halves.split]) {
     if (activeTool === 'pen') h.pen.cancel();
@@ -329,8 +334,11 @@ function updateStatus() {
 
 /** How many px of a half's foot the floating bar covers: none in the half it does not sit in. */
 function barCovers(half) {
-  const bar = $(HALF_EL[half.name]).querySelector(':scope > .axis-bar')?.getBoundingClientRect();
-  return bar ? Math.max(0, half.svg.getBoundingClientRect().bottom - bar.top) : 0;
+  // A deferred pane can open at pointer release, before the resize observer delivers the new size.
+  placeBar(chromeHost());
+  const bar = $('axis-bar');
+  if (bar.parentElement !== $('scene-area') && bar.parentElement !== $(HALF_EL[half.name])) return 0;
+  return bar.offsetHeight ? Math.max(0, half.svg.getBoundingClientRect().bottom - bar.getBoundingClientRect().top) : 0;
 }
 
 /** The view of the half in work for a panel to keep, with where it was: a zoom means nothing in another half or scene. @returns {import('./ui/panels/index.js').KeptView} */
@@ -387,6 +395,23 @@ function fitAll(except = null) {
   for (const h of editingHalves()) if (h !== except) fit(h);
 }
 
+function chromeHost() { return $(HALF_EL[halves.main.scene() || !halves.split.scene() ? 'main' : 'split']); }
+
+/** Below ten control widths even the short labels leave no room for a whole tool and master.
+ * Share the foot of both scenes there. Keep the focus when a resize changes the host.
+ * @param {HTMLElement} work */
+function placeBar(work) {
+  const bar = $('axis-bar'), area = $('scene-area');
+  const unit = parseFloat(getComputedStyle(bar).getPropertyValue('--control-h'));
+  const shared = session.state.split && (halves.main.scene() || halves.split.scene()) && work.clientWidth < 10 * unit;
+  const host = shared ? area : work;
+  bar.toggleAttribute('data-compact', host.clientWidth < 15 * unit);
+  if (bar.parentElement === host) return;
+  const focus = document.activeElement;
+  host.appendChild(bar);
+  if (focus instanceof HTMLElement && bar.contains(focus)) focus.focus({ preventScroll: true });
+}
+
 /**
  * The editing chrome (the tool and master bar, the status line, the tension and size controls) stays in
  * the main half while it edits, since the split half is narrower than the bar; it moves to the split half
@@ -394,10 +419,11 @@ function fitAll(except = null) {
  * the focused one first.
  */
 function placeChrome() {
-  const work = $(HALF_EL[halves.main.scene() || !halves.split.scene() ? 'main' : 'split']);
-  for (const el of [$('status'), document.querySelector('.canvas-controls'), document.querySelector('.axis-bar')]) {
+  const work = chromeHost();
+  for (const el of [$('status'), document.querySelector('.canvas-controls')]) {
     if (el && el.parentElement !== work) work.appendChild(el);
   }
+  placeBar(work);
   const lines = [workHalf(), halves.main, halves.split].filter((h) => h.scene() === 'line');
   const lineHome = $(HALF_EL[(lines[0] ?? halves.main).name]);
   if ($('line-bar').parentElement !== lineHome) lineHome.appendChild($('line-bar'));
@@ -412,7 +438,8 @@ function fillPickers() {
   const inView = session.state.master, parent = masterOfTarget(inView);
   $('master-axis').innerHTML = session.font.masters.map((m) => {
     const sub = m.id === parent && inView !== parent ? targetLabel(session.font, inView).slice(m.name.length + 1) : '';
-    return `<button type="button" data-master="${escapeHtml(m.id)}" aria-pressed="${m.id === parent}"${sub ? ` title="${escapeHtml(`${m.name} ${sub} in view; click for ${m.name}`)}"` : ''}>${escapeHtml(m.name)}${sub ? ` <small data-intermediate>${escapeHtml(sub)}</small>` : ''}</button>`;
+    const title = sub ? `${m.name} ${sub} in view; click for ${m.name}` : m.name;
+    return `<button type="button" data-master="${escapeHtml(m.id)}" aria-pressed="${m.id === parent}" title="${escapeHtml(title)}">${escapeHtml(m.name)}${sub ? ` <small data-intermediate>${escapeHtml(sub)}</small>` : ''}</button>`;
   }).join('');
   for (const b of /** @type {NodeListOf<HTMLElement>} */ ($('master-axis').querySelectorAll('[data-master]'))) b.onclick = () => session.canvas.setMaster(b.dataset.master);
   $('project-name').textContent = $('project-name').title = session.font.familyName ?? ''; // a long name is cut, and whole in its tooltip
@@ -631,7 +658,10 @@ scenes = mountScenes({
 scenes.update();
 // The canvas follows its own box: a pane resize, a rail toggle or a window resize fits a view that is still the fitted
 // one again (#749), and redraws.
-const resized = new ResizeObserver(() => { for (const h of editingHalves()) refit(h); requestRender(); scenes?.render(); });
+const resized = new ResizeObserver(() => {
+  for (const h of editingHalves()) refit(h);
+  requestRender(); scenes?.render();
+});
 resized.observe($('canvas-wrap'));
 resized.observe($('split-half'));
 

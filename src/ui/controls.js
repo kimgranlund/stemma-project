@@ -94,6 +94,32 @@ function rovingFocus(container, { items, orientation = 'horizontal', current = (
   return { sync };
 }
 
+/** Each group in the canvas bar scrolls independently. Move only this viewport, never the page.
+ * Leave the frame around the entire focus ring even when the browser scrolled just a sliver into view.
+ * @param {HTMLElement} group @param {AbortSignal} signal */
+function followSegment(group, signal) {
+  function edges() {
+    group.toggleAttribute('data-before', group.scrollLeft > 1);
+    group.toggleAttribute('data-after', group.scrollWidth - group.clientWidth - group.scrollLeft > 1);
+  }
+  function reveal() {
+    const target = group.querySelector('button:focus') ?? group.querySelector('[aria-pressed="true"]');
+    if (!target || !group.clientWidth) return;
+    const frame = group.getBoundingClientRect(), button = target.getBoundingClientRect();
+    const pad = parseFloat(getComputedStyle(group).getPropertyValue('--frame-pad'));
+    const left = button.left - frame.left - pad, right = button.right - frame.right + pad;
+    if (left < 0 || right > 0) group.scrollLeft += left < 0 ? Math.floor(left) : Math.ceil(right);
+    edges();
+  }
+  group.addEventListener('focusin', reveal, { signal });
+  group.addEventListener('focusout', () => queueMicrotask(() => { if (!signal.aborted) reveal(); }), { signal });
+  group.addEventListener('scroll', edges, { signal });
+  const sizes = new ResizeObserver(reveal);
+  sizes.observe(group);
+  signal.addEventListener('abort', () => sizes.disconnect(), { once: true });
+  return reveal;
+}
+
 /**
  * A group of toggle buttons, one of them pressed (a scene, a tool, a master): `<ui-segmented role="group" aria-label="Tool">`
  * holding `<button aria-pressed>`s. Left and Right move focus, Home and End go to the ends, Space and Enter press, and
@@ -109,6 +135,7 @@ class UISegmented extends Base {
   connectedCallback() {
     this.#ac = new AbortController();
     const { signal } = this.#ac;
+    const reveal = this.closest('.axis-bar') ? followSegment(this, signal) : null;
     const roving = rovingFocus(this, { items: 'button', current: (b) => b.getAttribute('aria-pressed') === 'true', signal });
     // Whether focus is in the group, kept across a redraw: a removed button takes focus with it and fires no focusout
     // that says where focus went, so a focusout to nowhere counts as leaving only when its button is still in the page.
@@ -133,6 +160,7 @@ class UISegmented extends Base {
       else queueMicrotask(() => { if (from.isConnected) inside = false; });
     }, { signal });
     const observer = new MutationObserver(() => {
+      reveal?.();
       if (this.contains(document.activeElement)) return;
       roving.sync();
       if (inside && (document.activeElement === document.body || !document.activeElement)) {

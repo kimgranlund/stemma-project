@@ -1,4 +1,4 @@
-// The layout smoke's verdict on the tool bar's rows (scripts/smoke-bar.cjs): it says so when it could prove nothing.
+// The layout smoke's verdict on the tool bar's rows (scripts/smoke-bar.cjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import smokeBar from '../scripts/smoke-bar.cjs';
@@ -11,9 +11,9 @@ test('one row passes, and two rows fail where one would fit', () => {
   assert.equal(barVerdict({ rows: 0, needs: 0, room: 624 }).verdict, 'fail');
 });
 
-test('two rows are skipped, with the reason, where the font needs more than the room', () => {
+test('a wide interface font still needs a single row', () => {
+  assert.equal(barVerdict({ rows: 1, needs: 632, room: 624 }).verdict, 'ok');
   const { verdict, says } = barVerdict({ rows: 2, needs: 632, room: 624 });
-  assert.equal(verdict, 'skip');
-  assert.match(says, /font/);
+  assert.equal(verdict, 'fail');
   assert.match(says, /632 px of 624/);
 });

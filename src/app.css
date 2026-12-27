@@ -110,7 +110,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .rail [data-rail-group]:empty { display: none; }
 .rail [data-rail-group="glyph"]:not(:empty) + [data-rail-group="font"]:not(:empty) { padding-block-start: var(--gap-grouped); border-block-start: var(--border) solid var(--ground-edge); }
 .rail [data-rail-group="find"] { margin-block-start: auto; padding-block-start: var(--gap-fields); }
-.rail button { position: relative; display: grid; place-items: center; flex: none; inline-size: calc(var(--control-h) + 2 * var(--inset)); aspect-ratio: 1; border: 0; border-radius: 0; padding: 0; color: var(--muted); }
+.rail button { position: relative; display: grid; place-items: center; flex: none; inline-size: calc(var(--control-h) + 2 * var(--inset)); aspect-ratio: 1; border: 0; border-radius: var(--radius); padding: 0; color: var(--muted); }
 .rail button .icon { inline-size: var(--icon-lg); block-size: var(--icon-lg); }
 /* Icons only, as Figma's rail: the word stays for assistive tech (.visually-hidden) and shows as the button's title on hover. */
 .rail button:hover { color: var(--ink); background: var(--row-hover-face); box-shadow: inset 0 0 0 var(--border) var(--row-hover-edge); }
@@ -240,20 +240,22 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .inspector-address { margin-top: var(--gap-label); color: var(--muted); font: inherit; overflow-wrap: anywhere; }
 .inspector-address summary { cursor: pointer; line-height: var(--control-h); font-weight: 600; }
 .pane-foot .inspector .section-head h3 { margin: 0; font: inherit; }
-.glyph-metrics {
+/* Keep the glyph and its three metrics together above the live selection. */
+.pane-foot [data-info-glyph] {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--gap-label) var(--gap-grouped);
-  padding-block-end: var(--gap-grouped);
-  margin-block-end: var(--gap-label);
-  border-bottom: var(--border) solid var(--ground-edge);
+  gap: 0 var(--gap-hosted);
+  align-items: start;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.glyph-metrics .glyph-name { grid-column: span 2; font-weight: 600; }
-.glyph-metrics > :nth-child(2) { justify-self: end; }
-.glyph-metrics > :nth-child(odd):nth-child(n+3) { grid-row: 2; text-transform: capitalize; }
-.glyph-metrics > :nth-child(even):nth-child(n+4) { grid-row: 3; font-weight: 500; }
+[data-info-glyph] > :nth-child(2) { grid-column: span 2; font-weight: 600; }
+[data-info-glyph] > :nth-child(odd):nth-child(n+3) { grid-row: 2; }
+[data-info-glyph] > :nth-child(even):nth-child(n+4) { grid-row: 3; }
+.pane-foot .inspector { margin-block-start: var(--gap-label); border-block-start: var(--border) solid var(--ground-edge); }
+.pane-foot .inspector .pane-row { min-block-size: var(--line-body); }
+.pane-foot .inspector .field-grid { margin-block-end: var(--gap-label); }
+.pane-foot .inspector .section-head:not(:first-child) { margin-block-start: var(--gap-label); min-block-size: var(--line-body); }
 .inspector .inspector-type { display: flex; margin-block-end: var(--text-edge); }
 .inspector .inspector-type button { flex: 1; }
 @container inspection (max-inline-size: 173px) { /* raw px: the minimum for two number fields and their labels */
@@ -962,21 +964,29 @@ svg.proof { display: block; margin: var(--text-edge) auto var(--page-inset); ove
 
 /* Split (docs/design/screen-layout.md): the main half and the split half at 55% and 45%; the half the
    scene buttons change has a 2 px accent edge. */
-.scene-area { display: flex; min-width: 0; min-height: 0; }
+.scene-area { position: relative; overflow: hidden; display: flex; min-width: 0; min-height: 0; }
 .scene-area > .canvas-wrap { flex: 1 1 0; }
 .scene-area.split > .canvas-wrap { flex: 55 1 0; }
 .split-half { position: relative; flex: 45 1 0; min-width: 0; overflow: hidden; border-left: var(--border) solid var(--line); }
 .split-half[hidden] { display: none; }
 .split-half > .scene-view { position: absolute; inset: 0; }
-/* The split half's own stage shows only while it holds an editing scene (Letter, Line or Masters). The tool
-   bar comes here only when the main half shows Proof, Grid or Table; the half is narrower, so the bar wraps
-   and the scene label moves up out of its way. The main half's bar wraps the same way on a canvas narrower than
-   the bar (about 620 px), as between two panes in a window under about 1280 px or in a slim fit. */
-.split-half > .axis-bar, .canvas-wrap > .axis-bar { max-width: calc(100% - 2 * var(--inset)); flex-wrap: wrap; justify-content: center; row-gap: var(--inset); }
-/* A group wider than the bar takes a second row of its own, or its end buttons would run past the bar and be cut: the tools
-   need about 300 px, more than a split half has in a window under about 1360 px with a pane on each side.
-   Its rows stand one control height apart, so stacked buttons keep the pointer target. */
-.axis-bar > .segmented { block-size: auto; max-inline-size: 100%; flex-wrap: wrap; justify-content: center; row-gap: calc(2 * var(--frame-pad)); }
+/* A narrow split shares the foot of the scenes. Keep the scope and menu outside both scrollers. */
+.axis-bar {
+  max-width: calc(100% - 2 * var(--inset));
+  gap: var(--gap-hosted);
+}
+.axis-bar .segmented {
+  min-inline-size: calc(3 * var(--control-h)); block-size: auto; min-block-size: var(--control-h);
+  overflow-x: auto; scrollbar-width: thin; scroll-padding-inline: var(--frame-pad);
+}
+.axis-bar .segmented button { flex: none; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
+.axis-bar .segmented[data-before] { border-inline-start-color: var(--ink); border-start-start-radius: 0; border-end-start-radius: 0; }
+.axis-bar .segmented[data-after] { border-inline-end-color: var(--ink); border-start-end-radius: 0; border-end-end-radius: 0; }
+.axis-bar > button, .axis-bar .view-menu, .axis-bar label { flex: none; }
+.axis-bar[data-compact] { gap: var(--focus-w); }
+.axis-bar[data-compact] label span, .axis-bar[data-compact] summary::after { display: none; }
+.axis-bar[data-compact] :is(summary, #fit) { padding-inline: var(--focus-w); }
+.axis-bar[data-compact] .segmented { min-inline-size: calc(2 * var(--control-h) + var(--text-edge)); }
 .split-half:has(> .axis-bar) > .split-label { bottom: auto; top: calc(var(--text-edge) + var(--line-ui) + var(--inset)); }
 .split-half:not([data-scene="letter"]):not([data-scene="line"]):not([data-scene="masters"]) > .stage { display: none; }
 .scene-area.split[data-focus="main"] > .canvas-wrap::after,
